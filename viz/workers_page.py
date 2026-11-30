@@ -44,7 +44,7 @@ th{font-size:11px;color:var(--mut);font-weight:500;text-transform:uppercase}
 .ctl{display:flex;gap:.3rem;flex-wrap:wrap;align-items:center}.ctl input{width:3.6rem}
 details summary{cursor:pointer}
 </style>
-<header><h1>Studio · Workers</h1><a href="/">← Studio</a><a href="/setup">Setup</a><a href="/settings">Settings</a><a href="/projects">Projects</a><a href="/workers">Workers</a><a href="/remote">Remote</a><a href="/jobs">Jobs</a><span class="note" id="upd"></span></header>
+<header><h1>Workers</h1><span class="note" id="upd"></span></header>
 <main>
 <section class="wide"><div class="tiles" id="tiles"></div></section>
 <section>

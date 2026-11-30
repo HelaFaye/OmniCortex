@@ -27,3 +27,17 @@ def test_no_gpu_cell_claims_verified_without_evidence():
         for f, c in row.items():
             if c["status"] == "verified":
                 assert "CI" in c["evidence"] or "docs/" in c["evidence"], (pid, f)
+
+
+def test_setup_serves_the_matrix_with_the_profiles(tmp_path):
+    sys.path.insert(0, str(ROOT / "tests"))
+    from test_studio import call, studio_srv  # noqa: F401
+    gen = studio_srv.__wrapped__(tmp_path) if hasattr(studio_srv, "__wrapped__") else studio_srv(tmp_path)
+    base = next(gen)
+    try:
+        code, d = call(base, "/api/hw-profiles")
+        assert code == 200 and d["compat"]["profiles"]["amd-gfx906-mx"]["bf16"]["status"] == "unsupported"
+        code, page = call(base, "/setup")
+        assert 'id="hpCompat"' in page and "/help/COMPATIBILITY" in page
+    finally:
+        next(gen, None)

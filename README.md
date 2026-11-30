@@ -104,7 +104,7 @@ Full setup: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md). Where to start o
 measure coding, retrain, deploy): [docs/QUICKSTART.md](docs/QUICKSTART.md). The plan: [docs/ROADMAP.md](docs/ROADMAP.md). Hardware notes,
 including AMD APUs: [docs/HARDWARE.md](docs/HARDWARE.md). OmniCortex supports legacy and modern
 hardware alike; [hardware support profiles](docs/HARDWARE_PROFILES.md) record the right setup per family and purpose,
-including MI50s with the gfx906-tuned [mx-llama.cpp](docs/MX_LLAMA.md) fork.
+including MI50s with the gfx906-tuned [mx-llama.cpp](docs/MX_LLAMA.md) fork, and [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) says what works on each, verified or not.
 
 Each block below is safe to paste as a whole. Set your folders once (or set
 them on Studio's **Settings** page and skip the flags):

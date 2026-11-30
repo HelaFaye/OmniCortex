@@ -18,10 +18,14 @@ them. A group's icon opens the page you last used in it.
 | **Chat** | chats with your models |
 | **Models**: My Models, Discover | the models in your folders (load, settings, measured accuracy); finding and downloading models from Hugging Face |
 | **Docs**, **Tools** | document collections replies can cite; MCP tool servers |
-| **Tasks**: Jobs, Projects, Workers | longer runs; projects split into tasks for worker models; where those tasks run |
-| **Studio**: Features, Review, Lab | the analysis tools: feature dictionaries, circuits, emotion vectors and steering; neuron behaviour over time; labs and 3D views |
+| **Tasks**: Jobs, Projects, Workers, Distribution | longer runs; projects split into tasks for worker models; where those tasks run; where the work went |
+| **Studio**: Features, Graphs, Review, Lab | the analysis tools: feature dictionaries, circuits, emotion vectors and steering; node graphs that screen and route model inputs and outputs; neuron behaviour over time; labs and 3D views |
+| **Extras** (only with add-ons that add pages) | pages your add-ons added; manage the add-ons themselves under **Add-ons** at the bottom |
 | **Connect**: Apps, Remote hosts, Devices | using Studio from other apps; models on other computers; pairing devices and linking Studios |
 | **System**, **Setup**, **Settings** | what runs and restarting it, monitoring, automation; paths, llama.cpp, hardware and health check; themes, workspaces, models per subject, tool approval, plugins |
+
+Each page's heading is its name in the sidebar, and the sidebar is the only navigation: pages don't repeat it in a
+row of links of their own. Help pages (the **?** button) open inside the same frame.
 
 Wherever a file or folder is asked for, **Browse…** opens a picker on the
 computer Studio runs on, and lists of folders are edited one row at a time.
@@ -92,6 +96,7 @@ deliberately not on the Setup page: set it in `config.json` or with flags
 | Logit lens over a reply (Hugging Face models) | Jobs → **Logit lens over a reply** | `python scripts/logit_lens.py` ([CONFIDENCE.md](CONFIDENCE.md)) | `start_job logit_lens` |
 | Compare decoding variants (SLED, adaptive steering) | Jobs → **Decoding lab**, then TestQA and the gate | `python scripts/decode_lab.py` ([DECODING.md](DECODING.md)) | `start_job decode_lab` |
 | One verdict for any change: retrain, quant, adapter; default or strict limits | **Jobs → Retrain → Acceptance gate** | `python scripts/accept_gate.py` ([ACCEPT_GATE.md](ACCEPT_GATE.md)) | `start_job accept_gate` |
+| What works on which hardware: engines and features per hardware profile, verified or not | **Setup → Hardware support profiles** (the selected profile's row) | `python scripts/compat.py show` ([COMPATIBILITY.md](COMPATIBILITY.md)) | — |
 | Keep or reject a retrained model (holdout, per subject, hallucination) | **Jobs → Retrain → Keep or reject a retrain** | `python scripts/retrain_gate.py` | `start_job retrain_gate` |
 | Compare models, item by item; does suppression help | **Jobs → Analysis** | `merge_eval.py`, `compare_models.py` | `start_job …` |
 | Neuron review: which neurons go with wrong answers, by source, subject and time; 3D over time | **Review** | `python scripts/neuron_review.py` | `review_sources`, `review_summary`, `review_label` |

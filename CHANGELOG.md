@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Changed (the interface, made consistent)
+
+- **One navigation:** the sidebar. The older pages' own rows of links under the title are gone; they differed from
+  page to page and repeated the sidebar.
+- **Headings:** each is the page's name in the sidebar (*Jobs*, *Distribution*, *Remote hosts*), without the
+  "Studio ·" prefix; page titles match.
+- **Extras:** the sidebar group for pages that add-ons add is called *Extras*, no longer a second *Add-ons*.
+- **Clearer job names:** the two snapshot jobs are *Environment: record a snapshot in Studio* and *Environment:
+  export a snapshot file*.
+- **Setup:**
+  - shows the selected hardware profile's compatibility row;
+  - no longer scrolls sideways on a phone.
+
 ### Added (MoE models larger than the card)
 
 - Engine options for mixture-of-experts models: experts in RAM (`-cmoe`, `-ncmoe`), tensor overrides (`-ot`), and

@@ -57,12 +57,14 @@ The setup the spec is written for:
 - **Asking about a repository took one upload per file.** The Docs tab now adds a whole folder, keeping each
   file's path. On the command line: `rag.py add --folder`.
 - **Lab's "Open in Jobs" buttons opened the job list, not the job.** They now open the job.
-- **Left for later** (cosmetic, recorded so they aren't lost):
-  - two job labels say nearly the same thing: *Snapshot the environment* (`env_snapshot`) and *Environment
-    snapshot* (`dep_snapshot`);
-  - the older pages still draw their own row of links under the title, besides the sidebar, and the Remote page's
-    row lists different pages from the others;
-  - the Retrain group mixes data, training, merging and quantizing jobs.
+- **Left for later, then done on 2026-11-30:**
+  - the two snapshot jobs are now *Environment: record a snapshot in Studio* and *Environment: export a snapshot
+    file*;
+  - the older pages' own rows of links are gone, so the sidebar is the only navigation;
+  - every heading is the page's sidebar name;
+  - the add-on pages group is called *Extras*, no longer a second *Add-ons*;
+  - Setup no longer scrolls sideways on a phone.
+- **Still open:** the Retrain group mixes data, training, merging and quantizing jobs.
 
 **The six quick-start paths:**
 1. ask about a repository;

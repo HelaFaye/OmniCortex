@@ -117,7 +117,7 @@ def test_studio_work(srv):
     assert row["key"] == "coder-gguf/coder-7b-q4_k_m" and row["completion_tokens"] == 7 and row["gen_tok_s"] == 42.0
     assert b["by_kind"][0]["key"] == "chat"
     code, page = ts.call(base, "/work")
-    assert code == 200 and "Work distribution" in page
+    assert code == 200 and "<h1>Distribution</h1>" in page
     code, m = ts.call(base, "/api/work/neurons")
     assert code == 200 and m == {"models": []}
     code, e = ts.call(base, "/api/work?since=soon")
