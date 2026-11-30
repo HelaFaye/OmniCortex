@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added (MoE models larger than the card)
+
+- Engine options for mixture-of-experts models: experts in RAM (`-cmoe`, `-ncmoe`), tensor overrides (`-ot`), and
+  llama.cpp's MoE cache (`--moe-cache-mib`, `--moe-cache-cpu-share`), each checked against the build's `--help`.
+- Jobs → Setup → *Tune the MoE cache* (`scripts/moe_cache_tune.py`) runs llama.cpp's tuner and keeps its pick as
+  engine options.
+- The compatibility matrix gains columns for the MoE cache, tandem.cpp, AirLLM and Strata. The roadmap reviews
+  these runtimes, deltafin and Anima, and their open pull requests.
+
 ### Added (training guards)
 
 - `finetune.py --kl-anchor BETA` (LoRA and QLoRA) adds BETA times the KL divergence from the base model on the
