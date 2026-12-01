@@ -129,7 +129,7 @@ jobs:
 
       - name: ask and grade
         run: |
-          python -m pip install requests
+          python -m pip install requests tqdm
           python scripts/re_describe.py run --questions qa/re/strata-host.jsonl \
             --analysis app=runs/rea-app.json --analysis server=runs/rea-server.json --rea "$REA" \
             --endpoint "qwen=http://127.0.0.1:8090/v1@qwen" --target-created "${{ steps.dates.outputs.created }}" \
