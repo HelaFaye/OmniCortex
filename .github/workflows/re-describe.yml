@@ -82,9 +82,14 @@ jobs:
       - name: analyse the build with REA
         run: |
           mkdir -p runs
-          "$REA" analyze-javascript-application "$RUNNER_TEMP/target/app/host/dist" --json > runs/rea-app.json 2> runs/rea-app.err
-          "$REA" analyze-javascript-application "$RUNNER_TEMP/target/app/host/server" --json > runs/rea-server.json 2> runs/rea-server.err
-          tail -1 runs/rea-app.err runs/rea-server.err
+          for part in app:dist server:server; do
+            label=${part%%:*}; dir=${part#*:}
+            if ! "$REA" analyze-javascript-application "$RUNNER_TEMP/target/app/host/$dir" --json \
+                 > "runs/rea-$label.json" 2> "runs/rea-$label.err"; then
+              echo "REA failed on $dir:"; tail -n 20 "runs/rea-$label.err"; exit 1
+            fi
+            echo "$label: $(wc -c < "runs/rea-$label.json") bytes; $(tail -n 1 "runs/rea-$label.err")"
+          done
 
       - name: llama.cpp tag
         id: ref
