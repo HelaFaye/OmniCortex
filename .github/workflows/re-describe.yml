@@ -89,6 +89,8 @@ jobs:
               echo "REA failed on $dir:"; tail -n 20 "runs/rea-$label.err"; exit 1
             fi
             echo "$label: $(wc -c < "runs/rea-$label.json") bytes; $(tail -n 1 "runs/rea-$label.err")"
+            # read its modules now: REA's cache can evict this evidence once the next analysis runs
+            python scripts/re_describe.py collect "runs/rea-$label.json" --rea "$REA"
           done
 
       - name: llama.cpp tag
@@ -140,6 +142,7 @@ jobs:
           name: re-describe
           path: |
             runs/re-describe/
+            runs/*.modules.json
             runs/*.err
             runs/llama-server.log
           if-no-files-found: warn

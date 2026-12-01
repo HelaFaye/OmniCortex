@@ -112,6 +112,27 @@ def analysis_parts(analysis_json: str | Path) -> tuple[str, dict]:
     return evidence, summary
 
 
+def collect(analysis_json: str | Path, rea: str) -> Path:
+    """Read an analysis's module list from REA's evidence now, into ANALYSIS.modules.json beside it.
+
+    REA keeps the full evidence in its own cache, which can evict it once another analysis runs, so collect each
+    part straight after analysing it; `run` then uses the saved list."""
+    evidence, summary = analysis_parts(analysis_json)
+    out = Path(analysis_json).with_suffix(".modules.json")
+    out.write_text(json.dumps({"summary": summary, "modules": modules(rea, evidence)}))
+    return out
+
+
+def part(analysis_json: str | Path, rea: str) -> tuple[dict, list[str]]:
+    """(summary, modules) for one analysed part: the collected list if there is one, else read from REA now."""
+    saved = Path(analysis_json).with_suffix(".modules.json")
+    if saved.exists():
+        d = json.loads(saved.read_text())
+        return d["summary"], d["modules"]
+    evidence, summary = analysis_parts(analysis_json)
+    return summary, modules(rea, evidence)
+
+
 def digest(parts: dict[str, tuple[dict, list[str]]], budget: int = 12000) -> str:
     """What the model is shown: for each analysed part, what REA counted and every file it found, by folder."""
     L = ["Evidence from a static analysis (REA) of a program's build. The program's source was not available; these "
@@ -171,8 +192,7 @@ def run(a) -> dict:
     parts, known = {}, set()
     for spec in a.analysis:
         label, _, path = spec.partition("=")
-        evidence, summary = analysis_parts(path)
-        mods = modules(a.rea, evidence)
+        summary, mods = part(path, a.rea)
         parts[label] = (summary, mods)
         known |= set(mods)
     ev = digest(parts, a.budget)
@@ -251,7 +271,14 @@ def main(argv=None) -> int:
     r.add_argument("--allow-older", action="store_true", help="run even if the target isn't newer than the model")
     r.add_argument("--min-right", type=int, help="fail (exit 1) if fewer questions are right with the evidence")
     r.add_argument("--out", required=True)
+    c = sub.add_parser("collect", help="read an analysis's modules from REA's evidence now (before another analysis)")
+    c.add_argument("analysis", help="rea analyze-javascript-application --json output")
+    c.add_argument("--rea", default="rea")
     a = p.parse_args(argv)
+    if a.cmd == "collect":
+        out = collect(a.analysis, a.rea)
+        print(f"{out}: {len(json.loads(out.read_text())['modules'])} modules")
+        return 0
     for m in a.modes:
         if m not in ("evidence", "none"):
             p.error(f"unknown mode {m}: evidence or none")

@@ -136,3 +136,11 @@ def test_grading_ignores_echoes_and_refusals():
             RD.load_questions(p)
         finally:
             p.unlink()
+
+
+def test_collect_keeps_the_modules_when_reas_cache_drops_the_evidence(tmp_path):
+    rea, analysis = fake_rea(tmp_path)
+    assert RD.main(["collect", analysis, "--rea", rea]) == 0
+    (tmp_path / "rea").write_text(f"#!{sys.executable}\nimport sys; print('{{\"error\": \"x\", \"message\": \"missing\"}}')\n")
+    summary, mods = RD.part(analysis, str(tmp_path / "rea"))     # the saved list, without asking REA again
+    assert mods == sorted(MODULES) and summary["statistics"]["relevant_files"] == 7
