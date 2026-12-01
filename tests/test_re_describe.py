@@ -76,7 +76,16 @@ def test_digest_lists_every_module_by_folder(tmp_path):
     assert mods == sorted(MODULES)                             # every page was read
     text = RD.digest({"server": (summary, mods)})
     assert "## server: 7 files" in text and "agent/: custom-tools-mcp.mjs" in text
-    assert "./: cloudflare.mjs" in text and len(RD.digest({"server": (summary, mods)}, budget=60)) < 80
+    assert "./: cloudflare.mjs" in text
+
+
+def test_digest_shares_the_space_between_parts():
+    app = ({"statistics": {"relevant_files": 900}},
+           [f"assets/chunk-{i:04d}-a1b2c3d4e5f6.js" for i in range(800)] + [f"fonts/f{i}.woff2" for i in range(100)])
+    server = ({"statistics": {"relevant_files": 3}}, ["web-search-ddg.mjs", "cloudflare.mjs", "agent/mcp.mjs"])
+    text = RD.digest({"app": app, "server": server}, budget=4000)
+    assert len(text) < 4200 and "web-search-ddg.mjs" in text and "agent/: mcp.mjs" in text
+    assert "100 fonts, pictures and styles" in text and "woff2" not in text
 
 
 def test_grade():

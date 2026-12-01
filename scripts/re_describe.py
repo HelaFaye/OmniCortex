@@ -133,25 +133,49 @@ def part(analysis_json: str | Path, rea: str) -> tuple[dict, list[str]]:
     return summary, modules(rea, evidence)
 
 
+CODE_EXT = (".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".json", ".html", ".wasm", ".node", ".py")
+
+
 def digest(parts: dict[str, tuple[dict, list[str]]], budget: int = 12000) -> str:
-    """What the model is shown: for each analysed part, what REA counted and every file it found, by folder."""
-    L = ["Evidence from a static analysis (REA) of a program's build. The program's source was not available; these "
-         "are the files and counts the analysis found."]
+    """What the model is shown: for each analysed part, what REA counted and its code files, by folder.
+
+    Each part gets an equal share of the budget, so a bundle of hundreds of front-end files can't crowd out the
+    server; fonts, pictures and styles are left out, and the digest says how many files it didn't show."""
+    head = ("Evidence from a static analysis (REA) of a program's build. The program's source was not available; "
+            "these are the files and counts the analysis found.")
+    share = max(400, (budget - len(head)) // max(1, len(parts)))
+    out = [head]
     for label, (summary, mods) in parts.items():
         st = summary.get("statistics") or {}
-        L.append(f"\n## {label}: {st.get('relevant_files', len(mods))} files, "
-                 f"{st.get('parsed_javascript_files', '?')} JavaScript files parsed, {st.get('findings', '?')} findings")
+        code = [m for m in mods if m.lower().endswith(CODE_EXT)]
+        L = [f"\n## {label}: {st.get('relevant_files', len(mods))} files, "
+             f"{st.get('parsed_javascript_files', '?')} JavaScript files parsed, {st.get('findings', '?')} findings"]
         el = summary.get("electron") or {}
         if el.get("browser_windows") or el.get("preload_entrypoints"):
             L.append(f"Electron: {el.get('browser_windows')} windows, {el.get('preload_entrypoints')} preloads")
         folders: dict[str, list[str]] = {}
-        for m in mods:
+        for m in code:
             d, _, f = m.rpartition("/")
             folders.setdefault(d or ".", []).append(f)
-        for d, fs in sorted(folders.items()):
-            L.append(f"{d}/: " + ", ".join(fs))
-    text = "\n".join(L)
-    return text if len(text) <= budget else text[:budget] + "\n[cut to fit]"
+        used, shown = sum(len(x) + 1 for x in L), 0
+        for d, fs in sorted(folders.items(), key=lambda kv: (kv[0].count("/"), kv[0])):   # top folders first
+            line = f"{d}/: " + ", ".join(fs)
+            if used + len(line) + 1 > share:
+                room = share - used - len(d) - 4
+                if room > 40:
+                    cut = line[:len(d) + 3 + room].rsplit(", ", 1)[0]
+                    L.append(cut)
+                    shown += cut.count(", ") + 1
+                break
+            L.append(line)
+            used += len(line) + 1
+            shown += len(fs)
+        hidden = len(mods) - shown
+        if hidden:
+            L.append(f"({hidden} more files not shown: {len(mods) - len(code)} fonts, pictures and styles, and "
+                     f"{max(0, len(code) - shown)} code files past this part's share of the space)")
+        out += L
+    return "\n".join(out)
 
 
 # ---------------------------------------------------------------- asking and grading
