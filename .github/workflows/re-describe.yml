@@ -1,0 +1,140 @@
+# Can a local model describe how a program works from reverse-engineering evidence alone?
+#
+# The target is a build of an open-source program created after the model was released, so the model can't have
+# read about it. REA (github.com/morluto/rea) analyses the build statically; scripts/re_describe.py gives the model
+# a digest of that evidence, asks the questions in qa/re/strata-host.jsonl with and without it, and grades the
+# answers against facts from the program's source (docs/RE_DESCRIBE.md).
+#
+# It measures; it doesn't gate. A low score is a result, not a failure: the job fails only when the pipeline does.
+#
+# Trust: the target's build runs here with a read-only token that the build steps never see, on a pinned commit.
+name: re-describe
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1"          # Mondays: llama.cpp and REA move on, the target and model stay pinned
+  pull_request:
+    paths:
+      - scripts/re_describe.py
+      - qa/re/**
+      - .github/workflows/re-describe.yml
+
+permissions:
+  contents: read
+
+env:
+  TARGET_REPO: niko1221/strata
+  TARGET_COMMIT: 8db8753d55850a1e36cf61db19faf8f08fa90f30
+  REA_VERSION: 7.0.0
+  MODEL_URL: https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf
+  MODEL_FILE: qwen2.5-1.5b-instruct-q4_k_m.gguf
+
+jobs:
+  describe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: the target is newer than the model
+        id: dates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          created=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$TARGET_REPO" \
+                    | python3 -c "import json,sys; print(json.load(sys.stdin)['created_at'])")
+          released=$(python3 -c "import json; print(json.loads(open('qa/re/strata-host.jsonl').readline())['meta']['model_released'])")
+          echo "target $TARGET_REPO created $created; model released $released"
+          [[ "${created:0:10}" > "$released" ]] || { echo "the target is not newer than the model"; exit 1; }
+          echo "created=$created" >> "$GITHUB_OUTPUT"
+
+      - name: fetch the target at its pinned commit
+        run: |
+          mkdir -p "$RUNNER_TEMP/target" && cd "$RUNNER_TEMP/target"
+          git init -q && git remote add origin "https://github.com/$TARGET_REPO"
+          git sparse-checkout set app/host
+          git fetch -q --depth 1 origin "$TARGET_COMMIT" && git checkout -q FETCH_HEAD
+          git log -1 --format='%H %ci'
+
+      - name: build the target (its own build, no token)
+        working-directory: ${{ runner.temp }}/target/app/host
+        env:
+          GH_TOKEN: ""
+          GITHUB_TOKEN: ""
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx vite build
+          ls dist | head
+
+      - name: install REA ${{ env.REA_VERSION }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/rea" && cd "$RUNNER_TEMP/rea"
+          npm install --no-audit --no-fund "rea-agents@$REA_VERSION"
+          echo "REA=$RUNNER_TEMP/rea/node_modules/.bin/rea" >> "$GITHUB_ENV"
+
+      - name: analyse the build with REA
+        run: |
+          mkdir -p runs
+          "$REA" analyze-javascript-application "$RUNNER_TEMP/target/app/host/dist" --json > runs/rea-app.json 2> runs/rea-app.err
+          "$REA" analyze-javascript-application "$RUNNER_TEMP/target/app/host/server" --json > runs/rea-server.json 2> runs/rea-server.err
+          tail -1 runs/rea-app.err runs/rea-server.err
+
+      - name: llama.cpp tag
+        id: ref
+        run: |
+          ref=$(git ls-remote --tags --refs --sort=-v:refname https://github.com/ggml-org/llama.cpp 'refs/tags/b[0-9]*' \
+                | head -1 | sed 's#.*refs/tags/##')
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: llama
+        with:
+          path: ~/llama.cpp
+          key: llama-${{ steps.ref.outputs.ref }}-${{ hashFiles('llama-tools/**', 'scripts/build_llama_tools.sh') }}
+      - name: build llama.cpp
+        if: steps.llama.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake ninja-build
+          bash scripts/build_llama_tools.sh --portable --server-activations --ref "${{ steps.ref.outputs.ref }}" --dir ~/llama.cpp
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/models
+          key: re-describe-${{ env.MODEL_FILE }}
+      - name: the model
+        run: |
+          mkdir -p ~/models
+          [ -s ~/models/$MODEL_FILE ] || curl -fsSL -o ~/models/$MODEL_FILE "$MODEL_URL"
+          ls -la ~/models/$MODEL_FILE
+
+      - name: serve the model
+        run: |
+          ~/llama.cpp/build/bin/llama-server -m ~/models/$MODEL_FILE --port 8090 -c 8192 -t "$(nproc)" \
+            > runs/llama-server.log 2>&1 &
+          for i in $(seq 120); do curl -fs http://127.0.0.1:8090/health >/dev/null && break; sleep 2; done
+          curl -fs http://127.0.0.1:8090/health
+
+      - name: ask and grade
+        run: |
+          python -m pip install requests
+          python scripts/re_describe.py run --questions qa/re/strata-host.jsonl \
+            --analysis app=runs/rea-app.json --analysis server=runs/rea-server.json --rea "$REA" \
+            --endpoint "qwen=http://127.0.0.1:8090/v1@qwen" --target-created "${{ steps.dates.outputs.created }}" \
+            --out runs/re-describe
+          cat runs/re-describe/re-describe.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: re-describe
+          path: |
+            runs/re-describe/
+            runs/*.err
+            runs/llama-server.log
+          if-no-files-found: warn

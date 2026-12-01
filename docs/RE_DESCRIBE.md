@@ -1,0 +1,74 @@
+# Describing a program from its build: a local model with REA
+
+Can a local model explain how a complex program works, given only what a reverse-engineering tool finds in the
+program's build? `scripts/re_describe.py` measures it, and the `re-describe` CI job
+(`.github/workflows/re-describe.yml`) runs it every Monday, on demand, and on pull requests that change it.
+
+## Why the target must be newer than the model
+
+A model may already know a famous program from its training data, and then a right answer proves nothing about
+the analysis. So:
+- the target is an open-source program **created after the model was released**;
+- the CI job reads the target's creation date from GitHub and stops if it isn't later than the model's release
+  date (which is in the questions file);
+- every question is also asked **without** the evidence, as a control. For a program the model can't know, the
+  control should decline or guess wrong, and the difference between the two runs is what the evidence taught it.
+
+## How it works
+
+1. **Fetch and build.** The target at a pinned commit, built with its own build. The build sees no token.
+2. **Analyse.** [REA](https://github.com/morluto/rea) (`rea analyze-javascript-application`) analyses the
+   build statically: it doesn't run it. Its static JavaScript analysis needs no Ghidra, IDA or Hopper, which suits a
+   CI runner. Its native-binary analysis does need one of them, so it isn't used here yet.
+3. **Digest.** `re_describe.py` pages REA's evidence (the module view) into a digest that fits the model's window:
+   every file REA found, by folder, with REA's counts.
+4. **Ask.** Each question goes to the model twice: with the digest, and without it.
+5. **Grade.** Each question lists the facts a right answer contains, as alternative patterns, taken from the
+   comments at the top of the target's own source files. The grading rules:
+   - **Score:** the share of the facts the answer contains. An answer is **right** only with all of them.
+   - **Echoes don't count:** a fact the question itself contains proves nothing, so a question set where every
+     alternative of some fact is in the question is refused.
+   - **Declined:** an answer that declines and gives no facts. A hedge that still gives facts keeps them.
+   - **Made up:** a file name the answer gives that REA didn't find.
+
+## The target and model
+
+| | |
+|---|---|
+| Target | Strata's app host (`niko1221/strata`, `app/host`, MIT): a React/Vite front end and a Node server of about 150 modules, at commit `8db8753` (2026-11-28) |
+| Questions | `qa/re/strata-host.jsonl`: ten questions, each with the source file its facts come from |
+| Model | Qwen2.5-1.5B-Instruct (released 2024-09-19), Q4_K_M in CI, served by llama.cpp on the runner's CPU |
+| REA | `rea-agents` 7.0.0 |
+
+## Result of a trial
+
+Qwen2.5-1.5B-Instruct Q8_0 on a CPU, with REA's evidence for Strata's server only. The front end wasn't built in
+that trial, so this is a lower bound for the CI job, which also analyses the built front end.
+
+| Mode | Right | Mean score | Declined |
+|---|---|---|---|
+| with the evidence | 2 of 10 | 0.42 | 2 |
+| without (control) | 0 of 10 | 0.05 | 9 |
+
+- **The evidence taught it something.** Without the evidence, the model declined nine questions and got nothing
+  right.
+- **What it got right:** with the evidence, it named the web-search back ends (DuckDuckGo and Bing) from
+  `web-search-ddg.mjs` and `web-search-bing.mjs`.
+- **What it missed:** some answers were given in `gguf.mjs` and `request-queue.mjs`, yet it said the evidence
+  didn't mention a model format or how requests are queued.
+- **No file names were made up.**
+
+A 1.5B model reads file names, not behaviour. REA's deeper views (facts, fact groups, module references) carry
+more, but a small model can't use them without an agent loop. That loop is the next step: below.
+
+**An earlier version of the grader gave false credit**, and its numbers aren't comparable. Refusals that repeated
+words from the question ("monitor", "update") counted as facts, so the control looked as if it got two of ten
+right. The two rules above (echoes don't count, refusals are declined) fixed it.
+
+## Next
+
+- **An agent loop:** the model drives REA itself through MCP (Settings → Connectors), asking for the views it
+  needs, instead of reading a fixed digest.
+- **Native binaries:** a C or Rust target analysed through Ghidra in CI.
+- **More and harder questions:** ones whose facts are in function bodies, not file names.
+- **Bigger local models:** where the hardware allows, the same job on a larger model, for comparison.

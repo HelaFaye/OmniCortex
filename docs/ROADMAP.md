@@ -292,9 +292,27 @@ Each one's hardware support is in [COMPATIBILITY.md](COMPATIBILITY.md). Open pul
 | **deltafin** (`gavamedia/deltafin`, MIT, Rust) | One binary that runs the full, unquantized Kimi K3 (2.8T) on consumer hardware, with draft models proposing and K3 checking every token. MPS/Metal, CUDA, CPU; macOS arm64 and Linux. 0.29 tok/s on an M1 Max. Open PR #36: Windows CUDA tiering and Kimi K3.1 Pro | A remote endpoint for K3 itself, through its OpenAI-style API; useful as a teacher or reference for TestQA, not for instruments (no activations) | planned: as an endpoint only |
 | **Strata** (`niko1221/strata`, MIT) | A GGUF engine with its own app, built from parts of ggml: experts cached on the GPU, OpenAI and Anthropic APIs, many hardware guides. An MI50 hand build (`-DSTRATA_HIP_GFX906=ON`) is community-tested, with 2×MI50 numbers. About 780 open PRs, mostly engine fixes, benchmarks and app changes | As an engine Studio can start or reach, for GGUF models on its supported cards, the MI50 included. tandem.cpp's results compare against it: faster when the model fits in RAM, slower when it doesn't. Its docs mention no activation access, so instruments stay on llama.cpp. Our A/B test rules (STATUS item 5) already came from its MI50 fork | planned: as an endpoint, then an engine |
 
+### REA: reverse engineering for agents (reviewed 2026-12-01)
+
+[REA](https://github.com/morluto/rea) (MIT) is an MCP server and CLI for inspecting binaries, JavaScript and
+Electron apps, .NET assemblies and websites. Its native decompilation goes through Hopper, Ghidra, IDA or Kuna.
+
+**OmniCortex's support for it so far:**
+- **Generic only, before 2026-12-01:** *reverse-engineering* is a task subject that routing and Projects
+  recognise, and any MCP server, REA included, can be added under Settings → Connectors. There was no REA-specific
+  integration or test.
+- **Now:** the `re-describe` CI job ([RE_DESCRIBE.md](RE_DESCRIBE.md)).
+
+| Item | Status |
+|---|---|
+| **A CI test:** REA analyses a build of an open-source program newer than the model, and a local model describes how it works; graded against the program's source, with a no-evidence control | done (`re-describe`; a CPU trial in the doc) |
+| **REA as a ready-made connector** in Settings → Connectors, with its setup steps | planned |
+| **An agent loop:** the model asks REA for views over MCP instead of reading a fixed digest | planned |
+| **Native targets:** Ghidra in CI, a C or Rust program newer than the model | planned |
+
 ## More automated tests in CI
 
-Asked for on 2026-11-25. Every GPU cell in [COMPATIBILITY.md](COMPATIBILITY.md) is unverified until a test runs it,
+Asked for on 2026-11-25. The first new job is `re-describe` (REA, above). Every GPU cell in [COMPATIBILITY.md](COMPATIBILITY.md) is unverified until a test runs it,
 so this is planned as its own phase: widen what CI runs (the binaries it already builds, the Studio pages in a
 browser, the Android client), and add hardware runners where available. Status: planned.
 

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Added (can a local model describe a program from its build?)
+
+- The `re-describe` CI job and `scripts/re_describe.py` ([docs/RE_DESCRIBE.md](docs/RE_DESCRIBE.md)). REA analyses a
+  build of Strata's app host, which is newer than the model; the job checks that from GitHub. Qwen2.5-1.5B-Instruct
+  then answers ten questions about how the program works, with REA's evidence and without it. The answers are
+  graded against facts from the program's own source:
+  - an echo of the question earns nothing;
+  - a refusal is counted as declined;
+  - a file name REA didn't find is counted as made up.
+
+  In a CPU trial the model got 2 of 10 right with the evidence and 0 without.
+
 ### Changed (the interface, made consistent)
 
 - **One navigation:** the sidebar. The older pages' own rows of links under the title are gone; they differed from
