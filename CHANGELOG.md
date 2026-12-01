@@ -9,6 +9,8 @@
 - **Headings:** each is the page's name in the sidebar (*Jobs*, *Distribution*, *Remote hosts*), without the
   "Studio ·" prefix; page titles match.
 - **Extras:** the sidebar group for pages that add-ons add is called *Extras*, no longer a second *Add-ons*.
+  *Add-ons* (at the bottom) manages which add-ons you have; *Extras* holds the pages they add, and appears only
+  when some add-on adds one ([docs/ADDONS.md](docs/ADDONS.md#add-ons-and-extras-in-the-sidebar)).
 - **Clearer job names:** the two snapshot jobs are *Environment: record a snapshot in Studio* and *Environment:
   export a snapshot file*.
 - **Setup:**

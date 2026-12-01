@@ -214,6 +214,28 @@ report.
 | **Overnight orchestrator, promotion gate, systemd timer** | planned |
 | **Installer scripts** for all of the above | planned |
 
+## Phase 10: dockable, resizable panels (the next interface update)
+
+**Status: planned.** Asked for on 2026-12-01, after VRCX and Blender. In Blender, every area of the window can be
+split, joined and resized, and set to any editor; the arrangement is saved per workspace.
+
+**The aim:** Studio's panels (chat, the model list, documents, the reply inspector, live activations, the job log,
+the risk strip) can be:
+- resized by dragging the edges between them;
+- docked beside, above or below one another, or stacked as tabs;
+- popped out into their own window and docked back;
+- arranged once and kept, per workspace (Settings → Workspaces already exists), with *Reset layout* always
+  available.
+
+| Item | Status |
+|---|---|
+| **Inventory:** which parts of each page are panels, and which belong together | planned |
+| **A docking library for plain JavaScript** (Studio has no build step and no framework): dockview's core package, or golden-layout. Both are MIT. Pick one by trying both on the chat page | planned |
+| **Layout storage** per workspace in Studio's settings, not only in the browser, so a layout follows the workspace to another computer | planned |
+| **Phones:** below 700 px wide, panels fall back to today's single column; docking is for wide screens | planned |
+| **Keyboard and screen readers:** every panel reachable and movable without a mouse | planned |
+| **Tests:** a browser test that docks, resizes, reloads and finds the layout kept | planned |
+
 ## Engines and models to add
 
 ### Radiance

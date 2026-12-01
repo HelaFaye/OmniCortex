@@ -20,7 +20,7 @@ them. A group's icon opens the page you last used in it.
 | **Docs**, **Tools** | document collections replies can cite; MCP tool servers |
 | **Tasks**: Jobs, Projects, Workers, Distribution | longer runs; projects split into tasks for worker models; where those tasks run; where the work went |
 | **Studio**: Features, Graphs, Review, Lab | the analysis tools: feature dictionaries, circuits, emotion vectors and steering; node graphs that screen and route model inputs and outputs; neuron behaviour over time; labs and 3D views |
-| **Extras** (only with add-ons that add pages) | pages your add-ons added; manage the add-ons themselves under **Add-ons** at the bottom |
+| **Extras** (only with add-ons that add pages) | the pages your add-ons added, to use them; the add-ons themselves are managed under **Add-ons** at the bottom ([ADDONS.md](ADDONS.md#add-ons-and-extras-in-the-sidebar)) |
 | **Connect**: Apps, Remote hosts, Devices | using Studio from other apps; models on other computers; pairing devices and linking Studios |
 | **System**, **Setup**, **Settings** | what runs and restarting it, monitoring, automation; paths, llama.cpp, hardware and health check; themes, workspaces, models per subject, tool approval, plugins |
 

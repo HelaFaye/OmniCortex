@@ -5,6 +5,18 @@
 - **Built into Studio.** Parts not everyone needs. **Remove** one and its pages, API routes, jobs and sidebar entries go; **Reinstall** brings them back. The code stays in the checkout, so nothing is downloaded, and your data (dictionaries, graphs, projects…) is kept either way.
 - **Packages.** Plugins ([PLUGINS.md](PLUGINS.md)) installed from a `.zip` file or a repository, updated, turned on or off, and uninstalled. A package runs code on this computer, so it stays off until you turn it on, and goes off again whenever its files change (a SHA-256 over every file is checked).
 
+## Add-ons and Extras in the sidebar
+
+Two sidebar entries, for two different things:
+
+| Entry | Where | What it holds |
+|---|---|---|
+| **Add-ons** | at the bottom, beside System, Setup and Settings; always there | the page that **manages** add-ons: remove and reinstall built-in parts; install, update, turn on or off and uninstall packages |
+| **Extras** | in the middle, among the tools; only while some add-on adds a page | the pages the add-ons **add**, such as ComfyUI or the Godot client, one sub-tab each |
+
+So you go to *Add-ons* to change which add-ons you have, and to *Extras* to use the pages they bring. Turning a
+package off removes its page from *Extras* at once; when no add-on adds a page, *Extras* isn't shown at all.
+
 ## Built-in add-ons
 
 | add-on | what removing it takes away | needs |
@@ -79,7 +91,7 @@ Serve `dist/` over https (for example a GitHub release or Pages site) and add
 
 A package can add jobs, reply checks, a page, MCP tools and graph nodes
 ([PLUGINS.md](PLUGINS.md)). With `"tab": {"label": "…"}` beside its `page`, its
-page also gets a sidebar tab (under *Add-ons*) while it is on.
+page also gets a sidebar tab (under *Extras*) while it is on.
 
 ## ComfyUI
 
