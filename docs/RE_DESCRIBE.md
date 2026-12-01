@@ -40,23 +40,34 @@ the analysis. So:
 | Model | Qwen2.5-1.5B-Instruct (released 2024-09-19), Q4_K_M in CI, served by llama.cpp on the runner's CPU |
 | REA | `rea-agents` 7.0.0 |
 
-## Result of a trial
+## Results
 
-Qwen2.5-1.5B-Instruct Q8_0 on a CPU, with REA's evidence for Strata's server only. The front end wasn't built in
-that trial, so this is a lower bound for the CI job, which also analyses the built front end.
+| Run | Model | Evidence | Right with / without | Mean score with / without | Declined with / without | Made-up file names |
+|---|---|---|---|---|---|---|
+| CI, 2026-12-01 | Q4_K_M | the built front end (347 files) and the server (149) | 1 / 0 of 10 | 0.23 / 0.00 | 2 / 9 | 3 |
+| Local trial | Q8_0 | the server only | 2 / 0 of 10 | 0.42 / 0.05 | 2 / 9 | 0 |
 
-| Mode | Right | Mean score | Declined |
-|---|---|---|---|
-| with the evidence | 2 of 10 | 0.42 | 2 |
-| without (control) | 0 of 10 | 0.05 | 9 |
+**Without the evidence, the model knew nothing about the program**, as expected for a target created after it
+was released. With the evidence, it got some of the way:
+- **CI:** it got *updates* right (from `app-updater.mjs` and `updates.mjs`), and partly got the tunnel, LAN sharing
+  and uploads.
+- **Local trial:** it got *web-search* and *telemetry* right.
 
-- **The evidence taught it something.** Without the evidence, the model declined nine questions and got nothing
-  right.
-- **What it got right:** with the evidence, it named the web-search back ends (DuckDuckGo and Bing) from
-  `web-search-ddg.mjs` and `web-search-bing.mjs`.
-- **What it missed:** some answers were given in `gguf.mjs` and `request-queue.mjs`, yet it said the evidence
-  didn't mention a model format or how requests are queued.
-- **No file names were made up.**
+**Why the two runs differ:**
+- **More quantization** in CI (Q4_K_M against Q8_0).
+- **A noisier prompt:** the front end's hundreds of hashed bundle names come before the server's files. Since
+  2026-12-01, each part gets an equal share of the digest, and fonts, pictures and styles are left out. Even so,
+  the model declined the web-search question that it answered in the trial.
+
+A 1.5B model reading file names is near the floor of what this can measure. The score should move with a larger
+model, an agent loop that reads REA's deeper views, or both.
+
+**The local trial in detail:**
+- **What it got right:** it named the web-search back ends (DuckDuckGo and Bing) from `web-search-ddg.mjs` and
+  `web-search-bing.mjs`.
+- **What it missed** (in both runs): some answers were given in `gguf.mjs` and `request-queue.mjs`, yet it said
+  the evidence didn't mention a model format or how requests are queued.
+- **No file names were made up in the trial.** In CI it made up three.
 
 A 1.5B model reads file names, not behaviour. REA's deeper views (facts, fact groups, module references) carry
 more, but a small model can't use them without an agent loop. That loop is the next step: below.

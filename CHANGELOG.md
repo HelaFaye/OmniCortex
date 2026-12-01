@@ -12,7 +12,8 @@
   - a refusal is counted as declined;
   - a file name REA didn't find is counted as made up.
 
-  In a CPU trial the model got 2 of 10 right with the evidence and 0 without.
+  In its first CI run the model got 1 of 10 right with the evidence and 0 without; a local trial on the server
+  alone got 2 of 10.
 
 ### Changed (the interface, made consistent)
 
