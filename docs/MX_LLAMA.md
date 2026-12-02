@@ -70,11 +70,16 @@ installed `llama-server`:
 
 ```bash
 python scripts/session_bench.py run --model ~/models/model.gguf --out runs/session/switch \
-    --scenario switch --slots 2 --ctx 8192
+    --scenario switch --slots 2 --ctx 8192 --cache-ram-mib 0 \
+    --cache-idle-slots off --aux-every 0 --require-semantic-checks
 ```
 
 The harness starts one local server for the full run, pins each conversation to a slot, and checks
-`/apply-template`, `/completion`, and `/slots`. It records prompt-cache reuse (`cache_n`), newly processed
+`/apply-template`, `/completion`, and `/slots`. The default qualification mode disables the shared RAM-backed
+cross-slot prompt cache and idle-slot snapshots, but keeps same-slot request-level KV reuse enabled. This is
+intentional: upstream [issue #27148](https://github.com/ggml-org/llama.cpp/issues/27148) documents unrelated
+conversation state entering other slots under some multi-slot cache configurations. The harness records prompt-
+cache reuse (`cache_n`), newly processed
 prompt tokens (`prompt_n`), TTFT, decode timing, token IDs, and slot occupancy. Its two-slot results must
 be compared with solo A/B/A runs; aggregate throughput alone is not an acceptance criterion.
 
