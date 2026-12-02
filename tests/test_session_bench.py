@@ -1,0 +1,307 @@
+"""Deterministic tests for the persistent session benchmark harness."""
+from __future__ import annotations
+
+import importlib.util
+import json
+import shutil
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts" / "session_bench.py"
+spec = importlib.util.spec_from_file_location("session_bench", SCRIPT)
+bench = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = bench
+spec.loader.exec_module(bench)
+
+
+FAKE_SERVER = r'''#!/usr/bin/env python3
+import hashlib
+import json
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+args = sys.argv[1:]
+if "--help" in args:
+    print("""usage: fake-llama-server
+  -m, --model F
+  -c, --ctx-size N
+  -ngl, --n-gpu-layers N
+  --host HOST
+  --port PORT
+  -np, --parallel N
+  -cb, --cont-batching
+  --slots
+  --cache-prompt
+  --no-cache-prompt
+  --cache-reuse N
+  -cram, --cache-ram N
+  -kvu, --kv-unified
+  -no-kvu, --no-kv-unified
+  --cache-idle-slots
+  --no-cache-idle-slots
+  -ctk, --cache-type-k TYPE
+  -ctv, --cache-type-v TYPE
+""")
+    raise SystemExit(0)
+if "--version" in args:
+    print("fake-llama-server 1.0 test-build")
+    raise SystemExit(0)
+
+def arg_value(*names, default=None):
+    for i, value in enumerate(args[:-1]):
+        if value in names:
+            return args[i + 1]
+    return default
+
+port = int(arg_value("--port", default="8080"))
+slots_n = int(arg_value("-np", "--parallel", default="1"))
+ctx = int(arg_value("-c", "--ctx-size", default="4096"))
+slot_state = {i: "" for i in range(slots_n)}
+slot_processed = {i: 0 for i in range(slots_n)}
+lock = threading.Lock()
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *unused):
+        pass
+
+    def send_json(self, obj, status=200):
+        data = json.dumps(obj).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.path == "/health":
+            return self.send_json({"status": "ok"})
+        if self.path == "/slots":
+            with lock:
+                rows = [{"id": i, "n_ctx": ctx // slots_n, "is_processing": False,
+                         "n_prompt_tokens": len(slot_state[i].split()),
+                         "n_prompt_tokens_processed": slot_processed[i],
+                         "n_prompt_tokens_cache": 0} for i in range(slots_n)]
+            return self.send_json(rows)
+        return self.send_json({"error": "not found"}, 404)
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
+        if self.path == "/apply-template":
+            messages = body.get("messages", [])
+            prompt = "\n".join(f"{m.get('role')}: {m.get('content')}" for m in messages)
+            if not messages or messages[-1].get("role") != "assistant":
+                prompt += "\nassistant:"
+            return self.send_json({"prompt": prompt})
+        if self.path != "/completion":
+            return self.send_json({"error": "not found"}, 404)
+        prompt = body.get("prompt", "")
+        slot = int(body.get("id_slot", -1))
+        if slot < 0:
+            slot = 0
+        if slot >= slots_n:
+            return self.send_json({"error": "bad slot"}, 400)
+        with lock:
+            previous = slot_state[slot].split()
+            current = prompt.split()
+            common = 0
+            while common < min(len(previous), len(current)) and previous[common] == current[common]:
+                common += 1
+            prompt_n = max(0, len(current) - common)
+            slot_processed[slot] = common + prompt_n
+            has_amber = "Amber Heron" in prompt
+            has_cobalt = "Cobalt Finch" in prompt
+            if "What are the project codename and revision number?" in prompt:
+                answer = "Amber Heron, 17" if has_amber and not has_cobalt else (
+                    "Cobalt Finch, 29" if has_cobalt and not has_amber else "Amber Heron, 17; Cobalt Finch, 29")
+            elif "What is the project codename I asked you to remember?" in prompt:
+                answer = "Amber Heron" if has_amber and not has_cobalt else (
+                    "Cobalt Finch" if has_cobalt and not has_amber else "Amber Heron; Cobalt Finch")
+            else:
+                answer = "ACK"
+            output = " " + answer
+            slot_state[slot] = prompt + output
+        timing = {"cache_n": common, "prompt_n": prompt_n, "prompt_ms": 10.0,
+                  "predicted_n": 3, "predicted_ms": 20.0, "predicted_per_second": 150.0,
+                  "prompt_per_second": max(1.0, prompt_n * 100.0)}
+        if body.get("stream"):
+            token_id = int(hashlib.sha256((prompt + output).encode()).hexdigest()[:7], 16)
+            events = [
+                {"content": output, "tokens": [token_id]},
+                {"content": "", "tokens": [], "timings": timing, "id_slot": slot},
+            ]
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            for event in events:
+                self.wfile.write(("data: " + json.dumps(event) + "\n\n").encode())
+            self.wfile.write(b"data: [DONE]\n\n")
+            return
+        return self.send_json({"id_slot": slot, "timings": timing})
+
+ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
+'''
+
+
+@pytest.fixture
+def fake_server(tmp_path):
+    path = tmp_path / "fake-llama-server"
+    path.write_text(FAKE_SERVER, encoding="utf-8")
+    path.chmod(0o700)
+    return path
+
+
+@pytest.fixture
+def model_file(tmp_path):
+    path = tmp_path / "tiny.gguf"
+    path.write_bytes(b"fake model weights for identity testing\n")
+    return path
+
+
+@pytest.fixture
+def workload_file(tmp_path):
+    source = ROOT / "qa" / "session_workload.json"
+    path = tmp_path / "workload.json"
+    shutil.copyfile(source, path)
+    return path
+
+
+def run_bench(model, server, workload, out, *extra):
+    args = ["run", "--model", str(model), "--server", str(server), "--workload", str(workload),
+            "--out", str(out), "--ctx", "512", "--ngl", "0", "--max-tokens", "4",
+            "--request-timeout", "10", "--load-timeout", "10", *extra]
+    return bench.main(args)
+
+
+def event_log(out):
+    return [json.loads(line) for line in (out / "events.jsonl").read_text().splitlines()]
+
+
+def test_workload_rejects_duplicate_sessions(tmp_path):
+    value = {"schema": "omnicortex-session-workload/1", "system": "x",
+             "sessions": [{"id": "a", "turns": ["a", "b"]}, {"id": "a", "turns": ["c", "d"]}]}
+    path = tmp_path / "bad.json"
+    path.write_text(json.dumps(value))
+    with pytest.raises(bench.BenchError, match="unique"):
+        bench.load_workload(path)
+
+
+def test_extra_args_cannot_override_parallelism():
+    with pytest.raises(bench.BenchError, match="harness-controlled"):
+        bench.validate_extra_args(["--parallel=1"])
+
+
+def test_result_store_refuses_identity_mismatch_and_recovers_torn_tail(tmp_path):
+    identity = {"model": "a", "settings": {"slots": 2}}
+    store = bench.ResultStore(tmp_path, identity, resume=False)
+    store.append({"type": "request", "event_id": "request:a:0", "ok": False})
+    store.append({"type": "request", "event_id": "request:a:0", "ok": True, "token_ids": [1]})
+    assert store.success("request:a:0")["token_ids"] == [1]
+    with (tmp_path / "events.jsonl").open("ab") as f:
+        f.write(b'{"event_id":"torn"')
+    resumed = bench.ResultStore(tmp_path, identity, resume=True)
+    assert len(resumed.events) == 2
+    assert resumed.success("request:a:0")["token_ids"] == [1]
+    assert (tmp_path / "events.jsonl").read_bytes().endswith(b"\n")
+    with pytest.raises(bench.BenchError, match="identity differs"):
+        bench.ResultStore(tmp_path, {"model": "b"}, resume=True)
+
+
+def test_solo_switch_ab_a_correctness_cache_and_resume(fake_server, model_file, workload_file, tmp_path):
+    a1, b, a2 = (tmp_path / name for name in ("a1", "b", "a2"))
+    assert run_bench(model_file, fake_server, workload_file, a1, "--scenario", "solo", "--slots", "1") == 0
+    assert run_bench(model_file, fake_server, workload_file, b, "--scenario", "switch", "--slots", "2") == 0
+    assert run_bench(model_file, fake_server, workload_file, a2, "--scenario", "solo", "--slots", "1") == 0
+
+    events = event_log(b)
+    requests = {e["event_id"]: e for e in events if e.get("type") == "request"}
+    assert requests["request:amber:1"]["actual_slot"] == 0
+    assert requests["request:cobalt:1"]["actual_slot"] == 1
+    assert requests["request:cobalt:1"]["cache_n"] > 0
+    assert any(e.get("type") == "slot_snapshot" and e.get("ok") for e in events)
+
+    comparison = bench.compare_runs(str(a1), str(b), str(a2), str(tmp_path / "comparison"))
+    assert comparison["correctness"]["verdict"] == "pass"
+    assert comparison["correctness"]["solo_a1_a2_token_parity"] is True
+    assert comparison["correctness"]["candidate_vs_solo_token_parity"] is True
+    assert comparison["slot_context_capacity"] == {"0": 256, "1": 256}
+    assert comparison["kv_capacity_estimate"]["status"] in ("estimated", "unavailable")
+
+    # Simulate an interruption after all turns except the final one; a restart must
+    # prefill the exact transcript into the pinned slot before continuing it.
+    lines = (b / "events.jsonl").read_text().splitlines()
+    kept = [line for line in lines if json.loads(line).get("event_id") not in {
+        "request:cobalt:3", "slots:request:cobalt:3:before", "slots:request:cobalt:3:after"}]
+    kept.append(json.dumps({"type": "request", "event_id": "request:cobalt:3", "ok": False,
+                            "session_id": "cobalt", "turn_index": 3, "t": 0, "error": "simulated interruption"}))
+    (b / "events.jsonl").write_text("\n".join(kept) + "\n")
+    assert run_bench(model_file, fake_server, workload_file, b, "--scenario", "switch", "--slots", "2", "--resume") == 0
+    resumed_events = event_log(b)
+    assert any(e.get("type") == "restore" and e.get("session_id") == "cobalt" and e.get("ok") for e in resumed_events)
+    assert any(e.get("event_id") == "request:cobalt:3" and e.get("ok") for e in resumed_events)
+    resumed_summary = json.loads((b / "summary.json").read_text())
+    assert resumed_summary["requests_failed"] == 0
+    assert resumed_summary["request_attempt_failures"] == 1
+    assert resumed_summary["slot_prompt_token_high_water"]
+    assert resumed_summary["slot_prompt_processed_high_water"]
+
+    # A/B/A comparisons must not mix measurements produced by different harness revisions.
+    manifest_path = b / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["identity"]["harness"]["sha256"] = "different-harness"
+    manifest_path.write_text(json.dumps(manifest))
+    with pytest.raises(bench.BenchError, match="harness mismatch"):
+        bench.compare_runs(str(a1), str(b), str(a2))
+
+
+def test_concurrent_mode_requires_two_slots(fake_server, model_file, workload_file, tmp_path):
+    with pytest.raises(SystemExit):
+        bench.parse_args(["run", "--model", str(model_file), "--out", str(tmp_path / "bad"),
+                          "--scenario", "concurrent", "--slots", "1"])
+
+
+def test_cli_supports_run_prefix_and_compare(fake_server, model_file, workload_file, tmp_path):
+    args = bench.parse_args(["run", "--model", str(model_file), "--out", str(tmp_path / "out"),
+                             "--scenario", "solo", "--slots", "1"])
+    assert args.command == "run"
+    compare = bench.parse_args(["compare", "--a1", "one", "--b", "two", "--a2", "three"])
+    assert compare.command == "compare" and compare.a1 == "one"
+
+
+def test_concurrent_requests_use_distinct_slots_and_record_batches(fake_server, model_file, workload_file, tmp_path):
+    out = tmp_path / "concurrent"
+    assert run_bench(model_file, fake_server, workload_file, out,
+                     "--scenario", "concurrent", "--slots", "2") == 0
+    events = event_log(out)
+    requests = [e for e in events if e.get("type") == "request" and e.get("kind") == "session"]
+    assert len(requests) == 8
+    assert {e["session_id"]: e["actual_slot"] for e in requests if e["turn_index"] == 0} == {
+        "amber": 0, "cobalt": 1}
+    batches = [e for e in events if e.get("type") == "batch" and e.get("ok")]
+    assert len(batches) == 4
+    assert all(set(e["sessions"]) == {"amber", "cobalt"} and e["aggregate_tps"] > 0 for e in batches)
+    assert sum(1 for e in events if e.get("type") == "request" and e.get("kind") == "auxiliary") == 3
+    a1, a2 = tmp_path / "solo-a1", tmp_path / "solo-a2"
+    assert run_bench(model_file, fake_server, workload_file, a1, "--scenario", "solo", "--slots", "1") == 0
+    assert run_bench(model_file, fake_server, workload_file, a2, "--scenario", "solo", "--slots", "1") == 0
+    comparison = bench.compare_runs(str(a1), str(out), str(a2))
+    assert comparison["correctness"]["verdict"] == "pass"
+    assert comparison["throughput"]["candidate_concurrent_batch_aggregate_tps"] > 0
+
+
+def test_slot_kv_capacity_uses_existing_architecture_formula(monkeypatch, tmp_path):
+    import types
+    fake_budget = types.SimpleNamespace(
+        read_gguf_shape=lambda path: {"arch": "fixture", "n_layers": 2, "n_kv_head": 4,
+                                     "head_dim_k": 8, "head_dim_v": 8},
+        kv_cache_bytes=lambda shape, ctx, cache_k, cache_v: ctx * 1024,
+    )
+    monkeypatch.setitem(sys.modules, "vram_budget", fake_budget)
+    result = bench.estimate_slot_kv_capacity(tmp_path / "fixture.gguf", {"0": 512, "1": 256}, "f16", "f16")
+    assert result["status"] == "estimated"
+    assert result["bytes_per_token_all_layers"] == 1024
+    assert result["bytes_per_slot_capacity"] == {"0": 512 * 1024, "1": 256 * 1024}
+    assert result["total_bytes"] == 768 * 1024
