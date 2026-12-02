@@ -354,7 +354,7 @@ def test_snapshot_resume_rejects_corrupt_committed_snapshot(fake_server, model_f
     kept.append(json.dumps({"type": "request", "event_id": "request:cobalt:3", "ok": False,
                             "session_id": "cobalt", "turn_index": 3, "t": 0,
                             "error": "simulated interruption"}))
-    (out / "events.jsonl").write_text("\\n".join(kept) + "\\n")
+    (out / "events.jsonl").write_text("\n".join(kept) + "\n")
 
     with pytest.raises(bench.BenchError, match="SHA-256 mismatch"):
         run_bench(model_file, fake_server, workload_file, out,
