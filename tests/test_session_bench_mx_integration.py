@@ -214,7 +214,7 @@ def test_pinned_mx_cpu_slot_snapshot_survives_process_restart_with_token_parity(
     if EXPECT_GPU:
         for run_dir in (control_dir, resumed_dir):
             server_log = (run_dir / "server.log").read_text(encoding="utf-8", errors="replace")
-            assert re.search(r"offloaded\\s+[1-9]\\d*/\\d+\\s+layers to GPU", server_log, re.IGNORECASE), (
+            assert re.search(r"offloaded\s+[1-9]\d*/\d+\s+layers to GPU", server_log, re.IGNORECASE), (
                 f"GPU was listed but no model layers were confirmed offloaded in {run_dir / 'server.log'}"
             )
         gpu_offload_verified = True
@@ -243,4 +243,4 @@ def test_pinned_mx_cpu_slot_snapshot_survives_process_restart_with_token_parity(
             "committed_snapshots": len(saved_by_session_turn),
             "token_id_parity_verified": True,
         }
-        report_path.write_text(json.dumps(result, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+        report_path.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
