@@ -220,6 +220,14 @@ def run(a) -> dict:
         parts[label] = (summary, mods)
         known |= set(mods)
     ev = digest(parts, a.budget)
+    provenance = {}
+    if a.provenance:
+        try:
+            provenance = json.loads(Path(a.provenance).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise SystemExit(f"could not read run provenance {a.provenance}: {exc}") from exc
+        if not isinstance(provenance, dict):
+            raise SystemExit("run provenance must be a JSON object")
     import testqa as tq
     _, url, model = tq.parse_endpoint(a.endpoint)
     opts = SimpleNamespace(temperature=0.0, max_tokens=a.max_tokens, api_key="", request_timeout=a.timeout)
@@ -249,7 +257,7 @@ def run(a) -> dict:
     rep = {"schema": "omnicortex-re-describe/1", "time": time.strftime("%Y-%m-%dT%H:%M:%S"), "target": meta.get("target"),
            "target_commit": meta.get("target_commit"), "target_created": created, "model": model,
            "model_released": released, "digest_chars": len(ev), "files_found": len(known), "summary": by,
-           "rows": rows}
+           "provenance": provenance, "rows": rows}
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "digest.txt").write_text(ev)
@@ -266,6 +274,13 @@ def markdown(rep: dict, qs: list[dict]) -> str:
     for mode, s in rep["summary"].items():
         L.append(f"| {mode} | {s['right']} of {s['questions']} | {s['mean_score']:.2f} | {s['declined']} | "
                  f"{s['made_up_files']} | {s['errors']} |")
+    provenance = rep.get("provenance") or {}
+    if provenance:
+        L += ["", "## Run provenance", "", "| Field | Value |", "|---|---|"]
+        for key, value in sorted(provenance.items()):
+            rendered = json.dumps(value, sort_keys=True, ensure_ascii=False)
+            rendered = rendered.replace("|", "\\|").replace("\\n", " ")
+            L.append(f"| {key} | {rendered} |")
     L += ["", "| Question | " + " | ".join(rep["summary"]) + " |", "|---|" + "---|" * len(rep["summary"])]
     for q in qs:
         cells = []
@@ -292,6 +307,7 @@ def main(argv=None) -> int:
     r.add_argument("--max-tokens", type=int, default=256)
     r.add_argument("--timeout", type=float, default=600)
     r.add_argument("--target-created", help="ISO date the target was created (overrides the questions file)")
+    r.add_argument("--provenance", help="JSON file with immutable model, engine, REA, target and runner identities")
     r.add_argument("--allow-older", action="store_true", help="run even if the target isn't newer than the model")
     r.add_argument("--min-right", type=int, help="fail (exit 1) if fewer questions are right with the evidence")
     r.add_argument("--out", required=True)
