@@ -67,6 +67,22 @@ def _integration_skip_reason(
 INTEGRATION_SKIP_REASON = _integration_skip_reason(EXPECT_GPU, MX_ROOT, MX_SERVER, CONVERTER)
 
 
+def _mx_server_path_error(mx_root: Path | None, mx_server: Path | None) -> str | None:
+    """Require the executed server binary to belong to the revision-checked checkout."""
+    if mx_root is None:
+        return "OC_MX_LLAMA must identify the pinned mx-llama.cpp checkout"
+    expected = (mx_root / "build" / "bin" / "llama-server").resolve()
+    if mx_server is None:
+        return f"OC_MX_LLAMA_SERVER must identify {expected}"
+    actual = mx_server.expanduser().resolve()
+    if actual != expected:
+        return (
+            f"OC_MX_LLAMA_SERVER resolves to {actual}, but the pinned checkout server is {expected}; "
+            "the qualification must execute the binary from the revision-checked checkout"
+        )
+    return None
+
+
 def _gpu_qualification_errors(
     expect_gpu: bool,
     ngl: int,
@@ -108,6 +124,26 @@ def test_gpu_qualification_switch_requires_exact_boolean_value():
     for invalid in ("", " ", "true", "yes", "on", "2"):
         with pytest.raises(RuntimeError, match="OC_MX_EXPECT_GPU must be exactly"):
             _parse_expect_gpu(invalid)
+
+
+def test_mx_server_binary_must_belong_to_revision_checked_checkout(tmp_path):
+    mx_root = tmp_path / "mx-llama.cpp"
+    expected = mx_root / "build" / "bin" / "llama-server"
+    expected.parent.mkdir(parents=True)
+    expected.write_text("#!/bin/sh\\n", encoding="utf-8")
+    assert _mx_server_path_error(mx_root, expected) is None
+
+    unrelated_server = tmp_path / "other" / "llama-server"
+    unrelated_server.parent.mkdir()
+    unrelated_server.write_text("#!/bin/sh\\n", encoding="utf-8")
+    error = _mx_server_path_error(mx_root, unrelated_server)
+    assert error is not None
+    assert "revision-checked checkout" in error
+
+
+def test_mx_server_path_requires_pinned_checkout_and_server():
+    assert _mx_server_path_error(None, None) is not None
+    assert _mx_server_path_error(Path("/mx"), None) is not None
 
 
 def test_gpu_qualification_is_not_skipped_when_build_configuration_is_missing():
@@ -223,6 +259,8 @@ def test_pinned_mx_cpu_slot_snapshot_survives_process_restart_with_token_parity(
     assert CONVERTER is not None and CONVERTER.is_file(), (
         f"GPU/CPU qualification requires the mx GGUF converter at {CONVERTER}"
     )
+    server_path_error = _mx_server_path_error(MX_ROOT, MX_SERVER)
+    assert server_path_error is None, server_path_error
     revision = subprocess.run(
         ["git", "-C", str(MX_ROOT), "rev-parse", "HEAD"],
         check=True, capture_output=True, text=True,
