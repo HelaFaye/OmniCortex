@@ -1471,6 +1471,11 @@ def _load_ledger(directory: str) -> tuple[dict, dict, list[dict], Path, dict | N
     summary = read_json(root / "summary.json")
     if manifest.get("protocol") != PROTOCOL or summary.get("protocol") != PROTOCOL:
         raise BenchError(f"{root} is not a {PROTOCOL} run")
+    manifest_identity = manifest.get("identity")
+    manifest_identity_sha = manifest.get("identity_sha256")
+    if (not isinstance(manifest_identity, dict) or not isinstance(manifest_identity_sha, str)
+            or sha256_bytes(canonical_json(manifest_identity)) != manifest_identity_sha):
+        raise BenchError(f"{root} manifest identity hash mismatch")
     events_path = root / "events.jsonl"
     try:
         lines = events_path.read_text(encoding="utf-8").splitlines()
@@ -1551,7 +1556,8 @@ def _aggregate_ledgers(ledgers: list[tuple[dict, dict, list[dict], Path, dict | 
                     )
                 duplicate_records += 1
                 if event_type == "request":
-                    duplicate_request_keys.add((run_id, event_id))
+                    if event.get("kind") != "auxiliary":
+                        duplicate_request_keys.add((run_id, event_id))
                 elif event_type == "preload":
                     duplicate_preload_ids.add((run_id, event_id))
                 elif event_type == "restore":
