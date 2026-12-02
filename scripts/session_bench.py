@@ -665,7 +665,7 @@ def _summary_markdown(summary: dict) -> str:
         f"| Unweighted restore wall-time mean | {preload.get('unweighted_mean_snapshot_restore_elapsed_ms')} ms |",
         f"| Resumed invocations | {preload.get('resume_invocations', 0)} |",
         f"| Deduplicated event records | {preload.get('deduplicated_event_records', 0)} |",
-        "", inference.get("rate_interpretation", ""), "", preload.get("note", ""), "",
+        "", perf.get("rate_interpretation", ""), "", preload.get("note", ""), "",
     ]
     return "\n".join(lines)
 
