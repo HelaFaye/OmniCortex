@@ -333,6 +333,7 @@ def test_solo_switch_ab_a_correctness_cache_and_resume(fake_server, model_file, 
     manifest_path = b / "manifest.json"
     manifest = json.loads(manifest_path.read_text())
     manifest["identity"]["harness"]["sha256"] = "different-harness"
+    manifest["identity_sha256"] = bench.sha256_bytes(bench.canonical_json(manifest["identity"]))
     manifest_path.write_text(json.dumps(manifest))
     with pytest.raises(bench.BenchError, match="harness mismatch"):
         bench.compare_runs(str(a1), str(b), str(a2))
