@@ -189,9 +189,11 @@ def test_workload_rejects_duplicate_sessions(tmp_path):
         bench.load_workload(path)
 
 
-def test_extra_args_cannot_override_parallelism():
+def test_extra_args_cannot_override_parallelism_or_log_credentials():
     with pytest.raises(bench.BenchError, match="harness-controlled"):
         bench.validate_extra_args(["--parallel=1"])
+    with pytest.raises(bench.BenchError, match="credential-like"):
+        bench.validate_extra_args(["--api-key", "do-not-log-this"])
 
 
 def test_result_store_refuses_identity_mismatch_and_recovers_torn_tail(tmp_path):
