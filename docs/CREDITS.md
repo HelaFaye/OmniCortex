@@ -184,3 +184,19 @@ What [FEATURES.md](FEATURES.md) implements, and where it departs from these work
 Each project keeps its own licence. Using its models, datasets or outputs
 is subject to that licence, and the same goes for the model weights you
 load into OmniCortex.
+
+## Inference runtimes and GFX906 methodology
+
+These projects were reviewed as design and measurement references for the gfx906 inference qualification work. Their engines and kernels are not included in OmniCortex unless a separate code-level attribution is added.
+
+| Project / contributors | Used for |
+|---|---|
+| [Strata](https://github.com/Niko1221/Strata) (Niko1221 and contributors); [PR #559](https://github.com/Niko1221/Strata/pull/559) by blange48, with follow-up contributions from crazyaimachine | Batch-slot and per-session-state design, batched decode windows, conversation handoff and exactness-test structure. PR #559 is closed and unmerged; it is cited as a design reference, not as merged upstream code. |
+| [Strata-gfx906-Gemini](https://github.com/QPhuGit/Strata-gfx906-Gemini/tree/gfx906-opt-0.2.23), optimization authors Gemini Argon and Neon | gfx906-specific validation methodology and documentation for session/batch behavior. No Gemini kernel implementation is claimed as part of OmniCortex. |
+| [Harrison Boyd / hboyd2003](https://github.com/hboyd2003/Strata/tree/perf/gfx906-pf-rocblas-h16) | gfx906 A/B testing methodology and negative-result tracking, including the workload-specific result that `max-ilp` regressed one tested configuration. |
+| [rpcribari/Strata](https://github.com/rpcribari/Strata/tree/rp-graft-0214) | ROCm 10.1 / Clang 24 reproducible gfx906 build recipe used as a compiler-toolchain comparison reference; its reported throughput is not an OmniCortex result. |
+| [mixa3607/ML-gfx906](https://github.com/mixa3607/ML-gfx906) | gfx906-enabled ROCm toolchain builds and reproducible compiler-flag configuration. |
+| [exabit-io/llama.cpp-gfx906-tuning](https://github.com/exabit-io/llama.cpp-gfx906-tuning/blob/main/reports/2026-11-14-rocm-10.1.md) | LLVM 23/24 code-generation investigation on gfx906, including the machine-LICM register-pressure regression and its upstream fix. Used to guide compiler-version qualification, not to promote a compiler flag. |
+| [Strata-HotRod](https://github.com/sangharshadhyeta/Strata-HotRod/tree/upstream-dsv41) | Model-specific KV/VRAM accounting and request telemetry examples reviewed for the risks and observability requirements of multi-session serving. |
+| [gfx906-quartz](https://github.com/iacopPBK/gfx906-quartz/tree/main) by iacopPBK | Architecture-state snapshot and chunked-prefill design in `quartz/core/prefix_cache.h` (commit [`73fc788`](https://github.com/iacopPBK/gfx906-quartz/commit/73fc7881a8162f1016b7bca95c012c87155f8c18)), plus HIP graph and peer-transport test ideas. The inspected implementation is a prefix/state snapshot cache; it is not evidence of a shipped multi-session batched-decode implementation. |
+
