@@ -33,14 +33,46 @@ MX_SERVER = Path(os.environ.get("OC_MX_LLAMA_SERVER", "")).expanduser().resolve(
     "OC_MX_LLAMA_SERVER") else (MX_ROOT / "build" / "bin" / "llama-server" if MX_ROOT else None)
 CONVERTER = MX_ROOT / "convert_hf_to_gguf.py" if MX_ROOT else None
 
-pytestmark = pytest.mark.skipif(
-    MX_ROOT is None or MX_SERVER is None or CONVERTER is None
-    or not MX_SERVER.is_file() or not CONVERTER.is_file(),
-    reason="set OC_MX_LLAMA and OC_MX_LLAMA_SERVER to the pinned mx-llama.cpp CPU build",
-)
+def _integration_skip_reason(
+    expect_gpu: bool,
+    mx_root: Path | None,
+    mx_server: Path | None,
+    converter: Path | None,
+) -> str | None:
+    """Skip an optional CPU integration, but never skip an explicitly required GPU gate."""
+    if expect_gpu:
+        return None
+    configured = (
+        mx_root is not None and mx_root.is_dir()
+        and mx_server is not None and mx_server.is_file()
+        and converter is not None and converter.is_file()
+    )
+    if not configured:
+        return "set OC_MX_LLAMA and OC_MX_LLAMA_SERVER to the pinned mx-llama.cpp build"
+    return None
+
+
+INTEGRATION_SKIP_REASON = _integration_skip_reason(EXPECT_GPU, MX_ROOT, MX_SERVER, CONVERTER)
+
 
 sys.path.insert(0, str(ROOT / "tests"))
 import tiny_models  # noqa: E402
+
+
+def test_gpu_qualification_is_not_skipped_when_build_configuration_is_missing():
+    assert _integration_skip_reason(True, None, None, None) is None
+
+
+def test_optional_cpu_integration_skips_when_build_configuration_is_missing():
+    assert _integration_skip_reason(False, None, None, None) is not None
+
+
+def test_configured_cpu_integration_is_not_skipped(tmp_path):
+    server = tmp_path / "llama-server"
+    converter = tmp_path / "convert_hf_to_gguf.py"
+    server.write_text("#!/bin/sh\\n")
+    converter.write_text("# converter fixture\\n")
+    assert _integration_skip_reason(False, tmp_path, server, converter) is None
 
 
 def _optional_command_output(command: list[str]) -> str | None:
@@ -107,8 +139,21 @@ def _assert_stable_distinct_session_slots(requests: dict[str, dict]) -> dict[str
     return slots
 
 
+@pytest.mark.skipif(
+    INTEGRATION_SKIP_REASON is not None,
+    reason=INTEGRATION_SKIP_REASON or "optional pinned mx CPU integration is not configured",
+)
 def test_pinned_mx_cpu_slot_snapshot_survives_process_restart_with_token_parity(tmp_path):
-    assert MX_ROOT is not None and MX_SERVER is not None and CONVERTER is not None
+    assert MX_ROOT is not None and MX_ROOT.is_dir(), (
+        "GPU/CPU qualification requires OC_MX_LLAMA to point to the pinned mx-llama.cpp checkout"
+    )
+    assert MX_SERVER is not None and MX_SERVER.is_file(), (
+        "GPU/CPU qualification requires OC_MX_LLAMA_SERVER to point to an executable llama-server"
+    )
+    assert os.access(MX_SERVER, os.X_OK), f"llama-server is not executable: {MX_SERVER}"
+    assert CONVERTER is not None and CONVERTER.is_file(), (
+        f"GPU/CPU qualification requires the mx GGUF converter at {CONVERTER}"
+    )
     revision = subprocess.run(
         ["git", "-C", str(MX_ROOT), "rev-parse", "HEAD"],
         check=True, capture_output=True, text=True,
