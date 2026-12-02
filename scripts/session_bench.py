@@ -546,10 +546,12 @@ def _preload_accounting(events: list[dict], deduplicated_event_records: int = 0)
     resume_invocations = 0
     for rows in preload_by_run.values():
         flagged = [e for e in rows if isinstance(e.get("resumed"), bool)]
-        if flagged:
-            resume_invocations += sum(1 for e in flagged if e["resumed"])
-        else:
-            resume_invocations += max(0, len(rows) - 1)
+        legacy = [e for e in rows if not isinstance(e.get("resumed"), bool)]
+        # Older ledgers have no resumed flag: the first physical start is the initial
+        # preload and each additional legacy start is a resume. Mixed ledgers may
+        # contain both legacy starts and explicit new-format starts.
+        resume_invocations += sum(1 for e in flagged if e["resumed"])
+        resume_invocations += max(0, len(legacy) - 1)
 
     successful_requests = [e for e in _latest_request_events(events)
                            if e.get("ok") and e.get("kind") != "auxiliary"]
