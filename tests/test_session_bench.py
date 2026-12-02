@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -400,6 +401,12 @@ def test_cli_supports_run_prefix_and_compare(fake_server, model_file, workload_f
     snapshot_args = bench.parse_args(["run", "--model", str(model_file), "--out", str(tmp_path / "snapshot"),
                                       "--scenario", "solo", "--slots", "1", "--snapshot-resume"])
     assert snapshot_args.snapshot_resume is True
+    slice_args = bench.parse_args(["run", "--model", str(model_file), "--out", str(tmp_path / "slice"),
+                                   "--scenario", "solo", "--slots", "1", "--max-new-requests", "2"])
+    assert slice_args.max_new_requests == 2
+    with pytest.raises(SystemExit):
+        bench.parse_args(["run", "--model", str(model_file), "--out", str(tmp_path / "bad-slice"),
+                          "--scenario", "solo", "--slots", "1", "--max-new-requests", "0"])
     compare = bench.parse_args(["compare", "--a1", "one", "--b", "two", "--a2", "three"])
     assert compare.command == "compare" and compare.a1 == "one"
 
@@ -435,6 +442,106 @@ def test_concurrent_requests_use_distinct_slots_and_record_batches(fake_server, 
     assert comparison["throughput"]["candidate_concurrent_batch_aggregate_tps"] > 0
     assert comparison["candidate_concurrent_batch_coverage"] == "4/4"
     assert comparison["candidate_concurrent_batch_count"] == 4
+
+
+
+def _run_sliced_to_completion(model_file, fake_server, workload_file, out, scenario, slots,
+                              max_per_slice, max_attempts=16):
+    options = [
+        "--scenario", scenario, "--slots", str(slots), "--snapshot-resume",
+        "--max-new-requests", "1",
+    ]
+    invocation_summaries = []
+    for invocation in range(max_attempts):
+        resume_args = ["--resume"] if invocation else []
+        result = run_bench(model_file, fake_server, workload_file, out, *options, *resume_args)
+        assert result == 0
+        summary = json.loads((out / "summary.json").read_text())
+        assert summary["requests_failed"] == 0
+        slice_info = summary["slice"]
+        assert 0 < slice_info["newly_completed_requests"] <= max_per_slice
+        invocation_summaries.append({
+            "invocation": invocation + 1,
+            "newly_completed_requests": slice_info["newly_completed_requests"],
+            "complete": summary["complete"],
+            "paused": slice_info["paused"],
+        })
+        if summary["complete"]:
+            assert slice_info["paused"] is False
+            break
+        assert slice_info["paused"] is True
+    else:
+        pytest.fail(f"{scenario} benchmark did not complete within {max_attempts} bounded invocations")
+
+    events = event_log(out)
+    requests = [e for e in events if e.get("type") == "request" and e.get("kind") == "session"]
+    successful = [e for e in requests if e.get("ok")]
+    expected_ids = {
+        f"request:{session_id}:{turn_index}"
+        for session_id in ("amber", "cobalt")
+        for turn_index in range(4)
+    }
+    successful_ids = [e["event_id"] for e in successful]
+    assert set(successful_ids) == expected_ids
+    assert len(successful_ids) == len(set(successful_ids)) == 8
+    assert all(e.get("snapshot", {}).get("sha256") for e in successful)
+    preloads = [e for e in events if e.get("type") == "preload" and e.get("kind") == "server_model"]
+    assert len(preloads) == len(invocation_summaries)
+    assert len({e["event_id"] for e in preloads}) == len(preloads)
+    assert all(e.get("ok") and e.get("elapsed_ms", -1) >= 0 for e in preloads)
+    restores = [e for e in events if e.get("type") == "restore"]
+    assert all(e.get("ok") and e.get("mode") == "exact_snapshot" for e in restores)
+    summary = json.loads((out / "summary.json").read_text())
+    assert summary["complete"] is True
+    assert summary["requests_completed"] == 8
+    assert summary["concurrent_batch_coverage"] == ("4/4" if scenario == "concurrent" else None)
+    assert summary["preload_accounting"]["server_model_preload_attempts"] == len(invocation_summaries)
+    assert summary["preload_accounting"]["server_model_preload_successes"] == len(invocation_summaries)
+    assert summary["preload_accounting"]["snapshot_restore_attempts"] == len(restores)
+    assert summary["preload_accounting"]["snapshot_restore_successes"] == len(restores)
+    assert summary["preload_accounting"]["snapshot_restore_failures"] == 0
+    assert summary["preload_accounting"]["unique_scored_requests"] == 8
+    assert summary["preload_accounting"]["note"] == (
+        "Preload time is reported separately and is not counted again in per-request "
+        "or per-batch performance metrics."
+    )
+    (out / "slice-controller.json").write_text(json.dumps({
+        "scenario": scenario,
+        "max_new_requests_per_invocation": 1,
+        "max_attempts": max_attempts,
+        "invocations": invocation_summaries,
+        "complete": True,
+        "unique_scored_request_count": len(successful_ids),
+        "server_model_preload_count": len(preloads),
+        "snapshot_restore_count": len(restores),
+    }, indent=2) + "\n")
+    return summary
+
+
+def test_repeated_resume_slices_all_scenarios_and_solo_ab_a(fake_server, model_file, workload_file, tmp_path):
+    artifact_root = Path(os.environ.get("OC_SESSION_BENCH_ARTIFACT_DIR", tmp_path / "session-bench-artifacts"))
+    out_root = artifact_root / "repeated-resume"
+    out_root.mkdir(parents=True, exist_ok=True)
+    a1 = out_root / "solo-a1"
+    switch = out_root / "switch"
+    a2 = out_root / "solo-a2"
+    concurrent = out_root / "concurrent"
+
+    _run_sliced_to_completion(model_file, fake_server, workload_file, a1, "solo", 1, 1)
+    switch_summary = _run_sliced_to_completion(model_file, fake_server, workload_file, switch, "switch", 2, 1)
+    _run_sliced_to_completion(model_file, fake_server, workload_file, a2, "solo", 1, 1)
+
+    comparison = bench.compare_runs(
+        str(a1), str(switch), str(a2), str(out_root / "comparison-switch"))
+    assert comparison["correctness"]["verdict"] == "pass"
+    assert comparison["correctness"]["solo_a1_a2_token_parity"] is True
+    assert comparison["correctness"]["candidate_vs_solo_token_parity"] is True
+    assert switch_summary["requests_completed"] == 8
+
+    concurrent_summary = _run_sliced_to_completion(
+        model_file, fake_server, workload_file, concurrent, "concurrent", 2, 2)
+    assert concurrent_summary["concurrent_batch_coverage"] == "4/4"
+    assert len(concurrent_summary["concurrent_batches"]) == 4
 
 
 def test_slot_kv_capacity_uses_existing_architecture_formula(monkeypatch, tmp_path):

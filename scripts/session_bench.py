@@ -515,6 +515,8 @@ class SessionRunner:
         self.session_slots = {s["id"]: min(i, args.slots - 1) for i, s in enumerate(self.sessions)}
         self.restore_done: set[str] = set()
         self.snapshot_dir = self.store.out / "slot-snapshots"
+        self.newly_completed_requests = 0
+        self.slice_paused = False
         self.started = time.monotonic()
         self._rebuild_histories()
 
@@ -652,9 +654,11 @@ class SessionRunner:
     def _restore(self, sid: str, user_text: str) -> None:
         """Restore a committed engine snapshot, or explicitly use legacy transcript replay."""
         slot = self.session_slots[sid]
-        event_id = f"restore:{sid}:{len(self.histories[sid])}"
+        event_id = f"restore:{sid}:{os.getpid()}:{time.time_ns()}"
         mode = "exact_snapshot" if self.args.snapshot_resume else "transcript_replay"
         snapshot = None
+        started_unix = time.time()
+        started_mono = time.monotonic()
         try:
             if self.args.snapshot_resume:
                 snapshot, last_turn = self._snapshot_metadata_for_restore(sid)
@@ -674,7 +678,10 @@ class SessionRunner:
                     "snapshot_id": snapshot["snapshot_id"], "snapshot_sha256": snapshot["sha256"],
                     "snapshot_bytes": result["n_read"], "restored_tokens": result["n_restored"],
                     "restore_ms": round(float(restore_ms), 3), "source_turn_index": last_turn,
-                    "identity_sha256": self.store.manifest["identity_sha256"], "t": time.time(), "ok": True,
+                    "identity_sha256": self.store.manifest["identity_sha256"],
+                    "started_unix": started_unix, "completed_unix": time.time(),
+                    "elapsed_ms": round((time.monotonic() - started_mono) * 1000, 3),
+                    "t": time.time(), "ok": True,
                 }
             else:
                 history = self.histories[sid] + [{"role": "user", "content": user_text}]
@@ -688,6 +695,8 @@ class SessionRunner:
                     "session_id": sid, "requested_slot": slot, "actual_slot": result.get("id_slot"),
                     "prompt_n": timing.get("prompt_n"), "cache_n": timing.get("cache_n", 0),
                     "prompt_chars": len(prompt), "prompt_sha256": sha256_bytes(prompt.encode("utf-8")),
+                    "started_unix": started_unix, "completed_unix": time.time(),
+                    "elapsed_ms": round((time.monotonic() - started_mono) * 1000, 3),
                     "t": time.time(), "ok": True,
                 }
             if event["actual_slot"] != slot:
@@ -698,6 +707,8 @@ class SessionRunner:
             self.store.append({
                 "type": "restore", "event_id": event_id, "mode": mode, "session_id": sid,
                 "requested_slot": slot, "snapshot_id": snapshot.get("snapshot_id") if snapshot else None,
+                "started_unix": started_unix, "completed_unix": time.time(),
+                "elapsed_ms": round((time.monotonic() - started_mono) * 1000, 3),
                 "t": time.time(), "ok": False, "error": f"{type(exc).__name__}: {exc}"[:1200],
             })
             raise
@@ -749,6 +760,8 @@ class SessionRunner:
                                "t": time.time(), "ok": False, "error": f"{type(exc).__name__}: {exc}"[:1200]})
             raise
         self.store.append(event)
+        if kind == "session":
+            self.newly_completed_requests += 1
         self._slot_snapshot(event_id, "after")
         self.histories[sid].extend([
             {"role": "user", "content": user_text},
@@ -798,6 +811,13 @@ class SessionRunner:
         self._slot_snapshot(event_id, "after")
         return event
 
+    def _slice_limit_reached(self) -> bool:
+        limit = self.args.max_new_requests
+        if limit is not None and self.newly_completed_requests >= limit:
+            self.slice_paused = True
+            return True
+        return False
+
     def run_solo(self) -> None:
         if self.args.slots != 1:
             raise BenchError("scenario=solo requires --slots 1")
@@ -810,6 +830,8 @@ class SessionRunner:
                 if self.args.resume and sid not in self.restore_done and len(self.histories[sid]) > 1:
                     self._restore(sid, user_text)
                 self._request(event_id, sid, turn_index, user_text, 0)
+                if self._slice_limit_reached():
+                    return
 
     def run_switch(self) -> None:
         max_turns = max(len(s["turns"]) for s in self.sessions)
@@ -825,6 +847,8 @@ class SessionRunner:
                 if self.args.resume and sid not in self.restore_done and len(self.histories[sid]) > 1:
                     self._restore(sid, session["turns"][turn_index])
                 self._request(event_id, sid, turn_index, session["turns"][turn_index], self.session_slots[sid])
+                if self._slice_limit_reached():
+                    return
             if turn_index + 1 < max_turns and self.workload.get("auxiliary") and self.args.aux_every > 0:
                 if (turn_index + 1) % self.args.aux_every == 0:
                     aux = self.workload["auxiliary"][aux_index % len(self.workload["auxiliary"])]
@@ -876,6 +900,10 @@ class SessionRunner:
                         "t": time.time(), "ok": True,
                     }
                     self.store.append(batch_event)
+            # Concurrent slices stop only after a whole cohort and its batch event
+            # have committed; a two-request batch may exceed the budget by one.
+            if self._slice_limit_reached():
+                return
             if (turn_index + 1 < max_turns and self.workload.get("auxiliary") and self.args.aux_every > 0
                     and (turn_index + 1) % self.args.aux_every == 0):
                 aux = self.workload["auxiliary"][aux_index % len(self.workload["auxiliary"])]
@@ -959,6 +987,13 @@ class SessionRunner:
             if event.get("type") == "batch":
                 latest_batches[event["event_id"]] = event
         batches = [e for e in latest_batches.values() if e.get("ok")]
+        complete = all(
+            self.store.success(f"request:{session['id']}:{index}")
+            for session in self.sessions for index in range(len(session["turns"]))
+        )
+        preload_events = [e for e in self.store.events if e.get("type") == "preload"
+                          and e.get("kind") == "server_model"]
+        restore_events = [e for e in self.store.events if e.get("type") == "restore"]
         return {
             "protocol": PROTOCOL, "scenario": self.args.scenario, "slots": self.args.slots,
             "requests_completed": len(session_requests), "auxiliary_requests_completed": sum(1 for e in requests if e.get("kind") == "auxiliary"),
@@ -1008,11 +1043,33 @@ class SessionRunner:
                                               if e.get("type") == "restore" and e.get("ok")
                                               and e.get("mode") == "exact_snapshot"), 3),
             },
+            "slice": {
+                "max_new_requests": self.args.max_new_requests,
+                "newly_completed_requests": self.newly_completed_requests,
+                "paused": bool(self.slice_paused and not complete),
+            },
+            "preload_accounting": {
+                "server_model_preload_attempts": len(preload_events),
+                "server_model_preload_successes": sum(1 for e in preload_events if e.get("ok")),
+                "server_model_preload_failures": sum(1 for e in preload_events if not e.get("ok")),
+                "server_model_preload_time_ms": round(
+                    sum(float(e.get("elapsed_ms") or 0) for e in preload_events), 3),
+                "snapshot_restore_attempts": len(restore_events),
+                "snapshot_restore_successes": sum(1 for e in restore_events if e.get("ok")),
+                "snapshot_restore_failures": sum(1 for e in restore_events if not e.get("ok")),
+                "snapshot_restore_time_ms": round(
+                    sum(float(e.get("elapsed_ms") or 0) for e in restore_events), 3),
+                "unique_scored_requests": len(session_requests),
+                "note": (
+                    "Preload time is reported separately and is not counted again in per-request "
+                    "or per-batch performance metrics."
+                ),
+            },
             "inference_metric_note": (
                 "Snapshot save/restore maintenance is excluded from request timing and concurrent-batch throughput."
             ),
             "elapsed_s": round(time.monotonic() - self.started, 3),
-            "complete": all(self.store.success(f"request:{s['id']}:{i}") for s in self.sessions for i in range(len(s["turns"]))),
+            "complete": complete,
         }
 
 
@@ -1057,6 +1114,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--resume", action="store_true", help="resume only when every run identity field matches")
     p.add_argument("--snapshot-resume", action="store_true",
                    help="save per-turn engine slot snapshots and restore exact KV state on --resume; requires --slot-save-path")
+    p.add_argument("--max-new-requests", type=int, default=None,
+                   help="cleanly pause after this many newly committed session requests; concurrent runs stop at batch boundaries")
     p.add_argument("--require-semantic-checks", action="store_true",
                    help="return nonzero when any workload contains/not-contains check fails")
     a = p.parse_args(argv)
@@ -1071,6 +1130,8 @@ def parse_args(argv=None) -> argparse.Namespace:
         p.error("--cache-reuse requires prompt caching; do not combine it with --no-prompt-cache")
     if a.cache_ram_mib is not None and a.cache_ram_mib < -1:
         p.error("--cache-ram-mib must be -1 (unlimited), 0 (off), or positive")
+    if a.max_new_requests is not None and a.max_new_requests <= 0:
+        p.error("--max-new-requests must be positive")
     return a
 
 
@@ -1315,7 +1376,34 @@ def main(argv=None) -> int:
     }
     store = ResultStore(out, identity, args.resume)
     try:
-        server.start()
+        preload_event_id = f"preload:server-model:{os.getpid()}:{time.time_ns()}"
+        preload_started_unix = time.time()
+        preload_started_mono = time.monotonic()
+        try:
+            server.start()
+        except Exception as exc:
+            preload_completed_unix = time.time()
+            store.append({
+                "type": "preload", "event_id": preload_event_id, "kind": "server_model",
+                "invocation_id": preload_event_id, "model_sha256": identity["model"]["sha256"],
+                "model_size_bytes": identity["model"]["size_bytes"],
+                "server_sha256": identity["server"]["sha256"], "server_version": server.version,
+                "started_unix": preload_started_unix, "completed_unix": preload_completed_unix,
+                "elapsed_ms": round((time.monotonic() - preload_started_mono) * 1000, 3),
+                "t": preload_started_unix, "ok": False,
+                "error": f"{type(exc).__name__}: {exc}"[:1200],
+            })
+            raise
+        preload_completed_unix = time.time()
+        store.append({
+            "type": "preload", "event_id": preload_event_id, "kind": "server_model",
+            "invocation_id": preload_event_id, "model_sha256": identity["model"]["sha256"],
+            "model_size_bytes": identity["model"]["size_bytes"],
+            "server_sha256": identity["server"]["sha256"], "server_version": server.version,
+            "started_unix": preload_started_unix, "completed_unix": preload_completed_unix,
+            "elapsed_ms": round((time.monotonic() - preload_started_mono) * 1000, 3),
+            "t": preload_started_unix, "ok": True,
+        })
         assert server.http is not None
         runner = SessionRunner(args, workload, server.http, store, server.slots_endpoint)
         summary = runner.run()
@@ -1326,7 +1414,9 @@ def main(argv=None) -> int:
         summary["server_command"] = server._build_command(str(server.port))
         store.write_summary(summary)
         print(json.dumps(summary, indent=2))
-        if not summary["complete"] or summary["requests_failed"]:
+        if summary["requests_failed"]:
+            return 2
+        if not summary["complete"] and not summary["slice"]["paused"]:
             return 2
         if args.require_semantic_checks and summary.get("semantic_checks_pass") is False:
             return 3

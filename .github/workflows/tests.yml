@@ -30,6 +30,8 @@ jobs:
   pytest:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    env:
+      OC_SESSION_BENCH_ARTIFACT_DIR: ${{ github.workspace }}/session-bench-artifacts
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -50,6 +52,14 @@ jobs:
           key: tiny-models-${{ hashFiles('tests/tiny_models.py', '.test-cache-key') }}
       - name: pytest
         run: python -m pytest -q -p no:cacheprovider -rs tests
+      - name: Upload resumable session benchmark results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: session-bench-resume-${{ github.run_id }}-${{ github.run_attempt }}
+          path: session-bench-artifacts/
+          if-no-files-found: warn
+          retention-days: 14
 
   llamacpp:
     name: llama.cpp integration
