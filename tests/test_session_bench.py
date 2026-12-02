@@ -527,9 +527,9 @@ def _run_sliced_to_completion(model_file, fake_server, workload_file, out, scena
     assert imported["preload_and_resume_accounting"]["server_model_preload_attempts"] == len(preloads)
     assert imported["preload_and_resume_accounting"]["resume_invocations"] == len(invocation_summaries) - 1
     assert imported["preload_and_resume_accounting"]["complete_within_retry_budget"] is True
-    assert "Completed within CI retry budget | True" in (
-        (out / "aggregated-report" / "report.md").read_text()
-    )
+    report_md = (out / "aggregated-report" / "report.md").read_text()
+    assert "Completed within CI retry budget | True" in report_md
+    assert "Pooled decode and prompt rates use summed per-request durations" in report_md
     return summary
 
 
@@ -720,6 +720,9 @@ def test_failed_server_preload_remains_importable_for_overhead_accounting(fake_s
     assert summary["preload_accounting"]["server_model_preload_attempts"] == 1
     assert summary["preload_accounting"]["server_model_preload_failures"] == 1
     assert (out / "summary.md").is_file()
+    assert "Pooled decode and prompt rates use summed per-request durations" in (
+        (out / "summary.md").read_text()
+    )
     events = event_log(out)
     failed_preloads = [e for e in events if e.get("type") == "preload" and not e.get("ok")]
     assert len(failed_preloads) == 1 and failed_preloads[0]["resumed"] is False
