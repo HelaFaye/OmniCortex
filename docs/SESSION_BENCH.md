@@ -299,12 +299,12 @@ Deduplication is idempotent and scoped by `(run_id, event_id)`. Before pooling, 
 ## Current qualification boundary
 
 The fake-server suite covers the benchmark state machine, corruption rejection, clean pauses, repeated restarts,
-preload/event accounting, concurrent batch boundaries and report aggregation. Current-head [CI run 46975724669](https://github.com/HelaFaye/OmniCortex/actions/runs/46975724669)
-passed **866 tests, 34 skipped, 6 warnings**; generic llama.cpp integration passed (**17 passed, 2 skipped**).
-Its synthetic repeated-resume artifact `session-bench-resume-46975724669-1` (SHA-256 `69bfbb0808f1afbca9d7e51e40339805bd82704127be2aa450c80743ca9e1489`) contains completed
+preload/event accounting, concurrent batch boundaries and report aggregation. Current-head [CI run 46979277205](https://github.com/HelaFaye/OmniCortex/actions/runs/46979277205)
+passed **872 tests, 34 skipped, 6 warnings**; generic llama.cpp integration passed (**17 passed, 2 skipped**).
+Its synthetic repeated-resume artifact `session-bench-resume-46979277205-1` (SHA-256 `9837f3e45de7198693317b1040b7a24efca44e946f792a06e2b0f347e466d14f`) contains completed
 `solo`, `switch` and `concurrent` reports. The switch A/B/A comparison passed complete token-ID and rendered-prompt
 parity on all eight requests, with all semantic fixture checks passing. The concurrent fixture pooled **4/4 complete
-batches** (5,162.401 tokens/s in the deterministic fixture). These are fake-server regression values, not hardware
+batches** (5,733.397 tokens/s in the deterministic fixture). These are fake-server regression values, not hardware
 performance claims.
 
 ### Real pinned mx-llama.cpp CPU snapshot test
@@ -315,7 +315,7 @@ embedded UI creation and prebuilt UI retrieval. CI verified the pinned revision 
 Llama model with a declared 2,048-token context through a two-slot `switch` workload: one uninterrupted control and
 a second run split across fresh server processes with one scored request per invocation.
 
-The sanitized artifact `mx-session-snapshot-46975724669` (865 bytes; SHA-256 `985b35ec932945aeef0941399bf9a13f8efec5c35953d65e7122c83422eeb359`) records:
+The sanitized artifact `mx-session-snapshot-46979277205` (865 bytes; SHA-256 `01aea98d37bb5d9fd99807e754d54b92df5dbb252ff35962a258565f521cd135`) records:
 - exact mx source commit `557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`;
 - `llama-server` SHA-256 `1b88fc7b6d6946e0cc407ebf8a2c28a223895000703c011f4d3b8ae451d45af0`;
 - server version `1.0.0-dev (build 1, commit 557a606)`, GNU 13.3.0, hosted Linux x86_64 CPU platform;
@@ -335,11 +335,11 @@ VRAM headroom or target performance.
 
 ### Remaining MI50/HIP gate
 
-Run the same test on the physical MI50 host with the pinned fork built for gfx906. The test's GPU mode requires:
+Run the same test on the physical MI50 host with the pinned fork built for gfx906. When `OC_MX_EXPECT_GPU=1`, the test cannot be skipped: missing pinned build inputs, nonpositive `OC_MX_TEST_NGL`, missing expected device, absent/unwritable report path, or missing `hipconfig`/`hipcc` version output fails the test. The test's GPU mode then requires:
 - the expected MI50 device name in `llama-server --list-devices`;
 - nonzero model layers actually offloaded to GPU in both uninterrupted and resumed server logs;
 - eight committed snapshots, six exact restores, zero restore failures, stable distinct slots, and greedy token-ID parity;
-- a sanitized report containing the exact server/model/workload hashes and the host/HIP/toolchain fields available.
+- a sanitized report containing the exact server/model/workload hashes and nonempty host/HIP/toolchain provenance, including `hipconfig_version` and `hipcc_version`.
 
 Build the exact fork with the host's supported ROCm/hipcc toolchain, then run the MI50 commands in
 [MX_LLAMA.md](MX_LLAMA.md#mi50hip-follow-up). Keep `GGML_ENABLE_CUSTOM_AR=0` for the initial qualification.

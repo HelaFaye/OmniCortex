@@ -90,9 +90,9 @@ binary and hardware.
 ### Pinned session snapshot qualification (2026-12-02)
 
 The pinned fork's real slot save/restore path has now passed a CPU-backend process-restart integration test in
-[PR #12 CI run 46975724669](https://github.com/HelaFaye/OmniCortex/actions/runs/46975724669).
+[PR #12 CI run 46979277205](https://github.com/HelaFaye/OmniCortex/actions/runs/46979277205).
 Source commit: `557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`.
-The sanitized artifact `mx-session-snapshot-46975724669` (865 bytes; SHA-256 `985b35ec932945aeef0941399bf9a13f8efec5c35953d65e7122c83422eeb359`) records server SHA-256
+The sanitized artifact `mx-session-snapshot-46979277205` (865 bytes; SHA-256 `01aea98d37bb5d9fd99807e754d54b92df5dbb252ff35962a258565f521cd135`) records server SHA-256
 `1b88fc7b6d6946e0cc407ebf8a2c28a223895000703c011f4d3b8ae451d45af0`, generated fixture-model SHA-256
 `adf392234e26903221cc0253d7fe83cd06efbc75a903d00fa16cb1916230ff0f`, and workload SHA-256
 `1b17ec20a9bda841aed19b4a14c6aee64e8b0b32ad485a9bf15562a0510724d3`. The server reports `1.0.0-dev (build 1, commit 557a606)`, GNU 13.3.0, on a hosted x86_64 Linux CPU runner; HIP and GPU fields are null.
@@ -102,6 +102,8 @@ slices, restored six previously committed turn snapshots, and compared all eight
 the uninterrupted control. Result: **8/8 token parity; 8 committed snapshots; 6/6 exact restores; 0 restore failures;
 `amber` remained in slot 0 and `cobalt` in slot 1**. The server was CPU-only (`--ngl 0`); this validates the
 fork's real CPU save/restore API, not HIP or MI50 behavior.
+
+GPU-mode testing is fail-closed: when `OC_MX_EXPECT_GPU=1`, the integration is not skipped if build inputs are absent. It requires positive `OC_MX_TEST_NGL`, an expected device name, a writable `OC_MX_QUALIFICATION_REPORT`, and successful `hipconfig --version` and `hipcc --version` capture before running. It then requires the named device from `llama-server --list-devices` and nonzero layer offload in both uninterrupted and resumed server logs. The optional CPU integration remains independently skippable when its local build is not configured.
 
 #### MI50/HIP follow-up
 
