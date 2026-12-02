@@ -564,9 +564,12 @@ def _preload_accounting(events: list[dict], deduplicated_event_records: int = 0)
         "server_model_preload_failures": sum(1 for e in preloads if not e.get("ok")),
         "server_model_preload_time_ms": round(sum(preload_elapsed), 3),
         "server_model_preload_success_time_ms": round(sum(preload_ok_elapsed), 3),
-        "snapshot_restore_attempts": len(exact),
-        "snapshot_restore_successes": len(exact_ok),
-        "snapshot_restore_failures": sum(1 for e in exact if not e.get("ok")),
+        "snapshot_restore_attempts": len(restores),
+        "snapshot_restore_successes": sum(1 for e in restores if e.get("ok")),
+        "snapshot_restore_failures": sum(1 for e in restores if not e.get("ok")),
+        "exact_snapshot_restore_attempts": len(exact),
+        "exact_snapshot_restore_successes": len(exact_ok),
+        "exact_snapshot_restore_failures": sum(1 for e in exact if not e.get("ok")),
         "transcript_replay_restore_attempts": len(replay),
         "transcript_replay_restore_successes": sum(1 for e in replay if e.get("ok")),
         "transcript_replay_restore_failures": sum(1 for e in replay if not e.get("ok")),
@@ -576,6 +579,8 @@ def _preload_accounting(events: list[dict], deduplicated_event_records: int = 0)
         "snapshot_tokens_restored": sum(int(e.get("restored_tokens") or 0) for e in exact_ok),
         "snapshot_restore_elapsed_time_ms": round(sum(
             v for e in exact if (v := _metric_number(e, "elapsed_ms")) is not None and v >= 0), 3),
+        "snapshot_restore_time_ms": round(sum(
+            v for e in restores if (v := _metric_number(e, "elapsed_ms")) is not None and v >= 0), 3),
         "snapshot_restore_success_elapsed_time_ms": round(sum(restore_elapsed), 3),
         "snapshot_restore_engine_reported_time_ms": round(sum(engine_restore_ms), 3),
         "weighted_mean_snapshot_restore_elapsed_ms_by_tokens": round(
@@ -592,10 +597,13 @@ def _preload_accounting(events: list[dict], deduplicated_event_records: int = 0)
         "unique_server_model_preload_event_ids": len({e.get("event_id") for e in preloads}),
         "unique_snapshot_restore_event_ids": len({e.get("event_id") for e in restores}),
         "note": (
-            "Server/model preload and snapshot-restore overhead are reported separately and are not counted "
-            "again in per-request or per-batch inference performance metrics. The weighted restore mean uses "
-            "restored token counts as weights; the unweighted mean gives each successful exact restore one vote. "
-            "Elapsed restore time is client-observed wall time; engine-reported restore_ms is shown separately."
+            "Preload time is reported separately and is not counted again in per-request "
+            "or per-batch performance metrics."
+        ),
+        "details": (
+            "Server/model preload and snapshot-restore overhead are separate from inference. The weighted restore "
+            "mean uses restored token counts as weights; the unweighted mean gives each successful exact restore "
+            "one vote. Elapsed restore time is client-observed wall time; engine-reported restore_ms is shown separately."
         ),
     }
 
