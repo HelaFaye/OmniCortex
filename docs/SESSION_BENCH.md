@@ -298,22 +298,23 @@ Deduplication is idempotent and scoped by `(run_id, event_id)`. Before pooling, 
 
 ## Current qualification boundary
 
-The offline fake-server tests now cover exact slot snapshots, corruption rejection, bounded clean pauses,
-repeated harness/server restart and resume, unique server/model preload records bound to run identity, no duplicate
-scored requests, and complete concurrent batch boundaries. [CI run 46916344427](https://github.com/HelaFaye/OmniCortex/actions/runs/46916344427)
-passed on code head 11332db73e30a511fc4e425e31a5e86e41640fd8 with **843 passed, 33 skipped, 6 warnings**;
-generic llama.cpp integration passed and the 14-day synthetic results artifact uploaded successfully. The artifact
-verified 8 single-request invocations for each solo arm and switch run, 4 two-request concurrent invocations,
-8 unique scored requests per run, matching preload/restore identities, complete 4/4 concurrent batches and
-passing solo A/B/A token parity.
+The fake-server suite covers exact slot snapshots, corruption rejection, clean pauses, repeated process/server restarts,
+preload identity, request deduplication, concurrent batch boundaries and report aggregation. [CI run 46967121739](https://github.com/HelaFaye/OmniCortex/actions/runs/46967121739)
+passed on PR #12 head `e93483ba7fc56b9aaf83c2b4f9e819c437266a5f`: **852 passed, 34 skipped, 6 warnings**; generic
+llama.cpp integration passed and the synthetic report artifact uploaded. The artifact verifies all three fake-server
+scenarios and their aggregated reports, including pooled concurrent batches, preload/restore deduplication and retry-budget
+completion.
 
-The fake server persists synthetic JSON state; it does not serialize real llama.cpp KV, context-checkpoint or draft
-buffers. This CI does not qualify the pinned mx binary or MI50 hardware.
+The pinned mx-llama.cpp CPU lane was added to `.github/workflows/tests.yml` and checks out the exact source revision
+`557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`. Its first CI attempt failed while building `llama-server`: the fork's
+CMake configuration attempted to download a latest embedded Llama Chat UI bundle, then rejected that bundle because
+it lacked the legacy `bundle[hash].js` and `bundle[hash].css` names. This happened before the snapshot integration test
+started. The REST API test does not need the UI; the workflow is being corrected to set both
+`LLAMA_BUILD_UI=OFF` and `LLAMA_USE_PREBUILT_UI=OFF`. No pinned mx CPU snapshot parity result is claimed yet.
 
-The pinned mx-llama.cpp source API was inspected at
-[`557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`](https://github.com/mxxm-t/mx-llama.cpp/tree/557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08),
-but an integration test against a locally built binary at that exact revision and a manual MI50 restore run remain
-outstanding. The generic llama.cpp integration CI job does not by itself prove the snapshot API or GPU path.
+The fake server stores synthetic JSON state; it does not serialize real llama.cpp KV, context-checkpoint or draft buffers.
+The pinned mx source API has been inspected, but actual save/restart/restore correctness must still pass on the binary built
+from that exact revision. MI50 hardware restore, cross-session isolation and output parity are a separate required gate.
 
 ## Engineering follow-up
 

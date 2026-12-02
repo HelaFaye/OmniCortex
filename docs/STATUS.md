@@ -1,13 +1,11 @@
 # Progress and plan
 
-Where OmniCortex stands, what has and hasn't been checked, and what comes next. Updated 2026-11-30. The longer plan, phase by phase, is
+Where OmniCortex stands, what has and hasn't been checked, and what comes next. Updated 2026-12-02. The longer plan, phase by phase, is
 [ROADMAP.md](ROADMAP.md).
 
 ## Where things stand
 
-Everything below is on `main`, except the MoE engine options, the interface clean-up and the `re-describe` job, which
-are in pull request #11. It came in
-through these pull requests:
+Everything below is on `main`, except the session-aware serving benchmark in open PR #12 and the acceptance-gate/training-guard follow-up. PR #11 (consistent interface, MoE cache options, and REA evaluation) merged on 2026-12-02. The merged work came in through these pull requests:
 - **#3** (merged 2026-11-13): the bulk of it, with the hardening of execution permissions, network services,
   remote transfers, tool rules and the tuning worker;
 - **#4**: the audit fixes and the Kivy client's API layer;
@@ -18,6 +16,7 @@ through these pull requests:
   to a repository;
 - **#9** (merged 2026-11-24): the acceptance gate and the training guards;
 - **#10** (merged 2026-11-25): the hardware compatibility matrix.
+- **#11** (merged 2026-12-02): consistent interface, MoE cache options, runtime compatibility review, and REA evidence-to-description experiment with immutable model/engine provenance.
 
 Each area has its own document.
 
@@ -42,7 +41,7 @@ The **Checked** column says how far each piece has been verified:
 | mx-llama.cpp ([MX_LLAMA.md](MX_LLAMA.md)) | The MI50-tuned llama.cpp fork as the `amd-gfx906-mx` profile; split mode `tensor`, `-tps`, `-lm dio` in Studio | CI; cett-dump and the server activations patch built into the fork and its binaries passed the integration tests (CPU); HIP not on hardware |
 | Quantization fidelity ([QUANT_FIDELITY.md](QUANT_FIDELITY.md)) | Did a quant keep what the model knows: KL and top token, TestQA answers lost, H-neuron drift, truth probe transfer; a verdict per quant | CI (tiny model's Q8_0 and Q4_0); local on Qwen2.5-1.5B (F16 against Q8_0, Q4_K_M, Q2_K; results in the doc) |
 | Adapting a model to a repository ([REPO_ADAPT.md](REPO_ADAPT.md)) | Scan, teacher questions grounded in the source, judge, 85/15 mix with replay, holdout of whole symbols, provenance manifest, staleness by interface fingerprint, adapter size check | CI with a fake teacher; local trial with Qwen2.5-1.5B as teacher and judge (results in the doc); not yet trained or measured on a real adapter |
-| Describing a program from its build ([RE_DESCRIBE.md](RE_DESCRIBE.md)) | REA analyses a build of Strata (newer than the model), and Qwen2.5-1.5B answers ten questions with and without the evidence; graded against the source | CI job `re-describe` (weekly, on demand, on its own changes); each run now records the resolved Hugging Face model revision/file SHA-256 and llama.cpp commit/server SHA-256 in its JSON/Markdown report and artifact; provenance change awaits current-head CI |
+| Describing a program from its build ([RE_DESCRIBE.md](RE_DESCRIBE.md)) | REA analyses a build of Strata (newer than the model); Qwen2.5-1.5B answers ten questions with and without the evidence, graded against the source | Current-head [run 46964988724](https://github.com/HelaFaye/OmniCortex/actions/runs/46964988724) passed; 1/10 right with evidence, 0/10 without; uploaded report embeds the resolved model revision and file SHA-256, llama.cpp commit and server SHA-256, REA 7.0.0, pinned target commit, and runner details |
 | Hardware compatibility ([COMPATIBILITY.md](COMPATIBILITY.md)) | Every hardware profile's status per engine and feature, with evidence or a reason; shown in Setup | CI checks the matrix is complete and the doc matches; only the CPU rows are verified |
 | MoE engine options and cache tuning ([ENGINE.md](ENGINE.md#mixture-of-experts-models-larger-than-the-card)) | `-cmoe`, `-ncmoe`, `-ot`, `--moe-cache-mib`, `--moe-cache-cpu-share`; a job that runs llama.cpp's tuner | CI with a fake server and tuner; checked against the mx-llama.cpp build's `--help`; not run on a MoE model on a GPU |
 | Training guards ([RETRAINING.md](RETRAINING.md#guards-stay-close-to-the-base-stop-a-collapsing-run)) | `--kl-anchor` (KL to the base on replay rows, LoRA/QLoRA) and `--guard-every` (stops on collapsing diversity, rising abstention or empty replies, KL drift, NaN loss; exit 5) | CI on a tiny real model (LoRA); not on a real model at scale |
@@ -50,6 +49,17 @@ The **Checked** column says how far each piece has been verified:
 | Quick-start guides ([QUICKSTART.md](QUICKSTART.md)) | Six task-first paths, linked from Jobs and the help menu; each step opens its job filled in. The Docs tab adds a whole folder (a repository) | CI (every job link is checked against the job's fields) |
 | CI (`.github/workflows/tests.yml`, `binaries.yml`, `android.yml`) | Tests with cached models and a cached llama.cpp build; binaries for 10 targets; the Android APK, and the client's self-test in an Android 13 emulator | Green except 32-bit Windows (best-effort, llama.cpp's own source) |
 | Kivy client ([MOBILE_CLIENTS.md](MOBILE_CLIENTS.md)) | Python/Kivy app for Studio | `clients/kivy`: pairing by link or QR code with certificate pinning, model choice, streamed chat, the risk strip, the truth probe, the emotion jewel, Fix This Mistake, the review lookup. CI against a fake Studio over TLS; the real app driven on a virtual display against a fake Studio; `/api/emotions` on a tiny real model. CI builds the Android APK. Not yet against a real Studio or on a phone |
+| Session-aware serving benchmark ([SESSION_BENCH.md](SESSION_BENCH.md)) | Persistent `solo`/`switch`/`concurrent` sessions, exact per-slot snapshot resume, bounded repeated-resume, pooled/weighted inference reports and preload accounting | PR #12; [run 46967121739](https://github.com/HelaFaye/OmniCortex/actions/runs/46967121739): pytest 852 passed, 34 skipped, 6 warnings; generic llama.cpp integration passed; synthetic report artifact uploaded; pinned mx CPU build stopped at unrelated embedded UI asset validation before its restore test; MI50 hardware qualification pending |
+
+### Current PR #12 branch — session-aware serving (2026-12-02)
+
+[PR #12 — Add persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12) remains open and opt-in.
+
+- Exact snapshot resume uses the pinned server slot save/restore API; each committed request references a hash-checked snapshot for its own session and slot. Unsupported or invalid snapshots fail closed.
+- Bounded repeated-resume CI exercises `solo`, `switch` and `concurrent`; the report importer pools rates from measured token/time totals, computes latency statistics from raw samples, deduplicates physical preload/restore events by run identity, and records failed startup attempts separately.
+- Current-head run [46967121739](https://github.com/HelaFaye/OmniCortex/actions/runs/46967121739) passed the full pytest suite (852 passed, 34 skipped, 6 warnings) and generic llama.cpp integration; the synthetic benchmark artifact uploaded successfully.
+- The pinned mx-llama.cpp CPU lane also ran, but its build failed before the integration test because CMake fetched an optional embedded UI bundle whose expected legacy asset names were absent from the downloaded latest bundle. The workflow is being changed to disable UI building and prebuilt-UI download for this REST-only test; **no real mx save/restore parity result has been obtained yet**.
+- MI50 save/restart/restore, cross-session isolation and output-parity validation remain hardware gates. Multi-slot serving stays opt-in.
 
 Companion repositories:
 - **mi50-arm #1** (merged): a VBIOS check in `check-mi50.sh`, and which MI50 VBIOSes can shrink BAR0 on RK3588.

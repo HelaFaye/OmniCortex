@@ -15,10 +15,10 @@ Do not promote multi-slot serving based on aggregate throughput alone. Session i
 
 ## Current repository state
 
-- PR [#12](https://github.com/HelaFaye/OmniCortex/pull/12) remains open on `feat/session-aware-serving-bench`. The current branch is not mergeable against `main`: both branches add different root `AGENTS.md` files, and `main` has advanced four commits from the PR's merge base. Do not overwrite the branch-specific session-benchmark guidance while resolving that add/add conflict.
+- PR [#11](https://github.com/HelaFaye/OmniCortex/pull/11) was merged on 2026-12-02 as `e42d0cb437d626a213116e7eae1f5199eb78d275`. PR #12 is the sole remaining open PR. Its branch is being merged with this latest main tip; the root `AGENTS.md` merge retains both the REA-specific and persistent-session-specific guidance.
 - The earlier pytest regressions are fixed in `d9ec7bae239be950d73e01f56c850e421fa00b96`: the cache-RAM assertion accepts the server's `-cram` or `--cache-ram` spelling, and auxiliary traffic is tested separately so the A/B/A comparator retains strict settings equality.
 - Regression fixes passed [CI run 46900549551](https://github.com/HelaFaye/OmniCortex/actions/runs/46900549551). Exact snapshot support passed [CI run 46904788442](https://github.com/HelaFaye/OmniCortex/actions/runs/46904788442) (842 passed, 33 skipped, 6 warnings).
-- Bounded repeated-resume CI passed on code head 11332db73e30a511fc4e425e31a5e86e41640fd8 in [run 46916344427](https://github.com/HelaFaye/OmniCortex/actions/runs/46916344427): **843 passed, 33 skipped, 6 warnings**; generic llama.cpp integration passed and the 45,413-byte synthetic results artifact uploaded successfully.
+- Bounded repeated-resume and pooled-reporting CI passed on PR #12 head `e93483ba7fc56b9aaf83c2b4f9e819c437266a5f` in [run 46967121739](https://github.com/HelaFaye/OmniCortex/actions/runs/46967121739): **852 passed, 34 skipped, 6 warnings**; generic llama.cpp integration passed and the 62,733-byte synthetic results artifact uploaded successfully. The separate pinned mx CPU build job failed during optional embedded UI asset provisioning before running the snapshot test.
 - The artifact verified eight one-request slices for each solo arm and switch, four two-request slices for concurrent, eight unique scored requests per run, 4/4 concurrent batches, matching preload/restore run identities, and passing A/B/A token parity.
 - Exact snapshot support is now implemented in `scripts/session_bench.py` behind `--snapshot-resume`. It asks the server to save each pinned session slot after a successful turn, validates the returned slot/token/byte/timing data and on-disk file, hashes it, atomically promotes it, then commits a request event referencing it.
 - Restart in exact mode verifies the previous committed turn's snapshot association, run identity, basename/path, byte count and SHA-256 before calling `POST /slots/{slot_id}?action=restore`; the response slot, filename, restored token count, byte count and restore timing are checked. Missing or corrupt snapshots fail closed.
@@ -182,21 +182,20 @@ The fake server validates the harness state machine and report arithmetic only. 
 
 PR #12 remains open. Fake-server CI and host-side report tests do not establish real KV serialization, MI50 correctness or production readiness.
 
-## Repository-wide open pull-request review (2026-12-02)
+## Repository-wide pull-request review (2026-12-02)
 
-The repository has two open, non-draft pull requests. Neither is merge-ready; no merge was attempted.
+The repository had two open pull requests. PR #11 is now merged; PR #12 remains open.
 
-### PR #11 — Consistent interface, MoE cache options, re-describe CI job, and more runtimes reviewed
+### PR #11 — merged
 
-- PR head: `276c8c2cf6d1a399e820ecdffff47dd629fc7c7e`; its latest commit only adds the branch's root `AGENTS.md` guidance. The latest code-bearing CI observed was commit `4a44bd66a69c1183a32499c8d514a00855866144`: [run 46879300683](https://github.com/HelaFaye/OmniCortex/actions/runs/46879300683) reports pytest and generic llama.cpp integration success. The llama.cpp build step was skipped because the cache was hit. The separate experiment [run 46879300654](https://github.com/HelaFaye/OmniCortex/actions/runs/46879300654) passed.
-- GitHub reports the PR as not mergeable. Its root `AGENTS.md` contains the same shared rules as `main` plus REA-experiment-specific guidance, producing an add/add conflict. Preserve the branch-specific guidance when resolving it.
-- The experiment workflow downloads the Qwen GGUF from a mutable Hugging Face `resolve/main` URL and selects the newest llama.cpp tag at runtime. The checked-in result description does not record the downloaded model's SHA-256 or the resolved `llama-server` binary/build identity. Before merging this research workflow, record those immutable inputs in its report/artifact so results can be reproduced and compared.
-- The code-bearing checks are green, but the current PR head has not been re-verified after its AGENTS-only update; the merge conflict and provenance gap remain open.
+PR #11 was merged on 2026-12-02 as `e42d0cb437d626a213116e7eae1f5199eb78d275`.
+Its latest code checks passed on head `704d6c4b9f37e10ff61586d5420d664a33a8c19b`:
+- [tests run 46964988617](https://github.com/HelaFaye/OmniCortex/actions/runs/46964988617): pytest 846 passed, 33 skipped, 6 warnings; llama.cpp integration passed.
+- [REA run 46964988724](https://github.com/HelaFaye/OmniCortex/actions/runs/46964988724): passed, including the target-newer-than-model control, target build without token access, REA analysis, llama.cpp build, model resolution/download, provenance capture, serve, ask-and-grade, and artifact upload.
+- Inspected artifact `re-describe` from run 46964988724. It records model repo revision `91cad51170dc346986eccefdc2dd33a9da36ead9`, model file SHA-256 `6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e`, llama.cpp commit `cdaf1d9e8741c7e859ff88ed99d737737d3e2a64`, server SHA-256 `76e84bec823828ad081c87839bbdfe034fb29d9efc11074effde858dbcb0bf82`, REA 7.0.0, and pinned target commit `8db8753d55850a1e36cf61db19faf8f08fa90f30`. The experiment scored 1/10 right with evidence and 0/10 without; this is a measurement, not a general model capability claim.
 
-### PR #12 — Add persistent-session and batched-decode benchmark
+### PR #12 — still open
 
-- PR head at this review: `54b1d50b1f9f1b870f60043f57c713ad617f9f93`. GitHub reports it as not mergeable because its root `AGENTS.md` conflicts with the newer root file on `main`; preserve the branch-specific persistent-session guidance.
-- The last passing repeated-resume workflow is [run 46916344427](https://github.com/HelaFaye/OmniCortex/actions/runs/46916344427) on earlier code head `11332db73e30a511fc4e425e31a5e86e41640fd8`. The pooled-reporting additions after that run have no visible Actions run or commit status yet.
-- The pinned mx-llama.cpp CPU save/restart/restore integration and MI50 hardware restore/isolation qualification remain outstanding.
+PR #12's branch is `feat/session-aware-serving-bench`. Its latest pre-main-integration CI [run 46967121739](https://github.com/HelaFaye/OmniCortex/actions/runs/46967121739) passed pytest (852 passed, 34 skipped, 6 warnings), generic llama.cpp integration, and report artifact upload. The pinned mx CPU build failed before its test because CMake fetched an optional UI bundle and then rejected its asset names. The workflow is being updated to disable both UI build and prebuilt-UI download for this REST-only test. No real mx snapshot restore result is available yet.
 
-The environment used for this review could not resolve `github.com` from its shell, so a local checkout/test execution was unavailable. GitHub's recorded CI evidence is reported by exact run and commit above; no local test pass is claimed.
+The MI50 hardware save/restart/restore, session-isolation and token-parity qualification remains mandatory. PR #12 must remain open until the pinned mx CPU test passes and the separate MI50 gate is completed.

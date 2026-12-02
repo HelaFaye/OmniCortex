@@ -210,6 +210,8 @@ The search:
 - `request`: the time of a whole request shaped by `--prompt-tokens` and
   `--gen-tokens`.
 
+For persistent multi-session behavior, use [SESSION_BENCH.md](SESSION_BENCH.md) and `scripts/session_bench.py` instead. It keeps one server alive, pins conversations to slots, records KV reuse and per-session latency, and exercises concurrent requests. It is deliberately separate from this one-request optimizer; use the solo A/B/A arm as the single-request regression control.
+
 Only speed is measured. A quantized KV cache can change answers slightly,
 so check one with TestQA or the gate. The suppression α is a quality
 setting: tune it with `tune_scale_server.py`, not for tokens per second.

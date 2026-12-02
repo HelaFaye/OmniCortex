@@ -294,7 +294,7 @@ pinning and qualifying the actual engine revision rather than reimplementing tho
 
 ## Phase 6: serving
 
-**Status: planned.**
+**Status: in progress; persistent-session qualification is opt-in pending pinned-engine and hardware gates.**
 
 | Item | Status |
 |---|---|
@@ -302,6 +302,10 @@ pinning and qualifying the actual engine revision rather than reimplementing tho
 | **Post-quant Platt scaling:** recalibrate confidence after quantizing, on the holdout | planned |
 | **Prompt-lookup speculative decoding:** drafts copied from the prompt, for edits and code | partial (`engine_optimize --spec` tries draft-free speculative decoding) |
 | **Prefix-KV pinning:** keep the system prompt and tool definitions cached across requests | planned |
+| **Persistent-session and concurrent-decode qualification:** | partial (fake-server scenarios, strict A/B/A, slot telemetry and pooled reporting are implemented; current CI [46967121739](https://github.com/HelaFaye/OmniCortex/actions/runs/46967121739) passed the main pytest suite (852 passed, 34 skipped, 6 warnings) and generic llama.cpp integration; pinned mx CPU build is being corrected to bypass unrelated embedded UI assets; MI50 hardware qualification remains pending) |
+| **Precise slot-snapshot resume:** | partial (`--snapshot-resume` saves per-turn pinned-slot state, atomically commits hash/size/token-bound snapshots, and restores only the latest committed turn; fake-server corruption/resume tests pass; the pinned mx CPU test is implemented but its first build stopped at optional UI asset validation before save/restore tests ran; MI50 restore remains unverified) |
+| **Repeated-resume CI qualification:** | partial (the existing `.github/workflows/tests.yml` job resumes `solo`, `switch` and `concurrent` in bounded slices and runs sliced A/B/A; [run 46967121739](https://github.com/HelaFaye/OmniCortex/actions/runs/46967121739) passed 852 tests, 34 skipped, 6 warnings, with the synthetic report artifact uploaded; exact pinned mx restore and MI50 qualification remain separate gates) |
+| **Preload ledger and weighted reporting:** | partial (run-scoped event deduplication and manifest integrity checks; pooled per-request rates and concurrent aggregate batch throughput; raw-sample means/medians; token-weighted and unweighted restore means; failed-start accounting; all deterministic tests pass in [run 46967121739](https://github.com/HelaFaye/OmniCortex/actions/runs/46967121739); pinned mx CPU and MI50 verification remain separate gates) |
 | **Pareto per-layer suppression solver:** the per-layer H-neuron suppression scale that trades hallucination against accuracy best, jointly with [STATUS.md](STATUS.md)'s per-layer size budget | planned |
 | **MoE router-gate probing:** which experts the router picks for each subject, and whether the router's confidence predicts errors | partial (the MoE expert sweep exists) |
 | **MCP loop and thrash detector:** spot an agent calling the same tool with the same arguments, or undoing its own edits; warn, then stop | planned |

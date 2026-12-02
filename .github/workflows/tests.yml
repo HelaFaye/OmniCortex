@@ -150,8 +150,11 @@ jobs:
       - name: build the pinned mx-llama.cpp CPU server
         if: steps.mx.outputs.cache-hit != 'true'
         run: |
+          # The integration exercises the REST API; embedded chat UI assets are unrelated.
+          # Avoid fetching a moving HF UI bundle whose asset names are independent of the pinned engine.
           bash scripts/build_llama_tools.sh --repo https://github.com/mxxm-t/mx-llama.cpp \
-            --ref "$MX_LLAMA_REF" --dir "$HOME/mx-llama.cpp" --portable -j 2
+            --ref "$MX_LLAMA_REF" --dir "$HOME/mx-llama.cpp" --portable \
+            --cmake "-DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF" -j 2
       - name: verify fork revision and install its GGUF converter
         run: |
           actual=$(git -C "$HOME/mx-llama.cpp" rev-parse HEAD)
