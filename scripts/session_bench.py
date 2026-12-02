@@ -421,7 +421,7 @@ def _mean(values: list[float]) -> float | None:
 
 def _request_tokens(event: dict) -> int:
     value = event.get("predicted_n")
-    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+    if isinstance(value, int) and not isinstance(value, bool) and value > 0:
         return value
     token_ids = event.get("token_ids")
     return len(token_ids) if isinstance(token_ids, list) else 0
@@ -651,6 +651,7 @@ def _summary_markdown(summary: dict) -> str:
         f"| Restore attempts (all modes) | {preload.get('snapshot_restore_attempts', 0)} |",
         f"| Successful / failed restores (all modes) | {preload.get('snapshot_restore_successes', 0)} / {preload.get('snapshot_restore_failures', 0)} |",
         f"| Exact snapshot restores: attempts / successes / failures | {preload.get('exact_snapshot_restore_attempts', 0)} / {preload.get('exact_snapshot_restore_successes', 0)} / {preload.get('exact_snapshot_restore_failures', 0)} |",
+        f"| Saved snapshot bytes / tokens | {preload.get('snapshot_bytes_saved', 0)} / {preload.get('snapshot_tokens_saved', 0)} |",
         f"| Restored snapshot bytes / tokens | {preload.get('snapshot_bytes_restored', 0)} / {preload.get('snapshot_tokens_restored', 0)} |",
         f"| Successful restore wall time | {preload.get('snapshot_restore_success_elapsed_time_ms', 0)} ms |",
         f"| Token-weighted restore wall-time mean | {preload.get('weighted_mean_snapshot_restore_elapsed_ms_by_tokens')} ms |",
@@ -1644,6 +1645,7 @@ def _report_markdown(report: dict) -> str:
         f"| Restore attempts (all modes) | {preload.get('snapshot_restore_attempts')} |",
         f"| Successful / failed restores (all modes) | {preload.get('snapshot_restore_successes')} / {preload.get('snapshot_restore_failures')} |",
         f"| Exact snapshot restores: attempts / successes / failures | {preload.get('exact_snapshot_restore_attempts')} / {preload.get('exact_snapshot_restore_successes')} / {preload.get('exact_snapshot_restore_failures')} |",
+        f"| Saved bytes / tokens | {preload.get('snapshot_bytes_saved')} / {preload.get('snapshot_tokens_saved')} |",
         f"| Restored bytes / tokens | {preload.get('snapshot_bytes_restored')} / {preload.get('snapshot_tokens_restored')} |",
         f"| Token-weighted mean restore wall time | {preload.get('weighted_mean_snapshot_restore_elapsed_ms_by_tokens')} ms |",
         f"| Unweighted mean restore wall time | {preload.get('unweighted_mean_snapshot_restore_elapsed_ms')} ms |",
