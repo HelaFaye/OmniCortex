@@ -169,7 +169,10 @@ report.
 | **Post-quant Platt scaling:** recalibrate confidence after quantizing, on the holdout | planned |
 | **Prompt-lookup speculative decoding:** drafts copied from the prompt, for edits and code | partial (`engine_optimize --spec` tries draft-free speculative decoding) |
 | **Prefix-KV pinning:** keep the system prompt and tool definitions cached across requests | planned |
-| **Persistent-session and concurrent-decode qualification:** | partial (`scripts/session_bench.py` and offline fake-server tests exist; live mx-llama.cpp and MI50 qualification pending; [SESSION_BENCH.md](SESSION_BENCH.md)) |
+| **Persistent-session and concurrent-decode qualification:** | partial (`scripts/session_bench.py`, isolated same-slot prompt caching, and fake-server tests exist; live mx-llama.cpp / MI50 qualification pending; [SESSION_BENCH.md](SESSION_BENCH.md) and [engineering handoff](SESSION_BENCH_HANDOFF.md)) |
+| **Precise slot-snapshot resume:** | planned — save and restore each pinned slot's serialized KV/token state, context checkpoints and supported draft state; bind snapshots to model, server, workload and settings identities; verify integrity and resume only from the last committed turn |
+| **Repeated-resume CI qualification:** | planned — make CI run each solo/switch/concurrent bench in bounded resumable slices, restarting the harness/server between slices until complete; assert completion, correctness and no duplicate scored requests/preloads |
+| **Preload ledger and weighted reporting:** | planned — record every model/server preload and per-slot snapshot restore; merge repeated attempts by unique event ID, exclude preload from per-request latency/throughput, calculate pooled or sample-count-weighted metrics, and call out preload overhead explicitly in the report |
 | **Pareto per-layer suppression solver:** the per-layer H-neuron suppression scale that trades hallucination against accuracy best, jointly with [STATUS.md](STATUS.md)'s per-layer size budget | planned |
 | **MoE router-gate probing:** which experts the router picks for each subject, and whether the router's confidence predicts errors | partial (the MoE expert sweep exists) |
 | **MCP loop and thrash detector:** spot an agent calling the same tool with the same arguments, or undoing its own edits; warn, then stop | planned |
