@@ -139,7 +139,9 @@ not part of the run identity.
 
 Concurrent runs stop only after the entire cohort and its batch event commit. A two-session cohort may therefore
 commit two requests with `--max-new-requests 1`; this preserves complete paired batch accounting. The CI
-controller also needs a maximum invocation count and a hard job timeout.Use \`--require-semantic-checks\` to make a run return nonzero if any workload check fails. The comparison also
+controller also needs a maximum invocation count and a hard job timeout.
+
+Use \`--require-semantic-checks\` to make a run return nonzero if any workload check fails. The comparison also
 reports semantic-check outcomes, but it is not a general-purpose LLM judge.
 
 ## What is measured
@@ -275,12 +277,13 @@ deduplication across multiple imported result sets remain follow-up work.
 ## Current qualification boundary
 
 The offline fake-server tests now cover exact slot snapshots, corruption rejection, bounded clean pauses,
-repeated harness/server restart and resume, unique server/model preload records, no duplicate scored requests,
-and complete concurrent batch boundaries. [CI run 46913689980](https://github.com/HelaFaye/OmniCortex/actions/runs/46913689980)
-passed with **843 passed, 33 skipped, 6 warnings**; generic llama.cpp integration passed and the 14-day synthetic
-results artifact uploaded successfully. The artifact verified 8 single-request invocations for each solo arm and
-switch run, four two-request concurrent invocations, 8 unique scored requests per run, complete 4/4 concurrent
-batches and passing solo A/B/A token parity.
+repeated harness/server restart and resume, unique server/model preload records bound to run identity, no duplicate
+scored requests, and complete concurrent batch boundaries. [CI run 46916344427](https://github.com/HelaFaye/OmniCortex/actions/runs/46916344427)
+passed on code head 11332db73e30a511fc4e425e31a5e86e41640fd8 with **843 passed, 33 skipped, 6 warnings**;
+generic llama.cpp integration passed and the 14-day synthetic results artifact uploaded successfully. The artifact
+verified 8 single-request invocations for each solo arm and switch run, 4 two-request concurrent invocations,
+8 unique scored requests per run, matching preload/restore identities, complete 4/4 concurrent batches and
+passing solo A/B/A token parity.
 
 The fake server persists synthetic JSON state; it does not serialize real llama.cpp KV, context-checkpoint or draft
 buffers. This CI does not qualify the pinned mx binary or MI50 hardware.

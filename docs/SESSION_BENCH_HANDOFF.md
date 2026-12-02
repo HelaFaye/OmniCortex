@@ -17,8 +17,8 @@ Do not promote multi-slot serving based on aggregate throughput alone. Session i
 - PR [#12](https://github.com/HelaFaye/OmniCortex/pull/12) is open and mergeable on `feat/session-aware-serving-bench`.
 - The earlier pytest regressions are fixed in `d9ec7bae239be950d73e01f56c850e421fa00b96`: the cache-RAM assertion accepts the server's `-cram` or `--cache-ram` spelling, and auxiliary traffic is tested separately so the A/B/A comparator retains strict settings equality.
 - Regression fixes passed [CI run 46900549551](https://github.com/HelaFaye/OmniCortex/actions/runs/46900549551). Exact snapshot support passed [CI run 46904788442](https://github.com/HelaFaye/OmniCortex/actions/runs/46904788442) (842 passed, 33 skipped, 6 warnings).
-- Bounded repeated-resume CI passed on `aaf521b8e29a6ebd6ced282f411dac22013c1225` in [run 46913689980](https://github.com/HelaFaye/OmniCortex/actions/runs/46913689980): **843 passed, 33 skipped, 6 warnings**; generic llama.cpp integration passed and the synthetic results artifact uploaded successfully.
-- The artifact verified eight one-request slices for each solo arm and switch, four two-request slices for concurrent, eight unique scored requests per run, 4/4 concurrent batches, and passing A/B/A token parity.
+- Bounded repeated-resume CI passed on code head 11332db73e30a511fc4e425e31a5e86e41640fd8 in [run 46916344427](https://github.com/HelaFaye/OmniCortex/actions/runs/46916344427): **843 passed, 33 skipped, 6 warnings**; generic llama.cpp integration passed and the 45,413-byte synthetic results artifact uploaded successfully.
+- The artifact verified eight one-request slices for each solo arm and switch, four two-request slices for concurrent, eight unique scored requests per run, 4/4 concurrent batches, matching preload/restore run identities, and passing A/B/A token parity.
 - Exact snapshot support is now implemented in `scripts/session_bench.py` behind `--snapshot-resume`. It asks the server to save each pinned session slot after a successful turn, validates the returned slot/token/byte/timing data and on-disk file, hashes it, atomically promotes it, then commits a request event referencing it.
 - Restart in exact mode verifies the previous committed turn's snapshot association, run identity, basename/path, byte count and SHA-256 before calling `POST /slots/{slot_id}?action=restore`; the response slot, filename, restored token count, byte count and restore timing are checked. Missing or corrupt snapshots fail closed.
 - Legacy `--resume` without `--snapshot-resume` remains available as an explicitly degraded transcript-replay mode (`mode=transcript_replay`, `degraded=true`). Snapshot mode is part of run identity and must be enabled consistently from the first run through every resume.
@@ -31,7 +31,7 @@ Do not promote multi-slot serving based on aggregate throughput alone. Session i
 
 ### CI and branch discipline
 
-CI is commit-specific. The repeated-resume code head passed [run 46913689980](https://github.com/HelaFaye/OmniCortex/actions/runs/46913689980): pytest 843 passed, 33 skipped, 6 warnings; generic llama.cpp integration passed; the synthetic artifact uploaded. This verifies the fake-server resume state machine, not real slot serialization on the pinned mx binary or MI50. Do not merge PR #12 until the pinned engine and hardware gates are met.
+CI is commit-specific. The hardening head passed [run 46916344427](https://github.com/HelaFaye/OmniCortex/actions/runs/46916344427): pytest 843 passed, 33 skipped, 6 warnings; generic llama.cpp integration passed; the synthetic artifact uploaded. This verifies the fake-server resume state machine and preload identity accounting, not real slot serialization on the pinned mx binary or MI50. Do not merge PR #12 until the pinned engine and hardware gates are met.
 
 ## Workstream 1 — precise per-slot snapshot resume
 
@@ -86,7 +86,7 @@ The fake server persists synthetic JSON state and confirms the harness contract 
 
 ## Workstream 2 — CI that repeatedly resumes each bench until complete
 
-**Status: implemented and CI-verified against the deterministic fake server.** `--max-new-requests N` pauses cleanly after N newly committed session requests (concurrent stops at whole-cohort boundaries). The existing `.github/workflows/tests.yml` pytest job repeats fresh harness/server invocations with `--resume` until complete for `solo`, `switch` and `concurrent`, plus a full sliced solo A/B/A comparison. It has a 16-invocation test cap, a 40-minute job timeout, no-duplicate assertions and uploads synthetic run artifacts for 14 days. Run 46913689980 passed. This is not a hardware benchmark.
+**Status: implemented and CI-verified against the deterministic fake server.** `--max-new-requests N` pauses cleanly after N newly committed session requests (concurrent stops at whole-cohort boundaries). The existing `.github/workflows/tests.yml` pytest job repeats fresh harness/server invocations with `--resume` until complete for `solo`, `switch` and `concurrent`, plus a full sliced solo A/B/A comparison. It has a 16-invocation test cap, a 40-minute job timeout, no-duplicate and run-identity assertions, and uploads synthetic run artifacts for 14 days. Run 46916344427 passed. This is not a hardware benchmark.
 
 ### Hosted deterministic CI lane
 
