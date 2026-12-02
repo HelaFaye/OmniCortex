@@ -516,6 +516,7 @@ class SessionRunner:
         self.restore_done: set[str] = set()
         self.snapshot_dir = self.store.out / "slot-snapshots"
         self.newly_completed_requests = 0
+        self.slice_lock = threading.Lock()
         self.slice_paused = False
         self.started = time.monotonic()
         self._rebuild_histories()
@@ -693,6 +694,7 @@ class SessionRunner:
                 event = {
                     "type": "restore", "event_id": event_id, "mode": mode, "degraded": True,
                     "session_id": sid, "requested_slot": slot, "actual_slot": result.get("id_slot"),
+                    "identity_sha256": self.store.manifest["identity_sha256"],
                     "prompt_n": timing.get("prompt_n"), "cache_n": timing.get("cache_n", 0),
                     "prompt_chars": len(prompt), "prompt_sha256": sha256_bytes(prompt.encode("utf-8")),
                     "started_unix": started_unix, "completed_unix": time.time(),
@@ -707,6 +709,7 @@ class SessionRunner:
             self.store.append({
                 "type": "restore", "event_id": event_id, "mode": mode, "session_id": sid,
                 "requested_slot": slot, "snapshot_id": snapshot.get("snapshot_id") if snapshot else None,
+                "identity_sha256": self.store.manifest["identity_sha256"],
                 "started_unix": started_unix, "completed_unix": time.time(),
                 "elapsed_ms": round((time.monotonic() - started_mono) * 1000, 3),
                 "t": time.time(), "ok": False, "error": f"{type(exc).__name__}: {exc}"[:1200],
@@ -761,7 +764,8 @@ class SessionRunner:
             raise
         self.store.append(event)
         if kind == "session":
-            self.newly_completed_requests += 1
+            with self.slice_lock:
+                self.newly_completed_requests += 1
         self._slot_snapshot(event_id, "after")
         self.histories[sid].extend([
             {"role": "user", "content": user_text},
@@ -1385,7 +1389,8 @@ def main(argv=None) -> int:
             preload_completed_unix = time.time()
             store.append({
                 "type": "preload", "event_id": preload_event_id, "kind": "server_model",
-                "invocation_id": preload_event_id, "model_sha256": identity["model"]["sha256"],
+                "invocation_id": preload_event_id, "identity_sha256": store.manifest["identity_sha256"],
+                "model_sha256": identity["model"]["sha256"],
                 "model_size_bytes": identity["model"]["size_bytes"],
                 "server_sha256": identity["server"]["sha256"], "server_version": server.version,
                 "started_unix": preload_started_unix, "completed_unix": preload_completed_unix,
@@ -1397,7 +1402,8 @@ def main(argv=None) -> int:
         preload_completed_unix = time.time()
         store.append({
             "type": "preload", "event_id": preload_event_id, "kind": "server_model",
-            "invocation_id": preload_event_id, "model_sha256": identity["model"]["sha256"],
+            "invocation_id": preload_event_id, "identity_sha256": store.manifest["identity_sha256"],
+            "model_sha256": identity["model"]["sha256"],
             "model_size_bytes": identity["model"]["size_bytes"],
             "server_sha256": identity["server"]["sha256"], "server_version": server.version,
             "started_unix": preload_started_unix, "completed_unix": preload_completed_unix,

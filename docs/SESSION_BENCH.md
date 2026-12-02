@@ -116,12 +116,30 @@ python scripts/session_bench.py compare --a1 runs/session/a1 --b runs/session/b-
   --a2 runs/session/a2
 \`\`\`
 
-For a simultaneous batched-decode candidate, use \`--scenario concurrent\` for B with the same cache and
-\`--aux-every 0\` settings. These values are part of run identity and must match in all arms. Consider repeating
+For a simultaneous batched-decode candidate, use `--scenario concurrent` for B with the same cache and
+`--aux-every 0` settings. These values are part of run identity and must match in all arms. Consider repeating
 the A/B/A series in alternating order to reduce systematic warm-up and thermal bias. A single series is a
 diagnostic, not a promotion decision.
 
-Use \`--require-semantic-checks\` to make a run return nonzero if any workload check fails. The comparison also
+**Bounded slices.** Add `--max-new-requests N` to stop a run cleanly after N newly committed session requests:
+
+```bash
+python scripts/session_bench.py run --model "$MODEL" --out runs/sliced/switch \
+  --scenario switch --slots 2 --snapshot-resume --max-new-requests 1
+
+python scripts/session_bench.py run --model "$MODEL" --out runs/sliced/switch \
+  --scenario switch --slots 2 --snapshot-resume --max-new-requests 1 --resume
+```
+
+Keep the same model, server, workload, scenario, snapshot mode, and benchmark settings on every invocation.
+A clean pause returns exit status 0 and writes `complete=false`, `slice.paused=true`, and the number of requests
+committed in `slice.newly_completed_requests`. Resume the same output directory with `--resume` until
+`complete=true`. Zero or negative limits are rejected. The slice limit is an operational stop control and is
+not part of the run identity.
+
+Concurrent runs stop only after the entire cohort and its batch event commit. A two-session cohort may therefore
+commit two requests with `--max-new-requests 1`; this preserves complete paired batch accounting. The CI
+controller also needs a maximum invocation count and a hard job timeout.Use \`--require-semantic-checks\` to make a run return nonzero if any workload check fails. The comparison also
 reports semantic-check outcomes, but it is not a general-purpose LLM judge.
 
 ## What is measured
@@ -189,7 +207,8 @@ An aggregate throughput improvement does not establish that one conversation bec
 Each run directory contains:
 
 - `manifest.json`: model, workload, binary, host and settings identity hashes;
-- `events.jsonl`: append-only request attempts, slot telemetry, exact snapshot references, restore events and concurrent-batch events;
+- `events.jsonl`: append-only request attempts, slot telemetry, exact snapshot references, unique restore events,
+  server/model preload events and concurrent-batch events;
 - `summary.json`: latest successful request state, derived metrics and snapshot save/restore accounting;
 - `slot-snapshots/`: private immutable binary slot snapshots, created only when `--snapshot-resume` is enabled;
 - `server.log`: the local server's combined stdout/stderr.
@@ -233,22 +252,38 @@ context-checkpoint and speculative/draft state. That is a source-level interface
 arbitrary local binary or the MI50 build implements the same behavior. See the source pin and qualification
 boundary below.
 
-`summary.json` currently reports committed snapshot count, bytes and tokens saved, save time, restore
-attempt/success/failure counts, bytes and tokens restored, and restore time. Save/restore timings are retained
-separately from scored inference. Concurrent batch spans use monotonic inference start/end timestamps, so
-snapshot serialization is not added to per-request latency or aggregate decode throughput.
+`summary.json` reports committed snapshot count, bytes and tokens saved, save time, restore attempts/successes/
+failures, bytes and tokens restored, and restore time. Every physical server/model startup is a unique
+`type=preload` event with a unique ID, run identity, model/server hashes, timestamps, elapsed time and
+success/failure status. Each physical snapshot restore is a unique `type=restore` event with snapshot identity,
+byte/token counts and measured timing. Summary totals are calculated from the append-only ledger; distinct
+physical starts/restores remain distinct records.
 
-The complete server/model preload ledger, bounded repeated-resume CI controller and pooled/weighted report
-aggregation remain follow-up work. Do not claim that all preload time is accounted for until those pieces are
-implemented. The eventual report must state: **Preload time is reported separately and is not counted again in
-per-request or per-batch performance metrics.**
+Snapshot save/restore and server/model preload timings are retained separately from scored inference. Concurrent
+batch spans use monotonic inference start/end timestamps, so startup, restore and snapshot serialization are not
+added to per-request latency or aggregate decode throughput. The report explicitly states:
+**Preload time is reported separately and is not counted again in per-request or per-batch performance metrics.**
+
+The existing `.github/workflows/tests.yml` pytest job repeats clean-stop/restart/resume for `solo`, `switch`
+and `concurrent`, plus a sliced solo A/B/A comparison. It uploads the synthetic manifests, event logs, summaries,
+controller records, comparisons and fake slot snapshots as a 14-day Actions artifact. The fixtures are synthetic;
+they do not contain real model weights or user conversation state.
+
+Pooled throughput, sample-count-weighted averages, weighted/unweighted restore-time means and report-level
+deduplication across multiple imported result sets remain follow-up work.
 
 ## Current qualification boundary
 
-The offline fake-server tests now exercise the opt-in slot save/restore contract, per-turn snapshot persistence,
-hash and byte-count validation, exact resume after an interrupted run, corruption rejection, save/restore
-accounting and exclusion of snapshot maintenance from concurrent-batch inference timing. This suite passed in [CI run 46904788442](https://github.com/HelaFaye/OmniCortex/actions/runs/46904788442) (842 passed, 33 skipped); the separate generic llama.cpp integration job also passed. The fake server stores
-synthetic JSON state; it does not serialize real llama.cpp KV, context-checkpoint or draft buffers.
+The offline fake-server tests now cover exact slot snapshots, corruption rejection, bounded clean pauses,
+repeated harness/server restart and resume, unique server/model preload records, no duplicate scored requests,
+and complete concurrent batch boundaries. [CI run 46913689980](https://github.com/HelaFaye/OmniCortex/actions/runs/46913689980)
+passed with **843 passed, 33 skipped, 6 warnings**; generic llama.cpp integration passed and the 14-day synthetic
+results artifact uploaded successfully. The artifact verified 8 single-request invocations for each solo arm and
+switch run, four two-request concurrent invocations, 8 unique scored requests per run, complete 4/4 concurrent
+batches and passing solo A/B/A token parity.
+
+The fake server persists synthetic JSON state; it does not serialize real llama.cpp KV, context-checkpoint or draft
+buffers. This CI does not qualify the pinned mx binary or MI50 hardware.
 
 The pinned mx-llama.cpp source API was inspected at
 [`557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`](https://github.com/mxxm-t/mx-llama.cpp/tree/557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08),
@@ -257,8 +292,8 @@ outstanding. The generic llama.cpp integration CI job does not by itself prove t
 
 ## Engineering follow-up
 
-The next implementation milestone is bounded-slice repeated-resume CI for `solo`, `switch` and `concurrent`,
-followed by the durable server/model preload ledger and idempotent pooled/weighted report accounting. Then run
-the pinned mx CPU integration test and the separate MI50 hardware qualification. See the
+The next milestone is pooled/weighted report aggregation over unique scored request IDs and unique physical
+preload events, including weighted and unweighted restore-time means. Then run the pinned mx CPU snapshot
+save/restart/restore integration test and the separate MI50 hardware qualification. See the
 [engineering handoff](SESSION_BENCH_HANDOFF.md) and [Phase 6 roadmap](ROADMAP.md#phase-6-serving) for the
 implementation sequence and acceptance criteria.

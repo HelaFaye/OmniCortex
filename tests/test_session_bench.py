@@ -484,11 +484,14 @@ def _run_sliced_to_completion(model_file, fake_server, workload_file, out, scena
     successful_ids = [e["event_id"] for e in successful]
     assert set(successful_ids) == expected_ids
     assert len(successful_ids) == len(set(successful_ids)) == 8
+    assert sum(item["newly_completed_requests"] for item in invocation_summaries) == 8
     assert all(e.get("snapshot", {}).get("sha256") for e in successful)
     preloads = [e for e in events if e.get("type") == "preload" and e.get("kind") == "server_model"]
     assert len(preloads) == len(invocation_summaries)
     assert len({e["event_id"] for e in preloads}) == len(preloads)
+    manifest = json.loads((out / "manifest.json").read_text())
     assert all(e.get("ok") and e.get("elapsed_ms", -1) >= 0 for e in preloads)
+    assert all(e.get("identity_sha256") == manifest["identity_sha256"] for e in preloads)
     restores = [e for e in events if e.get("type") == "restore"]
     assert all(e.get("ok") and e.get("mode") == "exact_snapshot" for e in restores)
     summary = json.loads((out / "summary.json").read_text())

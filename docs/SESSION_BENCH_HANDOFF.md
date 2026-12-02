@@ -16,18 +16,22 @@ Do not promote multi-slot serving based on aggregate throughput alone. Session i
 
 - PR [#12](https://github.com/HelaFaye/OmniCortex/pull/12) is open and mergeable on `feat/session-aware-serving-bench`.
 - The earlier pytest regressions are fixed in `d9ec7bae239be950d73e01f56c850e421fa00b96`: the cache-RAM assertion accepts the server's `-cram` or `--cache-ram` spelling, and auxiliary traffic is tested separately so the A/B/A comparator retains strict settings equality.
-- The regression-fix head passed [CI run 46900549551](https://github.com/HelaFaye/OmniCortex/actions/runs/46900549551): pytest and llama.cpp integration both passed. The exact-snapshot implementation and fake-server tests subsequently passed [CI run 46904788442](https://github.com/HelaFaye/OmniCortex/actions/runs/46904788442) on code head `0de650c22c971205f92c25cbf36b40ab5ce6d1f7`: **842 passed, 33 skipped, 6 warnings**; the llama.cpp integration job also passed.
+- Regression fixes passed [CI run 46900549551](https://github.com/HelaFaye/OmniCortex/actions/runs/46900549551). Exact snapshot support passed [CI run 46904788442](https://github.com/HelaFaye/OmniCortex/actions/runs/46904788442) (842 passed, 33 skipped, 6 warnings).
+- Bounded repeated-resume CI passed on `aaf521b8e29a6ebd6ced282f411dac22013c1225` in [run 46913689980](https://github.com/HelaFaye/OmniCortex/actions/runs/46913689980): **843 passed, 33 skipped, 6 warnings**; generic llama.cpp integration passed and the synthetic results artifact uploaded successfully.
+- The artifact verified eight one-request slices for each solo arm and switch, four two-request slices for concurrent, eight unique scored requests per run, 4/4 concurrent batches, and passing A/B/A token parity.
 - Exact snapshot support is now implemented in `scripts/session_bench.py` behind `--snapshot-resume`. It asks the server to save each pinned session slot after a successful turn, validates the returned slot/token/byte/timing data and on-disk file, hashes it, atomically promotes it, then commits a request event referencing it.
 - Restart in exact mode verifies the previous committed turn's snapshot association, run identity, basename/path, byte count and SHA-256 before calling `POST /slots/{slot_id}?action=restore`; the response slot, filename, restored token count, byte count and restore timing are checked. Missing or corrupt snapshots fail closed.
 - Legacy `--resume` without `--snapshot-resume` remains available as an explicitly degraded transcript-replay mode (`mode=transcript_replay`, `degraded=true`). Snapshot mode is part of run identity and must be enabled consistently from the first run through every resume.
-- Fake-server tests now exercise save/restore, per-turn checkpoint metadata, exact resume after an interrupted turn, corruption rejection and inference-only concurrent-batch timing. The fake server stores synthetic JSON state; it does not prove real llama.cpp KV/checkpoint/draft serialization.
+- Fake-server tests now exercise save/restore, per-turn checkpoint metadata, exact resume, corruption rejection and inference-only batch timing. The CI lane now repeats clean pause/restart/resume for all scenarios and a sliced solo A/B/A comparison. The fake server stores synthetic JSON state; it does not prove real llama.cpp KV/checkpoint/draft serialization.
 - The pinned mx-llama.cpp source at [`557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`](https://github.com/mxxm-t/mx-llama.cpp/tree/557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08) has been inspected: its slot file includes prompt tokens/target KV and supported context-checkpoint and draft/speculative state. A build/run against that exact revision and an MI50 restore qualification remain outstanding.
-- Snapshot save/restore timings and byte/token counts are retained separately. Concurrent-batch `wall_s` is now the envelope of request inference monotonic start/end timestamps, not worker lifetime, so snapshot-save work is excluded from inference throughput.
-- Repeated bounded-slice CI, server/model preload events, event-ID-idempotent aggregation and pooled/weighted reporting are not implemented yet. Keep those as separate follow-up work; do not claim complete preload accounting.
+- Snapshot save/restore timings and byte/token counts are retained separately. Concurrent-batch `wall_s` is the envelope of request inference monotonic start/end timestamps, not worker lifetime, so snapshot saves are excluded from inference throughput.
+- `--max-new-requests N` performs a clean pause; the summary records `slice.paused=true` and returns success only for a resumable incomplete run. Concurrent mode pauses after a complete cohort/batch.
+- Each server/model startup has a unique preload event (including failed starts) with model/server hashes, run identity and elapsed time. Each physical restore has a unique timed event with snapshot identity, bytes and tokens. Summary totals keep these events separate from scored inference and state the no-double-counting note.
+- Report-level idempotent import/deduplication, pooled throughput, sample-count-weighted averages and weighted/unweighted restore-time means remain to be implemented.
 
 ### CI and branch discipline
 
-CI is commit-specific. The latest completed snapshot-branch run [46904788442](https://github.com/HelaFaye/OmniCortex/actions/runs/46904788442) passed both jobs on `0de650c22c971205f92c25cbf36b40ab5ce6d1f7` (pytest: 842 passed, 33 skipped; llama.cpp integration: passed). This validates the fake-server harness tests and the repository's generic llama.cpp integration lane; it does **not** substitute for a save/restart/restore test against the pinned mx-llama.cpp binary or MI50 hardware. Workflow runs on intermediate commits may be cancelled when a newer PR-head commit arrives. Do not merge PR #12 until the real-engine and required serving acceptance gates are met.
+CI is commit-specific. The repeated-resume code head passed [run 46913689980](https://github.com/HelaFaye/OmniCortex/actions/runs/46913689980): pytest 843 passed, 33 skipped, 6 warnings; generic llama.cpp integration passed; the synthetic artifact uploaded. This verifies the fake-server resume state machine, not real slot serialization on the pinned mx binary or MI50. Do not merge PR #12 until the pinned engine and hardware gates are met.
 
 ## Workstream 1 — precise per-slot snapshot resume
 
@@ -82,7 +86,7 @@ The fake server persists synthetic JSON state and confirms the harness contract 
 
 ## Workstream 2 — CI that repeatedly resumes each bench until complete
 
-**Status: planned.** The current fake-server test suite covers a single interrupted restart and corrupted-file rejection, but there is not yet a bounded-slice controller or repeated-resume CI job. Add a dedicated workflow (suggested name: `session-bench-resume`) that exercises the real resume state machine across repeated process/server restarts.
+**Status: implemented and CI-verified against the deterministic fake server.** `--max-new-requests N` pauses cleanly after N newly committed session requests (concurrent stops at whole-cohort boundaries). The existing `.github/workflows/tests.yml` pytest job repeats fresh harness/server invocations with `--resume` until complete for `solo`, `switch` and `concurrent`, plus a full sliced solo A/B/A comparison. It has a 16-invocation test cap, a 40-minute job timeout, no-duplicate assertions and uploads synthetic run artifacts for 14 days. Run 46913689980 passed. This is not a hardware benchmark.
 
 ### Hosted deterministic CI lane
 
@@ -106,7 +110,7 @@ The hosted fake-server job proves resumability and accounting; it does not quali
 
 ## Workstream 3 — preload ledger and weighted report accounting
 
-**Status: partial.** Slot restore events already retain restore timing, bytes, tokens, status and a snapshot reference; summary totals are present. Server/model process preload events, unique preload event IDs and idempotent aggregation remain to be implemented. Treat every preload operation as a first-class event. At minimum distinguish:
+**Status: partial.** Every server/model startup (including failures) now has a unique preload event with model/server/run identity and duration; every physical slot restore has a unique event with snapshot identity, bytes/tokens, timing and status. Summary totals and the no-double-counting statement are present. Report-level deduplication across imported ledgers, pooled rates, sample-count-weighted means, and weighted/unweighted restore-time averages remain outstanding. Treat every preload operation as a first-class event. At minimum distinguish:
 
 1. **Server/model preload:** each server process start and time-to-ready/model-load interval.
 2. **Slot snapshot preload:** each restore of one session's saved slot state after a server restart.
@@ -167,9 +171,8 @@ Before closing this workstream:
 
 ## Suggested next execution sequence
 
-1. Verify the latest PR #12 workflow for the exact-snapshot code and fix any failures before further changes.
-2. Add a bounded-slice/clean-stop option and repeated-resume CI for `solo`, `switch` and `concurrent`, including A/B/A and no-duplicate-scoring assertions.
-3. Finish the durable server/model and slot-restore preload ledger, then implement unique-event deduplication, pooled throughput and sample-count-weighted reporting.
-4. Complete crash-boundary, missing/truncated/wrong-identity and per-session divergence tests against the fake server.
-5. Build and test the pinned mx-llama.cpp revision on CPU, then run a separate MI50 hardware save/restart/restore and output-parity qualification.
-6. Only after these gates pass, run target-workload performance experiments and decide whether multi-slot serving should be enabled by default.
+1. Implement idempotent report aggregation by unique scored-request and physical-preload event IDs; use pooled throughput, sample-count-weighted means, and weighted/unweighted restore-time averages.
+2. Add crash-boundary tests (response before snapshot, snapshot promotion before event append, committed event after snapshot), one-sided concurrent interruption, missing/truncated snapshots and wrong-identity/session/slot rejection.
+3. Build and test the pinned mx-llama.cpp revision on CPU; verify real save/restart/restore and output parity against uninterrupted execution.
+4. Run a separate MI50 hardware save/restart/restore, session-isolation and performance qualification with exact server/model identity recorded.
+5. Only after these gates pass, run target-workload performance experiments and decide whether multi-slot serving should be enabled by default.
