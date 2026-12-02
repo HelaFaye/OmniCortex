@@ -577,10 +577,12 @@ def test_slot_kv_capacity_uses_existing_architecture_formula(monkeypatch, tmp_pa
 
 def _write_aggregate_run(root, run_id, events, *, complete=True, scenario="solo"):
     root.mkdir(parents=True, exist_ok=True)
+    identity = {"fixture": "aggregate-report-tests"}
     manifest = {
         "protocol": bench.PROTOCOL,
         "run_id": run_id,
-        "identity_sha256": "aggregate-fixture-identity",
+        "identity": identity,
+        "identity_sha256": bench.sha256_bytes(bench.canonical_json(identity)),
         "created_unix": 1000 + len(run_id),
     }
     summary = {
@@ -745,7 +747,8 @@ def test_report_rejects_different_benchmark_identities(tmp_path):
          "predicted_n": 5, "predicted_ms": 25, "ttft_ms": 3},
     ])
     manifest = json.loads((run_b / "manifest.json").read_text())
-    manifest["identity_sha256"] = "different-model-or-settings"
+    manifest["identity"] = {"fixture": "a-different-model-or-setting"}
+    manifest["identity_sha256"] = bench.sha256_bytes(bench.canonical_json(manifest["identity"]))
     (run_b / "manifest.json").write_text(json.dumps(manifest))
     with pytest.raises(bench.BenchError, match="different benchmark identities"):
         bench.aggregate_runs([str(run_a), str(run_b)], str(tmp_path / "mismatch"))
@@ -777,3 +780,25 @@ def test_preload_resume_count_handles_legacy_and_mixed_event_formats():
          "ok": True, "elapsed_ms": 20, "resumed": True},
     ]
     assert bench._preload_accounting(current)["resume_invocations"] == 1
+
+
+
+def test_report_validates_manifest_identity_hash_and_does_not_count_auxiliary_duplicates(tmp_path):
+    run = _write_aggregate_run(tmp_path / "run", "run", [
+        {"type": "request", "event_id": "request:amber:0", "attempt": 1, "kind": "session", "ok": True,
+         "predicted_n": 4, "predicted_ms": 20, "ttft_ms": 2},
+        {"type": "request", "event_id": "aux:0", "attempt": 1, "kind": "auxiliary", "ok": True,
+         "predicted_n": 2, "predicted_ms": 10, "ttft_ms": 1},
+    ])
+    report = bench.aggregate_runs([str(run), str(run)], str(tmp_path / "aux-report"))
+    assert report["request_accounting"]["unique_scored_requests"] == 1
+    assert report["request_accounting"]["unique_auxiliary_requests"] == 1
+    assert report["request_accounting"]["duplicate_scored_request_ids"] == 1
+    assert report["deduplication"]["duplicate_event_records_ignored"] == 2
+
+    manifest_path = run / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["identity"]["fixture"] = "mutated-without-updating-hash"
+    manifest_path.write_text(json.dumps(manifest))
+    with pytest.raises(bench.BenchError, match="manifest identity hash mismatch"):
+        bench.aggregate_runs([str(run)], str(tmp_path / "bad-manifest-report"))
