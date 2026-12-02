@@ -134,6 +134,89 @@ report.
 | **xGMI notes:** what multi-MI50 links do and don't speed up. llama.cpp's tensor split doesn't use xGMI collectives, and AllReduce over xGMI is unverified | planned (check on hardware) |
 | **`GGML_CUDA_DISABLE_GRAPHS`:** confirm whether it applies to HIP builds before any profile sets it | planned (check on hardware) |
 
+## Phase 3A: qualify and optimize gfx906 inference
+
+**Status: planned.** This is an inference-and-systems workstream alongside Phase 3's training work. It uses the existing
+`amd-gfx906-mx` profile and `mxxm-t/mx-llama.cpp`; it does not replace that engine or assume that another
+gfx906 engine's kernels are drop-in compatible. Hardware results must be collected on the actual MI50 host before
+a setting or performance claim is promoted.
+
+**Why this is separate from training:** the current profile builds a gfx906-targeted HIP engine and enables
+`GGML_HIP_GRAPHS`, but [STATUS.md](STATUS.md) records the GPU path as untested on hardware. The existing
+[`engine_optimizer.py`](../scripts/engine_optimizer.py) measures settings, but it does not by itself provide a
+frozen, source-attributed workload and a complete hardware/build provenance record. The next step is to establish
+a trustworthy baseline before attempting more kernel or transport changes.
+
+| Item | Status |
+|---|---|
+| **Pin the inference stack:** record the mx-llama.cpp commit, OmniCortex integration patches, ROCm/hipcc/clang, rocBLAS and driver versions, CMake options, model/tokenizer hashes, and effective server configuration for every run | planned; the profile can already accept a `llama.ref`, but the built-in gfx906 profile does not pin a tested ref |
+| **Hardware qualification:** inventory each card, VRAM, PCIe topology, peer capabilities, host RAM/cgroup limits, CPU affinity, clocks, power, temperatures and available RAS/ECC counters; reuse `hostcheck.py`, `vram_budget.py` and the hardware-profile code rather than creating a second inventory system | partial; host and VRAM checks exist, but the actual gfx906 runtime and topology are not qualified |
+| **Frozen benchmark corpus:** freeze distinct prose, code-generation, code-edit and long-prompt inputs; store token IDs, rendered prompt/template identity, model and tokenizer revisions, source attribution, and SHA-256 manifests | planned |
+| **Persistent-server measurement:** warm the same resident engine with distinct inference requests; measure prefill and decode separately at fixed prompt/output sizes; verify zero cross-request prefix/KV reuse or report actual reuse; retain per-request raw records | partial; `engine_optimizer.py` already warms and repeats requests, but uses generated filler and is a tuning tool, not a frozen comparison protocol |
+| **A/B/A comparison and result schema:** run baseline, candidate, then baseline again with the same frozen inputs and effective settings; retain medians, dispersion, token counts, request wall time, startup time and all raw records | planned |
+| **GPU correctness gate:** run the fork's backend-operation tests on the actual GPU, compare representative operations with CPU references, and compare deterministic token streams before accepting performance-only changes | partial; `docs/MX_LLAMA.md` describes the required checks, but real gfx906 execution is unverified |
+| **HIP graph qualification:** test the exact HIP runtime's capture, replay, update, pinned-host input refresh, event dependencies and any peer-copy nodes used by the engine; compare graph-enabled and disabled paths for output correctness and end-to-end benefit | partial; `GGML_HIP_GRAPHS=ON` is already in the profile, but its actual behavior and benefit on the target host have not been measured |
+| **rocBLAS prefill tuning experiment:** only if profiling shows rocBLAS-backed GEMMs are material, enumerate candidates by exact shape and token bucket, validate numerical output, and generate a tuning table guarded by gfx906 and the full rocBLAS version | planned; no tuning result or static table is to be assumed portable |
+| **MoE and host-I/O diagnosis:** record expert-cache hits/misses, CPU fallback work, page faults, I/O wait, thread placement and stall durations; compare thread counts against the actual cpuset; evaluate random-access advice only for measured random-read paths | partial; the engine options and MoE-cache tuner exist, but the complete MI50-side diagnosis is not integrated |
+| **Speculative decoding economics:** report draft proposals, accepted tokens, verification work, latency, throughput and memory cost; compare against non-speculative decode on identical workloads | partial; mx-llama.cpp already has MTP and recurrent-state optimizations, but OmniCortex has not qualified their net benefit on its hardware |
+| **Thermal and reliability guard:** log available sensors and RAS/ECC counters during sustained runs; abort on sensor loss, hardware errors, resets, unexplained stalls or the host's configured thermal/power safety limit; keep stock clocks and timings for the initial baseline | planned |
+| **Promotion and reporting:** publish the reproducible run bundle, keep experimental flags opt-in until qualified, and require the existing [acceptance gate](ACCEPT_GATE.md) whenever numerical behavior, quantization or model quality changes | planned |
+
+### Measurement contract
+
+The benchmark must distinguish model loading, runtime warm-up, filesystem cache state, and prefix/KV-cache reuse. A newly
+started process is not automatically a cold filesystem-cache run. Use different frozen prompts for warm-up and
+measurement so that repeatedly reusing one prefix does not masquerade as general prefill throughput. A practical
+first suite is 12 distinct PP2048 warm-up requests followed by independent PP2048/4096/8192/16384 measurement
+requests, with a fixed output budget (initially TG256) and at least three scored repetitions where runtime permits.
+The exact suite and its hashes become a protocol version; do not change it between A/B arms.
+
+Record actual token counts from the engine, not character-based estimates. Report pooled prefill tokens divided by
+prefill time and generated tokens divided by decode time, plus per-request wall time. Preserve early EOS, failed
+requests, timeouts and incomplete runs; do not silently replace them or score a partial suite as complete. Keep
+thinking mode, sampler, speculation, context, KV types, batching, slots and cache policy fixed within a comparison.
+When reuse cannot be disabled, record engine-reported reused tokens and label the run accordingly.
+
+A deterministic performance-only change should preserve greedy token IDs. Where an optimization changes floating-point
+order and exact equality is not an appropriate operator-level criterion, define a numerical tolerance first and run the
+existing quality/fidelity gate; do not silently waive correctness. A speculative path must be compared with the matching
+non-speculative path, and acceptance rate alone is not evidence of a speedup.
+
+### Order of work
+
+1. Capture an untouched baseline and prove that the current engine can load the selected model, answer a short smoke
+   request, and complete the frozen benchmark on the target hardware.
+2. Verify GPU operation parity, memory accounting, graph behavior and the actual peer topology. Keep
+   `GGML_ENABLE_CUSTOM_AR=0` until the exact host's peer-write path has passed an isolated correctness and stability
+   check. Never set `HSA_FORCE_FINE_GRAIN_PCIE=1` merely because a guide for another PCIe host uses it; the current
+   gfx906 profile explicitly warns against it on non-coherent hosts such as RK3588.
+3. Profile prefill, decode, MoE expert placement and host-side waits separately. Only then select a single optimization
+   hypothesis for an A/B/A run.
+4. Treat rocBLAS tuning as an opt-in experiment. A table is valid only for its measured architecture, library build,
+   matrix shape/strides and token bucket. Retune after a ROCm/rocBLAS change, report whether the selected solution
+   actually ran or fell back, and measure power/energy as well as speed. Do not copy a static table from another card.
+5. Run a sustained stability workload after short-run wins. Keep all sensor/RAS evidence and restore any experimental
+   state before ending the session.
+
+### Reference review and adaptation decisions
+
+The following reviews are pinned to the refs inspected for this roadmap update. They are methodological references,
+not endorsements of importing their whole engines or patches.
+
+| Reference | Findings | Decision for OmniCortex |
+|---|---|---|
+| [iacopPBK/llama.cpp-gfx906](https://github.com/iacopPBK/llama.cpp-gfx906/tree/master) at `125db33d` | Its README says the fork is no longer updated and points to mx-llama.cpp. Its gfx906 work covers Q8 attention, RoPE, DPP reductions, MMQ/MMVQ, fused norm/gather and quantization paths. | Do not base a new integration on this retired fork. The active mx fork already credits iacopPBK for its Q8_0 path; use the old fork as kernel-history and A/B methodology context only. |
+| [iacopPBK/gfx906-quartz](https://github.com/iacopPBK/gfx906-quartz/tree/main) at `52a4bed7` | A specialized two-card (experimental four-card) Q8_0 engine. Its strongest reusable work is HIP graph qualification, per-card memory ledgers, topology-aware peer exchange, and direct-versus-graph output checks. Its ROCm 7.14 graph experiments found important stream/event and peer-copy capture caveats. | Do not port the persistent engine. Adapt the graph and peer-transport test matrix to the HIP features OmniCortex's actual mx build uses. Treat Quartz's device-specific graph findings as test hypotheses, not universal HIP guarantees. |
+| [hboyd2003/Strata `perf/gfx906-pf-rocblas-h16`](https://github.com/hboyd2003/Strata/tree/perf/gfx906-pf-rocblas-h16) at `0d51ece4` | The requested branch is 92 commits behind current Strata main and has no branch-exclusive commits in the compare result. The retained design uses per-shape/token-bucket rocBLAS tuning and FP16 skip-widen. The historical MI50 result reports prefill gains but also higher power and a 32 MiB VRAM cost; current Strata documentation says its static table was superseded by runtime tuning. | Reuse the tuning methodology, numerical checks, exact version guards and energy accounting. Do not copy old solution indices, tables or claims. First prove that OmniCortex's mx build exposes the relevant rocBLAS path. |
+| [mixa3607/ML-gfx906 `strata-ds4-opt`](https://github.com/mixa3607/ML-gfx906/tree/strata-ds4-opt) at `53640a3d` | Contains MI50 HBM measurement discipline, benchmark/result provenance and an instructive four-MI50 peer-transport experiment that passed startup but timed out on its first prompt. | Adopt one-variable-at-a-time experiments, RAS checks, immutable run provenance, startup gates and explicit rejection of failed transport arms. Do not copy its HBM timing values or DeepSeek deployment configuration. |
+| [mixa3607/ML-gfx906 `maya-bench`](https://github.com/mixa3607/ML-gfx906/tree/maya-bench) at `85799735` | Adds frozen tokenized corpora, source revisions, stable case IDs, a persistent-engine runner, warm-up/measurement separation and fake-engine tests. The runner exposes reuse counters but does not itself guarantee reuse is disabled. | Adapt the frozen-input and persistent-runner design, add independent cache-reuse checks, and test interruption/error handling. Keep corpus sources and licences in the manifest. |
+| [0c33/project-maya](https://github.com/0c33/project-maya/tree/gfx906-deepseek) at `fa5bc1bc` | Reports a two-card 16 GB MI50 DeepSeek deployment with CPU expert spill, I/O stalls, draft economics and thermal watchdogs. Its own results show high draft acceptance did not guarantee faster decoding; it also documents residual long-context stalls. | Adopt stage-level profiling, host-I/O diagnosis, CPU-thread/cpuset checks and sustained thermal monitoring. Treat its model, topology, power and throughput numbers as workload-specific, not OmniCortex baselines. |
+
+**Active engine context:** the reviewed [mxxm-t/mx-llama.cpp](https://github.com/mxxm-t/mx-llama.cpp) head was
+`557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`. Its feature documentation already describes gfx906 weight repacking,
+custom peer-write collectives, MTP/recurrent rollback and whole-token HIP graph work. This strengthens the case for
+pinning and qualifying the actual engine revision rather than reimplementing those features in OmniCortex.
+
 ## Phase 4: long context and multi-turn
 
 **Status: planned.**
