@@ -684,3 +684,36 @@ def test_report_cli_parses_repeated_run_arguments(tmp_path):
     assert args.command == "report"
     assert args.run_dirs == ["one", "two"]
     assert args.out == str(tmp_path / "report")
+
+
+
+def test_failed_server_preload_remains_importable_for_overhead_accounting(fake_server, model_file, workload_file, tmp_path):
+    failing_server = tmp_path / "failing-llama-server"
+    script = fake_server.read_text()
+    assert "ThreadingHTTPServer((\"127.0.0.1\", port), Handler).serve_forever()" in script
+    failing_server.write_text(script.replace(
+        "ThreadingHTTPServer((\"127.0.0.1\", port), Handler).serve_forever()",
+        "raise SystemExit(7)",
+    ))
+    failing_server.chmod(0o700)
+
+    out = tmp_path / "failed-preload"
+    with pytest.raises(bench.BenchError, match="server exited before readiness"):
+        run_bench(model_file, failing_server, workload_file, out, "--scenario", "solo", "--slots", "1",
+                  "--snapshot-resume")
+
+    summary = json.loads((out / "summary.json").read_text())
+    assert summary["preload_start_failed"] is True
+    assert summary["complete"] is False
+    assert summary["preload_accounting"]["server_model_preload_attempts"] == 1
+    assert summary["preload_accounting"]["server_model_preload_failures"] == 1
+    assert (out / "summary.md").is_file()
+    events = event_log(out)
+    failed_preloads = [e for e in events if e.get("type") == "preload" and not e.get("ok")]
+    assert len(failed_preloads) == 1 and failed_preloads[0]["resumed"] is False
+
+    report = bench.aggregate_runs([str(out)], str(tmp_path / "failed-report"))
+    assert report["complete"] is False
+    assert report["preload_and_resume_accounting"]["server_model_preload_attempts"] == 1
+    assert report["preload_and_resume_accounting"]["server_model_preload_failures"] == 1
+    assert report["performance_accounting"]["decode_rate"]["pooled_tokens_per_second"] is None
