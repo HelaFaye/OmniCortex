@@ -145,7 +145,8 @@ allocation and alignment, and other overhead. Do not present this estimate as pe
 For concurrent batches, \`aggregate_tps\` is generated tokens divided by the observed wall-clock span of the
 whole concurrent group. This is the aggregate throughput measure; averaging each request's decode rate is not
 a substitute for it. Per-session decode rate and median TTFT remain separately reported to expose fairness and
-single-session regressions.
+single-session regressions. The summary reports concurrent-batch coverage. A resumed partial group or an
+uneven final turn may complete its pending request, but is not counted as a two-session aggregate batch.
 
 ## Correctness and interpretation
 
@@ -155,7 +156,8 @@ harness hash across all arms. Apart from scenario and slot count, settings must 
 1. exact rendered-prompt hash parity between solo A1, candidate B and solo A2;
 2. generated token-ID parity (when every request supplies token IDs);
 3. workload semantic checks, if provided;
-4. first-turn TTFT regression, continuation TTFT, per-request decode rate, prompt-cache reuse and concurrent
+4. first-turn TTFT regression for the same cold-start control session across A1/B/A2, continuation TTFT,
+   per-request decode rate, prompt-cache reuse and concurrent
    aggregate throughput.
 
 A prompt-cache hit is meaningful only when the session-specific follow-up shows nonzero \`cache_n\` and a
