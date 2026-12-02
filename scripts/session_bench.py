@@ -991,6 +991,8 @@ class SessionRunner:
                                      if isinstance(e.get("snapshot"), dict)),
                 "tokens_saved": sum(int(e["snapshot"].get("tokens") or 0) for e in session_requests
                                     if isinstance(e.get("snapshot"), dict)),
+                "save_time_ms": round(sum(float(e["snapshot"].get("save_ms") or 0) for e in session_requests
+                                           if isinstance(e.get("snapshot"), dict)), 3),
                 "restore_attempts": sum(1 for e in self.store.events if e.get("type") == "restore"),
                 "restore_successes": sum(1 for e in self.store.events
                                          if e.get("type") == "restore" and e.get("ok")),
@@ -1002,6 +1004,9 @@ class SessionRunner:
                 "restore_tokens": sum(int(e.get("restored_tokens") or 0) for e in self.store.events
                                       if e.get("type") == "restore" and e.get("ok")
                                       and e.get("mode") == "exact_snapshot"),
+                "restore_time_ms": round(sum(float(e.get("restore_ms") or 0) for e in self.store.events
+                                              if e.get("type") == "restore" and e.get("ok")
+                                              and e.get("mode") == "exact_snapshot"), 3),
             },
             "inference_metric_note": (
                 "Snapshot save/restore maintenance is excluded from request timing and concurrent-batch throughput."
