@@ -17,13 +17,14 @@ the analysis. So:
 ## How it works
 
 1. **Fetch and build.** The target at a pinned commit, built with its own build. The build sees no token.
-2. **Analyse.** [REA](https://github.com/morluto/rea) (`rea analyze-javascript-application`) analyses the
+2. **Resolve experiment inputs.** Each run resolves the Hugging Face model repository to a commit SHA and the latest llama.cpp release tag. It records the exact model revision and file SHA-256, llama.cpp tag and source commit, `llama-server` version and binary SHA-256, REA package version, target commit, runner platform and server configuration. The provenance is embedded in `re-describe.json`/`.md` and uploaded as `runs/provenance.json`.
+3. **Analyse.** [REA](https://github.com/morluto/rea) (`rea analyze-javascript-application`) analyses the
    build statically: it doesn't run it. Its static JavaScript analysis needs no Ghidra, IDA or Hopper, which suits a
    CI runner. Its native-binary analysis does need one of them, so it isn't used here yet.
-3. **Digest.** `re_describe.py` pages REA's evidence (the module view) into a digest that fits the model's window:
+4. **Digest.** `re_describe.py` pages REA's evidence (the module view) into a digest that fits the model's window:
    every file REA found, by folder, with REA's counts.
-4. **Ask.** Each question goes to the model twice: with the digest, and without it.
-5. **Grade.** Each question lists the facts a right answer contains, as alternative patterns, taken from the
+5. **Ask.** Each question goes to the model twice: with the digest, and without it.
+6. **Grade.** Each question lists the facts a right answer contains, as alternative patterns, taken from the
    comments at the top of the target's own source files. The grading rules:
    - **Score:** the share of the facts the answer contains. An answer is **right** only with all of them.
    - **Echoes don't count:** a fact the question itself contains proves nothing, so a question set where every
@@ -37,7 +38,7 @@ the analysis. So:
 |---|---|
 | Target | Strata's app host (`niko1221/strata`, `app/host`, MIT): a React/Vite front end and a Node server of about 150 modules, at commit `8db8753` (2026-11-28) |
 | Questions | `qa/re/strata-host.jsonl`: ten questions, each with the source file its facts come from |
-| Model | Qwen2.5-1.5B-Instruct (released 2024-09-19), Q4_K_M in CI, served by llama.cpp on the runner's CPU |
+| Model | Qwen2.5-1.5B-Instruct (released 2024-09-19), Q4_K_M in CI, served by llama.cpp on the runner's CPU; the exact Hugging Face revision and downloaded-file SHA-256 are recorded per run |
 | REA | `rea-agents` 7.0.0 |
 
 ## Results
@@ -61,6 +62,15 @@ was released. With the evidence, it got some of the way:
 
 A 1.5B model reading file names is near the floor of what this can measure. The score should move with a larger
 model, an agent loop that reads REA's deeper views, or both.
+
+### Reproducibility record
+
+The workflow deliberately follows the newest Qwen GGUF repository revision and latest matching llama.cpp release
+tag so the scheduled experiment can track upstream changes. Those mutable selectors are resolved before use.
+Every run's `provenance.json` records the resolved model repository commit and model-file SHA-256, llama.cpp tag
+and checkout commit, `llama-server` version and executable SHA-256, installed REA version, pinned target commit,
+target creation date, runner platform and serving parameters. The report embeds this object in both JSON and
+Markdown, so two scores can be compared only after their actual model and engine inputs are inspected.
 
 **The local trial in detail:**
 - **What it got right:** it named the web-search back ends (DuckDuckGo and Bing) from `web-search-ddg.mjs` and
