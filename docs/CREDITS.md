@@ -76,7 +76,7 @@ What [FEATURES.md](FEATURES.md) implements, and where it departs from these work
 | Ma et al. (2024), *The Era of 1-bit LLMs: All Large Language Models are in 1.58 Bits* (BitNet b1.58), [arXiv:2402.17764](https://arxiv.org/abs/2402.17764) | The ternary TQ1_0 / TQ2_0 types `quant_select.py` can try |
 | Kullback & Leibler (1951), *On Information and Sufficiency*, Annals of Mathematical Statistics 22(1), as measured by llama.cpp's `llama-perplexity --kl-divergence` | Next-token fidelity of a quant against its original (`quant_select.py`, `quant_fidelity.py`) |
 | [Project Maya](https://github.com/mw00/project-maya)'s per-quant quality reports | The idea behind `quant_fidelity.py`: report what a quant loses, not only how far it moved ([QUANT_FIDELITY.md](QUANT_FIDELITY.md)) |
-| [mx-llama.cpp](https://github.com/mxxm-t/mx-llama.cpp) (mxxm-t), a llama.cpp fork tuned for gfx906 | The `amd-gfx906-mx` hardware profile: its build flags, `-sm tensor -tps`, `-lm dio`, and the notes on its peer-write AllReduce ([MX_LLAMA.md](MX_LLAMA.md)) |
+| [mx-llama.cpp](https://github.com/mxxm-t/mx-llama.cpp) (mxxm-t), a llama.cpp fork tuned for gfx906 | The `amd-gfx906-mx` hardware profile: its build flags, `-sm tensor -tps`, `-lm dio`, and the notes on its peer-write AllReduce ([MX_LLAMA.md](MX_LLAMA.md)); session-slot, prompt-cache and continuous-batching API qualification (`session_bench.py`) |
 
 ## Training, merging and data
 
