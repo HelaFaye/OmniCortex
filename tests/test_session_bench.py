@@ -230,6 +230,47 @@ def test_workload_rejects_duplicate_sessions(tmp_path):
     with pytest.raises(bench.BenchError, match="unique"):
         bench.load_workload(path)
 
+def test_workload_rejects_empty_semantic_assertions(tmp_path):
+    value = {
+        "schema": "omnicortex-session-workload/1",
+        "system": "x",
+        "sessions": [
+            {"id": "a", "turns": ["a", "b"], "checks": [{"after_turn": 0}]},
+            {"id": "b", "turns": ["c", "d"]},
+        ],
+    }
+    path = tmp_path / "empty-check.json"
+    path.write_text(json.dumps(value))
+    with pytest.raises(bench.BenchError, match="at least one contains or not_contains"):
+        bench.load_workload(path)
+
+
+def test_require_semantic_checks_requires_coverage_for_each_session(
+    fake_server, model_file, workload_file, tmp_path
+):
+    workload = json.loads(workload_file.read_text(encoding="utf-8"))
+    workload["sessions"][1]["checks"] = []
+    workload_file.write_text(json.dumps(workload), encoding="utf-8")
+    out = tmp_path / "missing-semantic-coverage"
+    with pytest.raises(bench.BenchError, match="missing checks for: cobalt"):
+        run_bench(model_file, fake_server, workload_file, out, "--require-semantic-checks")
+    assert not (out / "manifest.json").exists()
+
+
+def test_require_semantic_checks_fails_when_an_assertion_does_not_match(
+    fake_server, model_file, workload_file, tmp_path
+):
+    workload = json.loads(workload_file.read_text(encoding="utf-8"))
+    workload["sessions"][0]["checks"][0]["contains"] = ["impossible-semantic-sentinel-9f2c"]
+    workload_file.write_text(json.dumps(workload), encoding="utf-8")
+    out = tmp_path / "failed-semantic-check"
+    assert run_bench(
+        model_file, fake_server, workload_file, out, "--require-semantic-checks"
+    ) == 3
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    assert summary["semantic_checks_pass"] is False
+
+
 
 def test_extra_args_cannot_override_parallelism_or_log_credentials():
     with pytest.raises(bench.BenchError, match="harness-controlled"):

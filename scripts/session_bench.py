@@ -105,14 +105,25 @@ def load_workload(path: Path) -> dict:
                 raise BenchError(f"session {sid!r} checks need an integer after_turn")
             if not 0 <= check["after_turn"] < len(turns):
                 raise BenchError(f"session {sid!r} check after_turn is outside the transcript")
+            has_assertion = False
             for field in ("contains", "not_contains"):
                 values = check.get(field, [])
-                if not isinstance(values, list) or any(not isinstance(v, str) or not v for v in values):
+                if not isinstance(values, list) or any(not isinstance(v, str) or not v.strip() for v in values):
                     raise BenchError(f"session {sid!r} check {field} must be a list of non-empty strings")
+                has_assertion = has_assertion or bool(values)
+            if not has_assertion:
+                raise BenchError(
+                    f"session {sid!r} semantic checks need at least one contains or not_contains assertion"
+                )
     auxiliary = workload.get("auxiliary", [])
     if not isinstance(auxiliary, list) or any(not isinstance(x, str) or not x.strip() for x in auxiliary):
         raise BenchError("workload.auxiliary must be a list of non-empty strings")
     return workload
+
+
+def _sessions_missing_semantic_checks(workload: dict) -> list[str]:
+    """Return session IDs without at least one semantic assertion."""
+    return [session["id"] for session in workload["sessions"] if not session.get("checks")]
 
 
 def parse_help_flags(help_text: str) -> set[str]:
@@ -1386,7 +1397,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--max-new-requests", type=int, default=None,
                    help="cleanly pause after this many newly committed session requests; concurrent runs stop at batch boundaries")
     p.add_argument("--require-semantic-checks", action="store_true",
-                   help="return nonzero when any workload contains/not-contains check fails")
+                   help="require semantic assertions for each session and fail if any assertion does not match")
     a = p.parse_args(argv)
     a.command = "run"
     if (a.scenario == "solo" and a.slots != 1) or (a.scenario != "solo" and a.slots != 2):
@@ -1846,6 +1857,13 @@ def main(argv=None) -> int:
     if not model.is_file():
         raise SystemExit(f"model file not found: {model}")
     workload = load_workload(workload_path)
+    if args.require_semantic_checks:
+        missing_semantic_sessions = _sessions_missing_semantic_checks(workload)
+        if missing_semantic_sessions:
+            raise BenchError(
+                "--require-semantic-checks requires at least one semantic check for each session; "
+                f"missing checks for: {', '.join(missing_semantic_sessions)}"
+            )
     out = Path(args.out).expanduser().resolve()
     server = ServerProcess(args, model, out)
     model_stat = model.stat()
@@ -1930,7 +1948,7 @@ def main(argv=None) -> int:
             return 2
         if not summary["complete"] and not summary["slice"]["paused"]:
             return 2
-        if args.require_semantic_checks and summary.get("semantic_checks_pass") is False:
+        if args.require_semantic_checks and summary.get("semantic_checks_pass") is not True:
             return 3
         return 0
     finally:

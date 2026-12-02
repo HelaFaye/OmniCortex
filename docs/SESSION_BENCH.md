@@ -141,7 +141,7 @@ Concurrent runs stop only after the entire cohort and its batch event commit. A 
 commit two requests with `--max-new-requests 1`; this preserves complete paired batch accounting. The CI
 controller also needs a maximum invocation count and a hard job timeout.
 
-Use \`--require-semantic-checks\` to make a run return nonzero if any workload check fails. The comparison also
+Use `--require-semantic-checks` to require at least one meaningful assertion for each session and make a run return nonzero if any check fails. The comparison also
 reports semantic-check outcomes, but it is not a general-purpose LLM judge.
 
 ## What is measured
@@ -349,7 +349,7 @@ A CPU pass, a successful HIP compile, or a device-list match alone is not an MI5
 
 1. Run the pinned mx integration on a real MI50 HIP build using the GPU-mode command above; keep `GGML_ENABLE_CUSTOM_AR=0` for the initial safe qualification.
 2. Inspect the sanitized report and server logs. Require the actual MI50 device and nonzero layer offload, exact snapshot restores, stable session slots and greedy parity.
-3. Run the semantic workload on a suitable instruction-tuned model with `--require-semantic-checks` to complement the tiny-fixture state-serialization test.
+3. Run a suitable instruction-tuned model with `--require-semantic-checks`; require at least one nonempty semantic assertion for each session. This complements the tiny-fixture state-serialization test.
 4. Only after hardware correctness passes, run target-workload A/B/A performance trials and assess per-session fairness, memory headroom, startup cost and restore overhead.
 
 See the [engineering handoff](SESSION_BENCH_HANDOFF.md) and [Phase 6 roadmap](ROADMAP.md#phase-6-serving) for the full acceptance criteria.
