@@ -16,7 +16,7 @@ Do not promote multi-slot serving based on aggregate throughput alone. Session i
 
 - PR [#12](https://github.com/HelaFaye/OmniCortex/pull/12) is open and mergeable on `feat/session-aware-serving-bench`.
 - The earlier pytest regressions are fixed in `d9ec7bae239be950d73e01f56c850e421fa00b96`: the cache-RAM assertion accepts the server's `-cram` or `--cache-ram` spelling, and auxiliary traffic is tested separately so the A/B/A comparator retains strict settings equality.
-- The regression-fix head passed [CI run 46900549551](https://github.com/HelaFaye/OmniCortex/actions/runs/46900549551): pytest and the llama.cpp integration job both passed. That run predates exact snapshot code and does **not** validate the snapshot implementation.
+- The regression-fix head passed [CI run 46900549551](https://github.com/HelaFaye/OmniCortex/actions/runs/46900549551): pytest and llama.cpp integration both passed. The exact-snapshot implementation and fake-server tests subsequently passed [CI run 46904788442](https://github.com/HelaFaye/OmniCortex/actions/runs/46904788442) on code head `0de650c22c971205f92c25cbf36b40ab5ce6d1f7`: **842 passed, 33 skipped, 6 warnings**; the llama.cpp integration job also passed.
 - Exact snapshot support is now implemented in `scripts/session_bench.py` behind `--snapshot-resume`. It asks the server to save each pinned session slot after a successful turn, validates the returned slot/token/byte/timing data and on-disk file, hashes it, atomically promotes it, then commits a request event referencing it.
 - Restart in exact mode verifies the previous committed turn's snapshot association, run identity, basename/path, byte count and SHA-256 before calling `POST /slots/{slot_id}?action=restore`; the response slot, filename, restored token count, byte count and restore timing are checked. Missing or corrupt snapshots fail closed.
 - Legacy `--resume` without `--snapshot-resume` remains available as an explicitly degraded transcript-replay mode (`mode=transcript_replay`, `degraded=true`). Snapshot mode is part of run identity and must be enabled consistently from the first run through every resume.
@@ -27,7 +27,7 @@ Do not promote multi-slot serving based on aggregate throughput alone. Session i
 
 ### CI and branch discipline
 
-CI is commit-specific. The last fully green run listed above is a pre-snapshot baseline; check the latest PR #12 Checks before treating the snapshot implementation as green. Workflow runs on intermediate commits may be cancelled when a newer PR-head commit arrives. Do not merge PR #12 until the latest head has passed both jobs and the required snapshot acceptance gates are met.
+CI is commit-specific. The latest completed snapshot-branch run [46904788442](https://github.com/HelaFaye/OmniCortex/actions/runs/46904788442) passed both jobs on `0de650c22c971205f92c25cbf36b40ab5ce6d1f7` (pytest: 842 passed, 33 skipped; llama.cpp integration: passed). This validates the fake-server harness tests and the repository's generic llama.cpp integration lane; it does **not** substitute for a save/restart/restore test against the pinned mx-llama.cpp binary or MI50 hardware. Workflow runs on intermediate commits may be cancelled when a newer PR-head commit arrives. Do not merge PR #12 until the real-engine and required serving acceptance gates are met.
 
 ## Workstream 1 — precise per-slot snapshot resume
 

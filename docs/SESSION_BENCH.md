@@ -247,7 +247,7 @@ per-request or per-batch performance metrics.**
 
 The offline fake-server tests now exercise the opt-in slot save/restore contract, per-turn snapshot persistence,
 hash and byte-count validation, exact resume after an interrupted run, corruption rejection, save/restore
-accounting and exclusion of snapshot maintenance from concurrent-batch inference timing. The fake server stores
+accounting and exclusion of snapshot maintenance from concurrent-batch inference timing. This suite passed in [CI run 46904788442](https://github.com/HelaFaye/OmniCortex/actions/runs/46904788442) (842 passed, 33 skipped); the separate generic llama.cpp integration job also passed. The fake server stores
 synthetic JSON state; it does not serialize real llama.cpp KV, context-checkpoint or draft buffers.
 
 The pinned mx-llama.cpp source API was inspected at
