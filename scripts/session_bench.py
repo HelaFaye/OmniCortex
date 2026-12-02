@@ -41,7 +41,7 @@ RESERVED_SERVER_FLAGS = {
     "--host", "-H", "--port", "-np", "--parallel", "-cb", "--cont-batching",
     "--cache-prompt", "--no-cache-prompt", "--cache-reuse", "--cache-ram", "-cram",
     "--kv-unified", "-kvu", "--no-kv-unified", "-no-kvu", "--cache-idle-slots",
-    "--no-cache-idle-slots", "--slots", "-ctk", "--cache-type-k", "-ctv", "--cache-type-v",
+    "--no-cache-idle-slots", "--slots", "--slot-save-path", "-ctk", "--cache-type-k", "-ctv", "--cache-type-v",
 }
 
 
@@ -263,7 +263,14 @@ class ServerProcess:
     def __init__(self, args: argparse.Namespace, model: Path, out: Path):
         self.args = args
         self.model = model
-        self.out = out
+        self.out = out.expanduser().resolve()
+        self.snapshot_dir = None
+        if args.snapshot_resume:
+            self.snapshot_dir = self.out / "slot-snapshots"
+            self.snapshot_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+            if self.snapshot_dir.is_symlink():
+                raise BenchError("slot snapshot directory must not be a symlink")
+            os.chmod(self.snapshot_dir, 0o700)
         self.binary = Path(args.server).expanduser().resolve()
         if not self.binary.is_file():
             raise BenchError(f"no llama-server at {self.binary}; set --server or OC_LLAMA_SERVER")
@@ -337,6 +344,9 @@ class ServerProcess:
             flag = choose_flag(self.flags, ("--no-cache-idle-slots",), "disable idle-slot cache", required=True)
             if flag:
                 cmd.append(flag)
+        if a.snapshot_resume:
+            flag = choose_flag(self.flags, ("--slot-save-path",), "persistent slot save/restore", required=True)
+            cmd += [flag, str(self.snapshot_dir)]
         return cmd + list(a.server_arg or [])
 
     def identity(self) -> dict:
@@ -504,6 +514,7 @@ class SessionRunner:
         self.histories = {s["id"]: [{"role": "system", "content": self.system}] for s in self.sessions}
         self.session_slots = {s["id"]: min(i, args.slots - 1) for i, s in enumerate(self.sessions)}
         self.restore_done: set[str] = set()
+        self.snapshot_dir = self.store.out / "slot-snapshots"
         self.started = time.monotonic()
         self._rebuild_histories()
 
@@ -547,30 +558,148 @@ class SessionRunner:
                                "phase": phase, "t": time.time(), "ok": False,
                                "error": f"{type(exc).__name__}: {exc}"[:800]})
 
-    def _restore(self, sid: str, user_text: str) -> None:
-        """Reconstruct the next exact rendered prompt after a process restart; not a scored request."""
-        event_id = f"restore:{sid}:{len(self.histories[sid])}"
+    def _snapshot_metadata_for_restore(self, sid: str) -> tuple[dict, int]:
+        completed_turns = (len(self.histories[sid]) - 1) // 2
+        last_turn = completed_turns - 1
+        if last_turn < 0:
+            raise BenchError(f"session {sid!r} has no committed turn to restore")
+        committed = self.store.success(f"request:{sid}:{last_turn}")
+        if not committed:
+            raise BenchError(f"session {sid!r} has no committed request event for turn {last_turn}")
+        snapshot = committed.get("snapshot")
+        if not isinstance(snapshot, dict):
+            raise BenchError(f"session {sid!r} turn {last_turn} has no committed slot snapshot")
+        expected = {
+            "session_id": sid,
+            "slot_id": self.session_slots[sid],
+            "turn_index": last_turn,
+            "identity_sha256": self.store.manifest["identity_sha256"],
+        }
+        for key, value in expected.items():
+            if snapshot.get(key) != value:
+                raise BenchError(f"snapshot metadata mismatch for {sid!r}: {key}")
+        filename = snapshot.get("filename")
+        if not isinstance(filename, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,180}", filename):
+            raise BenchError("snapshot filename is invalid")
+        if self.snapshot_dir.is_symlink() or not self.snapshot_dir.is_dir():
+            raise BenchError("slot snapshot directory is missing or unsafe")
+        path = self.snapshot_dir / filename
+        if path.is_symlink() or path.resolve().parent != self.snapshot_dir.resolve() or not path.is_file():
+            raise BenchError(f"committed slot snapshot is missing or unsafe: {filename}")
+        size_bytes = snapshot.get("bytes")
+        if not isinstance(size_bytes, int) or size_bytes <= 0 or path.stat().st_size != size_bytes:
+            raise BenchError(f"slot snapshot byte-count mismatch for {filename}")
+        digest = snapshot.get("sha256")
+        if not isinstance(digest, str) or sha256_file(path) != digest:
+            raise BenchError(f"slot snapshot SHA-256 mismatch for {filename}")
+        return snapshot, last_turn
+
+    def _save_slot_snapshot(self, event_id: str, sid: str, turn_index: int, slot: int,
+                            prompt_sha256: str) -> dict:
+        """Save a private immutable slot checkpoint before committing its request event."""
+        if not self.args.snapshot_resume or sid.startswith("auxiliary-"):
+            raise BenchError("slot snapshots are only enabled for pinned session requests")
+        if self.snapshot_dir.is_symlink() or not self.snapshot_dir.is_dir():
+            raise BenchError("slot snapshot directory is missing or unsafe")
+        nonce = sha256_bytes(f"{event_id}:{time.time_ns()}".encode("utf-8"))[:16]
+        sid_hash = sha256_bytes(sid.encode("utf-8"))[:12]
+        stem = f"slot-{slot}-{sid_hash}-turn-{turn_index}-{nonce}"
+        temporary_name = f"{stem}.tmp"
+        final_name = f"{stem}.slot"
+        temporary_path = self.snapshot_dir / temporary_name
+        final_path = self.snapshot_dir / final_name
         try:
-            history = self.histories[sid] + [{"role": "user", "content": user_text}]
-            prompt = self.render(history)
-            body = {"prompt": prompt, "n_predict": 0, "temperature": 0, "seed": self.args.seed,
-                    "id_slot": self.session_slots[sid], "cache_prompt": False, "stream": False,
-                    "return_tokens": True}
-            result = self.http.post_json("/completion", body)
+            result = self.http.post_json(f"/slots/{slot}?action=save", {"filename": temporary_name})
             timing = result.get("timings") if isinstance(result.get("timings"), dict) else {}
-            event = {"type": "restore", "event_id": event_id, "session_id": sid,
-                     "requested_slot": self.session_slots[sid], "actual_slot": result.get("id_slot"),
-                     "prompt_n": timing.get("prompt_n"), "cache_n": timing.get("cache_n", 0),
-                     "prompt_chars": len(prompt), "prompt_sha256": sha256_bytes(prompt.encode("utf-8")),
-                     "t": time.time(), "ok": True}
-            if event["actual_slot"] != self.session_slots[sid]:
-                raise BenchError(f"restore for {sid} landed in slot {event['actual_slot']}, expected {self.session_slots[sid]}")
+            save_ms = timing.get("save_ms")
+            if result.get("id_slot") != slot or result.get("filename") != temporary_name:
+                raise BenchError("slot-save response does not match requested slot or filename")
+            tokens = result.get("n_saved")
+            reported_bytes = result.get("n_written")
+            if not isinstance(tokens, int) or tokens <= 0:
+                raise BenchError("slot-save response omitted a positive n_saved token count")
+            if not isinstance(reported_bytes, int) or reported_bytes <= 0:
+                raise BenchError("slot-save response omitted a positive n_written byte count")
+            if not isinstance(save_ms, (int, float)) or save_ms < 0:
+                raise BenchError("slot-save response omitted a valid timings.save_ms")
+            if temporary_path.is_symlink() or not temporary_path.is_file():
+                raise BenchError("slot-save endpoint did not create a regular snapshot file")
+            actual_bytes = temporary_path.stat().st_size
+            if actual_bytes <= 0 or actual_bytes != reported_bytes:
+                raise BenchError(f"slot-save byte-count mismatch: server={reported_bytes}, file={actual_bytes}")
+            digest = sha256_file(temporary_path)
+            os.chmod(temporary_path, 0o600)
+            os.replace(temporary_path, final_path)
+            os.chmod(final_path, 0o600)
+            dir_fd = os.open(self.snapshot_dir, os.O_RDONLY)
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
+            return {
+                "snapshot_id": nonce, "filename": final_name, "sha256": digest,
+                "bytes": actual_bytes, "tokens": tokens, "save_ms": round(float(save_ms), 3),
+                "session_id": sid, "slot_id": slot, "turn_index": turn_index,
+                "prompt_sha256": prompt_sha256,
+                "identity_sha256": self.store.manifest["identity_sha256"], "t": time.time(),
+            }
+        finally:
+            try:
+                temporary_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    def _restore(self, sid: str, user_text: str) -> None:
+        """Restore a committed engine snapshot, or explicitly use legacy transcript replay."""
+        slot = self.session_slots[sid]
+        event_id = f"restore:{sid}:{len(self.histories[sid])}"
+        mode = "exact_snapshot" if self.args.snapshot_resume else "transcript_replay"
+        snapshot = None
+        try:
+            if self.args.snapshot_resume:
+                snapshot, last_turn = self._snapshot_metadata_for_restore(sid)
+                result = self.http.post_json(
+                    f"/slots/{slot}?action=restore", {"filename": snapshot["filename"]})
+                timing = result.get("timings") if isinstance(result.get("timings"), dict) else {}
+                restore_ms = timing.get("restore_ms")
+                if result.get("id_slot") != slot or result.get("filename") != snapshot["filename"]:
+                    raise BenchError("slot-restore response does not match requested slot or filename")
+                if result.get("n_restored") != snapshot["tokens"] or result.get("n_read") != snapshot["bytes"]:
+                    raise BenchError("slot-restore token or byte count differs from committed snapshot metadata")
+                if not isinstance(restore_ms, (int, float)) or restore_ms < 0:
+                    raise BenchError("slot-restore response omitted a valid timings.restore_ms")
+                event = {
+                    "type": "restore", "event_id": event_id, "mode": mode, "session_id": sid,
+                    "requested_slot": slot, "actual_slot": result["id_slot"],
+                    "snapshot_id": snapshot["snapshot_id"], "snapshot_sha256": snapshot["sha256"],
+                    "snapshot_bytes": result["n_read"], "restored_tokens": result["n_restored"],
+                    "restore_ms": round(float(restore_ms), 3), "source_turn_index": last_turn,
+                    "identity_sha256": self.store.manifest["identity_sha256"], "t": time.time(), "ok": True,
+                }
+            else:
+                history = self.histories[sid] + [{"role": "user", "content": user_text}]
+                prompt = self.render(history)
+                body = {"prompt": prompt, "n_predict": 0, "temperature": 0, "seed": self.args.seed,
+                        "id_slot": slot, "cache_prompt": False, "stream": False, "return_tokens": True}
+                result = self.http.post_json("/completion", body)
+                timing = result.get("timings") if isinstance(result.get("timings"), dict) else {}
+                event = {
+                    "type": "restore", "event_id": event_id, "mode": mode, "degraded": True,
+                    "session_id": sid, "requested_slot": slot, "actual_slot": result.get("id_slot"),
+                    "prompt_n": timing.get("prompt_n"), "cache_n": timing.get("cache_n", 0),
+                    "prompt_chars": len(prompt), "prompt_sha256": sha256_bytes(prompt.encode("utf-8")),
+                    "t": time.time(), "ok": True,
+                }
+            if event["actual_slot"] != slot:
+                raise BenchError(f"restore for {sid} landed in slot {event['actual_slot']}, expected slot {slot}")
             self.store.append(event)
             self.restore_done.add(sid)
         except Exception as exc:
-            self.store.append({"type": "restore", "event_id": event_id, "session_id": sid,
-                               "requested_slot": self.session_slots[sid], "t": time.time(), "ok": False,
-                               "error": f"{type(exc).__name__}: {exc}"[:1200]})
+            self.store.append({
+                "type": "restore", "event_id": event_id, "mode": mode, "session_id": sid,
+                "requested_slot": slot, "snapshot_id": snapshot.get("snapshot_id") if snapshot else None,
+                "t": time.time(), "ok": False, "error": f"{type(exc).__name__}: {exc}"[:1200],
+            })
             raise
 
     def _request(self, event_id: str, sid: str, turn_index: int, user_text: str,
@@ -608,7 +737,12 @@ class SessionRunner:
                 "wall_ms": result["wall_ms"], "token_ids": result["token_ids"],
                 "token_ids_available": bool(result["token_ids"]), "content": result["content"],
                 "prompt_progress": result["prompt_progress"], "t": started, "ok": True,
+                "inference_start_mono": result["started_mono"],
+                "inference_end_mono": result["ended_mono"],
             }
+            if self.args.snapshot_resume and kind == "session":
+                event["snapshot"] = self._save_slot_snapshot(
+                    event_id, sid, turn_index, slot, event["prompt_sha256"])
         except Exception as exc:
             self.store.append({"type": "request", "event_id": event_id, "kind": kind, "session_id": sid,
                                "turn_index": turn_index, "batch_id": batch_id, "requested_slot": slot,
@@ -725,7 +859,14 @@ class SessionRunner:
                         results.append(future.result())
                 group_end = time.monotonic()
                 token_count = sum(int(e.get("predicted_n") or len(e.get("token_ids") or [])) for e in results)
-                span = max(1e-9, group_end - group_start)
+                starts = [e.get("inference_start_mono") for e in results
+                          if isinstance(e.get("inference_start_mono"), (int, float))]
+                ends = [e.get("inference_end_mono") for e in results
+                        if isinstance(e.get("inference_end_mono"), (int, float))]
+                if len(starts) == len(results) and len(ends) == len(results):
+                    span = max(1e-9, max(ends) - min(starts))
+                else:
+                    span = max(1e-9, group_end - group_start)
                 # A resumed partial turn or an uneven final turn is not a concurrent batch.
                 if len(cohort) == len(self.sessions) and len(results) == len(self.sessions):
                     batch_event = {
@@ -843,6 +984,28 @@ class SessionRunner:
             "slot_prompt_token_high_water": self._slot_metric_high_water("n_prompt_tokens"),
             "slot_prompt_processed_high_water": self._slot_metric_high_water("n_prompt_tokens_processed"),
             "slot_prompt_cache_high_water": self._slot_metric_high_water("n_prompt_tokens_cache"),
+            "snapshot_resume_mode": ("exact_snapshot" if self.args.snapshot_resume else "transcript_replay_fallback"),
+            "slot_snapshot_accounting": {
+                "committed_snapshots": sum(1 for e in session_requests if isinstance(e.get("snapshot"), dict)),
+                "bytes_written": sum(int(e["snapshot"].get("bytes") or 0) for e in session_requests
+                                     if isinstance(e.get("snapshot"), dict)),
+                "tokens_saved": sum(int(e["snapshot"].get("tokens") or 0) for e in session_requests
+                                    if isinstance(e.get("snapshot"), dict)),
+                "restore_attempts": sum(1 for e in self.store.events if e.get("type") == "restore"),
+                "restore_successes": sum(1 for e in self.store.events
+                                         if e.get("type") == "restore" and e.get("ok")),
+                "restore_failures": sum(1 for e in self.store.events
+                                        if e.get("type") == "restore" and not e.get("ok")),
+                "restore_bytes_read": sum(int(e.get("snapshot_bytes") or 0) for e in self.store.events
+                                          if e.get("type") == "restore" and e.get("ok")
+                                          and e.get("mode") == "exact_snapshot"),
+                "restore_tokens": sum(int(e.get("restored_tokens") or 0) for e in self.store.events
+                                      if e.get("type") == "restore" and e.get("ok")
+                                      and e.get("mode") == "exact_snapshot"),
+            },
+            "inference_metric_note": (
+                "Snapshot save/restore maintenance is excluded from request timing and concurrent-batch throughput."
+            ),
             "elapsed_s": round(time.monotonic() - self.started, 3),
             "complete": all(self.store.success(f"request:{s['id']}:{i}") for s in self.sessions for i in range(len(s["turns"]))),
         }
@@ -887,6 +1050,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--request-timeout", type=float, default=600)
     p.add_argument("--server-arg", action="append", default=[], metavar="ARG", help="extra literal server arg; reserved flags are rejected")
     p.add_argument("--resume", action="store_true", help="resume only when every run identity field matches")
+    p.add_argument("--snapshot-resume", action="store_true",
+                   help="save per-turn engine slot snapshots and restore exact KV state on --resume; requires --slot-save-path")
     p.add_argument("--require-semantic-checks", action="store_true",
                    help="return nonzero when any workload contains/not-contains check fails")
     a = p.parse_args(argv)
@@ -1133,6 +1298,7 @@ def main(argv=None) -> int:
         "workload": {"path": str(workload_path), "sha256": sha256_file(workload_path)},
         "server": server.identity(), "host": host_snapshot(),
         "settings": {
+            "snapshot_resume": args.snapshot_resume,
             "scenario": args.scenario, "slots": args.slots, "ctx": args.ctx, "ngl": args.ngl,
             "max_tokens": args.max_tokens, "seed": args.seed, "cache_prompt": not args.no_prompt_cache,
             "cache_reuse": args.cache_reuse, "cache_ram_mib": args.cache_ram_mib,
