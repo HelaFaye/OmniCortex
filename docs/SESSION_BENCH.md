@@ -299,11 +299,12 @@ Deduplication is idempotent and scoped by `(run_id, event_id)`. Before pooling, 
 ## Current qualification boundary
 
 The fake-server suite covers the benchmark state machine, corruption rejection, clean pauses, repeated restarts,
-preload/event accounting, concurrent batch boundaries and report aggregation. Current-head [CI run 46971564134](https://github.com/HelaFaye/OmniCortex/actions/runs/46971564134)
+preload/event accounting, concurrent batch boundaries and report aggregation. Current-head [CI run 46973555463](https://github.com/HelaFaye/OmniCortex/actions/runs/46973555463)
 passed **866 tests, 34 skipped, 6 warnings**; generic llama.cpp integration passed (**17 passed, 2 skipped**).
-Its synthetic repeated-resume artifact contains completed `solo`, `switch` and `concurrent` reports, an A/B/A
-switch comparison with complete token-ID and rendered-prompt parity across eight requests, and four pooled
-concurrent batches. Those fake-server timings are test-fixture values, not hardware performance claims.
+Its synthetic repeated-resume artifact `session-bench-resume-46973555463-1` (SHA-256 `1722133cdc9699cadc08ac75a44e81b85d0703b36a3393d3e1b293fcab245463`) contains completed
+`solo`, `switch` and `concurrent` reports, an A/B/A switch comparison with complete token-ID and rendered-prompt parity
+across eight requests, and four pooled concurrent batches (3,792.668 tokens/s in the deterministic fixture). Those
+fake-server timings are test-fixture values, not hardware performance claims.
 
 ### Real pinned mx-llama.cpp CPU snapshot test
 
@@ -314,13 +315,16 @@ context, converts it with that pinned fork's converter, and exercises a two-slot
 one uninterrupted control and a second run split across fresh server processes with one scored request per
 invocation.
 
-The sanitized artifact `mx-session-snapshot-46971564134` records:
+The sanitized artifact `mx-session-snapshot-46973555463` (865 bytes; SHA-256 `d8c17b2a4be0ae5e9e67ce95f08505d0cb2c2e05ac881b66c4e476f623ebfed0`) records:
 - exact mx source commit `557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`;
 - `llama-server` SHA-256 `1b88fc7b6d6946e0cc407ebf8a2c28a223895000703c011f4d3b8ae451d45af0`;
 - generated model SHA-256 `adf392234e26903221cc0253d7fe83cd06efbc75a903d00fa16cb1916230ff0f`;
 - workload SHA-256 `1b17ec20a9bda841aed19b4a14c6aee64e8b0b32ad485a9bf15562a0510724d3`;
+- server version `1.0.0-dev (build 1, commit 557a606)`, GNU 13.3.0, hosted Linux x86_64 CPU platform;
+- HIP and visible GPU fields are null, and `server_ngl=0`, confirming this was not a GPU qualification;
 - 8/8 uninterrupted/resumed scored requests, eight committed snapshots and seven resume invocations;
-- six successful exact restores, zero restore failures, slot assignment `amber → 0` / `cobalt → 1), and greedy token-ID parity.
+- six successful exact restores, zero restore failures, slot assignment `amber → 0` / `cobalt → 1`, and greedy token-ID parity;
+- 817,920 snapshot bytes / 3,004 tokens saved and 529,392 bytes / 1,944 tokens restored.
 
 This proves that the pinned server's **CPU backend** can save a real slot state, restart in a new server process, restore
 the exact slot state, and continue both sessions with matching greedy output. It also verifies the fork's exact

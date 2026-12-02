@@ -4,18 +4,18 @@
 **Repository:** [HelaFaye/OmniCortex](https://github.com/HelaFaye/OmniCortex)  
 **Working branch:** `feat/session-aware-serving-bench`  
 **Pull request:** [#12 — Add persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12)  
-**Branch head checked before this handoff update:** `54b1d50b1f9f1b870f60043f57c713ad617f9f93`  
+**Latest verified PR #12 source head:** `046d25d43505f491e920589ae8cd07d85d46037d`  
 **Roadmap:** [Phase 6: serving](ROADMAP.md#phase-6-serving)
 
 ## Objective
 
-Continue the session-aware serving benchmark from its fake-server-tested foundation. Exact snapshot resume and bounded repeated-resume CI are implemented. The pooled/weighted reporting implementation is now on the PR branch and has focused deterministic tests; the next immediate gate is current-head CI. Then qualify the actual pinned mx-llama.cpp save/restart/restore API on CPU and repeat on MI50 hardware. Keep preload operations visible and separate from inference metrics.
+Continue the session-aware serving benchmark from its fake-server-tested foundation. Exact snapshot resume, pooled/weighted reports, and bounded repeated-resume CI are implemented. The pinned mx-llama.cpp CPU backend has now passed real save/restart/restore and greedy token-parity qualification. The remaining hardware gate is the same test on a physical MI50 HIP build; keep preload and restore overhead separate from inference metrics.
 
 Do not promote multi-slot serving based on aggregate throughput alone. Session isolation, cache correctness, output parity, fairness, latency regression and memory headroom remain acceptance gates.
 
 ## Current repository state
 
-- PR [#11](https://github.com/HelaFaye/OmniCortex/pull/11) was merged on 2026-12-02 as `e42d0cb437d626a213116e7eae1f5199eb78d275`. PR #12 is the sole remaining open PR. Its branch is being merged with this latest main tip; the root `AGENTS.md` merge retains both the REA-specific and persistent-session-specific guidance.
+- PR [#11](https://github.com/HelaFaye/OmniCortex/pull/11) was merged on 2026-12-02 as `e42d0cb437d626a213116e7eae1f5199eb78d275`. PR #12 is the sole remaining open PR. Its branch is up to date with `main`; the root `AGENTS.md` preserves both REA-specific and persistent-session-specific guidance.
 - The earlier pytest regressions are fixed in `d9ec7bae239be950d73e01f56c850e421fa00b96`: the cache-RAM assertion accepts the server's `-cram` or `--cache-ram` spelling, and auxiliary traffic is tested separately so the A/B/A comparator retains strict settings equality.
 - Regression fixes passed [CI run 46900549551](https://github.com/HelaFaye/OmniCortex/actions/runs/46900549551). Exact snapshot support passed [CI run 46904788442](https://github.com/HelaFaye/OmniCortex/actions/runs/46904788442) (842 passed, 33 skipped, 6 warnings).
 - Bounded repeated-resume and pooled-reporting CI passed on PR #12 head `e93483ba7fc56b9aaf83c2b4f9e819c437266a5f` in [run 46967121739](https://github.com/HelaFaye/OmniCortex/actions/runs/46967121739): **852 passed, 34 skipped, 6 warnings**; generic llama.cpp integration passed and the 62,733-byte synthetic results artifact uploaded successfully. The separate pinned mx CPU build job failed during optional embedded UI asset provisioning before running the snapshot test.
@@ -171,45 +171,47 @@ Only mean and median request latency are currently reported. Additional percenti
 
 ### Verification boundary and remaining gates
 
-Current verified source head before this documentation/provenance follow-up:
-`10e6c578a16c369c7d593cd2421a02a4e3632617`.
+**Latest verified source head:** `046d25d43505f491e920589ae8cd07d85d46037d`.
 
-The exact-head [CI run 46971564134](https://github.com/HelaFaye/OmniCortex/actions/runs/46971564134) completed successfully:
+The exact-head [CI run 46973555463](https://github.com/HelaFaye/OmniCortex/actions/runs/46973555463) completed successfully:
 - pytest: **866 passed, 34 skipped, 6 warnings**;
 - generic llama.cpp integration: **17 passed, 2 skipped**;
-- pinned mx-llama.cpp CPU snapshot integration: passed, including build, exact revision verification, converter installation, real save/restore and artifact upload.
+- pinned mx-llama.cpp CPU snapshot integration: passed, including exact revision check, server build, GGUF conversion, real save/restart/restore, token parity, and artifact upload.
 
 #### Real pinned mx CPU result
 
 Source: `mxxm-t/mx-llama.cpp` commit `557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`.
 
-Inspected sanitized artifact `mx-session-snapshot-46971564134` (637 bytes; artifact SHA-256
-`014fecf77258ed0a842d8f7b14b15958fbcb64dbe787e927b9c5f2d3076facef`):
+Inspected sanitized artifact `mx-session-snapshot-46973555463` (865 bytes; SHA-256
+`d8c17b2a4be0ae5e9e67ce95f08505d0cb2c2e05ac881b66c4e476f623ebfed0`):
 - `llama-server` SHA-256: `1b88fc7b6d6946e0cc407ebf8a2c28a223895000703c011f4d3b8ae451d45af0`;
+- server version: `1.0.0-dev (build 1, commit 557a606)`, GNU 13.3.0;
 - generated model SHA-256: `adf392234e26903221cc0253d7fe83cd06efbc75a903d00fa16cb1916230ff0f`;
 - workload SHA-256: `1b17ec20a9bda841aed19b4a14c6aee64e8b0b32ad485a9bf15562a0510724d3`;
-- server backend: CPU (`ngl=0`), model/server context 2048, two server slots;
-- uninterrupted and resumed runs: 8/8 scored requests each, greedy token-ID parity passed;
-- eight committed snapshots, seven resume invocations, six successful exact restores, zero restore failures;
-- stable session mapping: `amber → slot 0`, `cobalt → slot 1`;
-- snapshot bytes/tokens saved and restored are recorded in the JSON artifact.
+- host: Linux 7.0.0-1018-aws x86_64; HIP/GPU fields null; CPU backend (`ngl=0`);
+- model/server context 2048; two slots; 8/8 uninterrupted and resumed scored requests;
+- eight committed snapshots; seven resume invocations; six successful exact restores; zero restore failures;
+- session mapping: `amber → slot 0`, `cobalt → slot 1`;
+- 817,920 bytes / 3,004 tokens saved; 529,392 bytes / 1,944 tokens restored;
+- greedy token-ID parity and session-slot isolation passed.
 
-The test fixture is an offline randomly initialized tiny Llama model. This proves the real pinned server's CPU slot-state serialization,
+The test fixture is an offline randomly initialized tiny Llama model. This proves the pinned server's CPU slot-state serialization,
 restart/restore, slot affinity and greedy continuation parity; it does not prove semantic answer quality, HIP/gfx906 operation,
 GPU offload, VRAM headroom or MI50 performance.
 
-#### Synthetic report artifact
+#### Synthetic repeated-resume/report artifact
 
-[The repeated-resume artifact from the same run](https://github.com/HelaFaye/OmniCortex/actions/runs/46971564134) contains completed
-`solo`, `switch` and `concurrent` fake-server runs and their aggregate reports. Its A/B/A switch comparison passed prompt-hash
-and token-ID parity for all eight requests with semantic fixture checks passing. The concurrent report pooled four complete batches.
-These fixture timings are arithmetic/report regression evidence only, not mx CPU or MI50 performance results.
+Inspected artifact `session-bench-resume-46973555463-1` (62,691 bytes; SHA-256 `1722133cdc9699cadc08ac75a44e81b85d0703b36a3393d3e1b293fcab245463`).
+It contains completed `solo`, `switch` and `concurrent` fake-server runs and reports. The switch A/B/A comparison passed
+rendered-prompt hash and token-ID parity for all eight requests, with all semantic fixture checks passing. The concurrent report
+pooled **4/4 complete batches** and calculated 3,792.668 tokens/s from the deterministic fake batch spans. This is report
+regression evidence only; those timings are not a real mx CPU or MI50 performance result.
 
 #### Remaining MI50/HIP acceptance gate
 
 No physical MI50/GFX906 execution is available from the hosted Actions runner. PR #12 must remain open until an engineer runs the same
-test on the actual MI50 host with a HIP-built server. Use the current command in [MX_LLAMA.md](MX_LLAMA.md#mi50hip-follow-up)
-or run:
+test on the actual MI50 host with a HIP-built server. The current command is documented in
+[MX_LLAMA.md](MX_LLAMA.md#mi50hip-follow-up):
 
 ```bash
 bash scripts/build_llama_tools.sh --backend hip \
@@ -229,13 +231,13 @@ python -m pytest -q -p no:cacheprovider -rs tests/test_session_bench_mx_integrat
 ```
 
 A valid MI50 pass must include `gpu_offload_verified: true`, a device-list match for MI50, eight snapshots, six successful restores,
-zero restore failures, distinct stable slots, greedy token parity, and exact server/model/workload/HIP provenance. Also run the
-semantic workload with a suitable instruction-tuned model and `--require-semantic-checks`; the tiny random fixture is not a semantic
+zero failures, stable distinct slots, greedy token parity and exact server/model/workload/HIP provenance. Also run the semantic
+workload with a suitable instruction-tuned model and `--require-semantic-checks`; the random tiny fixture is not a semantic
 quality test. Keep preload/restore overhead separate from inference performance. Only after the hardware gate passes should the
 engineer run target-workload A/B/A performance and memory/fairness qualification.
 
-PR #12 remains open. The CPU acceptance gate is now passed; the MI50/HIP hardware gate is the remaining blocker to claiming
-gfx906 support or promoting multi-slot serving.
+PR #12 remains open. The CPU acceptance gate is passed; the MI50/HIP hardware gate is the remaining blocker to claiming gfx906
+support or promoting multi-slot serving.
 
 ## Repository-wide pull-request review (2026-12-02)
 
@@ -251,6 +253,6 @@ Its latest code checks passed on head `704d6c4b9f37e10ff61586d5420d664a33a8c19b`
 
 ### PR #12 — still open
 
-PR #12's branch is `feat/session-aware-serving-bench`. Its latest pre-main-integration CI [run 46967121739](https://github.com/HelaFaye/OmniCortex/actions/runs/46967121739) passed pytest (852 passed, 34 skipped, 6 warnings), generic llama.cpp integration, and report artifact upload. The pinned mx CPU build failed before its test because CMake fetched an optional UI bundle and then rejected its asset names. The workflow is being updated to disable both UI build and prebuilt-UI download for this REST-only test. No real mx snapshot restore result is available yet.
+PR #12's branch is `feat/session-aware-serving-bench`, latest head `046d25d43505f491e920589ae8cd07d85d46037d`. Current-head [CI run 46973555463](https://github.com/HelaFaye/OmniCortex/actions/runs/46973555463) passed all jobs: pytest 866 passed, 34 skipped, 6 warnings; generic llama.cpp integration 17 passed, 2 skipped; pinned mx CPU snapshot integration passed with 8/8 token parity and six successful exact restores.
 
-The MI50 hardware save/restart/restore, session-isolation and token-parity qualification remains mandatory. PR #12 must remain open until the pinned mx CPU test passes and the separate MI50 gate is completed.
+The CPU qualification is complete. The physical MI50/HIP save/restart/restore, device offload, session isolation and output-parity qualification remains mandatory. PR #12 must remain open until the separate MI50 gate and target-workload hardware performance review are completed.
