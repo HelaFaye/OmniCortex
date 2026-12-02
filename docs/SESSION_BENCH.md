@@ -28,7 +28,7 @@ That source documents slot assignment (\`id_slot\`), request-level prompt cachin
 has the same features: the harness probes the installed binary's \`--help\` and requires the live endpoints.
 
 The server binds only to \`127.0.0.1\` on a free local port. It refuses extra arguments that override options
-owned by the harness (model, context, slot count, cache options, batching, host or port). Unsupported required
+owned by the harness (model, context, slot count, cache options, batching, host or port). Credential-like server arguments (API keys, tokens, passwords or authorization values) are rejected so they cannot be copied into run manifests, summaries or logs. Unsupported required
 flags or endpoints stop the run instead of silently turning a two-session test into a single-slot test.
 
 ## Workload format
