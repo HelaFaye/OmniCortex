@@ -335,7 +335,7 @@ VRAM headroom or target performance.
 
 ### Remaining MI50/HIP gate
 
-Run the same test on the physical MI50 host with the pinned fork built for gfx906. The GPU switch is strict: unset or `0` selects optional CPU mode, `1` requires GPU qualification, and empty/other values fail configuration. When `OC_MX_EXPECT_GPU=1`, the test cannot be skipped: missing pinned build inputs, nonpositive `OC_MX_TEST_NGL`, missing expected device, absent/unwritable report path, or missing `hipconfig`/`hipcc` version output fails the test. The test's GPU mode then requires:
+Run the same test on the physical MI50 host with the pinned fork built for gfx906. The GPU switch is strict: unset or `0` selects optional CPU mode, `1` requires GPU qualification, and empty/other values fail configuration. The server executable must resolve to `$OC_MX_LLAMA/build/bin/llama-server`, binding the binary to the checkout whose commit is verified. When `OC_MX_EXPECT_GPU=1`, the test cannot be skipped: missing pinned build inputs, nonpositive `OC_MX_TEST_NGL`, missing expected device, absent/unwritable report path, or missing `hipconfig`/`hipcc` version output fails the test. The test's GPU mode then requires:
 - the expected MI50 device name in `llama-server --list-devices`;
 - nonzero model layers actually offloaded to GPU in both uninterrupted and resumed server logs;
 - eight committed snapshots, six exact restores, zero restore failures, stable distinct slots, and greedy token-ID parity;

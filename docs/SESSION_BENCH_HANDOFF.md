@@ -13,8 +13,8 @@
 
 - PR #12 remains open, non-draft and unmerged; its base is `main` at `e42d0cb437d626a213116e7eae1f5199eb78d275`. Do not merge until physical MI50/HIP correctness and target-workload performance are reviewed.
 - The last fully completed three-job baseline is [CI run 46980846853](https://github.com/HelaFaye/OmniCortex/actions/runs/46980846853) at head `4531dd8e68fa44d2cc5ffabdddcc41e315899955`: pytest **872 passed, 34 skipped, 6 warnings**; generic llama.cpp integration **17 passed, 2 skipped**; pinned mx CPU snapshot integration **7 passed**. Both benchmark artifacts uploaded.
-- Follow-up commit `7ce21646eaa702af486046d2cc7fe536e975f316` makes `OC_MX_EXPECT_GPU` strict: unset or `0` selects optional CPU mode; `1` requires GPU qualification; empty or any other value is a configuration error. It adds regression cases for valid, missing and malformed settings. The root policy update is `f81a76330c87f345e10e710243fdaf8d5d947ce8`.
-- The completed 469808 run predates the strict-switch regression tests. Confirm the newest workflow run against the final branch tip before starting the hardware procedure; never reuse an older green run as proof for later code.
+- Follow-up commit `7ce21646eaa702af486046d2cc7fe536e975f316` makes `OC_MX_EXPECT_GPU` strict: unset or `0` selects optional CPU mode; `1` requires GPU qualification; empty or any other value is a configuration error. It adds regression cases for valid, missing and malformed settings. The root policy update is `f81a76330c87f345e10e710243fdaf8d5d947ce8`. Commit `e79d8380e8aaa41a8702ec7d3dc14515f46c1634` binds the server binary to the checked-out source by requiring `OC_MX_LLAMA_SERVER` to resolve to `$OC_MX_LLAMA/build/bin/llama-server`.
+- The completed 469808 run predates the strict-switch and binary-provenance regression tests. Confirm the newest workflow run against the final branch tip before starting the hardware procedure; never reuse an older green run as proof for later code.
 - No physical MI50/HIP result is available. The hosted mx integration remains CPU-only.
 
 ## Objective
@@ -199,7 +199,7 @@ The completed [CI run 46980846853](https://github.com/HelaFaye/OmniCortex/action
 - pinned mx-llama.cpp CPU snapshot integration: **7 passed**, including exact revision verification, converter installation,
   process-restart/restore, token parity and report upload.
 
-The strict-switch change in `7ce21646eaa702af486046d2cc7fe536e975f316` was added after that fully inspected baseline. Its new regression tests must be covered by a successful workflow run for the final branch head; use the PR's latest run rather than treating 469808 as validation of the new parser.
+The strict-switch change in `7ce21646eaa702af486046d2cc7fe536e975f316` and binary-provenance fix `e79d8380e8aaa41a8702ec7d3dc14515f46c1634` were added after that fully inspected baseline. Their regression tests must be covered by a successful workflow run for the final branch head; use the PR's latest run rather than treating 469808 as validation.
 
 #### Real pinned mx CPU result
 
@@ -252,7 +252,7 @@ The next task is **physical MI50/HIP qualification**, not more fake-server work 
    rocminfo | grep -E -i -C 2 'MI50|gfx906'
    ```
    Also save the output of `llama-server --list-devices` after the build. Do not infer the GPU from the host profile or from a successful HIP compile.
-3. Build the pinned mx revision for gfx906 using the documented helper command below. Keep `-j 2` for the initial build and keep `GGML_ENABLE_CUSTOM_AR=0` for the first qualification.
+3. Build the pinned mx revision for gfx906 using the documented helper command below. The test requires `OC_MX_LLAMA_SERVER` to resolve to `$OC_MX_LLAMA/build/bin/llama-server`; do not point it at a separately installed or stale executable. Keep `-j 2` for the initial build and keep `GGML_ENABLE_CUSTOM_AR=0` for the first qualification.
 4. Run the GPU-qualified integration command below with `OC_MX_TEST_NGL=99`, `OC_MX_EXPECT_GPU=1` and `OC_MX_EXPECT_GPU_DEVICE=MI50`. Use a fresh `--basetemp` so the uninterrupted/restarted server logs and snapshot files are retained for inspection.
 5. Inspect `artifacts/mi50-session-snapshot-result.json`. Require `gpu_expected=true`, `gpu_device_match` to be MI50, `gpu_offload_verified=true`, `server_ngl>0`, eight committed snapshots, six successful exact restores, zero restore failures, stable distinct slots and `token_id_parity_verified=true`. Check that server/model/workload hashes, `hipconfig_version` and `hipcc_version` are populated. Preserve the JSON, server logs, build output and environment inventory together.
 6. If the test fails, do not weaken the assertions or treat a device-list match as a pass. Inspect the retained `uninterrupted/server.log` and `restarted/server.log`, the slot files, the exact server build and HIP visibility/toolchain outputs; record the first failing request/restore and fix the underlying cause.
@@ -298,6 +298,6 @@ Its latest code checks passed on head `704d6c4b9f37e10ff61586d5420d664a33a8c19b`
 
 ### PR #12 — still open
 
-PR #12's branch is `feat/session-aware-serving-bench` and remains open, non-draft and unmerged. The last fully green baseline head was `4531dd8e68fa44d2cc5ffabdddcc41e315899955`; [CI run 46980846853](https://github.com/HelaFaye/OmniCortex/actions/runs/46980846853) passed pytest (872 passed, 34 skipped, 6 warnings), generic llama.cpp integration (17 passed, 2 skipped), and the pinned mx CPU snapshot integration (7 passed). The later strict-switch change `7ce21646eaa702af486046d2cc7fe536e975f316` must be validated by the workflow run for the final branch head.
+PR #12's branch is `feat/session-aware-serving-bench` and remains open, non-draft and unmerged. The last fully green baseline head was `4531dd8e68fa44d2cc5ffabdddcc41e315899955`; [CI run 46980846853](https://github.com/HelaFaye/OmniCortex/actions/runs/46980846853) passed pytest (872 passed, 34 skipped, 6 warnings), generic llama.cpp integration (17 passed, 2 skipped), and the pinned mx CPU snapshot integration (7 passed). The later strict-switch change `7ce21646eaa702af486046d2cc7fe536e975f316` and binary-path provenance guard `e79d8380e8aaa41a8702ec7d3dc14515f46c1634` must be validated by the workflow run for the final branch head.
 
 The CPU qualification is complete. The physical MI50/HIP save/restart/restore, actual GPU layer offload, semantic session-isolation and output-parity qualification remains mandatory. PR #12 must remain open until the separate MI50 gate and target-workload hardware performance review are completed.
