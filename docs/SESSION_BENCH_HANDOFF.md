@@ -4,8 +4,18 @@
 **Repository:** [HelaFaye/OmniCortex](https://github.com/HelaFaye/OmniCortex)  
 **Working branch:** `feat/session-aware-serving-bench`  
 **Pull request:** [#12 — Add persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12)  
-**Latest verified PR #12 source head:** `1a9345712d9ffdfe10875528c0a8443ce2343104`  
+**Last fully green baseline head before strict-switch hardening:** `4531dd8e68fa44d2cc5ffabdddcc41e315899955`  
+**Strict GPU-switch regression commit:** `7ce21646eaa702af486046d2cc7fe536e975f316`  
+**Root AGENTS.md policy commit:** `f81a76330c87f345e10e710243fdaf8d5d947ce8`  
 **Roadmap:** [Phase 6: serving](ROADMAP.md#phase-6-serving)
+
+## Live state and latest continuation
+
+- PR #12 remains open, non-draft and unmerged; its base is `main` at `e42d0cb437d626a213116e7eae1f5199eb78d275`. Do not merge until physical MI50/HIP correctness and target-workload performance are reviewed.
+- The last fully completed three-job baseline is [CI run 46980846853](https://github.com/HelaFaye/OmniCortex/actions/runs/46980846853) at head `4531dd8e68fa44d2cc5ffabdddcc41e315899955`: pytest **872 passed, 34 skipped, 6 warnings**; generic llama.cpp integration **17 passed, 2 skipped**; pinned mx CPU snapshot integration **7 passed**. Both benchmark artifacts uploaded.
+- Follow-up commit `7ce21646eaa702af486046d2cc7fe536e975f316` makes `OC_MX_EXPECT_GPU` strict: unset or `0` selects optional CPU mode; `1` requires GPU qualification; empty or any other value is a configuration error. It adds regression cases for valid, missing and malformed settings. The root policy update is `f81a76330c87f345e10e710243fdaf8d5d947ce8`.
+- The completed 469808 run predates the strict-switch regression tests. Confirm the newest workflow run against the final branch tip before starting the hardware procedure; never reuse an older green run as proof for later code.
+- No physical MI50/HIP result is available. The hosted mx integration remains CPU-only.
 
 ## Objective
 
@@ -75,7 +85,7 @@ Do not silently assume every installed mx build has this API. Probe the binary a
 
 ### Snapshot lifecycle and commit ordering
 
-**Implemented in the current PR branch; fake-server-tested, but not yet validated against the pinned engine binary.**
+**Implemented; the pinned real mx CPU save/restart/restore path passed in CI run 46980846853. This is CPU-backend evidence only, not HIP/gfx906 or MI50 qualification.**
 
 The current `--snapshot-resume` path commits one immutable snapshot per successful session turn:
 
@@ -99,11 +109,11 @@ The run identity includes snapshot mode, model/workload/harness/host/server iden
 
 ### Remaining engine-level verification
 
-The fake server persists synthetic JSON state and confirms the harness contract only. Still required: build the exact pinned mx-llama.cpp revision, run a real save/restart/restore parity test, verify context-checkpoint/draft state on that build, then repeat on the actual MI50 server. Test missing/truncated files, wrong session/slot/identity, each crash boundary, and independent per-session checkpoint progress before calling this workstream complete.
+The fake server persists synthetic JSON state and confirms the harness contract only. The pinned real mx CPU integration has already passed process-restart/restore parity: eight committed snapshots, six exact restores, zero restore failures, distinct stable slots and 8/8 greedy token-ID parity. The remaining acceptance run is the same pinned test on the physical MI50 HIP build. Separately, exercise missing/truncated files, wrong session/slot/identity and crash boundaries against the real pinned server where practical. The current fixture does not use a draft model; add a separate save/restore parity case before relying on draft/speculative state in a deployment.
 
 ## Workstream 2 — CI that repeatedly resumes each bench until complete
 
-**Status: implemented and CI-verified against the deterministic fake server.** `--max-new-requests N` pauses cleanly after N newly committed session requests (concurrent stops at whole-cohort boundaries). The existing `.github/workflows/tests.yml` pytest job repeats fresh harness/server invocations with `--resume` until complete for `solo`, `switch` and `concurrent`, plus a full sliced solo A/B/A comparison. It has a 16-invocation test cap, a 40-minute job timeout, no-duplicate and run-identity assertions, and uploads synthetic run artifacts for 14 days. Current-head run 46979277205 passed the suite. This fake-server lane verifies orchestration/reporting only; it is not a hardware benchmark.
+**Status: implemented and CI-verified against the deterministic fake server.** `--max-new-requests N` pauses cleanly after N newly committed session requests (concurrent stops at whole-cohort boundaries). The existing `.github/workflows/tests.yml` pytest job repeats fresh harness/server invocations with `--resume` until complete for `solo`, `switch` and `concurrent`, plus a full sliced solo A/B/A comparison. It has a 16-invocation test cap, a 40-minute job timeout, no-duplicate and run-identity assertions, and uploads synthetic run artifacts for 14 days. The latest completed baseline run 46980846853 passed the suite. This fake-server lane verifies orchestration/reporting only; it is not a hardware benchmark.
 
 ### Hosted deterministic CI lane
 
@@ -127,7 +137,7 @@ The hosted fake-server job proves resumability and accounting; it does not quali
 
 ## Workstream 3 — preload ledger and weighted report accounting
 
-**Status: implementation added; current-head CI verification pending.** Run manifests now have a stable `run_id`; every appended event carries that ID. Imported physical attempts are counted once per run-scoped event identity, while separate process starts and restores remain separate events.
+**Status: implemented; latest completed baseline CI run 46980846853 passed the full suite and uploaded the synthetic report artifact.** Run manifests have a stable `run_id`; every appended event carries that ID. Imported physical attempts are counted once per run-scoped event identity, while separate process starts and restores remain separate events. Confirm the strict-switch follow-up on the newest branch-head run.
 
 ### Import and deduplication rules
 
@@ -181,13 +191,15 @@ Only mean and median request latency are currently reported. Additional percenti
 
 ### Verification boundary and remaining gates
 
-**Latest verified PR #12 source head:** `1a9345712d9ffdfe10875528c0a8443ce2343104`.
+**Last fully green baseline head:** `4531dd8e68fa44d2cc5ffabdddcc41e315899955`.
 
-The exact-head [CI run 46979277205](https://github.com/HelaFaye/OmniCortex/actions/runs/46979277205) completed successfully:
+The completed [CI run 46980846853](https://github.com/HelaFaye/OmniCortex/actions/runs/46980846853) passed:
 - pytest: **872 passed, 34 skipped, 6 warnings**;
 - generic llama.cpp integration: **17 passed, 2 skipped**;
-- pinned mx-llama.cpp CPU snapshot integration: passed, including exact revision verification, converter installation,
+- pinned mx-llama.cpp CPU snapshot integration: **7 passed**, including exact revision verification, converter installation,
   process-restart/restore, token parity and report upload.
+
+The strict-switch change in `7ce21646eaa702af486046d2cc7fe536e975f316` was added after that fully inspected baseline. Its new regression tests must be covered by a successful workflow run for the final branch head; use the PR's latest run rather than treating 469808 as validation of the new parser.
 
 #### Real pinned mx CPU result
 
@@ -286,6 +298,6 @@ Its latest code checks passed on head `704d6c4b9f37e10ff61586d5420d664a33a8c19b`
 
 ### PR #12 — still open
 
-PR #12's branch is `feat/session-aware-serving-bench`, latest verified head `1a9345712d9ffdfe10875528c0a8443ce2343104`. Current-head [CI run 46979277205](https://github.com/HelaFaye/OmniCortex/actions/runs/46979277205) passed all jobs: pytest 872 passed, 34 skipped, 6 warnings; generic llama.cpp integration 17 passed, 2 skipped; pinned mx CPU snapshot integration passed with 8/8 token parity and six successful exact restores.
+PR #12's branch is `feat/session-aware-serving-bench` and remains open, non-draft and unmerged. The last fully green baseline head was `4531dd8e68fa44d2cc5ffabdddcc41e315899955`; [CI run 46980846853](https://github.com/HelaFaye/OmniCortex/actions/runs/46980846853) passed pytest (872 passed, 34 skipped, 6 warnings), generic llama.cpp integration (17 passed, 2 skipped), and the pinned mx CPU snapshot integration (7 passed). The later strict-switch change `7ce21646eaa702af486046d2cc7fe536e975f316` must be validated by the workflow run for the final branch head.
 
-The CPU qualification is complete. The physical MI50/HIP save/restart/restore, actual GPU layer offload, session isolation and output-parity qualification remains mandatory. PR #12 must remain open until the separate MI50 gate and target-workload hardware performance review are completed.
+The CPU qualification is complete. The physical MI50/HIP save/restart/restore, actual GPU layer offload, semantic session-isolation and output-parity qualification remains mandatory. PR #12 must remain open until the separate MI50 gate and target-workload hardware performance review are completed.
