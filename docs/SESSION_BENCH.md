@@ -271,8 +271,32 @@ and `concurrent`, plus a sliced solo A/B/A comparison. It uploads the synthetic 
 controller records, comparisons and fake slot snapshots as a 14-day Actions artifact. The fixtures are synthetic;
 they do not contain real model weights or user conversation state.
 
-Pooled throughput, sample-count-weighted averages, weighted/unweighted restore-time means and report-level
-deduplication across multiple imported result sets remain follow-up work.
+## Pooled and weighted reporting
+
+Every completed or partially resumable run now writes both `summary.json` and a human-readable `summary.md`.
+The summary's `performance_accounting` is built from the unique committed session-request events in that run:
+
+- **Decode throughput** is pooled as total generated token count divided by the sum of measured per-request decode durations. It is not the arithmetic mean of request or slice TPS.
+- **Prompt throughput** is pooled as total newly processed prompt tokens divided by the sum of measured prompt-processing durations.
+- **Request timing means and medians** are calculated over the merged raw request observations. The report includes the sample count so uneven slices cannot silently receive equal weight.
+- **Concurrent aggregate throughput** is pooled from the sum of generated tokens and the sum of complete paired-batch inference wall spans. Only complete batch events are included.
+
+The `preload_accounting` section separately reports server/model start attempts and duration, exact snapshot restore attempts and duration, restore bytes/tokens, token-weighted and unweighted restore-time means, resume count, and unique scored-request count. Failed server starts are retained as failed preload events and now also produce an incomplete `summary.json`/`summary.md`, so they remain importable. Transcript-replay restores are labelled separately from exact snapshot restores. Client-observed restore elapsed time and the engine's `restore_ms` are reported separately.
+
+To combine repeated imports or multiple independent runs of the *same benchmark identity*, use:
+
+```bash
+python scripts/session_bench.py report \\\
+  --run runs/session/switch-a \\\
+  --run runs/session/switch-b \\\
+  --out reports/session-switch
+```
+
+Every input must contain `manifest.json`, `events.jsonl` and `summary.json`, and all inputs must have the same `identity_sha256`. That deliberately prevents pooling different models, binaries, workloads, harness revisions, hosts or settings into one result. The command writes `report.json` and `report.md`.
+
+Deduplication is idempotent and scoped by `(run_id, event_id)`. Re-importing the same ledger does not count its requests or physical preloads twice. Request attempts additionally retain their attempt number so failed attempts remain visible while the latest successful attempt is scored once. Independent physical runs remain distinct even when their local event labels happen to match. Identical duplicate records are ignored and counted; conflicting records with the same run-scoped event identity fail closed.
+
+`comparison.json` also includes preload/resume accounting for solo A1, candidate B and solo A2. Startup and restore overhead remains separate from inference metrics; there is no implicit end-to-end throughput or model-latency figure that adds preload time.
 
 ## Current qualification boundary
 
