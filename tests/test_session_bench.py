@@ -226,7 +226,10 @@ def test_solo_switch_ab_a_correctness_cache_and_resume(fake_server, model_file, 
     assert any(e.get("type") == "slot_snapshot" and e.get("ok") for e in events)
     assert not any(e.get("kind") == "auxiliary" for e in requests.values())
     server_command = json.loads((b / "summary.json").read_text())["server_command"]
-    assert server_command[server_command.index("--cache-ram") + 1] == "0"
+    # The harness prefers the short alias when the server advertises both.
+    cache_ram_flag = next((flag for flag in ("-cram", "--cache-ram") if flag in server_command), None)
+    assert cache_ram_flag is not None
+    assert server_command[server_command.index(cache_ram_flag) + 1] == "0"
     assert "--no-cache-idle-slots" in server_command
 
     comparison = bench.compare_runs(str(a1), str(b), str(a2), str(tmp_path / "comparison"))
@@ -284,8 +287,10 @@ def test_cli_supports_run_prefix_and_compare(fake_server, model_file, workload_f
 
 def test_concurrent_requests_use_distinct_slots_and_record_batches(fake_server, model_file, workload_file, tmp_path):
     out = tmp_path / "concurrent"
+    # Keep the A/B/A candidate settings aligned with the solo controls.
+    # Unpinned auxiliary traffic is exercised in a separate stress run below.
     assert run_bench(model_file, fake_server, workload_file, out,
-                     "--scenario", "concurrent", "--slots", "2", "--aux-every", "1") == 0
+                     "--scenario", "concurrent", "--slots", "2") == 0
     events = event_log(out)
     requests = [e for e in events if e.get("type") == "request" and e.get("kind") == "session"]
     assert len(requests) == 8
@@ -294,7 +299,15 @@ def test_concurrent_requests_use_distinct_slots_and_record_batches(fake_server, 
     batches = [e for e in events if e.get("type") == "batch" and e.get("ok")]
     assert len(batches) == 4
     assert all(set(e["sessions"]) == {"amber", "cobalt"} and e["aggregate_tps"] > 0 for e in batches)
-    assert sum(1 for e in events if e.get("type") == "request" and e.get("kind") == "auxiliary") == 3
+    assert sum(1 for e in events if e.get("type") == "request" and e.get("kind") == "auxiliary") == 0
+
+    auxiliary_out = tmp_path / "concurrent-auxiliary"
+    assert run_bench(model_file, fake_server, workload_file, auxiliary_out,
+                     "--scenario", "concurrent", "--slots", "2", "--aux-every", "1") == 0
+    auxiliary_events = event_log(auxiliary_out)
+    assert sum(1 for e in auxiliary_events
+               if e.get("type") == "request" and e.get("kind") == "auxiliary") == 3
+
     a1, a2 = tmp_path / "solo-a1", tmp_path / "solo-a2"
     assert run_bench(model_file, fake_server, workload_file, a1, "--scenario", "solo", "--slots", "1") == 0
     assert run_bench(model_file, fake_server, workload_file, a2, "--scenario", "solo", "--slots", "1") == 0
