@@ -173,13 +173,3 @@ Before closing this workstream:
 4. Complete crash-boundary, missing/truncated/wrong-identity and per-session divergence tests against the fake server.
 5. Build and test the pinned mx-llama.cpp revision on CPU, then run a separate MI50 hardware save/restart/restore and output-parity qualification.
 6. Only after these gates pass, run target-workload performance experiments and decide whether multi-slot serving should be enabled by default.
-
-## Suggested first execution sequence
-
-1. Fix the two pytest regressions listed above and get CI green.
-2. Implement and test the fake server's slot snapshot API plus append-only snapshot/preload ledger.
-3. Implement the real mx slot save/restore adapter with `--slot-save-path` and strict startup probing.
-4. Add deterministic bounded-slice/resume controls and the repeated-resume CI job.
-5. Add pooled/weighted aggregation and report notes.
-6. Run the pinned mx CPU integration test, then the MI50 hardware qualification; do not conflate the two.
-

@@ -18,6 +18,8 @@ per-session latency, prompt reuse, and correctness remain visible alongside aggr
   \`--cache-ram\`, \`--no-cache-idle-slots\`, host and port binding, model and context flags.
 - The live server must expose \`/health\`, \`/apply-template\`, \`/completion\`, and \`/slots\`. The harness checks
   the template and slot endpoints at startup and verifies the actual slot ID returned by each completion.
+- Exact snapshot mode (`--snapshot-resume`) additionally requires the server's `--slot-save-path PATH` option and
+  `POST /slots/{slot_id}?action=save|restore`; unsupported binaries fail closed.
 - Python standard library only for the harness. The optional logical KV-capacity estimate imports the
   repository's existing \`scripts/vram_budget.py\` and \`gguf\` reader.
 
@@ -260,16 +262,3 @@ followed by the durable server/model preload ledger and idempotent pooled/weight
 the pinned mx CPU integration test and the separate MI50 hardware qualification. See the
 [engineering handoff](SESSION_BENCH_HANDOFF.md) and [Phase 6 roadmap](ROADMAP.md#phase-6-serving) for the
 implementation sequence and acceptance criteria.
-
-## Current qualification boundary
-
-The offline fake-server tests exercise CLI validation, slot affinity, request accounting, session switching,
-concurrent groups, interrupted-run resume, output parity and KV-capacity calculation. They do not qualify the
-real mx-llama.cpp build or the MI50 GPU path. The local mx binary must first pass the live endpoint checks, then
-run the workload on the target hardware. No ROCm compiler flags or inference-engine behavior are changed by
-this harness.
-
-
-## Engineering follow-up
-
-The next implementation milestone is exact per-slot snapshot resume through the mx-llama.cpp slot save/restore API, followed by CI that repeatedly resumes bounded benchmark slices until complete. The follow-up also requires a durable preload ledger and pooled/weighted report accounting so preload time remains visible but is never folded into per-request latency or counted twice. See the [engineering handoff](SESSION_BENCH_HANDOFF.md) and [Phase 6 roadmap](ROADMAP.md#phase-6-serving) for implementation sequence and acceptance criteria.
