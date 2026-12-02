@@ -227,6 +227,8 @@ def test_solo_switch_ab_a_correctness_cache_and_resume(fake_server, model_file, 
     assert comparison["correctness"]["verdict"] == "pass"
     assert comparison["correctness"]["solo_a1_a2_token_parity"] is True
     assert comparison["correctness"]["candidate_vs_solo_token_parity"] is True
+    assert comparison["latency"]["cold_start_control_session_id"] == "amber"
+    assert comparison["latency"]["cold_start_control_session_sample_count"] == 2
     assert comparison["slot_context_capacity"] == {"0": 256, "1": 256}
     assert comparison["kv_capacity_estimate"]["status"] in ("estimated", "unavailable")
 
@@ -290,6 +292,8 @@ def test_concurrent_requests_use_distinct_slots_and_record_batches(fake_server, 
     comparison = bench.compare_runs(str(a1), str(out), str(a2))
     assert comparison["correctness"]["verdict"] == "pass"
     assert comparison["throughput"]["candidate_concurrent_batch_aggregate_tps"] > 0
+    assert comparison["candidate_concurrent_batch_coverage"] == "4/4"
+    assert comparison["candidate_concurrent_batch_count"] == 4
 
 
 def test_slot_kv_capacity_uses_existing_architecture_formula(monkeypatch, tmp_path):
