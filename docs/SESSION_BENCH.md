@@ -276,12 +276,13 @@ they do not contain real model weights or user conversation state.
 Every completed or partially resumable run now writes both `summary.json` and a human-readable `summary.md`.
 The summary's `performance_accounting` is built from the unique committed session-request events in that run:
 
-- **Decode throughput** is pooled as total generated token count divided by the sum of measured per-request decode durations. It is not the arithmetic mean of request or slice TPS.
-- **Prompt throughput** is pooled as total newly processed prompt tokens divided by the sum of measured prompt-processing durations.
+- **Pooled per-request decode rate** is total generated tokens divided by the sum of measured per-request decode durations. It is not the arithmetic mean of request or slice TPS.
+- **Pooled per-request prompt rate** is total newly processed prompt tokens divided by the sum of measured per-request prompt-processing durations.
+- In `concurrent` mode these are per-request activity rates, not system aggregate rates. System aggregate decode throughput is calculated separately from total generated tokens divided by complete paired-batch inference wall spans.
 - **Request timing means and medians** are calculated over the merged raw request observations. The report includes the sample count so uneven slices cannot silently receive equal weight.
 - **Concurrent aggregate throughput** is pooled from the sum of generated tokens and the sum of complete paired-batch inference wall spans. Only complete batch events are included.
 
-The `preload_accounting` section separately reports server/model start attempts and duration, exact snapshot restore attempts and duration, restore bytes/tokens, token-weighted and unweighted restore-time means, resume count, and unique scored-request count. Failed server starts are retained as failed preload events and now also produce an incomplete `summary.json`/`summary.md`, so they remain importable. Transcript-replay restores are labelled separately from exact snapshot restores. Client-observed restore elapsed time and the engine's `restore_ms` are reported separately.
+The `preload_accounting` section separately reports server/model start attempts and duration, restore attempts for all modes with exact-snapshot and transcript-replay counts split out, restore bytes/tokens, token-weighted and unweighted exact-restore wall-time means, resume count, and unique scored-request count. Failed server starts are retained as failed preload events and now also produce an incomplete `summary.json`/`summary.md`, so they remain importable. Transcript-replay restores are labelled separately from exact snapshot restores. Client-observed restore elapsed time and the engine's `restore_ms` are reported separately.
 
 To combine repeated imports or multiple independent runs of the *same benchmark identity*, use:
 
