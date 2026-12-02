@@ -334,7 +334,7 @@ class ServerProcess:
             flag = choose_flag(self.flags, ("--cache-idle-slots",), "idle-slot cache", True)
             cmd.append(flag)
         elif a.cache_idle_slots == "off":
-            flag = choose_flag(self.flags, ("--no-cache-idle-slots",), "disable idle-slot cache")
+            flag = choose_flag(self.flags, ("--no-cache-idle-slots",), "disable idle-slot cache", required=True)
             if flag:
                 cmd.append(flag)
         return cmd + list(a.server_arg or [])
@@ -872,13 +872,16 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--ngl", type=int, default=99)
     p.add_argument("--max-tokens", type=int, default=48)
     p.add_argument("--cache-reuse", type=int, default=None, help="engine prompt-cache reuse threshold; only if supported")
-    p.add_argument("--cache-ram-mib", type=int, default=None, help="engine RAM prompt-cache budget, MiB")
+    p.add_argument("--cache-ram-mib", type=int, default=0,
+                   help="shared cross-slot RAM prompt-cache budget in MiB (0/off by default)")
     p.add_argument("--kv-unified", choices=["auto", "on", "off"], default="auto")
     p.add_argument("--cache-type-k", default="f16", help="KV key-cache type (default: f16)")
     p.add_argument("--cache-type-v", default="f16", help="KV value-cache type (default: f16)")
-    p.add_argument("--cache-idle-slots", choices=["auto", "on", "off"], default="auto")
+    p.add_argument("--cache-idle-slots", choices=["auto", "on", "off"], default="off",
+                   help="shared idle-slot snapshots (off by default; opt in only for isolation stress tests)")
     p.add_argument("--no-prompt-cache", action="store_true", help="disable request-level and launch-time prompt caching")
-    p.add_argument("--aux-every", type=int, default=1, help="insert an unrelated short request every N switch rounds; 0 disables")
+    p.add_argument("--aux-every", type=int, default=0,
+                   help="insert an unrelated unpinned request every N rounds (0/off by default)")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--load-timeout", type=float, default=600)
     p.add_argument("--request-timeout", type=float, default=600)
