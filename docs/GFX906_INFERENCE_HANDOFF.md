@@ -37,6 +37,8 @@ The requested Strata branch, `perf/gfx906-pf-rocblas-h16`, is 92 commits behind 
 branch-exclusive commits in the compare result. Its retained documentation is useful, but the historical static
 solution table is not the current design and must not be copied as-is.
 
+The review also identified session retention and multi-sequence decode as a separate qualification opportunity. The current Quartz main branch has architecture-state prefix snapshots and chunked prefill, but the inspected code does not establish a multi-session batched-decode implementation. Strata documents both per-slot conversation retention and batched decode; use those as a design/test reference, not as an assumption about mx-llama.cpp.
+
 ## 2. Stage 0 — capture the machine and current baseline
 
 Start on the actual MI50 host. Do not install or upgrade ROCm until the currently working environment is recorded.
@@ -226,7 +228,98 @@ show random page-cache readahead is a cause of stalls. Verify the effect on the 
 For speculative decoding, measure net generation speed, verification cost and additional memory. A high draft
 acceptance ratio is not a speedup if the draft model, verification windows or CPU lane add more cost than they save.
 
-## 8. Stage 6 — optional rocBLAS tuning experiment
+## 8. Stage 5A — session retention and batched decode
+
+This is the next high-value harness experiment after the single-request baseline and correctness gates. It does not require writing a new GPU kernel first: qualify the session and batching controls already exposed by the exact mx-llama.cpp server build.
+
+The reviewed references establish two different opportunities:
+- **Retained-session switching:** preserve a conversation's live KV and architecture state so a follow-up can resume without recomputing the full history.
+- **Batched decode:** advance multiple independent conversations in the same decode window so dense/shared weights can be amortized across rows.
+
+Do not treat these as the same feature. A prefix cache can reuse common prompt tokens without retaining the full session. A unified KV allocator controls memory layout, not session identity. Idle-slot caching may evict a live slot and later reconstruct it from host memory. Record which path actually served each follow-up.
+
+### Current OmniCortex harness limitation
+
+`scripts/engine_options.py` already maps `parallel` to the llama-server slot-count option and exposes some prompt-cache controls. But `scripts/engine_optimizer.py` is not a multi-session benchmark:
+- its search space does not include parallel slot count by default;
+- `Bench.cmd()` starts the server with `-np 1`;
+- `Bench._ask()` sends `cache_prompt: false`;
+- it uses one synthetic filler prompt and a single request stream.
+
+Do not turn this optimizer into the session benchmark by simply adding `parallel` to its Bayesian search. Keep its role as a fixed-workload single-request option tuner. Add a separate runner to the frozen, persistent-server harness, with a session-aware workload manifest and per-session JSONL events.
+
+### Capability discovery
+
+Before writing the runner, record the selected server binary's exact version and output from `llama-server --help`. Probe whether this build supports each of the following and record the accepted spelling:
+- parallel slots (`--parallel` / `-np`);
+- continuous batching (`--cont-batching`);
+- prompt caching and cache reuse (`--cache-prompt`, `--cache-reuse`);
+- host-memory prompt/KV cache budget (`--cache-ram`);
+- unified KV pool and per-slot capacity (`--kv-unified`, `--kv-unified-per-slot`);
+- idle-slot cache (`--cache-idle-slots`);
+- slot save/restore, only if supported by this exact fork.
+
+Do not assume that an upstream option exists in the selected mx build. Do not pass two contradictory slot-count arguments and rely on parser order; the runner must emit one authoritative value and record the final command line.
+
+### Workload matrix
+
+Run the same frozen session transcripts against these arms. Keep model bytes, template, context, KV precision, sampling and speculative settings fixed within an A/B/A comparison.
+
+| Arm | Workload | Primary question |
+|---|---|---|
+| A | One conversation, one slot, fresh context | Cold/replay reference |
+| B | Same conversation continued over multiple turns, one slot | How much prompt work can the server reuse without concurrency? |
+| C | Two independent conversations alternated, two slots | Does each conversation retain its own state when another is active? |
+| D | One long conversation with a short unrelated auxiliary request between turns | Does the auxiliary request evict or displace the main conversation? |
+| E | Two independent conversations decoding simultaneously, two slots | Does batching improve aggregate throughput, and what happens to per-session latency? |
+| F | The two-session alternation and simultaneous decode combined | Does retention plus batching improve the full switching workflow? |
+
+Start with `parallel=1` and `parallel=2`. Raise the slot count only after the engine's memory report shows that the model, per-slot context, compute buffers and any MoE expert cache all fit safely. Do not assume the slot count that fits a dense model will fit a MoE model at the same context.
+
+### Measurements and gates
+
+For every request and session, record session ID, slot ID, admission/restore path, prompt and output token counts, engine-reported reused tokens, TTFT, prompt time, decode time, per-session tok/s, aggregate generated tok/s, request wall time, and peak VRAM/RAM. Record slot evictions, restores, cache hits and actual slot count where the engine exposes them. Save the server log and the exact client schedule.
+
+Run both:
+1. **Switching latency:** alternate turns between two existing conversations with a short unrelated request between them. Report first-token time and the number of prompt tokens actually recomputed for each continuation.
+2. **Concurrent throughput:** start two or more independent generation streams together. Report per-session rate and total rate, not just aggregate throughput.
+
+A batch may improve total throughput while making each request slower. Per-slot KV consumes memory that can otherwise hold weights or a MoE expert cache. Different conversations may select different routed experts, so their expert traffic need not be shared even when dense weights are. Accept a setting only if it meets the predeclared per-session latency and memory limits as well as improving the intended aggregate or switching metric.
+
+Correctness must cover:
+- each slot's greedy token stream against the same conversation run alone;
+- continuation after alternating sessions and after slot restore/eviction;
+- isolation after stop, cancel, early disconnect and slot reuse;
+- no stale prompt prefix or hidden reasoning mismatch causing a false resume;
+- output/state consistency when the server returns a session to its solo path.
+
+Keep MTP off for the first comparison. If the exact mx build supports draft verification in parallel slots, add it as a separate arm and account for per-slot draft KV/buffers, proposal acceptance, verification work and net speed. Never infer a gain from acceptance rate alone.
+
+### Promotion rule
+
+Retain the feature only as an opt-in profile until repeated A/B/A runs show:
+- correct per-session continuation and no cross-session leakage;
+- a reproducible improvement in switching TTFT or aggregate throughput for the target workload;
+- acceptable single-session regression, per-session latency and memory headroom;
+- no new GPU errors, timeouts or instability during a sustained run.
+
+The relevant design and validation references are listed in [ROADMAP.md](ROADMAP.md) and [CREDITS.md](CREDITS.md). Strata's published slot implementation is a design reference, not a claim that mx-llama.cpp already behaves identically. Quartz's inspected prefix-snapshot implementation should not be described as batched concurrent decode.
+
+
+### Compiler scheduler and ROCm/LLVM qualification
+
+Do not promote `-mllvm -amdgpu-sched-strategy=max-ilp` as a universal gfx906 setting. The reviewed references disagree on end-to-end outcomes: one gfx906 Strata experiment records a regression on its measured workload, while other builds report improvements associated with a different compiler/toolchain and workload. A public LLVM investigation identifies a gfx906 code-generation regression in LLVM 24's machine-LICM register-pressure handling and reports the upstream fix; this makes LLVM version/build identity material.
+
+When the target binary can be rebuilt, test compiler version and scheduler flag as independent factors:
+- LLVM 23/default scheduler;
+- LLVM 23/`max-ilp`;
+- LLVM 24/default scheduler;
+- LLVM 24/`max-ilp`;
+- only if codegen evidence warrants it, evaluate LLVM 24 register-pressure threshold controls (for example `amdgpu-vgpr-threshold-percent`) as separate arms.
+
+Use the same source SHA, model, prompt tokens, build options, runtime and host state. Inspect generated code for VGPR spills/reloads on the hot gfx906 kernels, but decide on end-to-end prefill and decode measurements, not the kernel report alone. Do not assume a ROCm release label proves that a particular downstream LLVM fix is present; record the actual compiler version and commit/build provenance.
+
+## 9. Stage 6 — optional rocBLAS tuning experiment
 
 Only start this after the profile demonstrates that a meaningful fraction of prefill time is spent in eligible
 rocBLAS-backed GEMMs.
@@ -250,7 +343,7 @@ Do not port the Strata `terminal/tools/hip/tune_rocblas.cpp` wholesale: it targe
 Build an Omni/mx-specific tool only if the target backend exposes the required rocBLAS solution-enumeration API and
 the profile demonstrates a real opportunity. A ROCm or rocBLAS change invalidates the table and requires retuning.
 
-## 9. Stage 7 — thermal and long-run reliability
+## 10. Stage 7 — thermal and long-run reliability
 
 Keep stock power limits, clocks and memory timings for this qualification. Add a lightweight sensor sampler alongside
 the benchmark where supported, with at least one-second records for power, cap, clocks and available temperature
@@ -267,7 +360,7 @@ Do not tune PPTable, UCLK, RFCPB, RCDRD or other UMC timings in this task. Any s
 explicitly approved experiment with one parameter changed at a time, readback, RAS checks, long stress and a tested
 restore procedure.
 
-## 10. Deliverables and completion criteria
+## 11. Deliverables and completion criteria
 
 Deliver, in this order:
 
