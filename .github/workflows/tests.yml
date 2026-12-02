@@ -17,6 +17,11 @@ on:
         description: "llama.cpp tag for the integration tests (empty: latest release)"
         required: false
         default: ""
+      mx_snapshot:
+        description: "Run the pinned mx-llama.cpp CPU slot snapshot integration"
+        required: false
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -111,3 +116,52 @@ jobs:
           export OC_LLAMA=~/llama.cpp
           test -x "$OC_LLAMA/build/bin/llama-cett-dump"
           python -m pytest -q -p no:cacheprovider -rs tests/test_llamacpp_integration.py tests/test_truth_probe.py
+
+
+  mx-session-snapshot:
+    name: pinned mx-llama.cpp CPU slot snapshot integration
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' && github.head_ref == 'feat/session-aware-serving-bench') ||
+      (github.event_name == 'workflow_dispatch' && inputs.mx_snapshot)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      MX_LLAMA_REF: 557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements*.txt
+            .github/workflows/tests.yml
+      - name: install CPU integration dependencies
+        run: |
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements.txt pytest sentencepiece
+          python -m pip freeze | grep -iE "^(torch|transformers|tokenizers|sentencepiece)=="
+      - uses: actions/cache@v4
+        id: mx
+        with:
+          path: ~/mx-llama.cpp
+          key: mx-session-snapshot-${{ env.MX_LLAMA_REF }}-${{ hashFiles('scripts/build_llama_tools.sh', 'llama-tools/**') }}
+      - name: build the pinned mx-llama.cpp CPU server
+        if: steps.mx.outputs.cache-hit != 'true'
+        run: |
+          bash scripts/build_llama_tools.sh --repo https://github.com/mxxm-t/mx-llama.cpp \
+            --ref "$MX_LLAMA_REF" --dir "$HOME/mx-llama.cpp" --portable -j 2
+      - name: verify fork revision and install its GGUF converter
+        run: |
+          actual=$(git -C "$HOME/mx-llama.cpp" rev-parse HEAD)
+          echo "mx-llama.cpp commit: $actual"
+          test "$actual" = "$MX_LLAMA_REF"
+          test -x "$HOME/mx-llama.cpp/build/bin/llama-server"
+          sha256sum "$HOME/mx-llama.cpp/build/bin/llama-server"
+          python -m pip install -e "$HOME/mx-llama.cpp/gguf-py"
+      - name: run exact slot snapshot restart/restore parity test
+        run: |
+          export OC_MX_LLAMA="$HOME/mx-llama.cpp"
+          export OC_MX_LLAMA_SERVER="$OC_MX_LLAMA/build/bin/llama-server"
+          python -m pytest -q -p no:cacheprovider -rs tests/test_session_bench_mx_integration.py
