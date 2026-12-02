@@ -560,3 +560,127 @@ def test_slot_kv_capacity_uses_existing_architecture_formula(monkeypatch, tmp_pa
     assert result["bytes_per_token_all_layers"] == 1024
     assert result["bytes_per_slot_capacity"] == {"0": 512 * 1024, "1": 256 * 1024}
     assert result["total_bytes"] == 768 * 1024
+
+
+
+def _write_aggregate_run(root, run_id, events, *, complete=True, scenario="solo"):
+    root.mkdir(parents=True, exist_ok=True)
+    manifest = {
+        "protocol": bench.PROTOCOL,
+        "run_id": run_id,
+        "identity_sha256": "aggregate-fixture-identity",
+        "created_unix": 1000 + len(run_id),
+    }
+    summary = {
+        "protocol": bench.PROTOCOL,
+        "complete": complete,
+        "scenario": scenario,
+        "slots": 1 if scenario == "solo" else 2,
+        "requests_completed": sum(1 for e in events if e.get("type") == "request" and e.get("ok")
+                                  and e.get("kind") != "auxiliary"),
+        "snapshot_resume_mode": "exact_snapshot",
+    }
+    (root / "manifest.json").write_text(json.dumps(manifest))
+    (root / "summary.json").write_text(json.dumps(summary))
+    normalized = []
+    for event in events:
+        row = {"run_id": run_id, **event}
+        normalized.append(row)
+    (root / "events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in normalized))
+    return root
+
+
+def test_report_pools_rates_sample_means_and_token_weighted_restore_times(tmp_path):
+    run_a = _write_aggregate_run(tmp_path / "run-a", "run-a", [
+        {"type": "request", "event_id": "request:amber:0", "attempt": 1, "kind": "session", "ok": True,
+         "predicted_n": 100, "predicted_ms": 10000, "prompt_n": 50, "prompt_ms": 5000, "ttft_ms": 10},
+        {"type": "preload", "event_id": "preload:a", "kind": "server_model", "ok": True, "elapsed_ms": 100},
+        {"type": "restore", "event_id": "restore:a", "mode": "exact_snapshot", "ok": True,
+         "elapsed_ms": 10, "restore_ms": 2, "restored_tokens": 100, "snapshot_bytes": 1000},
+    ])
+    run_b = _write_aggregate_run(tmp_path / "run-b", "run-b", [
+        {"type": "request", "event_id": f"request:cobalt:{i}", "attempt": 1, "kind": "session", "ok": True,
+         "predicted_n": 100, "predicted_ms": 1000, "prompt_n": 50, "prompt_ms": 2500, "ttft_ms": 30}
+        for i in range(3)
+    ] + [
+        {"type": "preload", "event_id": "preload:b", "kind": "server_model", "ok": True, "elapsed_ms": 200},
+        {"type": "restore", "event_id": "restore:b", "mode": "exact_snapshot", "ok": True,
+         "elapsed_ms": 30, "restore_ms": 3, "restored_tokens": 300, "snapshot_bytes": 3000},
+    ])
+
+    report = bench.aggregate_runs([str(run_a), str(run_b)], str(tmp_path / "report"))
+    perf = report["performance_accounting"]
+    preload = report["preload_and_resume_accounting"]
+
+    assert report["complete"] is True
+    assert report["run_count"] == 2
+    assert report["request_accounting"]["unique_scored_requests"] == 4
+    assert perf["request_timing_means"]["ttft_sample_count"] == 4
+    assert perf["request_timing_means"]["mean_ttft_ms"] == 25.0  # sample-weighted, not (10 + 30) / 2
+    assert perf["decode_rate"]["generated_tokens_with_timing"] == 400
+    assert perf["decode_rate"]["inference_decode_time_ms"] == 13000
+    assert perf["decode_rate"]["pooled_tokens_per_second"] == pytest.approx(30.769, abs=0.001)
+    assert perf["prompt_rate"]["newly_processed_prompt_tokens"] == 200
+    assert perf["prompt_rate"]["prompt_processing_time_ms"] == 12500
+    assert perf["prompt_rate"]["pooled_tokens_per_second"] == 16.0
+    assert preload["server_model_preload_attempts"] == 2
+    assert preload["server_model_preload_time_ms"] == 300
+    assert preload["snapshot_bytes_restored"] == 4000
+    assert preload["snapshot_tokens_restored"] == 400
+    assert preload["weighted_mean_snapshot_restore_elapsed_ms_by_tokens"] == 25.0
+    assert preload["unweighted_mean_snapshot_restore_elapsed_ms"] == 20.0
+    assert (tmp_path / "report" / "report.json").is_file()
+    assert "Preload and resume accounting" in (tmp_path / "report" / "report.md").read_text()
+
+
+def test_report_deduplicates_reimported_ledgers_but_scopes_request_ids_by_run(tmp_path):
+    shared_ids = [
+        {"type": "request", "event_id": "request:amber:0", "attempt": 1, "kind": "session", "ok": True,
+         "predicted_n": 4, "predicted_ms": 20, "ttft_ms": 2},
+        {"type": "request", "event_id": "request:amber:1", "attempt": 1, "kind": "session", "ok": False,
+         "error": "transient"},
+        {"type": "request", "event_id": "request:amber:1", "attempt": 2, "kind": "session", "ok": True,
+         "predicted_n": 5, "predicted_ms": 25, "ttft_ms": 3},
+        {"type": "preload", "event_id": "physical-preload-id", "kind": "server_model", "ok": True, "elapsed_ms": 40},
+        {"type": "restore", "event_id": "physical-restore-id", "mode": "exact_snapshot", "ok": True,
+         "elapsed_ms": 4, "restore_ms": 1, "restored_tokens": 9, "snapshot_bytes": 90},
+    ]
+    run_a = _write_aggregate_run(tmp_path / "run-a", "run-a", shared_ids)
+    # A separate physical run can legitimately have the same local request IDs and event labels.
+    run_b = _write_aggregate_run(tmp_path / "run-b", "run-b", shared_ids[:1] + shared_ids[3:])
+
+    report = bench.aggregate_runs(
+        [str(run_a), str(run_a), str(run_b)], str(tmp_path / "deduplicated-report"))
+    preload = report["preload_and_resume_accounting"]
+
+    assert report["run_count"] == 2
+    assert report["request_accounting"]["unique_scored_requests"] == 3
+    assert report["request_accounting"]["unique_request_attempt_failures"] == 1
+    assert report["deduplication"]["duplicate_event_records_ignored"] == len(shared_ids)
+    assert report["request_accounting"]["duplicate_scored_request_ids"] == 2
+    # Event IDs are interpreted in run scope: the second independent process's preload/restore are counted.
+    assert preload["server_model_preload_attempts"] == 2
+    assert preload["snapshot_restore_attempts"] == 2
+    assert preload["snapshot_tokens_restored"] == 18
+    assert preload["duplicate_preload_event_ids"] == 0
+    assert preload["duplicate_snapshot_restore_event_ids"] == 0
+
+
+def test_report_rejects_conflicting_duplicate_event_ids(tmp_path):
+    events = [
+        {"type": "request", "event_id": "request:amber:0", "attempt": 1, "kind": "session", "ok": True,
+         "predicted_n": 4, "predicted_ms": 20, "ttft_ms": 2},
+    ]
+    run_a = _write_aggregate_run(tmp_path / "run-a", "same-run", events)
+    run_b = _write_aggregate_run(tmp_path / "run-b", "same-run", [
+        {**events[0], "predicted_n": 99},
+    ])
+    with pytest.raises(bench.BenchError, match="conflicting duplicate event"):
+        bench.aggregate_runs([str(run_a), str(run_b)], str(tmp_path / "conflict"))
+
+
+def test_report_cli_parses_repeated_run_arguments(tmp_path):
+    args = bench.parse_args(["report", "--run", "one", "--run", "two", "--out", str(tmp_path / "report")])
+    assert args.command == "report"
+    assert args.run_dirs == ["one", "two"]
+    assert args.out == str(tmp_path / "report")
