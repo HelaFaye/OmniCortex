@@ -1,0 +1,146 @@
+"""Real CPU save/restart/restore integration for the pinned mx-llama.cpp server.
+
+The test is opt-in so the normal fake-server suite remains fast. CI sets
+OC_MX_LLAMA and OC_MX_LLAMA_SERVER after building the exact source pin.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+PINNED_MX_COMMIT = "557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08"
+MX_ROOT_VALUE = os.environ.get("OC_MX_LLAMA")
+MX_ROOT = Path(MX_ROOT_VALUE).expanduser().resolve() if MX_ROOT_VALUE else None
+MX_SERVER = Path(os.environ.get("OC_MX_LLAMA_SERVER", "")).expanduser().resolve() if os.environ.get(
+    "OC_MX_LLAMA_SERVER") else (MX_ROOT / "build" / "bin" / "llama-server" if MX_ROOT else None)
+CONVERTER = MX_ROOT / "convert_hf_to_gguf.py" if MX_ROOT else None
+
+pytestmark = pytest.mark.skipif(
+    MX_ROOT is None or MX_SERVER is None or CONVERTER is None
+    or not MX_SERVER.is_file() or not CONVERTER.is_file(),
+    reason="set OC_MX_LLAMA and OC_MX_LLAMA_SERVER to the pinned mx-llama.cpp CPU build",
+)
+
+sys.path.insert(0, str(ROOT / "tests"))
+import tiny_models  # noqa: E402
+
+
+def _events(run_dir: Path) -> list[dict]:
+    return [
+        json.loads(line)
+        for line in (run_dir / "events.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+
+
+def _run_benchmark(model: Path, out: Path, *, sliced: bool, resume: bool) -> dict:
+    command = [
+        sys.executable, str(ROOT / "scripts" / "session_bench.py"), "run",
+        "--model", str(model), "--server", str(MX_SERVER),
+        "--workload", str(ROOT / "qa" / "session_workload.json"),
+        "--out", str(out), "--scenario", "switch", "--slots", "2",
+        "--ctx", "512", "--ngl", "0", "--max-tokens", "8",
+        "--snapshot-resume", "--load-timeout", "180", "--request-timeout", "120",
+    ]
+    if sliced:
+        command += ["--max-new-requests", "1"]
+    if resume:
+        command.append("--resume")
+    result = subprocess.run(command, capture_output=True, text=True, timeout=300)
+    assert result.returncode == 0, (
+        f"session benchmark failed (resume={resume}, sliced={sliced})\n"
+        f"command: {command!r}\nstdout:\n{result.stdout[-5000:]}\nstderr:\n{result.stderr[-5000:]}"
+    )
+    summary_path = out / "summary.json"
+    assert summary_path.is_file(), f"benchmark did not write {summary_path}"
+    return json.loads(summary_path.read_text(encoding="utf-8"))
+
+
+def _scored_requests(run_dir: Path) -> dict[str, dict]:
+    rows = [
+        event for event in _events(run_dir)
+        if event.get("type") == "request" and event.get("kind") == "session" and event.get("ok")
+    ]
+    return {event["event_id"]: event for event in rows}
+
+
+def test_pinned_mx_cpu_slot_snapshot_survives_process_restart_with_token_parity(tmp_path):
+    assert MX_ROOT is not None and MX_SERVER is not None and CONVERTER is not None
+    revision = subprocess.run(
+        ["git", "-C", str(MX_ROOT), "rev-parse", "HEAD"],
+        check=True, capture_output=True, text=True,
+    ).stdout.strip()
+    assert revision == PINNED_MX_COMMIT, (
+        f"expected pinned mx-llama.cpp {PINNED_MX_COMMIT}, got {revision}"
+    )
+
+    hf_model = tiny_models.make_tiny_llama(tmp_path / "tiny-model", layers=2, hidden=64, ff=128, seed=17)
+    gguf = tmp_path / "tiny-session.gguf"
+    converted = subprocess.run(
+        [sys.executable, str(CONVERTER), str(hf_model), "--outfile", str(gguf), "--outtype", "f16"],
+        capture_output=True, text=True, timeout=180,
+    )
+    assert converted.returncode == 0 and gguf.is_file(), (
+        f"mx GGUF conversion failed\nstdout:\n{converted.stdout[-5000:]}\nstderr:\n{converted.stderr[-5000:]}"
+    )
+
+    control_dir = tmp_path / "uninterrupted"
+    control_summary = _run_benchmark(gguf, control_dir, sliced=False, resume=False)
+    assert control_summary["complete"] is True
+    assert control_summary["requests_completed"] == 8
+    control_requests = _scored_requests(control_dir)
+    assert len(control_requests) == 8
+
+    resumed_dir = tmp_path / "restarted"
+    summary = None
+    invocation_count = 0
+    for invocation_count in range(1, 12):
+        summary = _run_benchmark(
+            gguf, resumed_dir, sliced=True, resume=(invocation_count > 1)
+        )
+        if summary["complete"]:
+            break
+        assert summary["slice"]["paused"] is True, (
+            f"slice {invocation_count} stopped without a clean resumable pause: {summary['slice']}"
+        )
+    assert summary is not None and summary["complete"] is True, "bounded snapshot resume did not finish"
+    assert summary["requests_completed"] == 8
+    assert invocation_count == 8, f"one-request slices should require 8 invocations, got {invocation_count}"
+
+    resumed_events = _events(resumed_dir)
+    resumed_requests = _scored_requests(resumed_dir)
+    assert set(resumed_requests) == set(control_requests)
+    assert all(event.get("token_ids_available") and event.get("token_ids") for event in resumed_requests.values())
+    assert {
+        event_id: event["token_ids"] for event_id, event in resumed_requests.items()
+    } == {
+        event_id: event["token_ids"] for event_id, event in control_requests.items()
+    }, "greedy token IDs changed across exact slot restore"
+
+    for event in resumed_requests.values():
+        snapshot = event.get("snapshot")
+        assert isinstance(snapshot, dict), f"{event['event_id']} has no committed snapshot"
+        path = resumed_dir / "slot-snapshots" / snapshot["filename"]
+        assert path.is_file() and path.stat().st_size == snapshot["bytes"] > 0
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == snapshot["sha256"]
+
+    preloads = [event for event in resumed_events if event.get("type") == "preload"]
+    restores = [
+        event for event in resumed_events
+        if event.get("type") == "restore" and event.get("mode") == "exact_snapshot"
+    ]
+    assert len(preloads) == 8 and all(event.get("ok") for event in preloads)
+    assert sum(1 for event in preloads if event.get("resumed") is True) == 7
+    assert len(restores) == 6 and all(event.get("ok") for event in restores)
+    assert all(event.get("restored_tokens", 0) > 0 and event.get("snapshot_sha256") for event in restores)
+    assert summary["snapshot_resume_mode"] == "exact_snapshot"
+    assert summary["preload_accounting"]["resume_invocations"] == 7
+    assert summary["preload_accounting"]["snapshot_restore_successes"] == 6
+    assert summary["preload_accounting"]["snapshot_restore_failures"] == 0
