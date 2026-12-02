@@ -46,7 +46,7 @@ def _run_benchmark(model: Path, out: Path, *, sliced: bool, resume: bool) -> dic
         "--model", str(model), "--server", str(MX_SERVER),
         "--workload", str(ROOT / "qa" / "session_workload.json"),
         "--out", str(out), "--scenario", "switch", "--slots", "2",
-        "--ctx", "512", "--ngl", "0", "--max-tokens", "8",
+        "--ctx", "2048", "--ngl", "0", "--max-tokens", "8",
         "--snapshot-resume", "--load-timeout", "180", "--request-timeout", "120",
     ]
     if sliced:
@@ -69,6 +69,22 @@ def _scored_requests(run_dir: Path) -> dict[str, dict]:
         if event.get("type") == "request" and event.get("kind") == "session" and event.get("ok")
     ]
     return {event["event_id"]: event for event in rows}
+
+
+def _assert_stable_distinct_session_slots(requests: dict[str, dict]) -> dict[str, int]:
+    slots: dict[str, int] = {}
+    for event_id, event in requests.items():
+        session_id = event.get("session_id")
+        requested = event.get("requested_slot")
+        actual = event.get("actual_slot")
+        assert isinstance(session_id, str) and session_id
+        assert isinstance(requested, int) and isinstance(actual, int)
+        assert actual == requested, f"{event_id}: server returned a different slot than requested"
+        previous = slots.setdefault(session_id, actual)
+        assert previous == actual, f"{event_id}: session moved from slot {previous} to {actual}"
+    assert len(slots) == 2, f"expected two isolated sessions, got {slots}"
+    assert len(set(slots.values())) == 2, f"sessions share a server slot: {slots}"
+    return slots
 
 
 def test_pinned_mx_cpu_slot_snapshot_survives_process_restart_with_token_parity(tmp_path):
@@ -97,6 +113,7 @@ def test_pinned_mx_cpu_slot_snapshot_survives_process_restart_with_token_parity(
     assert control_summary["requests_completed"] == 8
     control_requests = _scored_requests(control_dir)
     assert len(control_requests) == 8
+    control_slots = _assert_stable_distinct_session_slots(control_requests)
 
     resumed_dir = tmp_path / "restarted"
     summary = None
@@ -117,6 +134,8 @@ def test_pinned_mx_cpu_slot_snapshot_survives_process_restart_with_token_parity(
     resumed_events = _events(resumed_dir)
     resumed_requests = _scored_requests(resumed_dir)
     assert set(resumed_requests) == set(control_requests)
+    resumed_slots = _assert_stable_distinct_session_slots(resumed_requests)
+    assert resumed_slots == control_slots
     assert all(event.get("token_ids_available") and event.get("token_ids") for event in resumed_requests.values())
     assert {
         event_id: event["token_ids"] for event_id, event in resumed_requests.items()
@@ -130,6 +149,9 @@ def test_pinned_mx_cpu_slot_snapshot_survives_process_restart_with_token_parity(
         path = resumed_dir / "slot-snapshots" / snapshot["filename"]
         assert path.is_file() and path.stat().st_size == snapshot["bytes"] > 0
         assert hashlib.sha256(path.read_bytes()).hexdigest() == snapshot["sha256"]
+        assert snapshot["session_id"] == event["session_id"]
+        assert snapshot["slot_id"] == resumed_slots[event["session_id"]]
+        assert snapshot["turn_index"] == event["turn_index"]
 
     preloads = [event for event in resumed_events if event.get("type") == "preload"]
     restores = [
@@ -140,6 +162,24 @@ def test_pinned_mx_cpu_slot_snapshot_survives_process_restart_with_token_parity(
     assert sum(1 for event in preloads if event.get("resumed") is True) == 7
     assert len(restores) == 6 and all(event.get("ok") for event in restores)
     assert all(event.get("restored_tokens", 0) > 0 and event.get("snapshot_sha256") for event in restores)
+    saved_by_session_turn = {
+        (event["session_id"], event["turn_index"]): event["snapshot"]
+        for event in resumed_requests.values()
+    }
+    assert len(saved_by_session_turn) == 8
+    for event in restores:
+        sid = event["session_id"]
+        restored_slot = resumed_slots[sid]
+        assert event["requested_slot"] == restored_slot
+        assert event["actual_slot"] == restored_slot
+        source = saved_by_session_turn[(sid, event["source_turn_index"])]
+        assert event["snapshot_id"] == source["snapshot_id"]
+        assert event["snapshot_sha256"] == source["sha256"]
+    assert {
+        (event["session_id"], event["source_turn_index"]) for event in restores
+    } == {
+        (sid, turn) for sid in resumed_slots for turn in (0, 1, 2)
+    }
     assert summary["snapshot_resume_mode"] == "exact_snapshot"
     assert summary["preload_accounting"]["resume_invocations"] == 7
     assert summary["preload_accounting"]["snapshot_restore_successes"] == 6
