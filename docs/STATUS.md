@@ -61,6 +61,8 @@ The **Checked** column says how far each piece has been verified:
 - The companion synthetic report artifact `session-bench-resume-46979277205-1` has SHA-256 `9837f3e45de7198693317b1040b7a24efca44e946f792a06e2b0f347e466d14f`. Its fake-server switch A/B/A comparison passed complete prompt-hash and token-ID parity; concurrent reporting pooled four complete batches. All fixture timings are synthetic and are not hardware performance claims.
 - The CPU test ran with `--ngl 0`; HIP/GFX906, GPU offload, MI50 behavior, VRAM headroom and target performance remain unqualified. GPU-mode tests fail closed on missing NGL, device, report-path or HIP-version prerequisites; `OC_MX_EXPECT_GPU` now also rejects empty or malformed values instead of silently selecting CPU mode. Keep multi-slot serving opt-in and PR #12 open until the physical MI50 gate and target-workload performance review pass.
 
+The strict-switch regression commit `7ce21646eaa702af486046d2cc7fe536e975f316` was added after the last fully inspected green baseline. The final branch-head workflow must pass the malformed-value regression tests before hardware qualification; run 469808 does not cover that follow-up.
+
 
 Companion repositories:
 - **mi50-arm #1** (merged): a VBIOS check in `check-mi50.sh`, and which MI50 VBIOSes can shrink BAR0 on RK3588.
@@ -195,6 +197,3 @@ alongside it.
   - running Llaminar as an engine: on GB10, llama.cpp's CUDA backend is ahead at prompt processing (1063 against
     319 tokens/s) and generation (28.8 against 22.8).
 - **No refusal-removal weight edits** (like Project Maya's "Derisked" quant) are planned.
-
-
-The strict `OC_MX_EXPECT_GPU` parser and its regression tests were added after the last fully inspected green baseline. Check the newest PR workflow run on the final branch head before executing MI50 qualification; the older 469808 run does not validate that follow-up.
