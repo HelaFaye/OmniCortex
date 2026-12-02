@@ -63,6 +63,25 @@ A fork's kernels differ from llama.cpp's. Before relying on its answers:
    mi50-arm's `scripts/gpu-parity.sh` wraps it and catches the case where no GPU was found.
 2. Compare a few greedy answers with llama.cpp itself on the same GGUF.
 
+## Persistent sessions and batched decode
+
+Use [SESSION_BENCH.md](SESSION_BENCH.md) to qualify session retention and two-slot decode against the
+installed `llama-server`:
+
+```bash
+python scripts/session_bench.py run --model ~/models/model.gguf --out runs/session/switch \
+    --scenario switch --slots 2 --ctx 8192
+```
+
+The harness starts one local server for the full run, pins each conversation to a slot, and checks
+`/apply-template`, `/completion`, and `/slots`. It records prompt-cache reuse (`cache_n`), newly processed
+prompt tokens (`prompt_n`), TTFT, decode timing, token IDs, and slot occupancy. Its two-slot results must
+be compared with solo A/B/A runs; aggregate throughput alone is not an acceptance criterion.
+
+This is a benchmark harness, not a fork modification. It does not prove that the MI50 build retains sessions
+or benefits from continuous batching: that still requires running the qualification workload on the target
+binary and hardware.
+
 ## What has been checked
 
 | Check | Result |
