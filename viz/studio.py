@@ -1783,6 +1783,14 @@ def rag_embedder():
     return oc_rag.Embedder(f"http://127.0.0.1:{port}/v1@rag-embed")
 
 
+def _compat_matrix() -> dict | None:
+    """profiles/compatibility.json (docs/COMPATIBILITY.md): what works on each hardware profile."""
+    try:
+        return json.loads((Path(__file__).resolve().parents[1] / "profiles" / "compatibility.json").read_text())
+    except (OSError, ValueError):
+        return None
+
+
 def rag_store():
     st = STATE.get("rag")
     if st is None:
@@ -5606,7 +5614,8 @@ class Handler(BaseHTTPRequestHandler):
                                             "matches": [{"id": m["profile"]["id"], "devices": m["devices"]}
                                                         for m in HP.match(cat, devs)],
                                             "reports": board.get("reports", {}), "pending": board.get("pending", []),
-                                            "board": sharing().get("endpoint") or None})
+                                            "board": sharing().get("endpoint") or None,
+                                            "compat": _compat_matrix()})
                 if u.path == "/api/hw-profiles/plan":
                     p = next((x for x in cat if x.get("id") == q.get("id")), None)
                     if p is None:

@@ -57,12 +57,14 @@ The setup the spec is written for:
 - **Asking about a repository took one upload per file.** The Docs tab now adds a whole folder, keeping each
   file's path. On the command line: `rag.py add --folder`.
 - **Lab's "Open in Jobs" buttons opened the job list, not the job.** They now open the job.
-- **Left for later** (cosmetic, recorded so they aren't lost):
-  - two job labels say nearly the same thing: *Snapshot the environment* (`env_snapshot`) and *Environment
-    snapshot* (`dep_snapshot`);
-  - the older pages still draw their own row of links under the title, besides the sidebar, and the Remote page's
-    row lists different pages from the others;
-  - the Retrain group mixes data, training, merging and quantizing jobs.
+- **Left for later, then done on 2026-11-30:**
+  - the two snapshot jobs are now *Environment: record a snapshot in Studio* and *Environment: export a snapshot
+    file*;
+  - the older pages' own rows of links are gone, so the sidebar is the only navigation;
+  - every heading is the page's sidebar name;
+  - the add-on pages group is called *Extras*, no longer a second *Add-ons*;
+  - Setup no longer scrolls sideways on a phone.
+- **Still open:** the Retrain group mixes data, training, merging and quantizing jobs.
 
 **The six quick-start paths:**
 1. ask about a repository;
@@ -131,6 +133,137 @@ report.
 | **Hybrid MI50 + M10 cluster:** a scheduler that gives each card what it does well. The producer and consumer SimPO pipeline: the M10s generate candidate replies (inference only), and the MI50s train | planned |
 | **xGMI notes:** what multi-MI50 links do and don't speed up. llama.cpp's tensor split doesn't use xGMI collectives, and AllReduce over xGMI is unverified | planned (check on hardware) |
 | **`GGML_CUDA_DISABLE_GRAPHS`:** confirm whether it applies to HIP builds before any profile sets it | planned (check on hardware) |
+
+## Phase 3A: qualify and optimize gfx906 inference
+
+**Status: planned.** This is an inference-and-systems workstream alongside Phase 3's training work. It uses the existing
+`amd-gfx906-mx` profile and `mxxm-t/mx-llama.cpp`; it does not replace that engine or assume that another
+gfx906 engine's kernels are drop-in compatible. Hardware results must be collected on the actual MI50 host before
+a setting or performance claim is promoted.
+
+**Why this is separate from training:** the current profile builds a gfx906-targeted HIP engine and enables
+`GGML_HIP_GRAPHS`, but [STATUS.md](STATUS.md) records the GPU path as untested on hardware. The existing
+[`engine_optimizer.py`](../scripts/engine_optimizer.py) measures settings, but it does not by itself provide a
+frozen, source-attributed workload and a complete hardware/build provenance record. The next step is to establish
+a trustworthy baseline before attempting more kernel or transport changes.
+
+| Item | Status |
+|---|---|
+| **Pin the inference stack:** record the mx-llama.cpp commit, OmniCortex integration patches, ROCm/hipcc/clang, rocBLAS and driver versions, CMake options, model/tokenizer hashes, and effective server configuration for every run | planned; the profile can already accept a `llama.ref`, but the built-in gfx906 profile does not pin a tested ref |
+| **Hardware qualification:** inventory each card, VRAM, PCIe topology, peer capabilities, host RAM/cgroup limits, CPU affinity, clocks, power, temperatures and available RAS/ECC counters; reuse `hostcheck.py`, `vram_budget.py` and the hardware-profile code rather than creating a second inventory system | partial; host and VRAM checks exist, but the actual gfx906 runtime and topology are not qualified |
+| **Frozen benchmark corpus:** freeze distinct prose, code-generation, code-edit and long-prompt inputs; store token IDs, rendered prompt/template identity, model and tokenizer revisions, source attribution, and SHA-256 manifests | planned |
+| **Persistent-server measurement:** warm the same resident engine with distinct inference requests; measure prefill and decode separately at fixed prompt/output sizes; verify zero cross-request prefix/KV reuse or report actual reuse; retain per-request raw records | partial; `engine_optimizer.py` already warms and repeats requests, but uses generated filler and is a tuning tool, not a frozen comparison protocol |
+| **Session retention and batched decode:** measure per-session state retention independently from prefix reuse, then concurrent decode across independent sessions; record prompt work avoided, first-token latency, per-session and aggregate throughput, slot memory and evictions | planned; the UI exposes `parallel`, but the current optimizer hardcodes one slot and disables request prompt caching |
+| **A/B/A comparison and result schema:** run baseline, candidate, then baseline again with the same frozen inputs and effective settings; retain medians, dispersion, token counts, request wall time, startup time and all raw records | planned |
+| **GPU correctness gate:** run the fork's backend-operation tests on the actual GPU, compare representative operations with CPU references, and compare deterministic token streams before accepting performance-only changes | partial; `docs/MX_LLAMA.md` describes the required checks, but real gfx906 execution is unverified |
+| **HIP graph qualification:** test the exact HIP runtime's capture, replay, update, pinned-host input refresh, event dependencies and any peer-copy nodes used by the engine; compare graph-enabled and disabled paths for output correctness and end-to-end benefit | partial; `GGML_HIP_GRAPHS=ON` is already in the profile, but its actual behavior and benefit on the target host have not been measured |
+| **rocBLAS prefill tuning experiment:** only if profiling shows rocBLAS-backed GEMMs are material, enumerate candidates by exact shape and token bucket, validate numerical output, and generate a tuning table guarded by gfx906 and the full rocBLAS version | planned; no tuning result or static table is to be assumed portable |
+| **MoE and host-I/O diagnosis:** record expert-cache hits/misses, CPU fallback work, page faults, I/O wait, thread placement and stall durations; compare thread counts against the actual cpuset; evaluate random-access advice only for measured random-read paths | partial; the engine options and MoE-cache tuner exist, but the complete MI50-side diagnosis is not integrated |
+| **Speculative decoding economics:** report draft proposals, accepted tokens, verification work, latency, throughput and memory cost; compare against non-speculative decode on identical workloads | partial; mx-llama.cpp already has MTP and recurrent-state optimizations, but OmniCortex has not qualified their net benefit on its hardware |
+| **Thermal and reliability guard:** log available sensors and RAS/ECC counters during sustained runs; abort on sensor loss, hardware errors, resets, unexplained stalls or the host's configured thermal/power safety limit; keep stock clocks and timings for the initial baseline | planned |
+| **Promotion and reporting:** publish the reproducible run bundle, keep experimental flags opt-in until qualified, and require the existing [acceptance gate](ACCEPT_GATE.md) whenever numerical behavior, quantization or model quality changes | planned |
+
+### Measurement contract
+
+The benchmark must distinguish model loading, runtime warm-up, filesystem cache state, and prefix/KV-cache reuse. A newly
+started process is not automatically a cold filesystem-cache run. Use different frozen prompts for warm-up and
+measurement so that repeatedly reusing one prefix does not masquerade as general prefill throughput. A practical
+first suite is 12 distinct PP2048 warm-up requests followed by independent PP2048/4096/8192/16384 measurement
+requests, with a fixed output budget (initially TG256) and at least three scored repetitions where runtime permits.
+The exact suite and its hashes become a protocol version; do not change it between A/B arms.
+
+Record actual token counts from the engine, not character-based estimates. Report pooled prefill tokens divided by
+prefill time and generated tokens divided by decode time, plus per-request wall time. Preserve early EOS, failed
+requests, timeouts and incomplete runs; do not silently replace them or score a partial suite as complete. Keep
+thinking mode, sampler, speculation, context, KV types, batching, slots and cache policy fixed within a comparison.
+When reuse cannot be disabled, record engine-reported reused tokens and label the run accordingly.
+
+A deterministic performance-only change should preserve greedy token IDs. Where an optimization changes floating-point
+order and exact equality is not an appropriate operator-level criterion, define a numerical tolerance first and run the
+existing quality/fidelity gate; do not silently waive correctness. A speculative path must be compared with the matching
+non-speculative path, and acceptance rate alone is not evidence of a speedup.
+
+### Session retention and batched decode
+
+Treat these as three separate mechanisms, not one generic "KV cache" feature:
+
+1. **Prompt-prefix reuse** reuses matching prompt tokens across requests. It is useful for shared system prompts and repeated documents, but it is not proof that a conversation's full live state remains resident.
+2. **Session retention** keeps a conversation's KV and any architecture-specific recurrent state available for its next turn, avoiding a full replay of that conversation's history.
+3. **Batched decode** schedules tokens from multiple active sessions together. This can amortize dense/shared weight reads, but it consumes additional per-session state and may increase the number of distinct routed MoE experts touched in each window.
+
+The current mx-llama.cpp server documents parallel slots, continuous batching, a unified KV pool, idle-slot caching and prompt-cache controls. OmniCortex's option table exposes `parallel` and some prompt-cache controls, but not the full slot/cache surface. More importantly, `engine_optimizer.py` starts the server with `-np 1` and sends `cache_prompt: false` on its benchmark request. It therefore cannot measure the intended session-retention path as written. Keep that optimizer as the single-request tuning tool; add a separate persistent-server session workload to the frozen benchmark harness.
+
+Use a fixed engine binary and model, and begin with two slots:
+
+| Arm | Workload | What it isolates |
+|---|---|---|
+| A | One conversation, one turn at a time, one slot | Cold/replay baseline |
+| B | The same conversation over multiple turns, one slot, prompt caching enabled | Prompt-prefix reuse without concurrent sessions |
+| C | Two independent conversations alternated, two slots | Whether each conversation survives the other session's activity |
+| D | One long conversation with a short unrelated side request between turns | Whether auxiliary requests evict the main session |
+| E | Two independent conversations generating simultaneously, two slots | Batched decode and aggregate throughput |
+| F | The same two-session workload with retention and batched decode together | Combined behaviour; compare against C and E |
+
+Only raise the slot count after measuring memory and confirming the two-slot case is stable. Do not assume that `parallel=2` or `parallel=4` is beneficial merely because aggregate throughput rises.
+
+For every request, retain: session ID, slot ID, admission/restore path, actual prompt and generated token counts, engine-reported reused tokens, TTFT, prompt/decode time, per-session tok/s, aggregate generated tok/s, request wall time, peak VRAM/RAM, and slot eviction/restore counters where available. Record whether a request was admitted to an idle slot, resumed from a retained slot, restored from a prompt cache, or recomputed from scratch.
+
+The acceptance gate must include:
+- greedy token-by-token equality between each session run alone and the same session under the multi-session schedule;
+- correct continuation after alternating sessions, slot eviction and restore;
+- isolation after cancellation, early client disconnect and session completion (no token or state leakage between sessions);
+- measured single-session regression as well as aggregate throughput and switching latency;
+- measured slot memory at the exact model, context length and KV type.
+
+Keep model quantization, KV precision, sampling, speculation, prompt template, cache settings and context fixed within each A/B/A comparison. First measure without speculative decoding; test MTP in batched slots only as a separate axis because each slot may require additional draft state and the engine may impose compatibility limits. A high aggregate rate is not a win if individual latency, slot memory, expert residency or output correctness becomes unacceptable.
+
+Do not conflate llama.cpp's prompt-cache reuse, idle-slot caching, a unified KV allocator and per-session live-slot retention. Probe the exact built server's `--help` and record its supported flags before adding them to `engine_options.py`; unsupported options must remain absent from the UI. Relevant current server controls include `--parallel`, continuous batching, `--kv-unified`, `--cache-idle-slots`, `--cache-ram` and `--cache-prompt`, subject to the selected build's support.
+
+### Order of work
+
+1. Capture an untouched baseline and prove that the current engine can load the selected model, answer a short smoke
+   request, and complete the frozen benchmark on the target hardware.
+2. Verify GPU operation parity, memory accounting, graph behavior and the actual peer topology. Keep
+   `GGML_ENABLE_CUSTOM_AR=0` until the exact host's peer-write path has passed an isolated correctness and stability
+   check. Never set `HSA_FORCE_FINE_GRAIN_PCIE=1` merely because a guide for another PCIe host uses it; the current
+   gfx906 profile explicitly warns against it on non-coherent hosts such as RK3588.
+3. Profile prefill, decode, MoE expert placement and host-side waits separately. Only then select a single optimization
+   hypothesis for an A/B/A run.
+4. Treat rocBLAS tuning as an opt-in experiment. A table is valid only for its measured architecture, library build,
+   matrix shape/strides and token bucket. Retune after a ROCm/rocBLAS change, report whether the selected solution
+   actually ran or fell back, and measure power/energy as well as speed. Do not copy a static table from another card.
+5. Run a sustained stability workload after short-run wins. Keep all sensor/RAS evidence and restore any experimental
+   state before ending the session.
+
+### Reference review and adaptation decisions
+
+The following reviews are pinned to the refs inspected for this roadmap update. They are methodological references,
+not endorsements of importing their whole engines or patches.
+
+| Reference | Findings | Decision for OmniCortex |
+|---|---|---|
+| [iacopPBK/llama.cpp-gfx906](https://github.com/iacopPBK/llama.cpp-gfx906/tree/master) at `125db33d` | Its README says the fork is no longer updated and points to mx-llama.cpp. Its gfx906 work covers Q8 attention, RoPE, DPP reductions, MMQ/MMVQ, fused norm/gather and quantization paths. | Do not base a new integration on this retired fork. The active mx fork already credits iacopPBK for its Q8_0 path; use the old fork as kernel-history and A/B methodology context only. |
+| [iacopPBK/gfx906-quartz](https://github.com/iacopPBK/gfx906-quartz/tree/main) at `52a4bed7` | A specialized two-card (experimental four-card) Q8_0 engine. Its strongest reusable work is HIP graph qualification, per-card memory ledgers, topology-aware peer exchange, and direct-versus-graph output checks. Its ROCm 7.14 graph experiments found important stream/event and peer-copy capture caveats. | Do not port the persistent engine. Adapt the graph and peer-transport test matrix to the HIP features OmniCortex's actual mx build uses. Treat Quartz's device-specific graph findings as test hypotheses, not universal HIP guarantees. |
+| [hboyd2003/Strata `perf/gfx906-pf-rocblas-h16`](https://github.com/hboyd2003/Strata/tree/perf/gfx906-pf-rocblas-h16) at `0d51ece4` | The requested branch is 92 commits behind current Strata main and has no branch-exclusive commits in the compare result. The retained design uses per-shape/token-bucket rocBLAS tuning and FP16 skip-widen. The historical MI50 result reports prefill gains but also higher power and a 32 MiB VRAM cost; current Strata documentation says its static table was superseded by runtime tuning. | Reuse the tuning methodology, numerical checks, exact version guards and energy accounting. Do not copy old solution indices, tables or claims. First prove that OmniCortex's mx build exposes the relevant rocBLAS path. |
+| [mixa3607/ML-gfx906 `strata-ds4-opt`](https://github.com/mixa3607/ML-gfx906/tree/strata-ds4-opt) at `53640a3d` | Contains MI50 HBM measurement discipline, benchmark/result provenance and an instructive four-MI50 peer-transport experiment that passed startup but timed out on its first prompt. | Adopt one-variable-at-a-time experiments, RAS checks, immutable run provenance, startup gates and explicit rejection of failed transport arms. Do not copy its HBM timing values or DeepSeek deployment configuration. |
+| [mixa3607/ML-gfx906 `maya-bench`](https://github.com/mixa3607/ML-gfx906/tree/maya-bench) at `85799735` | Adds frozen tokenized corpora, source revisions, stable case IDs, a persistent-engine runner, warm-up/measurement separation and fake-engine tests. The runner exposes reuse counters but does not itself guarantee reuse is disabled. | Adapt the frozen-input and persistent-runner design, add independent cache-reuse checks, and test interruption/error handling. Keep corpus sources and licences in the manifest. |
+| [0c33/project-maya](https://github.com/0c33/project-maya/tree/gfx906-deepseek) at `fa5bc1bc` | Reports a two-card 16 GB MI50 DeepSeek deployment with CPU expert spill, I/O stalls, draft economics and thermal watchdogs. Its own results show high draft acceptance did not guarantee faster decoding; it also documents residual long-context stalls. | Adopt stage-level profiling, host-I/O diagnosis, CPU-thread/cpuset checks and sustained thermal monitoring. Treat its model, topology, power and throughput numbers as workload-specific, not OmniCortex baselines. |
+
+### Additional references reviewed for session/batch and compiler work
+
+| Reference | Findings | Decision for OmniCortex |
+|---|---|---|
+| [Strata](https://github.com/Niko1221/Strata) and [PR #559](https://github.com/Niko1221/Strata/pull/559) | The design reference for independent batch slots, per-session state, batched decode windows and server-side request handoff. PR #559 is closed and unmerged; treat it as a design proposal, not an upstream-main feature. |
+| [Strata-gfx906-Gemini](https://github.com/QPhuGit/Strata-gfx906-Gemini/tree/gfx906-opt-0.2.23) (Gemini Argon and Neon) | Documents the gfx906 port's parity gates and the batch/session workflow. Use its testing approach as a reference; do not assume its kernels or performance results transfer to mx-llama.cpp. |
+| [Strata-HotRod](https://github.com/sangharshadhyeta/Strata-HotRod/tree/upstream-dsv41) | DeepSeek-specific examples of KV/VRAM budgeting, request-end telemetry and the risks of read-ahead or expert-cache experiments. Use as measurement guidance only; its CUDA model/host results are not gfx906 baselines. |
+| [rpcribari/Strata](https://github.com/rpcribari/Strata/tree/rp-graft-0214) | Reproducible ROCm 10.1 / Clang 24 gfx906 build recipe and a separately reported toolchain comparison. Treat its speed figures as workload-specific, not as evidence for a particular compiler flag. |
+| [mixa3607/ML-gfx906](https://github.com/mixa3607/ML-gfx906) and [exabit-io/llama.cpp-gfx906-tuning](https://github.com/exabit-io/llama.cpp-gfx906-tuning/blob/main/reports/2026-11-14-rocm-10.1.md) | ROCm gfx906 build automation and detailed LLVM 23/24 code-generation investigation. The latter traces an LLVM 24 gfx906 register-pressure regression to machine LICM and reports the upstream fix; use this to define a compiler-version A/B, not to assume every ROCm 10.2 package has identical contents. |
+| [hboyd2003/Strata](https://github.com/hboyd2003/Strata/tree/perf/gfx906-pf-rocblas-h16), [gfx906 test log](https://github.com/hboyd2003/Strata/blob/main/docs/gfx906/tested.md) | Its gfx906 experiment log reports `max-ilp` as harmful on that tested workload (−6.6%). This conflicts with gains reported by other builds only at the workload level; keep the flag opt-in and test it with the exact compiler, model and prompt suite. |
+
+**Active engine context:** the reviewed [mxxm-t/mx-llama.cpp](https://github.com/mxxm-t/mx-llama.cpp) head was
+`557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`. Its feature documentation already describes gfx906 weight repacking,
+custom peer-write collectives, MTP/recurrent rollback and whole-token HIP graph work. This strengthens the case for
+pinning and qualifying the actual engine revision rather than reimplementing those features in OmniCortex.
 
 ## Phase 4: long context and multi-turn
 
@@ -212,6 +345,28 @@ report.
 | **Overnight orchestrator, promotion gate, systemd timer** | planned |
 | **Installer scripts** for all of the above | planned |
 
+## Phase 10: dockable, resizable panels (the next interface update)
+
+**Status: planned.** Asked for on 2026-12-01, after VRCX and Blender. In Blender, every area of the window can be
+split, joined and resized, and set to any editor; the arrangement is saved per workspace.
+
+**The aim:** Studio's panels (chat, the model list, documents, the reply inspector, live activations, the job log,
+the risk strip) can be:
+- resized by dragging the edges between them;
+- docked beside, above or below one another, or stacked as tabs;
+- popped out into their own window and docked back;
+- arranged once and kept, per workspace (Settings → Workspaces already exists), with *Reset layout* always
+  available.
+
+| Item | Status |
+|---|---|
+| **Inventory:** which parts of each page are panels, and which belong together | planned |
+| **A docking library for plain JavaScript** (Studio has no build step and no framework): dockview's core package, or golden-layout. Both are MIT. Pick one by trying both on the chat page | planned |
+| **Layout storage** per workspace in Studio's settings, not only in the browser, so a layout follows the workspace to another computer | planned |
+| **Phones:** below 700 px wide, panels fall back to today's single column; docking is for wide screens | planned |
+| **Keyboard and screen readers:** every panel reachable and movable without a mouse | planned |
+| **Tests:** a browser test that docks, resizes, reloads and finds the layout kept | planned |
+
 ## Engines and models to add
 
 ### Radiance
@@ -255,9 +410,40 @@ HIP under Apache-2.0. It was reviewed on 2026-11-24, at commit `f1113ee`.
 | **Activations, added by us** (a patch set, like `llama-tools/` for llama.cpp, offered upstream): a tap after each MLP block's `silu_mul` (the `ffn` buffer, CETT's input) copied out for chosen layers and served the way our llama.cpp server-activations patch does; quantised-activation blocks (w8a8, fp8) dequantised in the tap. Developed on its CPU backend, which runs the same graph. Building blocks it already has: `kld-record`/`kld-ref` (full-vocabulary KL and top-1 agreement, for quant fidelity), `calib-corpus` (per-linear input statistics, not per token), a debug buffer probe (first row only), and control vectors in project mode on one architecture (steering needs an add mode) | planned |
 | **MI50 kernels for Radiance** | later; [COMPATIBILITY.md](COMPATIBILITY.md) says plainly it isn't served on gfx906 |
 
+### Runtimes for models larger than the card (reviewed 2026-11-30)
+
+Each one's hardware support is in [COMPATIBILITY.md](COMPATIBILITY.md). Open pull requests were read on 2026-11-30.
+
+| Project | What it is | What OmniCortex gets from it | Status |
+|---|---|---|---|
+| **llama.cpp's MoE cache** (`docs/moe-cache.md`, `scripts/moe-cache-tune.py`, upstream) | With a mixture-of-experts model's experts in RAM (`-cmoe`, `-ncmoe`, `-ot`), the most-used experts stay on the GPU (`--moe-cache-mib`), and a share of the misses run on the CPU (`--moe-cache-cpu-share`). The tuner picks both by running the server six times | Engine options in Studio for all five flags, checked against each build's `--help`. The mx-llama.cpp fork has the cache size but not the CPU share. Jobs → Setup → *Tune the MoE cache* runs the tuner and keeps its pick | **done** (needs a real MoE model on a GPU to verify) |
+| **tandem.cpp** (`ewhacc/tandem.cpp`, MIT, v0.5.2) | A patch set on llama.cpp `f5222f25c` that extends the same MoE cache: per-PC self-tuning of the CPU/upload split, reads from RAM or SSD, measured on 22 GB to 300+ GB models. CUDA and HIP (RX 7900 XTX measured). Open PR #5: reuse prefill arena slots and coalesce adjacent reads | A build profile that applies its patch at its base commit, like `llama-tools/`. It's **not compatible with mx-llama.cpp as-is**: a dry run of its patch on the fork conflicts in most of its 46 files, because both moved on from llama.cpp's MoE cache differently. Combining them is a port | planned; the mx port is a separate, larger item |
+| **AirLLM** (`lyogavin/airllm`, Apache-2.0) | PyTorch inference that streams one decoder layer at a time (and single experts for MoE), so huge models run in a few GB of VRAM. Since 2026-09 it also trains LoRA with the frozen base streamed: a 27B in about 2 GB. CUDA, CPU, and MLX on Apple (Llama-style models only). 51 open PRs: MLX speed-ups (#423), QLoRA fixes (#416 to #421), resumable splitting (#378), dry-run disk and VRAM estimates (#377) | It wraps the real Hugging Face model and streams layers in with forward hooks, so **our PyTorch instruments should work on models far larger than the card**: H-neurons, the truth probe, emotion vectors, logit lens. Its streamed training answers phase 3's problem that a 27B FP16 base doesn't fit one 32 GB MI50. Its adapters are `.pt` files, not PEFT, so they need converting for `merge_export.py` and Radiance | planned: a loader option in the PyTorch path, then a training backend |
+| **Anima** (`Verdagon/Anima`) | A 2024 fork of AirLLM's original home (`lyogavin/Anima`): the 33B Chinese QLoRA model, DPO training, the 100K-context Anima model, and AirLLM before it moved out. No open PRs | Nothing beyond AirLLM itself; its training scripts are older versions of what AirLLM now ships | reviewed; nothing to add |
+| **deltafin** (`gavamedia/deltafin`, MIT, Rust) | One binary that runs the full, unquantized Kimi K3 (2.8T) on consumer hardware, with draft models proposing and K3 checking every token. MPS/Metal, CUDA, CPU; macOS arm64 and Linux. 0.29 tok/s on an M1 Max. Open PR #36: Windows CUDA tiering and Kimi K3.1 Pro | A remote endpoint for K3 itself, through its OpenAI-style API; useful as a teacher or reference for TestQA, not for instruments (no activations) | planned: as an endpoint only |
+| **Strata** (`niko1221/strata`, MIT) | A GGUF engine with its own app, built from parts of ggml: experts cached on the GPU, OpenAI and Anthropic APIs, many hardware guides. An MI50 hand build (`-DSTRATA_HIP_GFX906=ON`) is community-tested, with 2×MI50 numbers. About 780 open PRs, mostly engine fixes, benchmarks and app changes | As an engine Studio can start or reach, for GGUF models on its supported cards, the MI50 included. tandem.cpp's results compare against it: faster when the model fits in RAM, slower when it doesn't. Its docs mention no activation access, so instruments stay on llama.cpp. Our A/B test rules (STATUS item 5) already came from its MI50 fork | planned: as an endpoint, then an engine |
+
+### REA: reverse engineering for agents (reviewed 2026-12-01)
+
+[REA](https://github.com/morluto/rea) (MIT) is an MCP server and CLI for inspecting binaries, JavaScript and
+Electron apps, .NET assemblies and websites. Its native decompilation goes through Hopper, Ghidra, IDA or Kuna.
+
+**OmniCortex's support for it so far:**
+- **Generic only, before 2026-12-01:** *reverse-engineering* is a task subject that routing and Projects
+  recognise, and any MCP server, REA included, can be added under Settings → Connectors. There was no REA-specific
+  integration or test.
+- **Now:** the `re-describe` CI job ([RE_DESCRIBE.md](RE_DESCRIBE.md)).
+
+| Item | Status |
+|---|---|
+| **A CI test:** REA analyses a build of an open-source program newer than the model, and a local model describes how it works; graded against the program's source, with a no-evidence control | done (`re-describe`; a CPU trial in the doc) |
+| **REA as a ready-made connector** in Settings → Connectors, with its setup steps | planned |
+| **An agent loop:** the model asks REA for views over MCP instead of reading a fixed digest | planned |
+| **Native targets:** Ghidra in CI, a C or Rust program newer than the model | planned |
+
 ## More automated tests in CI
 
-Asked for on 2026-11-25. Every GPU cell in [COMPATIBILITY.md](COMPATIBILITY.md) is unverified until a test runs it,
+Asked for on 2026-11-25. The first new job is `re-describe` (REA, above). Every GPU cell in [COMPATIBILITY.md](COMPATIBILITY.md) is unverified until a test runs it,
 so this is planned as its own phase: widen what CI runs (the binaries it already builds, the Studio pages in a
 browser, the Android client), and add hardware runners where available. Status: planned.
 

@@ -26,7 +26,7 @@ label{display:block;font-size:12px;color:var(--mut);margin:.3rem 0 .1rem}
 
 PAIR_PAGE = r"""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pair device</title>""" + _PAIR_STYLE + r"""
-<header><h1>OmniCortex Studio · Pair this device</h1></header>
+<header><h1>Pair this device</h1></header>
 <main><div class="card"><h2>Pair</h2><div id="msg" class="note">Reading the pairing code…</div>
 <div id="form" style="display:none"><label>Name for this device</label><input id="name">
 <button class="pri" id="go" style="margin-top:.6rem">Pair and open Studio</button></div></div></main>
@@ -44,7 +44,7 @@ $('#go').onclick=async()=>{ const r=await fetch('/api/pair/claim',{method:'POST'
 
 LINK_PAGE = r"""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Studio Devices</title>""" + _PAIR_STYLE + r"""
-<header><h1>Studio · Devices</h1><a href="/">← Studio</a></header>
+<header><h1>Devices</h1></header>
 <main>
 <div class="card"><h2>Pair a device with this Studio</h2>
  <div class="note">Creates a one-time link (<span id="codettl">5 minutes</span>). Open it on a phone or laptop, or paste it into another Studio below. Each device gets its own token, revocable here; the master token is never shared. The link carries this server's certificate fingerprint, so the other side pins it instead of trusting any certificate.</div>

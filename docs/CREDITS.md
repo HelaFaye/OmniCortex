@@ -143,6 +143,7 @@ What [FEATURES.md](FEATURES.md) implements, and where it departs from these work
 | Deng et al. (2009), *ImageNet*, CVPR; Recht et al. (2019), *Do ImageNet Classifiers Generalize to ImageNet?* ([ImageNetV2](https://github.com/modestyachts/ImageNetV2)), ICML; Wang et al. (2019), *Learning Robust Global Representations by Penalizing Local Predictive Power* ([ImageNet-Sketch](https://github.com/HaohanWang/ImageNet-Sketch)), NeurIPS; Hendrycks et al. (2021), *Natural Adversarial Examples* (ImageNet-A), CVPR, and *The Many Faces of Robustness* (ImageNet-R), ICCV | Vision benchmarks through CLIP_benchmark |
 | Zhai et al. (2019), *A Large-scale Study of Representation Learning with the Visual Task Adaptation Benchmark* (VTAB), [google-research/task_adaptation](https://github.com/google-research/task_adaptation) | Vision benchmarks through CLIP_benchmark |
 | Krizhevsky (2009), *Learning Multiple Layers of Features from Tiny Images* (CIFAR-10/100) | Vision benchmarks through CLIP_benchmark |
+| [REA](https://github.com/morluto/rea) (morluto, MIT), its static JavaScript application analysis; [Strata](https://github.com/niko1221/strata) (Niko1221 and contributors, MIT), whose app host is the target; Qwen team, Qwen2.5-1.5B-Instruct | The `re-describe` CI job and `re_describe.py` ([RE_DESCRIBE.md](RE_DESCRIBE.md)): REA analyses a build of Strata, and the model describes it |
 | [BenchLM](https://benchlm.ai/benchmarks) and other published leaderboards | `benchmarks.py leaderboard import`. Imported scores keep their benchmark's name (HumanEval, MMLU, GSM8K, SimpleQA…) only to sort them by subject; OmniCortex does not use those datasets itself |
 
 ## Workflows and graphs
@@ -183,3 +184,20 @@ What [FEATURES.md](FEATURES.md) implements, and where it departs from these work
 Each project keeps its own licence. Using its models, datasets or outputs
 is subject to that licence, and the same goes for the model weights you
 load into OmniCortex.
+
+## Inference runtimes and GFX906 methodology
+
+These projects were reviewed as design and measurement references for the gfx906 inference qualification work. Their engines and kernels are not included in OmniCortex unless a separate code-level attribution is added.
+
+| Project / contributors | Used for |
+|---|---|
+| [Strata](https://github.com/Niko1221/Strata) (Niko1221 and contributors); [PR #559](https://github.com/Niko1221/Strata/pull/559) by blange48, with follow-up contributions from crazyaimachine | Batch-slot and per-session-state design, batched decode windows, conversation handoff and exactness-test structure. PR #559 is closed and unmerged; it is cited as a design reference, not as merged upstream code. |
+| [Strata-gfx906-Gemini](https://github.com/QPhuGit/Strata-gfx906-Gemini/tree/gfx906-opt-0.2.23), optimization authors Gemini Argon and Neon | gfx906-specific validation methodology and documentation for session/batch behavior. No Gemini kernel implementation is claimed as part of OmniCortex. |
+| [Harrison Boyd / hboyd2003](https://github.com/hboyd2003/Strata/tree/perf/gfx906-pf-rocblas-h16) | gfx906 A/B testing methodology and negative-result tracking, including the workload-specific result that `max-ilp` regressed one tested configuration. |
+| [rpcribari/Strata](https://github.com/rpcribari/Strata/tree/rp-graft-0214) | ROCm 10.1 / Clang 24 reproducible gfx906 build recipe used as a compiler-toolchain comparison reference; its reported throughput is not an OmniCortex result. |
+| [mixa3607/ML-gfx906](https://github.com/mixa3607/ML-gfx906) | gfx906-enabled ROCm toolchain builds and reproducible compiler-flag configuration. |
+| [exabit-io/llama.cpp-gfx906-tuning](https://github.com/exabit-io/llama.cpp-gfx906-tuning/blob/main/reports/2026-11-14-rocm-10.1.md) | LLVM 23/24 code-generation investigation on gfx906, including the machine-LICM register-pressure regression and its upstream fix. Used to guide compiler-version qualification, not to promote a compiler flag. |
+| [Strata-HotRod](https://github.com/sangharshadhyeta/Strata-HotRod/tree/upstream-dsv41) | Model-specific KV/VRAM accounting and request telemetry examples reviewed for the risks and observability requirements of multi-session serving. |
+| `rjakobolivaw0065` (attributed discussion supplied for this review; no implementation link supplied) | The proposed direction of retaining multiple sessions' KV/state for fast conversation switching, then evaluating batched decode. Credited as a design proposal only, not as an implementation in Quartz or mx-llama.cpp. |
+| [gfx906-quartz](https://github.com/iacopPBK/gfx906-quartz/tree/main) by iacopPBK | Architecture-state snapshot and chunked-prefill design in `quartz/core/prefix_cache.h` (commit [`73fc788`](https://github.com/iacopPBK/gfx906-quartz/commit/73fc7881a8162f1016b7bca95c012c87155f8c18)), plus HIP graph and peer-transport test ideas. The inspected implementation is a prefix/state snapshot cache; it is not evidence of a shipped multi-session batched-decode implementation. |
+

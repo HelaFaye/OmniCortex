@@ -77,3 +77,16 @@ OmniCortex is a cross-platform LLM research/workbench project spanning model ana
 ## Upstream/dependency scope
 
 This project integrates llama.cpp, H-Neurons-derived methods, serving engines, model/tokenizer sources, and model formats. Track exact upstream refs; distinguish upstream capabilities from local adaptations.
+
+## Branch-specific work focus: REA evidence-to-description evaluation
+
+This branch develops a controlled evaluation of whether a local model can describe a previously unseen program from static reverse-engineering evidence. Keep this experiment distinct from OmniCortex's general model-serving, H-Neuron, and single-request optimization work.
+
+- Read docs/RE_DESCRIBE.md, scripts/re_describe.py, qa/re/strata-host.jsonl, tests/test_re_describe.py, and the re-describe workflow before changing the experiment.
+- Preserve the novelty control: the pinned target must be demonstrably newer than the model release date, and every question must be asked both with and without the REA evidence. Reject target/model date inconsistencies rather than weakening the check.
+- Treat REA output as static-analysis evidence, not runtime truth. Preserve the exact target repository/commit, build command, REA version and output, model identifier/release date/quantization, prompt, endpoint, question set, grading patterns, and result artifacts.
+- Keep the grader resistant to question leakage: facts already contained in the question must not count as evidence; answers that invent file paths must be reported; partial facts and genuine declines must remain separate outcomes. Do not tune questions or regexes only to improve a score without documenting the methodological change.
+- A score is an experimental measurement, not a model capability guarantee. Keep the control and evidence-assisted results together, report failures and made-up file names, and do not treat a low score as a CI failure when the pipeline itself completed correctly.
+- The target build must not receive GitHub credentials or model/API secrets. Keep tokens out of build steps and logs, use a pinned target commit, and keep external target fetch/build/analyze/model phases clearly separated.
+- The re-describe workflow is intentionally separate from the fast test workflow because it has its own weekly/manual trigger, external target build, model download/serve runtime, and long timeout. Keep ordinary script tests in the existing test workflow; do not duplicate the expensive experiment on every unrelated change.
+- Use deterministic fake REA and model endpoints for unit tests. Only the scheduled/dispatch integration job should contact pinned external inputs; retain reports as evidence and do not claim repeatability across different models or quantizations without matched runs.

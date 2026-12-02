@@ -149,7 +149,8 @@ appears as `plugin:<plugin>:<type>` while the plugin is on.
 `python viz/addons.py pack <folder>` makes an installable `.zip`, and
 `python viz/addons.py index <dist>` makes a repository index
 ([ADDONS.md](ADDONS.md)). A plugin with a `page` can also declare
-`"tab": {"label": "ComfyUI", "tip": "..."}` to get a sidebar tab while it is on.
+`"tab": {"label": "ComfyUI", "tip": "..."}` to get a sidebar tab under *Extras* while it is on (*Add-ons*, at the bottom of the sidebar, is where plugins are
+managed; [ADDONS.md](ADDONS.md#add-ons-and-extras-in-the-sidebar)).
 
 ## Sampling and calling Studio
 

@@ -73,4 +73,6 @@ This uses the same GitHub board as model reviews ([REVIEW.md](REVIEW.md), [SHARI
 Submissions need no board key; anyone can propose a profile or report, and the
 workflow only accepts files that pass validation.
 
-**What works on which hardware:** [COMPATIBILITY.md](COMPATIBILITY.md) (`scripts/compat.py`).
+**What works on which hardware:** [COMPATIBILITY.md](COMPATIBILITY.md) (`scripts/compat.py`). Setup shows the
+selected profile's row beside its plan: each engine and feature as verified, expected, partial or unsupported,
+with the reason.

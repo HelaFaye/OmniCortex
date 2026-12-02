@@ -54,7 +54,7 @@ dialog.dlg::backdrop{background:rgba(0,0,0,.5)}dialog.dlg form{padding:1rem 1.1r
 .seg input{display:none}.seg label:has(input:checked){background:var(--soft,var(--code));color:var(--fg);font-weight:600}
 .cnres{font-size:12px;margin:.2rem 0 0 2.8rem}.cnres.ok{color:var(--ok)}.cnres.bad{color:var(--no)}
 </style>
-<header><h1>Studio · Settings</h1><a href="/">← Studio</a><a href="/setup">Setup</a><a href="/settings">Settings</a><a href="/lab">Lab</a><a href="/review">Review</a><a href="/projects">Projects</a><a href="/workers">Workers</a><a href="/jobs">Jobs</a><a href="/connect">Connect</a></header>
+<header><h1>Settings</h1></header>
 <main>
 <nav class="toc"><a href="#appearance">Appearance</a><a href="#workspaces">Workspaces</a><a href="#subjects">Models per subject</a><a href="#connectors">Connectors</a><a href="#tools">Tool approval</a><a href="#permissions">Permissions</a><a href="#activations">Activations</a><a href="#options">Integrated options</a><a href="#sharing">Sharing results</a><a href="#plugins">Plugins</a><span class="note">Behaviour (unloading, routing thresholds, workers) and building llama.cpp are on <a href="/setup">Setup</a>.</span></nav>
 

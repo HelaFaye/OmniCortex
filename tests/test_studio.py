@@ -529,7 +529,7 @@ def test_workspaces_api_and_setup_paths(studio_srv, tmp_path):
     assert cfg["workspaces"]["default"]["models_dirs"] == [str(models)]
     assert "models_dir" not in cfg["studio"] and cfg["studio"]["idle_ttl"] == 5
     code, page = call(studio_srv, "/settings")
-    assert code == 200 and "Studio · Settings" in page
+    assert code == 200 and "<h1>Settings</h1>" in page
 
 
 @pytest.fixture()
@@ -892,7 +892,7 @@ def test_checked_replies_feed_the_review_page(studio_srv, tmp_path):
         assert meta["mode"] == "review" and meta["frames"] == 1
         assert call(studio_srv, "/review/view/000000000000/api/meta")[0] == 404
         code, page = call(studio_srv, "/review")
-        assert code == 200 and "Studio · Review" in page
+        assert code == 200 and "<h1>Review</h1>" in page
     finally:
         studio._SCORERS.clear()
         studio.STATE.update(cett=None)
