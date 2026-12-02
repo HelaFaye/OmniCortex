@@ -746,3 +746,31 @@ def test_report_rejects_different_benchmark_identities(tmp_path):
     (run_b / "manifest.json").write_text(json.dumps(manifest))
     with pytest.raises(bench.BenchError, match="different benchmark identities"):
         bench.aggregate_runs([str(run_a), str(run_b)], str(tmp_path / "mismatch"))
+
+
+
+def test_preload_resume_count_handles_legacy_and_mixed_event_formats():
+    legacy = [
+        {"type": "preload", "event_id": "preload:old-1", "kind": "server_model", "ok": True, "elapsed_ms": 10},
+        {"type": "preload", "event_id": "preload:old-2", "kind": "server_model", "ok": True, "elapsed_ms": 20},
+        {"type": "preload", "event_id": "preload:old-3", "kind": "server_model", "ok": True, "elapsed_ms": 30},
+    ]
+    assert bench._preload_accounting(legacy)["resume_invocations"] == 2
+
+    mixed = [
+        {"type": "preload", "event_id": "preload:old-1", "kind": "server_model", "run_id": "run",
+         "ok": True, "elapsed_ms": 10},
+        {"type": "preload", "event_id": "preload:old-2", "kind": "server_model", "run_id": "run",
+         "ok": True, "elapsed_ms": 20},
+        {"type": "preload", "event_id": "preload:new-3", "kind": "server_model", "run_id": "run",
+         "ok": True, "elapsed_ms": 30, "resumed": True},
+    ]
+    assert bench._preload_accounting(mixed)["resume_invocations"] == 2
+
+    current = [
+        {"type": "preload", "event_id": "preload:new-1", "kind": "server_model", "run_id": "run",
+         "ok": True, "elapsed_ms": 10, "resumed": False},
+        {"type": "preload", "event_id": "preload:new-2", "kind": "server_model", "run_id": "run",
+         "ok": True, "elapsed_ms": 20, "resumed": True},
+    ]
+    assert bench._preload_accounting(current)["resume_invocations"] == 1
