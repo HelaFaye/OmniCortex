@@ -306,7 +306,7 @@ Retain the feature only as an opt-in profile until repeated A/B/A runs show:
 The relevant design and validation references are listed in [ROADMAP.md](ROADMAP.md) and [CREDITS.md](CREDITS.md). Strata's published slot implementation is a design reference, not a claim that mx-llama.cpp already behaves identically. Quartz's inspected prefix-snapshot implementation should not be described as batched concurrent decode.
 
 
-### Compiler scheduler and ROCm/LLVM qualification
+## 9. Stage 6 — compiler scheduler and ROCm/LLVM qualification
 
 Do not promote `-mllvm -amdgpu-sched-strategy=max-ilp` as a universal gfx906 setting. The reviewed references disagree on end-to-end outcomes: one gfx906 Strata experiment records a regression on its measured workload, while other builds report improvements associated with a different compiler/toolchain and workload. A public LLVM investigation identifies a gfx906 code-generation regression in LLVM 24's machine-LICM register-pressure handling and reports the upstream fix; this makes LLVM version/build identity material.
 
@@ -319,7 +319,7 @@ When the target binary can be rebuilt, test compiler version and scheduler flag 
 
 Use the same source SHA, model, prompt tokens, build options, runtime and host state. Inspect generated code for VGPR spills/reloads on the hot gfx906 kernels, but decide on end-to-end prefill and decode measurements, not the kernel report alone. Do not assume a ROCm release label proves that a particular downstream LLVM fix is present; record the actual compiler version and commit/build provenance.
 
-## 9. Stage 6 — optional rocBLAS tuning experiment
+## 10. Stage 7 — optional rocBLAS tuning experiment
 
 Only start this after the profile demonstrates that a meaningful fraction of prefill time is spent in eligible
 rocBLAS-backed GEMMs.
@@ -343,7 +343,7 @@ Do not port the Strata `terminal/tools/hip/tune_rocblas.cpp` wholesale: it targe
 Build an Omni/mx-specific tool only if the target backend exposes the required rocBLAS solution-enumeration API and
 the profile demonstrates a real opportunity. A ROCm or rocBLAS change invalidates the table and requires retuning.
 
-## 10. Stage 7 — thermal and long-run reliability
+## 11. Stage 8 — thermal and long-run reliability
 
 Keep stock power limits, clocks and memory timings for this qualification. Add a lightweight sensor sampler alongside
 the benchmark where supported, with at least one-second records for power, cap, clocks and available temperature
@@ -360,7 +360,7 @@ Do not tune PPTable, UCLK, RFCPB, RCDRD or other UMC timings in this task. Any s
 explicitly approved experiment with one parameter changed at a time, readback, RAS checks, long stress and a tested
 restore procedure.
 
-## 11. Deliverables and completion criteria
+## 12. Deliverables and completion criteria
 
 Deliver, in this order:
 
