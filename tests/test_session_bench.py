@@ -23,6 +23,8 @@ import json
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 args = sys.argv[1:]
 if "--help" in args:
@@ -43,6 +45,7 @@ if "--help" in args:
   -no-kvu, --no-kv-unified
   --cache-idle-slots
   --no-cache-idle-slots
+  --slot-save-path PATH
   -ctk, --cache-type-k TYPE
   -ctv, --cache-type-v TYPE
 """)
@@ -62,6 +65,7 @@ slots_n = int(arg_value("-np", "--parallel", default="1"))
 ctx = int(arg_value("-c", "--ctx-size", default="4096"))
 slot_state = {i: "" for i in range(slots_n)}
 slot_processed = {i: 0 for i in range(slots_n)}
+slot_save_path = arg_value("--slot-save-path")
 lock = threading.Lock()
 
 class Handler(BaseHTTPRequestHandler):
@@ -90,7 +94,44 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
-        if self.path == "/apply-template":
+        parsed = urlsplit(self.path)
+        if parsed.path.startswith("/slots/"):
+            if not slot_save_path:
+                return self.send_json({"error": "slot save path disabled"}, 400)
+            try:
+                slot = int(parsed.path.rsplit("/", 1)[1])
+                filename = body["filename"]
+                path = Path(slot_save_path) / filename
+                action = parse_qs(parsed.query).get("action", [""])[0]
+                if slot < 0 or slot >= slots_n or Path(filename).name != filename:
+                    return self.send_json({"error": "bad slot or filename"}, 400)
+                if action == "save":
+                    with lock:
+                        state = {"state": slot_state[slot], "processed": slot_processed[slot]}
+                    raw = json.dumps(state).encode()
+                    path.write_bytes(raw)
+                    return self.send_json({
+                        "id_slot": slot, "filename": filename,
+                        "n_saved": len(state["state"].split()), "n_written": len(raw),
+                        "timings": {"save_ms": 1.25},
+                    })
+                if action == "restore":
+                    raw = path.read_bytes()
+                    state = json.loads(raw)
+                    with lock:
+                        slot_state[slot] = state["state"]
+                        slot_processed[slot] = state["processed"]
+                    return self.send_json({
+                        "id_slot": slot, "filename": filename,
+                        "n_restored": len(state["state"].split()), "n_read": len(raw),
+                        "timings": {"restore_ms": 1.5},
+                    })
+                return self.send_json({"error": "bad slot action"}, 400)
+            except FileNotFoundError:
+                return self.send_json({"error": "snapshot missing"}, 404)
+            except Exception as exc:
+                return self.send_json({"error": str(exc)}, 400)
+        if parsed.path == "/apply-template":
             messages = body.get("messages", [])
             prompt = "\n".join(f"{m.get('role')}: {m.get('content')}" for m in messages)
             if not messages or messages[-1].get("role") != "assistant":
@@ -194,6 +235,8 @@ def test_extra_args_cannot_override_parallelism_or_log_credentials():
         bench.validate_extra_args(["--parallel=1"])
     with pytest.raises(bench.BenchError, match="credential-like"):
         bench.validate_extra_args(["--api-key", "do-not-log-this"])
+    with pytest.raises(bench.BenchError, match="harness-controlled"):
+        bench.validate_extra_args(["--slot-save-path", "/tmp/override"])
 
 
 def test_result_store_refuses_identity_mismatch_and_recovers_torn_tail(tmp_path):
@@ -214,9 +257,12 @@ def test_result_store_refuses_identity_mismatch_and_recovers_torn_tail(tmp_path)
 
 def test_solo_switch_ab_a_correctness_cache_and_resume(fake_server, model_file, workload_file, tmp_path):
     a1, b, a2 = (tmp_path / name for name in ("a1", "b", "a2"))
-    assert run_bench(model_file, fake_server, workload_file, a1, "--scenario", "solo", "--slots", "1") == 0
-    assert run_bench(model_file, fake_server, workload_file, b, "--scenario", "switch", "--slots", "2") == 0
-    assert run_bench(model_file, fake_server, workload_file, a2, "--scenario", "solo", "--slots", "1") == 0
+    assert run_bench(model_file, fake_server, workload_file, a1,
+                     "--scenario", "solo", "--slots", "1", "--snapshot-resume") == 0
+    assert run_bench(model_file, fake_server, workload_file, b,
+                     "--scenario", "switch", "--slots", "2", "--snapshot-resume") == 0
+    assert run_bench(model_file, fake_server, workload_file, a2,
+                     "--scenario", "solo", "--slots", "1", "--snapshot-resume") == 0
 
     events = event_log(b)
     requests = {e["event_id"]: e for e in events if e.get("type") == "request"}
@@ -225,12 +271,24 @@ def test_solo_switch_ab_a_correctness_cache_and_resume(fake_server, model_file, 
     assert requests["request:cobalt:1"]["cache_n"] > 0
     assert any(e.get("type") == "slot_snapshot" and e.get("ok") for e in events)
     assert not any(e.get("kind") == "auxiliary" for e in requests.values())
+    saved = requests["request:cobalt:2"]["snapshot"]
+    assert saved["session_id"] == "cobalt" and saved["slot_id"] == 1 and saved["turn_index"] == 2
+    saved_path = b / "slot-snapshots" / saved["filename"]
+    assert saved_path.is_file() and saved_path.stat().st_size == saved["bytes"] > 0
+    assert bench.sha256_file(saved_path) == saved["sha256"]
+    assert saved_path.stat().st_mode & 0o777 == 0o600
     server_command = json.loads((b / "summary.json").read_text())["server_command"]
     # The harness prefers the short alias when the server advertises both.
     cache_ram_flag = next((flag for flag in ("-cram", "--cache-ram") if flag in server_command), None)
     assert cache_ram_flag is not None
     assert server_command[server_command.index(cache_ram_flag) + 1] == "0"
     assert "--no-cache-idle-slots" in server_command
+    assert "--slot-save-path" in server_command
+    assert Path(server_command[server_command.index("--slot-save-path") + 1]) == b / "slot-snapshots"
+    initial_summary = json.loads((b / "summary.json").read_text())
+    assert initial_summary["snapshot_resume_mode"] == "exact_snapshot"
+    assert initial_summary["slot_snapshot_accounting"]["committed_snapshots"] == 8
+    assert initial_summary["slot_snapshot_accounting"]["bytes_written"] > 0
 
     comparison = bench.compare_runs(str(a1), str(b), str(a2), str(tmp_path / "comparison"))
     assert comparison["correctness"]["verdict"] == "pass"
@@ -241,21 +299,30 @@ def test_solo_switch_ab_a_correctness_cache_and_resume(fake_server, model_file, 
     assert comparison["slot_context_capacity"] == {"0": 256, "1": 256}
     assert comparison["kv_capacity_estimate"]["status"] in ("estimated", "unavailable")
 
-    # Simulate an interruption after all turns except the final one; a restart must
-    # prefill the exact transcript into the pinned slot before continuing it.
+    # Simulate an interruption after all turns except the final one; a restarted
+    # server must restore the last committed binary slot snapshot.
     lines = (b / "events.jsonl").read_text().splitlines()
     kept = [line for line in lines if json.loads(line).get("event_id") not in {
         "request:cobalt:3", "slots:request:cobalt:3:before", "slots:request:cobalt:3:after"}]
     kept.append(json.dumps({"type": "request", "event_id": "request:cobalt:3", "ok": False,
                             "session_id": "cobalt", "turn_index": 3, "t": 0, "error": "simulated interruption"}))
     (b / "events.jsonl").write_text("\n".join(kept) + "\n")
-    assert run_bench(model_file, fake_server, workload_file, b, "--scenario", "switch", "--slots", "2", "--resume") == 0
+    assert run_bench(model_file, fake_server, workload_file, b, "--scenario", "switch", "--slots", "2",
+                     "--snapshot-resume", "--resume") == 0
     resumed_events = event_log(b)
-    assert any(e.get("type") == "restore" and e.get("session_id") == "cobalt" and e.get("ok") for e in resumed_events)
+    exact_restores = [e for e in resumed_events if e.get("type") == "restore" and e.get("session_id") == "cobalt"]
+    assert len(exact_restores) == 1
+    assert exact_restores[0]["ok"] and exact_restores[0]["mode"] == "exact_snapshot"
+    assert exact_restores[0]["snapshot_sha256"] == requests["request:cobalt:2"]["snapshot"]["sha256"]
+    assert exact_restores[0]["restored_tokens"] == requests["request:cobalt:2"]["snapshot"]["tokens"]
+    assert exact_restores[0]["snapshot_bytes"] == requests["request:cobalt:2"]["snapshot"]["bytes"]
     assert any(e.get("event_id") == "request:cobalt:3" and e.get("ok") for e in resumed_events)
     resumed_summary = json.loads((b / "summary.json").read_text())
     assert resumed_summary["requests_failed"] == 0
     assert resumed_summary["request_attempt_failures"] == 1
+    assert resumed_summary["snapshot_resume_mode"] == "exact_snapshot"
+    assert resumed_summary["slot_snapshot_accounting"]["restore_successes"] == 1
+    assert resumed_summary["inference_metric_note"].startswith("Snapshot save/restore maintenance is excluded")
     assert resumed_summary["slot_prompt_token_high_water"]
     assert resumed_summary["slot_prompt_processed_high_water"]
 
@@ -266,6 +333,32 @@ def test_solo_switch_ab_a_correctness_cache_and_resume(fake_server, model_file, 
     manifest_path.write_text(json.dumps(manifest))
     with pytest.raises(bench.BenchError, match="harness mismatch"):
         bench.compare_runs(str(a1), str(b), str(a2))
+
+
+
+def test_snapshot_resume_rejects_corrupt_committed_snapshot(fake_server, model_file, workload_file, tmp_path):
+    out = tmp_path / "corrupt-resume"
+    assert run_bench(model_file, fake_server, workload_file, out,
+                     "--scenario", "switch", "--slots", "2", "--snapshot-resume") == 0
+    rows = event_log(out)
+    committed = next(e for e in rows if e.get("event_id") == "request:cobalt:2")
+    snapshot = committed["snapshot"]
+    snapshot_path = out / "slot-snapshots" / snapshot["filename"]
+    payload = snapshot_path.read_bytes()
+    snapshot_path.write_bytes(bytes([payload[0] ^ 0x01]) + payload[1:])
+
+    # Remove the final committed turn to force resume from the previous checkpoint.
+    lines = (out / "events.jsonl").read_text().splitlines()
+    kept = [line for line in lines if json.loads(line).get("event_id") not in {
+        "request:cobalt:3", "slots:request:cobalt:3:before", "slots:request:cobalt:3:after"}]
+    kept.append(json.dumps({"type": "request", "event_id": "request:cobalt:3", "ok": False,
+                            "session_id": "cobalt", "turn_index": 3, "t": 0,
+                            "error": "simulated interruption"}))
+    (out / "events.jsonl").write_text("\\n".join(kept) + "\\n")
+
+    with pytest.raises(bench.BenchError, match="SHA-256 mismatch"):
+        run_bench(model_file, fake_server, workload_file, out,
+                  "--scenario", "switch", "--slots", "2", "--snapshot-resume", "--resume")
 
 
 def test_concurrent_mode_requires_two_slots(fake_server, model_file, workload_file, tmp_path):
@@ -281,6 +374,10 @@ def test_cli_supports_run_prefix_and_compare(fake_server, model_file, workload_f
     assert args.cache_ram_mib == 0
     assert args.cache_idle_slots == "off"
     assert args.aux_every == 0
+    assert args.snapshot_resume is False
+    snapshot_args = bench.parse_args(["run", "--model", str(model_file), "--out", str(tmp_path / "snapshot"),
+                                      "--scenario", "solo", "--slots", "1", "--snapshot-resume"])
+    assert snapshot_args.snapshot_resume is True
     compare = bench.parse_args(["compare", "--a1", "one", "--b", "two", "--a2", "three"])
     assert compare.command == "compare" and compare.a1 == "one"
 
