@@ -14,8 +14,8 @@ per-session latency, prompt reuse, and correctness remain visible alongside aggr
 ## Requirements and fail-closed behavior
 
 - A local GGUF file and an executable \`llama-server\` from the build being qualified.
-- A server build advertising \`-np\` / \`--parallel\`, continuous batching, \`--slots\`, cache type K/V flags, host
-  and port binding, model and context flags.
+- A server build advertising \`-np\` / \`--parallel\`, continuous batching, \`--slots\`, cache type K/V flags,
+  \`--cache-ram\`, \`--no-cache-idle-slots\`, host and port binding, model and context flags.
 - The live server must expose \`/health\`, \`/apply-template\`, \`/completion\`, and \`/slots\`. The harness checks
   the template and slot endpoints at startup and verifies the actual slot ID returned by each completion.
 - Python standard library only for the harness. The optional logical KV-capacity estimate imports the
@@ -30,6 +30,14 @@ has the same features: the harness probes the installed binary's \`--help\` and 
 The server binds only to \`127.0.0.1\` on a free local port. It refuses extra arguments that override options
 owned by the harness (model, context, slot count, cache options, batching, host or port). Credential-like server arguments (API keys, tokens, passwords or authorization values) are rejected so they cannot be copied into run manifests, summaries or logs. Unsupported required
 flags or endpoints stop the run instead of silently turning a two-session test into a single-slot test.
+
+### Cache-isolation guard
+
+The pinned mx-llama.cpp source revision has \`cache_ram_mib = 8192\` and \`cache_idle_slots = true\` as defaults, and its server publishes idle-slot prompt state into a shared RAM-backed cache when new tasks launch. Upstream [issue #27148](https://github.com/ggml-org/llama.cpp/issues/27148) documents cross-session prompt/KV contamination in a multi-slot configuration: a new conversation can receive stale state from an unrelated conversation. The issue author reported a mitigation for explicit multi-slot mode: disable both the RAM cache and idle-slot snapshots.
+
+Accordingly, this harness defaults to \`--cache-ram 0\` plus \`--no-cache-idle-slots\`, while leaving request-level \`cache_prompt=true\` enabled. The latter retains prompt/KV reuse within each session's pinned slot; it does not require the shared cross-slot RAM cache. The harness also defaults to \`--aux-every 0\`, so the normal qualification path does not introduce unpinned (\`id_slot=-1\`) auxiliary requests. These safeguards are based on the public upstream report and the pinned fork's source defaults; they are not proof that the exact bug reproduces on the user's MI50 build.
+
+Do not enable \`--cache-ram-mib\` with a positive value or \`--cache-idle-slots on\` for real/private conversations until the exact local fork revision has been reviewed and passed a dedicated cross-session stress test. Treat \`--aux-every N\` as an explicit slot-reassignment stress option, and use only synthetic data for it.
 
 ## Workload format
 
@@ -69,15 +77,16 @@ with the results for any performance comparison. Do not use an evolving or rando
 ## Scenarios
 
 - \`solo\` uses one slot and runs each conversation serially. This is the single-request baseline.
-- \`switch\` uses two pinned slots and alternates sessions turn by turn. By default it inserts a short unrelated
-  request between rounds using \`id_slot=-1\`; \`--aux-every 0\` disables those intervening requests.
+- \`switch\` uses two pinned slots and alternates sessions turn by turn. By default it sends only the pinned
+  session requests; \`--aux-every N\` opts into an unrelated request every N rounds using \`id_slot=-1\`.
 - \`concurrent\` uses two pinned slots and releases both session requests for each turn at a barrier, measuring
-  the combined wall-clock span. By default it also inserts the unrelated request between batches;
-  \`--aux-every 0\` measures a clean two-request batch without that interference.
+  the combined wall-clock span. By default it sends only the two pinned session requests; \`--aux-every N\`
+  opts into unrelated unpinned requests between batches.
 
-\`switch\` isolates retention under session switching and intervening work. \`concurrent\` exercises simultaneous
-prefill/decode under continuous batching while retaining independent session slots. Run both when qualifying
-the combined design rather than assuming one predicts the other.
+\`switch\` isolates retention while alternating between two dedicated session slots. \`concurrent\` exercises
+simultaneous prefill/decode under continuous batching while retaining independent session slots. Run both when
+qualifying the combined design rather than assuming one predicts the other. Add unpinned auxiliary traffic only
+as a separate isolation stress case.
 
 ## Run commands
 
@@ -93,22 +102,22 @@ The minimal three-arm A/B/A comparison for slot switching is:
 
 \`\`\`bash
 python scripts/session_bench.py run --model "$MODEL" --out runs/session/a1 \\
-  --scenario solo --slots 1 --ctx 8192 --cache-type-k f16 --cache-type-v f16
+  --scenario solo --slots 1 --ctx 8192 --cache-type-k f16 --cache-type-v f16 --cache-ram-mib 0 --cache-idle-slots off --aux-every 0 --require-semantic-checks
 
 python scripts/session_bench.py run --model "$MODEL" --out runs/session/b-switch \\
-  --scenario switch --slots 2 --ctx 8192 --cache-type-k f16 --cache-type-v f16
+  --scenario switch --slots 2 --ctx 8192 --cache-type-k f16 --cache-type-v f16 --cache-ram-mib 0 --cache-idle-slots off --aux-every 0 --require-semantic-checks
 
 python scripts/session_bench.py run --model "$MODEL" --out runs/session/a2 \\
-  --scenario solo --slots 1 --ctx 8192 --cache-type-k f16 --cache-type-v f16
+  --scenario solo --slots 1 --ctx 8192 --cache-type-k f16 --cache-type-v f16 --cache-ram-mib 0 --cache-idle-slots off --aux-every 0 --require-semantic-checks
 
 python scripts/session_bench.py compare --a1 runs/session/a1 --b runs/session/b-switch \\
   --a2 runs/session/a2
 \`\`\`
 
-For a simultaneous batched-decode candidate, use \`--scenario concurrent\` for B. For a pure two-request
-batch without auxiliary traffic, add \`--aux-every 0\` to all three arms (it is part of run identity, so it must
-match). Consider repeating the A/B/A series in alternating order to reduce systematic warm-up and thermal
-bias. A single series is a diagnostic, not a promotion decision.
+For a simultaneous batched-decode candidate, use \`--scenario concurrent\` for B with the same cache and
+\`--aux-every 0\` settings. These values are part of run identity and must match in all arms. Consider repeating
+the A/B/A series in alternating order to reduce systematic warm-up and thermal bias. A single series is a
+diagnostic, not a promotion decision.
 
 Use \`--require-semantic-checks\` to make a run return nonzero if any workload check fails. The comparison also
 reports semantic-check outcomes, but it is not a general-purpose LLM judge.
@@ -163,6 +172,11 @@ harness hash across all arms. Apart from scenario and slot count, settings must 
 A prompt-cache hit is meaningful only when the session-specific follow-up shows nonzero \`cache_n\` and a
 correspondingly smaller \`prompt_n\` than a cold replay of that same rendered transcript. Review the actual
 per-request events, not just the summary totals. Low metric coverage is inconclusive, not evidence of no cost.
+
+The shared RAM-backed cross-slot cache is a separate mechanism from a slot's retained KV prompt. Do not infer
+that the shared cache is safe merely because \`cache_n\` and \`prompt_n\` look correct: upstream issue #27148
+reported corrupted replies whose API cache-hit counter remained zero. Semantic checks and token-ID parity are
+necessary, but a larger adversarial isolation workload is still required before enabling shared cross-slot reuse.
 
 Keep the two-slot setting opt-in until repeated, target-workload A/B/A runs demonstrate correct independent
 sessions, meaningful KV reuse, an acceptable single-request first-turn regression, and enough memory headroom.
