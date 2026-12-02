@@ -518,6 +518,15 @@ def _run_sliced_to_completion(model_file, fake_server, workload_file, out, scena
         "server_model_preload_count": len(preloads),
         "snapshot_restore_count": len(restores),
     }, indent=2) + "\n")
+
+    # Exercise the real importer over a fully resumed ledger, not just a fresh run.
+    imported = bench.aggregate_runs([str(out), str(out)], str(out / "aggregated-report"))
+    assert imported["complete"] is True
+    assert imported["request_accounting"]["unique_scored_requests"] == 8
+    assert imported["deduplication"]["duplicate_event_records_ignored"] == len(events)
+    assert imported["preload_and_resume_accounting"]["server_model_preload_attempts"] == len(preloads)
+    assert imported["preload_and_resume_accounting"]["resume_invocations"] == len(invocation_summaries) - 1
+    assert imported["preload_and_resume_accounting"]["complete_within_retry_budget"] is True
     return summary
 
 
@@ -717,3 +726,20 @@ def test_failed_server_preload_remains_importable_for_overhead_accounting(fake_s
     assert report["preload_and_resume_accounting"]["server_model_preload_attempts"] == 1
     assert report["preload_and_resume_accounting"]["server_model_preload_failures"] == 1
     assert report["performance_accounting"]["decode_rate"]["pooled_tokens_per_second"] is None
+
+
+
+def test_report_rejects_different_benchmark_identities(tmp_path):
+    run_a = _write_aggregate_run(tmp_path / "run-a", "run-a", [
+        {"type": "request", "event_id": "request:amber:0", "attempt": 1, "kind": "session", "ok": True,
+         "predicted_n": 4, "predicted_ms": 20, "ttft_ms": 2},
+    ])
+    run_b = _write_aggregate_run(tmp_path / "run-b", "run-b", [
+        {"type": "request", "event_id": "request:amber:0", "attempt": 1, "kind": "session", "ok": True,
+         "predicted_n": 5, "predicted_ms": 25, "ttft_ms": 3},
+    ])
+    manifest = json.loads((run_b / "manifest.json").read_text())
+    manifest["identity_sha256"] = "different-model-or-settings"
+    (run_b / "manifest.json").write_text(json.dumps(manifest))
+    with pytest.raises(bench.BenchError, match="different benchmark identities"):
+        bench.aggregate_runs([str(run_a), str(run_b)], str(tmp_path / "mismatch"))
