@@ -35,6 +35,7 @@ from statistics import median
 
 PROTOCOL = "omnicortex-session-bench/1"
 FLAG_RE = re.compile(r"(?<![\w-])--?[A-Za-z][A-Za-z0-9-]*")
+SENSITIVE_ARG_RE = re.compile(r"(?i)(?:api[-_]?key|access[-_]?token|auth(?:orization)?|password|passwd|secret|credential)")
 RESERVED_SERVER_FLAGS = {
     "-m", "--model", "-c", "--ctx-size", "--context-size", "-ngl", "--n-gpu-layers",
     "--host", "-H", "--port", "-np", "--parallel", "-cb", "--cont-batching",
@@ -130,6 +131,8 @@ def validate_extra_args(extra: list[str]) -> None:
     short_flags = {flag for flag in RESERVED_SERVER_FLAGS if flag.startswith("-") and not flag.startswith("--")}
     for arg in extra:
         flag = arg.split("=", 1)[0]
+        if SENSITIVE_ARG_RE.search(arg):
+            raise BenchError("credential-like server arguments are rejected so secrets cannot enter manifests, summaries or logs")
         attached_short = any(arg.startswith(short) and len(arg) > len(short) for short in short_flags)
         if flag in RESERVED_SERVER_FLAGS or attached_short:
             raise BenchError(f"{arg!r} overrides a harness-controlled server option; use the matching harness argument")
