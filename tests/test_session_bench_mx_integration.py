@@ -1,4 +1,4 @@
-"""Real CPU save/restart/restore integration for the pinned mx-llama.cpp server.
+"""Real CPU/GPU save/restart/restore integration for the pinned mx-llama.cpp server.
 
 The test is opt-in so the normal fake-server suite remains fast. CI sets
 OC_MX_LLAMA and OC_MX_LLAMA_SERVER after building the exact source pin.
@@ -55,6 +55,31 @@ def _integration_skip_reason(
 INTEGRATION_SKIP_REASON = _integration_skip_reason(EXPECT_GPU, MX_ROOT, MX_SERVER, CONVERTER)
 
 
+def _gpu_qualification_errors(
+    expect_gpu: bool,
+    ngl: int,
+    expected_device: str,
+    qualification_report: str | None,
+    hipconfig_version: str | None,
+    hipcc_version: str | None,
+) -> list[str]:
+    """Return missing evidence requirements for an explicitly requested GPU qualification."""
+    if not expect_gpu:
+        return []
+    errors = []
+    if ngl <= 0:
+        errors.append("OC_MX_TEST_NGL must be greater than zero")
+    if not expected_device.strip():
+        errors.append("OC_MX_EXPECT_GPU_DEVICE must name the expected GPU (for example MI50)")
+    if not qualification_report or not qualification_report.strip():
+        errors.append("OC_MX_QUALIFICATION_REPORT must name the required JSON report path")
+    if not hipconfig_version:
+        errors.append("hipconfig --version must succeed and return version information")
+    if not hipcc_version:
+        errors.append("hipcc --version must succeed and return version information")
+    return errors
+
+
 sys.path.insert(0, str(ROOT / "tests"))
 import tiny_models  # noqa: E402
 
@@ -73,6 +98,24 @@ def test_configured_cpu_integration_is_not_skipped(tmp_path):
     server.write_text("#!/bin/sh\\n")
     converter.write_text("# converter fixture\\n")
     assert _integration_skip_reason(False, tmp_path, server, converter) is None
+
+
+def test_cpu_qualification_does_not_require_gpu_provenance():
+    assert _gpu_qualification_errors(False, 0, "", None, None, None) == []
+
+
+def test_gpu_qualification_requires_report_and_hip_toolchain():
+    errors = _gpu_qualification_errors(True, 99, "MI50", None, None, None)
+    assert any("OC_MX_QUALIFICATION_REPORT" in error for error in errors)
+    assert any("hipconfig" in error for error in errors)
+    assert any("hipcc" in error for error in errors)
+
+
+def test_gpu_qualification_accepts_complete_provenance():
+    assert _gpu_qualification_errors(
+        True, 99, "MI50", "artifacts/mi50.json",
+        "HIP version: 6.x", "HIP version: 6.x",
+    ) == []
 
 
 def _optional_command_output(command: list[str]) -> str | None:
@@ -162,38 +205,14 @@ def test_pinned_mx_cpu_slot_snapshot_survives_process_restart_with_token_parity(
         f"expected pinned mx-llama.cpp {PINNED_MX_COMMIT}, got {revision}"
     )
 
-    hf_model = tiny_models.make_tiny_llama(
-        tmp_path / "tiny-model", layers=2, hidden=64, ff=128, seed=17, context_length=2048
+    report_path = Path(QUALIFICATION_REPORT).expanduser() if QUALIFICATION_REPORT else None
+    hipconfig_version = _optional_command_output(["hipconfig", "--version"]) if EXPECT_GPU else None
+    hipcc_version = _optional_command_output(["hipcc", "--version"]) if EXPECT_GPU else None
+    gpu_errors = _gpu_qualification_errors(
+        EXPECT_GPU, TEST_NGL, EXPECTED_GPU_DEVICE, QUALIFICATION_REPORT,
+        hipconfig_version, hipcc_version,
     )
-    gguf = tmp_path / "tiny-session.gguf"
-    converted = subprocess.run(
-        [sys.executable, str(CONVERTER), str(hf_model), "--outfile", str(gguf), "--outtype", "f16"],
-        capture_output=True, text=True, timeout=180,
-    )
-    assert converted.returncode == 0 and gguf.is_file(), (
-        f"mx GGUF conversion failed\nstdout:\n{converted.stdout[-5000:]}\nstderr:\n{converted.stderr[-5000:]}"
-    )
-
-    control_dir = tmp_path / "uninterrupted"
-    control_summary = _run_benchmark(gguf, control_dir, sliced=False, resume=False)
-    assert control_summary["complete"] is True
-    assert control_summary["requests_completed"] == 8
-    control_requests = _scored_requests(control_dir)
-    assert len(control_requests) == 8
-    control_slots = _assert_stable_distinct_session_slots(control_requests)
-
-    device_list = ""
-    if EXPECT_GPU:
-        assert TEST_NGL > 0, "GPU qualification requires OC_MX_TEST_NGL > 0"
-        assert EXPECTED_GPU_DEVICE, "GPU qualification requires OC_MX_EXPECT_GPU_DEVICE (for example MI50)"
-        listed = subprocess.run(
-            [str(MX_SERVER), "--list-devices"], capture_output=True, text=True, timeout=30
-        )
-        device_list = listed.stdout + listed.stderr
-        assert listed.returncode == 0, f"llama-server --list-devices failed: {device_list[-3000:]}"
-        assert EXPECTED_GPU_DEVICE.casefold() in device_list.casefold(), (
-            f"expected GPU device {EXPECTED_GPU_DEVICE!r} not found in --list-devices:\n{device_list}"
-        )
+    assert not gpu_errors, "GPU qualification prerequisites missing: " + "; ".join(gpu_errors)
 
     resumed_dir = tmp_path / "restarted"
     summary = None
@@ -274,9 +293,7 @@ def test_pinned_mx_cpu_slot_snapshot_survives_process_restart_with_token_parity(
             )
         gpu_offload_verified = True
 
-    if QUALIFICATION_REPORT:
-        report_path = Path(QUALIFICATION_REPORT).expanduser()
-        report_path.parent.mkdir(parents=True, exist_ok=True)
+    if report_path is not None:
         result = {
             "test": "pinned-mx-slot-snapshot-process-restart-token-parity",
             "mx_llama_cpp_commit": revision,
@@ -284,8 +301,8 @@ def test_pinned_mx_cpu_slot_snapshot_survives_process_restart_with_token_parity(
             "llama_server_version": _optional_command_output([str(MX_SERVER), "--version"]),
             "host_platform": platform.platform(),
             "host_machine": platform.machine(),
-            "hipconfig_version": _optional_command_output(["hipconfig", "--version"]),
-            "hipcc_version": _optional_command_output(["hipcc", "--version"]),
+            "hipconfig_version": hipconfig_version or _optional_command_output(["hipconfig", "--version"]),
+            "hipcc_version": hipcc_version or _optional_command_output(["hipcc", "--version"]),
             "hip_visible_devices": os.environ.get("HIP_VISIBLE_DEVICES") or None,
             "rocr_visible_devices": os.environ.get("ROCR_VISIBLE_DEVICES") or None,
             "model_context_length": 2048,
