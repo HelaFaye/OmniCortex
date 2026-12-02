@@ -286,10 +286,7 @@ The `preload_accounting` section separately reports server/model start attempts 
 To combine repeated imports or multiple independent runs of the *same benchmark identity*, use:
 
 ```bash
-python scripts/session_bench.py report \\\
-  --run runs/session/switch-a \\\
-  --run runs/session/switch-b \\\
-  --out reports/session-switch
+python scripts/session_bench.py report --run runs/session/switch-a --run runs/session/switch-b --out reports/session-switch
 ```
 
 Every input must contain `manifest.json`, `events.jsonl` and `summary.json`, and all inputs must have the same `identity_sha256`. That deliberately prevents pooling different models, binaries, workloads, harness revisions, hosts or settings into one result. The command writes `report.json` and `report.md`.
@@ -319,8 +316,8 @@ outstanding. The generic llama.cpp integration CI job does not by itself prove t
 
 ## Engineering follow-up
 
-The next milestone is pooled/weighted report aggregation over unique scored request IDs and unique physical
-preload events, including weighted and unweighted restore-time means. Then run the pinned mx CPU snapshot
-save/restart/restore integration test and the separate MI50 hardware qualification. See the
-[engineering handoff](SESSION_BENCH_HANDOFF.md) and [Phase 6 roadmap](ROADMAP.md#phase-6-serving) for the
-implementation sequence and acceptance criteria.
+The pooled/weighted report implementation and deterministic tests are now on PR #12, but are not yet covered by
+a verified current-head CI run. The immediate next step is to obtain that CI result and inspect the generated
+reports in the repeated-resume artifact. Then run the pinned mx CPU snapshot save/restart/restore integration
+test and the separate MI50 hardware qualification. See the [engineering handoff](SESSION_BENCH_HANDOFF.md)
+and [Phase 6 roadmap](ROADMAP.md#phase-6-serving) for the acceptance criteria.
