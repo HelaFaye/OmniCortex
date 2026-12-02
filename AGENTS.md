@@ -29,3 +29,13 @@ OmniCortex is a cross-platform LLM research/workbench project spanning model ana
 - CI benchmark jobs should repeat/resume until each requested bench is complete, upload durable session/results artifacts, and make incomplete/failed runs explicit. Never mark a partial bench complete or silently discard failed attempts. Keep a lightweight CI regression lane distinct from long hardware performance runs.
 - Use CPU or mock backends for deterministic correctness tests, then verify GPU-specific behavior on the actual supported backend and hardware. Do not claim MI50/gfx906 support from build success alone; consult `docs/COMPATIBILITY.md` and hardware-specific status.
 - Compare A/B performance with controlled order, fresh processes, repeated trials, recorded effective settings, and spread/noise. A microbenchmark win is not a model-level win until verified on the whole workload. Preserve answer/output fidelity when evaluating performance flags.
+
+## Regular upstream and dependency review
+
+This repository integrates upstream model tooling and serving/analysis projects, including llama.cpp and H-Neurons-derived methods.
+- At the start of work touching an integration, check the authoritative upstream repository, supported development branch, recent commits, tags/releases, changelog, and relevant security advisories.
+- While the integration remains active, repeat this review at least monthly and before releases or major integration milestones. Record the review date, exact upstream refs/versions, relevant changes, and whether each was adopted, deferred, or rejected with a reason.
+- Check for upstream fixes to known local issues, API/ABI changes, compatibility breaks, and security fixes. Do not assume a locally pinned version is current merely because it builds.
+- Compare changes before adopting them. Prefer narrow, reproducible updates or backports over blind merges. Preserve local modifications, patch provenance, hashes, attribution, and license notices.
+- Run the upstream component's applicable tests and this repository's integration tests after updates. Keep version pins when a newer revision is not yet validated, and explain why.
+- Contribute generally useful fixes to the project that owns the defect when appropriate; link the upstream issue, PR, or commit in the local progress/handoff record.
