@@ -224,6 +224,10 @@ def test_solo_switch_ab_a_correctness_cache_and_resume(fake_server, model_file, 
     assert requests["request:cobalt:1"]["actual_slot"] == 1
     assert requests["request:cobalt:1"]["cache_n"] > 0
     assert any(e.get("type") == "slot_snapshot" and e.get("ok") for e in events)
+    assert not any(e.get("kind") == "auxiliary" for e in requests.values())
+    server_command = json.loads((b / "summary.json").read_text())["server_command"]
+    assert server_command[server_command.index("--cache-ram") + 1] == "0"
+    assert "--no-cache-idle-slots" in server_command
 
     comparison = bench.compare_runs(str(a1), str(b), str(a2), str(tmp_path / "comparison"))
     assert comparison["correctness"]["verdict"] == "pass"
@@ -271,6 +275,9 @@ def test_cli_supports_run_prefix_and_compare(fake_server, model_file, workload_f
     args = bench.parse_args(["run", "--model", str(model_file), "--out", str(tmp_path / "out"),
                              "--scenario", "solo", "--slots", "1"])
     assert args.command == "run"
+    assert args.cache_ram_mib == 0
+    assert args.cache_idle_slots == "off"
+    assert args.aux_every == 0
     compare = bench.parse_args(["compare", "--a1", "one", "--b", "two", "--a2", "three"])
     assert compare.command == "compare" and compare.a1 == "one"
 
@@ -278,7 +285,7 @@ def test_cli_supports_run_prefix_and_compare(fake_server, model_file, workload_f
 def test_concurrent_requests_use_distinct_slots_and_record_batches(fake_server, model_file, workload_file, tmp_path):
     out = tmp_path / "concurrent"
     assert run_bench(model_file, fake_server, workload_file, out,
-                     "--scenario", "concurrent", "--slots", "2") == 0
+                     "--scenario", "concurrent", "--slots", "2", "--aux-every", "1") == 0
     events = event_log(out)
     requests = [e for e in events if e.get("type") == "request" and e.get("kind") == "session"]
     assert len(requests) == 8
