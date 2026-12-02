@@ -169,6 +169,7 @@ report.
 | **Post-quant Platt scaling:** recalibrate confidence after quantizing, on the holdout | planned |
 | **Prompt-lookup speculative decoding:** drafts copied from the prompt, for edits and code | partial (`engine_optimize --spec` tries draft-free speculative decoding) |
 | **Prefix-KV pinning:** keep the system prompt and tool definitions cached across requests | planned |
+| **Persistent-session and concurrent-decode qualification:** | partial (`scripts/session_bench.py` and offline fake-server tests exist; live mx-llama.cpp and MI50 qualification pending; [SESSION_BENCH.md](SESSION_BENCH.md)) |
 | **Pareto per-layer suppression solver:** the per-layer H-neuron suppression scale that trades hallucination against accuracy best, jointly with [STATUS.md](STATUS.md)'s per-layer size budget | planned |
 | **MoE router-gate probing:** which experts the router picks for each subject, and whether the router's confidence predicts errors | partial (the MoE expert sweep exists) |
 | **MCP loop and thrash detector:** spot an agent calling the same tool with the same arguments, or undoing its own edits; warn, then stop | planned |
