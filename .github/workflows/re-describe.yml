@@ -15,7 +15,7 @@ name: re-describe
 on:
   workflow_dispatch:
   schedule:
-    - cron: "17 4 * * 1"          # Mondays: llama.cpp and REA move on, the target and model stay pinned
+    - cron: "17 4 * * 1"          # Mondays: resolve current model/llama.cpp refs and preserve exact run provenance
   pull_request:
     paths:
       - scripts/re_describe.py
