@@ -128,6 +128,7 @@ jobs:
     timeout-minutes: 60
     env:
       MX_LLAMA_REF: 557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08
+      OC_MX_QUALIFICATION_REPORT: artifacts/mx-session-snapshot-result.json
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -146,7 +147,7 @@ jobs:
         id: mx
         with:
           path: ~/mx-llama.cpp
-          key: mx-session-snapshot-${{ env.MX_LLAMA_REF }}-${{ hashFiles('scripts/build_llama_tools.sh', 'llama-tools/**') }}
+          key: mx-session-snapshot-${{ env.MX_LLAMA_REF }}-rest-api-no-ui-v1-${{ hashFiles('scripts/build_llama_tools.sh', 'llama-tools/**') }}
       - name: build the pinned mx-llama.cpp CPU server
         if: steps.mx.outputs.cache-hit != 'true'
         run: |
@@ -168,3 +169,12 @@ jobs:
           export OC_MX_LLAMA="$HOME/mx-llama.cpp"
           export OC_MX_LLAMA_SERVER="$OC_MX_LLAMA/build/bin/llama-server"
           python -m pytest -q -p no:cacheprovider -rs tests/test_session_bench_mx_integration.py
+
+      - name: upload sanitized pinned mx snapshot qualification
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mx-session-snapshot-${{ github.run_id }}
+          path: artifacts/mx-session-snapshot-result.json
+          if-no-files-found: ignore
+          retention-days: 30
