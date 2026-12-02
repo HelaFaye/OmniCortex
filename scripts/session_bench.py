@@ -23,7 +23,6 @@ import json
 import os
 import platform
 import re
-import shlex
 import socket
 import subprocess
 import sys
@@ -699,11 +698,10 @@ class SessionRunner:
         max_turns = max(len(s["turns"]) for s in self.sessions)
         aux_index = 0
         for turn_index in range(max_turns):
+            cohort = [session for session in self.sessions if turn_index < len(session["turns"])]
             pending = []
-            for session in self.sessions:
+            for session in cohort:
                 sid = session["id"]
-                if turn_index >= len(session["turns"]):
-                    continue
                 event_id = f"request:{sid}:{turn_index}"
                 if self.store.success(event_id):
                     continue
@@ -725,13 +723,15 @@ class SessionRunner:
                 group_end = time.monotonic()
                 token_count = sum(int(e.get("predicted_n") or len(e.get("token_ids") or [])) for e in results)
                 span = max(1e-9, group_end - group_start)
-                batch_event = {
-                    "type": "batch", "event_id": f"batch:{turn_index}", "turn_index": turn_index,
-                    "sessions": [e["session_id"] for e in results], "generated_tokens": token_count,
-                    "wall_s": round(span, 6), "aggregate_tps": round(token_count / span, 3),
-                    "t": time.time(), "ok": True,
-                }
-                self.store.append(batch_event)
+                # A resumed partial turn or an uneven final turn is not a concurrent batch.
+                if len(cohort) == len(self.sessions) and len(results) == len(self.sessions):
+                    batch_event = {
+                        "type": "batch", "event_id": f"batch:{turn_index}", "turn_index": turn_index,
+                        "sessions": [e["session_id"] for e in results], "generated_tokens": token_count,
+                        "wall_s": round(span, 6), "aggregate_tps": round(token_count / span, 3),
+                        "t": time.time(), "ok": True,
+                    }
+                    self.store.append(batch_event)
             if (turn_index + 1 < max_turns and self.workload.get("auxiliary") and self.args.aux_every > 0
                     and (turn_index + 1) % self.args.aux_every == 0):
                 aux = self.workload["auxiliary"][aux_index % len(self.workload["auxiliary"])]
@@ -831,6 +831,10 @@ class SessionRunner:
             "semantic_checks": semantic_checks,
             "semantic_checks_pass": (all(item["matched"] for item in semantic_checks) if semantic_checks else None),
             "concurrent_batches": batches,
+            "concurrent_batch_coverage": (
+                f"{len(batches)}/{sum(1 for i in range(max(len(s['turns']) for s in self.sessions)) if all(i < len(s['turns']) for s in self.sessions))}"
+                if self.args.scenario == "concurrent" else None
+            ),
             "slot_inspection_endpoint": self.slots_endpoint,
             "slot_context_capacity": self._slot_context_capacity(),
             "slot_prompt_token_high_water": self._slot_metric_high_water("n_prompt_tokens"),
@@ -1018,7 +1022,12 @@ def compare_runs(a1_dir: str, b_dir: str, a2_dir: str, out_dir: str | None = Non
                               for k in session_ids) if prompt_hash_coverage else None
     b_a1_prompt_parity = all(eb[k].get("prompt_sha256") == e1[k].get("prompt_sha256")
                              for k in session_ids) if prompt_hash_coverage else None
-    first_turn = [k for k in session_ids if e1[k].get("turn_index") == 0]
+    first_turn_candidates = [k for k in session_ids if e1[k].get("turn_index") == 0]
+    # The second solo conversation can share the common system prefix with the first.
+    # Use the first session as the cold-start regression control in every A/B/A arm.
+    cold_control_id = min(first_turn_candidates, key=lambda k: e1[k].get("t", 0)) if first_turn_candidates else None
+    cold_session_id = e1[cold_control_id].get("session_id") if cold_control_id else None
+    first_turn = [k for k in first_turn_candidates if e1[k].get("session_id") == cold_session_id]
     continuation = [k for k in session_ids if e1[k].get("turn_index", 0) > 0]
     a_first = [e[k] for e in (e1, e2) for k in first_turn if e[k].get("ok")]
     b_first = [eb[k] for k in first_turn if eb[k].get("ok")]
@@ -1061,7 +1070,9 @@ def compare_runs(a1_dir: str, b_dir: str, a2_dir: str, out_dir: str | None = Non
                         "semantic_checks": {"a1": s1.get("semantic_checks_pass"),
                                             "candidate": sb.get("semantic_checks_pass"),
                                             "a2": s2.get("semantic_checks_pass")}},
-        "latency": {"solo_first_turn_median_ttft_ms": a_first_ttft,
+        "latency": {"cold_start_control_session_id": cold_session_id,
+                    "cold_start_control_session_sample_count": len(a_first),
+                    "solo_first_turn_median_ttft_ms": a_first_ttft,
                     "candidate_first_turn_median_ttft_ms": b_first_ttft,
                     "single_session_first_turn_regression_fraction": round(regression, 4) if regression is not None else None,
                     "solo_continuation_median_ttft_ms": a_cont_ttft,
@@ -1073,6 +1084,8 @@ def compare_runs(a1_dir: str, b_dir: str, a2_dir: str, out_dir: str | None = Non
         "cache": {"solo_continuation_reused_tokens": sum(int(e[k].get("cache_n") or 0) for e in (e1, e2) for k in continuation),
                   "candidate_continuation_reused_tokens": sum(int(eb[k].get("cache_n") or 0) for k in continuation),
                   "candidate_continuation_processed_tokens": sum(int(eb[k].get("prompt_n") or 0) for k in continuation)},
+        "candidate_concurrent_batch_coverage": sb.get("concurrent_batch_coverage"),
+        "candidate_concurrent_batch_count": len(b_batches),
         "slot_context_capacity": sb.get("slot_context_capacity", {}),
         "kv_capacity_estimate": sb.get("kv_capacity_estimate", {"status": "unavailable"}),
         "interpretation": "Token-ID parity is a correctness gate. TTFT and throughput are descriptive: keep the two-slot profile opt-in until repeated A/B/A runs show a repeatable target-workload benefit with acceptable per-session latency and memory headroom.",
