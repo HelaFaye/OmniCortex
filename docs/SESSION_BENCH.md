@@ -210,3 +210,8 @@ concurrent groups, interrupted-run resume, output parity and KV-capacity calcula
 real mx-llama.cpp build or the MI50 GPU path. The local mx binary must first pass the live endpoint checks, then
 run the workload on the target hardware. No ROCm compiler flags or inference-engine behavior are changed by
 this harness.
+
+
+## Engineering follow-up
+
+The next implementation milestone is exact per-slot snapshot resume through the mx-llama.cpp slot save/restore API, followed by CI that repeatedly resumes bounded benchmark slices until complete. The follow-up also requires a durable preload ledger and pooled/weighted report accounting so preload time remains visible but is never folded into per-request latency or counted twice. See the [engineering handoff](SESSION_BENCH_HANDOFF.md) and [Phase 6 roadmap](ROADMAP.md#phase-6-serving) for implementation sequence and acceptance criteria.
