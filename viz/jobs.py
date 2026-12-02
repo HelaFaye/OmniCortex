@@ -100,6 +100,19 @@ SPECS: dict[str, dict] = {
               help="keep close to the base on replay rows: BETA * KL (LoRA/QLoRA; e.g. 0.1)"),
             F("guard_every", kind="int", default=0, help="check for collapse every N steps; stops a collapsing run"),
             F("guard_max_kl", kind="float", default=1.0, help="nats per token from the base")]},
+    "moe_cache_tune": {
+        "title": "Tune the MoE cache", "group": "Setup", "argv": [S / "moe_cache_tune.py"],
+        "help": "For a mixture-of-experts model with its experts in system RAM: run llama.cpp's own tuner "
+                "(scripts/moe-cache-tune.py) and keep its pick of --moe-cache-mib and --moe-cache-cpu-share as engine "
+                "options. Needs a llama.cpp with the MoE cache. A few minutes, mostly loading the model.",
+        "fields": [F("model", req=True, help="the MoE GGUF"), F("out", req=True, help="results folder"),
+                   F("llama", help="llama.cpp checkout with scripts/moe-cache-tune.py (default $OC_LLAMA)"),
+                   F("server", help="llama-server (default: the checkout's build)"),
+                   F("n_cpu_moe", kind="int", default=0, help="only the first N layers' experts in RAM (0: all)"),
+                   F("threads", kind="int"), F("ctx", kind="int"),
+                   F("load_mode", choices=["none", "mlock", "dio"],
+                     help="pin the experts (the CPU share needs it; dio for mx-llama.cpp on gfx906)"),
+                   F("max_mib", kind="int", help="cap the cache size")]},
     "engine_optimize": {
         "title": "Find the fastest engine settings", "group": "Setup", "argv": [S / "engine_optimizer.py"],
         "help": "Measure tokens/s over threads, batch, flash attention, KV types... and keep the best (docs/ENGINE.md).",
@@ -557,7 +570,7 @@ SPECS.update({
                 "Python. Only packages from the catalog (scripts/oc_requirements.py); torch comes from install.sh.",
         "fields": [F("package", flag="", req=True, choices=_installable())]},
     "env_snapshot": {
-        "title": "Snapshot the environment", "group": "Setup", "argv": [S / "oc_requirements.py", "snapshot"],
+        "title": "Environment: record a snapshot in Studio", "group": "Setup", "argv": [S / "oc_requirements.py", "snapshot"],
         "help": "Record installed packages, programs, llama.cpp builds and devices, to compare after an update "
                 "(Setup → Requirements → compare).", "fields": []},
     # ---- the text H-Neuron pipeline (docs/PIPELINE.md)
@@ -751,7 +764,7 @@ SPECS.update({
         "fields": [F("models", repeat=True, help="a model folder to check"), F("llama", repeat=True, help="a llama.cpp checkout"),
                    F("apply", kind="bool", help="delete what is listed")]},
     "dep_snapshot": {
-        "title": "Environment snapshot", "group": "Setup", "argv": [S / "dep_snapshot.py", "snapshot"],
+        "title": "Environment: export a snapshot file", "group": "Setup", "argv": [S / "dep_snapshot.py", "snapshot"],
         "help": "Every package, the PyTorch build and the llama.cpp tools on this computer, as JSON to compare with "
                 "another (dep_snapshot.py diff).", "fields": [F("out", req=True)]},
     "hw_apply": {
@@ -1402,7 +1415,7 @@ button.pri{background:var(--acc);color:var(--accfg);border-color:var(--acc)}
 .fhelp{font-size:11.5px;color:var(--mut);margin:.1rem 0 0}
 pre{background:var(--code);padding:.6rem;border-radius:6px;max-height:60vh;overflow:auto;font:12px ui-monospace,monospace;white-space:pre-wrap;word-break:break-all;margin:.5rem 0 0}
 </style>
-<header><h1>Studio · Jobs</h1><a href="/">← Studio</a><a href="/setup">Setup</a><a href="/settings">Settings</a><a href="/lab">Lab</a><a href="/review">Review</a><a href="/projects">Projects</a><a href="/workers">Workers</a><a href="/jobs">Jobs</a><a href="/connect">Connect</a><span class="note" id="hint"></span></header>
+<header><h1>Jobs</h1><span class="note" id="hint"></span></header>
 <main>
  <section class="card"><h2>New job</h2>
   <div class="note" id="qs" style="margin:-.2rem 0 .5rem">Not sure which job? <a href="/help/QUICKSTART">Quick start</a>:

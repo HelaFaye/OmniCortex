@@ -107,7 +107,7 @@ function nsNavApply(cfg){ OC_NAV.splice(0,OC_NAV.length,...JSON.parse(JSON.strin
     if(it.kids){ it.kids=it.kids.filter(k=>!off.has(k.href)); if(!it.kids.length) OC_NAV.splice(i,1); }
     else if(it.href&&off.has(it.href)) OC_NAV.splice(i,1); }
   if((cfg.tabs||[]).length){ const at=OC_NAV.findIndex(x=>x.sep&&x.bottom);
-    OC_NAV.splice(at<0?OC_NAV.length:at,0,{label:'Add-ons',icon:'puzzle',tip:'Tabs added by add-ons',kids:cfg.tabs.map(t=>({href:t.href,label:t.label,tip:t.tip||''}))}); } }
+    OC_NAV.splice(at<0?OC_NAV.length:at,0,{label:'Extras',icon:'puzzle',tip:'Pages your add-ons added (manage add-ons at the bottom: Add-ons)',kids:cfg.tabs.map(t=>({href:t.href,label:t.label,tip:t.tip||''}))}); } }
 (function(){ let c=null; try{ c=JSON.parse(localStorage.getItem('ns-addon-nav')||'null'); }catch(e){} nsNavApply(c);
   if(/^\/(pair|login)/.test(location.pathname)||window.self!==window.top) return;
   fetch('/api/addons/nav').then(r=>r.ok?r.json():null).then(j=>{ if(!j) return; const s=JSON.stringify(j);

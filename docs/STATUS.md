@@ -1,11 +1,12 @@
 # Progress and plan
 
-Where OmniCortex stands, what has and hasn't been checked, and what comes next. Updated 2026-12-02. The longer plan, phase by phase, is
+Where OmniCortex stands, what has and hasn't been checked, and what comes next. Updated 2026-11-30. The longer plan, phase by phase, is
 [ROADMAP.md](ROADMAP.md).
 
 ## Where things stand
 
-Everything below is on `main`, except the acceptance gate and the training guards, which are in the pull request after #8. The session-aware serving benchmark is tracked separately in open [PR #12](https://github.com/HelaFaye/OmniCortex/pull/12) and is not yet on `main`. The merged work came in
+Everything below is on `main`, except the MoE engine options, the interface clean-up and the `re-describe` job, which
+are in pull request #11. It came in
 through these pull requests:
 - **#3** (merged 2026-11-13): the bulk of it, with the hardening of execution permissions, network services,
   remote transfers, tool rules and the tuning worker;
@@ -14,7 +15,9 @@ through these pull requests:
 - **#6** (merged 2026-11-16): the Kivy client app, desktop and Android;
 - **#7** (merged 2026-11-17): quantization fidelity;
 - **#8** (merged 2026-11-23): the quick-start guides, repository folders in Docs, the roadmap, and adapting a model
-  to a repository.
+  to a repository;
+- **#9** (merged 2026-11-24): the acceptance gate and the training guards;
+- **#10** (merged 2026-11-25): the hardware compatibility matrix.
 
 Each area has its own document.
 
@@ -39,32 +42,15 @@ The **Checked** column says how far each piece has been verified:
 | mx-llama.cpp ([MX_LLAMA.md](MX_LLAMA.md)) | The MI50-tuned llama.cpp fork as the `amd-gfx906-mx` profile; split mode `tensor`, `-tps`, `-lm dio` in Studio | CI; cett-dump and the server activations patch built into the fork and its binaries passed the integration tests (CPU); HIP not on hardware |
 | Quantization fidelity ([QUANT_FIDELITY.md](QUANT_FIDELITY.md)) | Did a quant keep what the model knows: KL and top token, TestQA answers lost, H-neuron drift, truth probe transfer; a verdict per quant | CI (tiny model's Q8_0 and Q4_0); local on Qwen2.5-1.5B (F16 against Q8_0, Q4_K_M, Q2_K; results in the doc) |
 | Adapting a model to a repository ([REPO_ADAPT.md](REPO_ADAPT.md)) | Scan, teacher questions grounded in the source, judge, 85/15 mix with replay, holdout of whole symbols, provenance manifest, staleness by interface fingerprint, adapter size check | CI with a fake teacher; local trial with Qwen2.5-1.5B as teacher and judge (results in the doc); not yet trained or measured on a real adapter |
+| Describing a program from its build ([RE_DESCRIBE.md](RE_DESCRIBE.md)) | REA analyses a build of Strata (newer than the model), and Qwen2.5-1.5B answers ten questions with and without the evidence; graded against the source | CI job `re-describe` (weekly, on demand, on its own changes); each run now records the resolved Hugging Face model revision/file SHA-256 and llama.cpp commit/server SHA-256 in its JSON/Markdown report and artifact; provenance change awaits current-head CI |
+| Hardware compatibility ([COMPATIBILITY.md](COMPATIBILITY.md)) | Every hardware profile's status per engine and feature, with evidence or a reason; shown in Setup | CI checks the matrix is complete and the doc matches; only the CPU rows are verified |
+| MoE engine options and cache tuning ([ENGINE.md](ENGINE.md#mixture-of-experts-models-larger-than-the-card)) | `-cmoe`, `-ncmoe`, `-ot`, `--moe-cache-mib`, `--moe-cache-cpu-share`; a job that runs llama.cpp's tuner | CI with a fake server and tuner; checked against the mx-llama.cpp build's `--help`; not run on a MoE model on a GPU |
 | Training guards ([RETRAINING.md](RETRAINING.md#guards-stay-close-to-the-base-stop-a-collapsing-run)) | `--kl-anchor` (KL to the base on replay rows, LoRA/QLoRA) and `--guard-every` (stops on collapsing diversity, rising abstention or empty replies, KL drift, NaN loss; exit 5) | CI on a tiny real model (LoRA); not on a real model at scale |
 | Acceptance gate ([ACCEPT_GATE.md](ACCEPT_GATE.md)) | One verdict (accept, review, reject) from the retrain gate, quantization fidelity and the adapter check; default and strict presets (truth probe within 0.02 AUROC) | CI; local on the Qwen2.5-1.5B fidelity report (results in the doc) |
 | Quick-start guides ([QUICKSTART.md](QUICKSTART.md)) | Six task-first paths, linked from Jobs and the help menu; each step opens its job filled in. The Docs tab adds a whole folder (a repository) | CI (every job link is checked against the job's fields) |
 | CI (`.github/workflows/tests.yml`, `binaries.yml`, `android.yml`) | Tests with cached models and a cached llama.cpp build; binaries for 10 targets; the Android APK, and the client's self-test in an Android 13 emulator | Green except 32-bit Windows (best-effort, llama.cpp's own source) |
 | Kivy client ([MOBILE_CLIENTS.md](MOBILE_CLIENTS.md)) | Python/Kivy app for Studio | `clients/kivy`: pairing by link or QR code with certificate pinning, model choice, streamed chat, the risk strip, the truth probe, the emotion jewel, Fix This Mistake, the review lookup. CI against a fake Studio over TLS; the real app driven on a virtual display against a fake Studio; `/api/emotions` on a tiny real model. CI builds the Android APK. Not yet against a real Studio or on a phone |
-| Session-aware serving benchmark ([SESSION_BENCH.md](SESSION_BENCH.md)) | Persistent `solo`/`switch`/`concurrent` sessions, A/B/A correctness, per-slot KV snapshot resume, bounded repeated-resume and pooled/weighted report accounting | PR #12 branch; baseline repeated-resume CI [46916344427](https://github.com/HelaFaye/OmniCortex/actions/runs/46916344427) passed (843 passed, 33 skipped; integration passed); pooled-report implementation and tests added after that run, current-head CI not yet verified; pinned mx CPU and MI50 snapshot qualification pending |
 
-
-### Current PR branch — session-aware serving (2026-12-02)
-
-[PR #12 — Add persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12) adds an opt-in exact snapshot path to `scripts/session_bench.py`.
-
-- `--snapshot-resume` enables the server's `--slot-save-path` API and saves an immutable, hash-checked slot file after each successful pinned session turn.
-- Each committed request event references the snapshot's session, slot, turn, identity hash, file SHA-256, byte/token counts and save timing. Resume validates the last committed snapshot before restoring it directly into the same slot.
-- The legacy transcript-replay restore is retained only as an explicitly degraded mode when `--snapshot-resume` is not used.
-- Fake-server tests cover exact save/restore, interrupted continuation, corrupt snapshot rejection and exclusion of snapshot-save time from concurrent-batch inference timing. The fake server does not prove real llama.cpp KV or MI50 behavior.
-- The mx-llama.cpp API has been inspected at the pinned source revision, but the local pinned binary and MI50 still require integration/hardware qualification.
-- Regression fixes passed [run 46900549551](https://github.com/HelaFaye/OmniCortex/actions/runs/46900549551). Exact snapshot support passed [run 46904788442](https://github.com/HelaFaye/OmniCortex/actions/runs/46904788442): pytest 842 passed, 33 skipped; generic integration passed.
-- Bounded repeated-resume and preload-event CI passed [run 46916344427](https://github.com/HelaFaye/OmniCortex/actions/runs/46916344427) on code head 11332db73e30a511fc4e425e31a5e86e41640fd8: pytest **843 passed, 33 skipped, 6 warnings**; generic integration passed and the 45,413-byte synthetic artifact uploaded. It verified eight single-request invocations for each solo arm and switch, four two-request concurrent invocations, eight unique scored requests per run, 4/4 concurrent batches, matching preload/restore identities and passing solo A/B/A token parity.
-- Each server/model startup and physical slot restore has a unique event identity and separate timing/status; summary totals include them and the no-double-counting note.
-- Pooled reporting is implemented in `scripts/session_bench.py`: each run writes `summary.md`; `report --run ... --out ...` writes pooled `report.json`/`report.md` from same-identity ledgers. The importer verifies manifest identity hashes, deduplicates run-scoped event IDs, preserves request retry attempts, fails closed on conflicting records or identity mismatch, and excludes auxiliary traffic from scored-request duplicate counts. Per-request decode/prompt rates use pooled token/time totals; concurrent aggregate throughput uses complete-batch token/time totals; means/medians use raw observations; restore time has token-weighted and unweighted means.
-- Failed server/model starts now retain a failed preload event and incomplete summary, so startup overhead is importable. The repeated-resume test runs the report importer over every fully resumed scenario and checks idempotent re-import, retry-budget status and Markdown. Focused tests also cover uneven sample counts, restore weighting, colliding IDs across independent runs, identity-hash tampering, auxiliary request accounting, failed startup and legacy/mixed preload formats.
-- Reporting implementation and regression-test commits are recorded in `docs/SESSION_BENCH_HANDOFF.md`. The current PR head still has no observed Actions run/status for the reporting changes; the previous green run predates them.
-- PR #12 is currently mergeability-blocked because the root `AGENTS.md` added by this branch conflicts with the independently updated root file on `main`. The branch-specific serving instructions must be preserved when that is resolved.
-
-Next: obtain green current-head CI for the report implementation, resolve the root AGENTS add/add without losing branch guidance, then run the pinned mx CPU snapshot integration and separate MI50 qualification. The [Phase 6 roadmap](ROADMAP.md#phase-6-serving) and [engineering handoff](SESSION_BENCH_HANDOFF.md) carry the acceptance criteria.
 Companion repositories:
 - **mi50-arm #1** (merged): a VBIOS check in `check-mi50.sh`, and which MI50 VBIOSes can shrink BAR0 on RK3588.
 - **m10-arm #1** (merged): a Proxmox guide for sharing the Tesla M10 with an LXC container.

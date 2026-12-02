@@ -75,7 +75,8 @@ def doc(m: dict, titles: dict) -> str:
     feats = list(m["features"])
     short = {"llama_cpp": "llama.cpp", "mx_llama": "mx-llama.cpp", "radiance": "Radiance", "pytorch": "PyTorch",
              "cett_dump": "H-neurons (GGUF)", "truth_probe": "Truth probe (GGUF)", "lora": "LoRA",
-             "qlora": "QLoRA", "bf16": "bf16", "quant_fidelity": "Quant fidelity"}
+             "qlora": "QLoRA", "bf16": "bf16", "quant_fidelity": "Quant fidelity", "moe_cache": "MoE cache",
+             "tandem": "tandem.cpp", "airllm": "AirLLM", "strata": "Strata"}
     L = ["# Hardware compatibility", "",
          "What each part of OmniCortex does on each family of hardware. This page is generated from",
          "`profiles/compatibility.json` by `python scripts/compat.py doc`, and a test fails if the two disagree.",

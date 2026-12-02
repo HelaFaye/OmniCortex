@@ -35,7 +35,7 @@ label.f{display:flex;flex-direction:column;gap:.15rem;font-size:12px;color:var(-
 .pill{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:0 .45rem;white-space:nowrap}.pill.on{color:var(--warn);border-color:var(--warn)}
 pre{background:var(--code);padding:.6rem;border-radius:6px;font:12px ui-monospace,monospace;white-space:pre-wrap;word-break:break-all}
 </style>
-<header><h1>Studio · System</h1><span class="note" id="where"></span></header>
+<header><h1>System</h1><span class="note" id="where"></span></header>
 <main>
 <section class="card" id="services"><h2>Running parts <span class="r"><button id="restartAll" class="pri" title="Stop every model this Studio started and start Studio again with the same settings">Restart Studio</button></span></h2>
 <div class="note" style="margin-bottom:.4rem">Each part Studio runs on this computer. Restarting Studio stops all of them first, so nothing is left holding a port or GPU memory. Jobs keep running in the background only until Studio stops.</div>

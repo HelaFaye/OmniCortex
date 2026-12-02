@@ -35,11 +35,11 @@ th{font-size:11px;color:var(--mut);text-transform:uppercase;font-weight:500}
 .st.missing{color:var(--no)}.st.n\/a{color:var(--mut)}
 details.feat{border-bottom:1px solid var(--line);padding:.35rem 0}details.feat summary{cursor:pointer;font-size:13.5px}
 .ri{display:grid;grid-template-columns:4.2rem 1fr;gap:.1rem .5rem;padding:.25rem 0 .25rem 1rem;font-size:13px}
-.ri code{font-size:12px}.ri .fx{grid-column:2;color:var(--mut);font-size:12px}
+code{overflow-wrap:anywhere}.ri code{font-size:12px}.ri .fx{grid-column:2;color:var(--mut);font-size:12px}
 .diffsec{margin:.4rem 0}.diffsec b{font-size:12px;color:var(--mut);text-transform:uppercase}
 a.btn{display:inline-block;padding:.3rem .7rem;border:1px solid var(--line);border-radius:6px;text-decoration:none;color:inherit}
 </style>
-<header><h1>Studio · Setup</h1><a href="/">← Studio</a><a href="/setup">Setup</a><a href="/settings">Settings</a><a href="/lab">Lab</a><a href="/review">Review</a><a href="/projects">Projects</a><a href="/workers">Workers</a><a href="/jobs">Jobs</a><a href="/connect">Connect</a></header>
+<header><h1>Setup</h1></header>
 <main>
 <section class="card" id="status-card"><h2>Status</h2><div id="status" class="note">…</div><div id="next"></div></section>
 
@@ -60,6 +60,7 @@ a.btn{display:inline-block;padding:.3rem .7rem;border:1px solid var(--line);bord
 <div class="note">OmniCortex supports legacy and current hardware alike: a Maxwell Tesla, a Vega card, a Raspberry Pi and a new GPU each get the backends and settings that suit them. A profile says what to install and how to configure it for one family of hardware, separately for each purpose (<b>inference</b>, <b>retraining</b>, or one <b>general</b> setup). Profiles are files you can make, share and submit for review.</div>
 <div id="hpMatch" class="note" style="margin:.4rem 0">…</div>
 <div class="row"><label style="flex:2">Profile <select id="hpId"></select></label><label>Purpose <select id="hpPur"></select></label></div>
+<details id="hpCompatBox" style="margin-top:.4rem" open><summary class="note" style="cursor:pointer">What works on this hardware (<a href="/help/COMPATIBILITY">all hardware</a>)</summary><div id="hpCompat" class="tw"></div></details>
 <div id="hpPlan" style="margin-top:.4rem"></div>
 <div class="row" style="margin-top:.4rem"><a id="hpApply" class="btn" href="#">Apply (starts a job)</a><button id="hpExport" title="download this profile as a file to share">Export</button>
 <button id="hpSubmit" title="send it to the community board for review (Settings → Sharing results: a github: board and a token)">Submit for review</button>
@@ -259,7 +260,12 @@ async function hpLoad(){ HP=await (await fetch('/api/hw-profiles')).json();
     return `<option value="${esc(p.id)}" title="${esc((p.examples||[]).join(', '))}">${ids.has(p.id)?'✓ ':''}${esc(p.title)} · ${era[p.era]||p.era||''} · ${esc(p.status||'')}${n+f?` · ${n}✓ ${f}✗`:''}</option>`}).join('');
   hpPick(); }
 function hpCur(){ return HP.profiles.find(p=>p.id===$('#hpId').value); }
-function hpPick(){ const p=hpCur(); if(!p) return; $('#hpPur').innerHTML=Object.keys(p.purposes).map(k=>`<option>${k}</option>`).join('');
+function hpCompat(p){ const m=HP.compat, row=m&&m.profiles[p.id];
+  if(!row){ $('#hpCompat').innerHTML='<span class="note">No compatibility row for this profile.</span>'; return; }
+  const mark={verified:'✅ verified',expected:'expected',partial:'◐ partial',unsupported:'✗ no',unknown:'?','n/a':'–'};
+  $('#hpCompat').innerHTML='<table style="font-size:12.5px;border-collapse:collapse">'+Object.entries(m.features).map(([f,d])=>{ const c=row[f]||{};
+    return `<tr><td style="padding:.15rem .5rem .15rem 0">${esc(d)}</td><td style="padding:.15rem .5rem;white-space:nowrap"><b>${esc(mark[c.status]||c.status||'?')}</b></td><td class="note" style="padding:.15rem 0">${esc(c.evidence||c.note||'')}</td></tr>`; }).join('')+'</table>'; }
+function hpPick(){ const p=hpCur(); if(!p) return; hpCompat(p); $('#hpPur').innerHTML=Object.keys(p.purposes).map(k=>`<option>${k}</option>`).join('');
   $('#hpEdit').value=JSON.stringify({...Object.fromEntries(Object.entries(p).filter(([k])=>!['file','status'].includes(k))),id:p.id+'-mine',author:'',status:undefined},null,1); hpPlan(); }
 async function hpPlan(){ const p=hpCur(), pur=$('#hpPur').value;
   const r=await (await fetch('/api/hw-profiles/plan?'+new URLSearchParams({id:p.id,purpose:pur}))).json();

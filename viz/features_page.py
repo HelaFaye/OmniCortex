@@ -62,7 +62,7 @@ details>summary{cursor:pointer;font-size:12.5px;color:var(--mut)}
 .legend{display:flex;gap:.8rem;flex-wrap:wrap;font-size:12px;color:var(--mut)}
 .sw{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:.25rem;vertical-align:middle}
 </style>
-<header><h1>Studio · Features</h1><span id="labpill" class="pill off" title="The decoding lab holds the model for reading replies, graphs and steering">lab: checking…</span>
+<header><h1>Features</h1><span id="labpill" class="pill off" title="The decoding lab holds the model for reading replies, graphs and steering">lab: checking…</span>
 <span class="r"><label for="labUrl">Lab address<span class="i" title="The decoding lab (Jobs → Decoding lab) answers on this computer only. Studio passes your requests to it.">i</span></label>
 <input id="labUrl" style="width:13rem" aria-label="Decoding lab address"><button id="labStart" title="Start the decoding lab with a model">Start lab…</button></span></header>
 <nav class="tabs" id="ftabs" role="tablist">

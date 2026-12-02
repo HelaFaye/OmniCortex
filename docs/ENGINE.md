@@ -65,6 +65,29 @@ From a terminal, `python scripts/engine_options.py --server <llama-server>`
 lists the options this build has. With `--args '{...}'` it prints the flags
 a setting produces.
 
+### Mixture-of-experts models larger than the card
+
+The **MoE experts** group runs a mixture-of-experts model whose experts don't fit in VRAM:
+
+| Option | Flag | What it does |
+|---|---|---|
+| Keep all MoE experts in system RAM | `-cmoe` | experts stay in RAM, the rest goes to the GPU |
+| MoE layers whose experts stay in RAM | `-ncmoe N` | the same for the first N layers only; raise N until the model fits |
+| Tensor placement overrides | `-ot` | `pattern=device` pairs, for any tensor |
+| MoE cache | `--moe-cache-mib` | the most-used experts stay on the GPU; helps decoding and speculative decoding |
+| MoE cache: share of misses run on the CPU | `--moe-cache-cpu-share` | once the cache is full, the CPU computes this share of the misses instead of uploading them; needs pinned experts (loading mode `none`, `mlock` or `dio`) |
+
+**Picking the cache size and share:** Jobs → Setup → *Tune the MoE cache* (`scripts/moe_cache_tune.py`) runs
+llama.cpp's own tuner, `scripts/moe-cache-tune.py`. The tuner starts the server six times and replays the recorded
+expert routing to predict other settings. The job keeps the pick in `moe-cache.json` as engine options.
+
+**Which builds have it:**
+- upstream llama.cpp: both cache options;
+- mx-llama.cpp, at the fork's current commit: the cache size, but not the CPU share. Studio leaves that option out
+  for it, and says so.
+
+[COMPATIBILITY.md](COMPATIBILITY.md) has the MoE cache, tandem.cpp and the other big-model runtimes per hardware.
+
 ## Recipes
 
 Each of these is a starting point, not a promise. Hardware differs, so
@@ -186,8 +209,6 @@ The search:
 - `prompt`: prompt tokens/s;
 - `request`: the time of a whole request shaped by `--prompt-tokens` and
   `--gen-tokens`.
-
-For persistent multi-session behavior, use [SESSION_BENCH.md](SESSION_BENCH.md) and `scripts/session_bench.py` instead. It keeps one server alive, pins conversations to slots, records KV reuse and per-session latency, and exercises concurrent requests. It is deliberately separate from this one-request optimizer; use the solo A/B/A arm as the single-request regression control.
 
 Only speed is measured. A quantized KV cache can change answers slightly,
 so check one with TestQA or the gate. The suppression α is a quality

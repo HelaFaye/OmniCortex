@@ -2,6 +2,43 @@
 
 ## Unreleased
 
+### Added (can a local model describe a program from its build?)
+
+- The `re-describe` CI job and `scripts/re_describe.py` ([docs/RE_DESCRIBE.md](docs/RE_DESCRIBE.md)). REA analyses a
+  build of Strata's app host, which is newer than the model; the job checks that from GitHub. Qwen2.5-1.5B-Instruct
+  then answers ten questions about how the program works, with REA's evidence and without it. The answers are
+  graded against facts from the program's own source:
+  - an echo of the question earns nothing;
+  - a refusal is counted as declined;
+  - a file name REA didn't find is counted as made up.
+
+  In its first CI run the model got 1 of 10 right with the evidence and 0 without; a local trial on the server
+  alone got 2 of 10.
+
+### Changed (the interface, made consistent)
+
+- **One navigation:** the sidebar. The older pages' own rows of links under the title are gone; they differed from
+  page to page and repeated the sidebar.
+- **Headings:** each is the page's name in the sidebar (*Jobs*, *Distribution*, *Remote hosts*), without the
+  "Studio ·" prefix; page titles match.
+- **Extras:** the sidebar group for pages that add-ons add is called *Extras*, no longer a second *Add-ons*.
+  *Add-ons* (at the bottom) manages which add-ons you have; *Extras* holds the pages they add, and appears only
+  when some add-on adds one ([docs/ADDONS.md](docs/ADDONS.md#add-ons-and-extras-in-the-sidebar)).
+- **Clearer job names:** the two snapshot jobs are *Environment: record a snapshot in Studio* and *Environment:
+  export a snapshot file*.
+- **Setup:**
+  - shows the selected hardware profile's compatibility row;
+  - no longer scrolls sideways on a phone.
+
+### Added (MoE models larger than the card)
+
+- Engine options for mixture-of-experts models: experts in RAM (`-cmoe`, `-ncmoe`), tensor overrides (`-ot`), and
+  llama.cpp's MoE cache (`--moe-cache-mib`, `--moe-cache-cpu-share`), each checked against the build's `--help`.
+- Jobs → Setup → *Tune the MoE cache* (`scripts/moe_cache_tune.py`) runs llama.cpp's tuner and keeps its pick as
+  engine options.
+- The compatibility matrix gains columns for the MoE cache, tandem.cpp, AirLLM and Strata. The roadmap reviews
+  these runtimes, deltafin and Anima, and their open pull requests.
+
 ### Added (training guards)
 
 - `finetune.py --kl-anchor BETA` (LoRA and QLoRA) adds BETA times the KL divergence from the base model on the

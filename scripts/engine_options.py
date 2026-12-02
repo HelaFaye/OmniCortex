@@ -138,6 +138,23 @@ OPTIONS = [
     ("pipeline_parallel", "Devices", "Pipeline parallel stages", "int", None, None,
      "vLLM: split the layers into N consecutive stages, one handoff per token. The better choice when devices "
      "differ in speed or are linked by a slow bus.", {"vllm": ["--pipeline-parallel-size", "-pp"]}),
+    # ---------------------------------------------------------------- MoE experts
+    ("cpu_moe", "MoE experts", "Keep all MoE experts in system RAM", "bool", False, None,
+     "A mixture-of-experts model's expert weights stay in RAM and the rest goes to the GPU, so a model far larger "
+     "than the card runs. Pair it with the MoE cache below.", {"llama": ["-cmoe", "--cpu-moe"]}),
+    ("n_cpu_moe", "MoE experts", "MoE layers whose experts stay in RAM", "int", None, None,
+     "Like the option above for the first N layers only: raise N until the model fits.",
+     {"llama": ["-ncmoe", "--n-cpu-moe"]}),
+    ("override_tensor", "MoE experts", "Tensor placement overrides", "text", None, None,
+     "pattern=device pairs, e.g. exps=CPU or blk\\.(1[0-9])\\.ffn_.*=CUDA1: which tensors go where.",
+     {"llama": ["-ot", "--override-tensor"]}),
+    ("moe_cache_mib", "MoE experts", "MoE cache (MiB of GPU memory)", "int", None, None,
+     "With experts in RAM, keep the most-used ones on the GPU, split among GPUs like the layers. Helps decoding and "
+     "speculative decoding; 0 turns it off. Jobs -> Setup -> Tune the MoE cache picks the size.",
+     {"llama": ["--moe-cache-mib"]}),
+    ("moe_cache_cpu_share", "MoE experts", "MoE cache: share of misses run on the CPU", "float", None, None,
+     "Once the cache is full, the share of misses the CPU computes instead of uploading them (0 to 1). Needs pinned "
+     "experts: loading mode none, mlock or dio.", {"llama": ["--moe-cache-cpu-share"]}),
     # ---------------------------------------------------------------- CPU placement
     ("cpu_range", "CPU placement", "CPU cores (range)", "text", None, None,
      "Pin threads to these cores, e.g. 0-7. On SMT CPUs the physical cores are often the even numbers or the "
