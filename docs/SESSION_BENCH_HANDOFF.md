@@ -14,28 +14,20 @@ Do not promote multi-slot serving based on aggregate throughput alone. Session i
 
 ## Current repository state
 
-- PR #12 is open and mergeable. The branch already contains `scripts/session_bench.py`, the two-session synthetic workload, offline fake-server tests, and `docs/SESSION_BENCH.md`.
-- The harness has `solo`, `switch` and `concurrent` modes; pinned slot IDs; server-side template rendering; token-ID and semantic checks; JSONL events; run identity checks; torn-tail recovery; and A/B/A comparison.
-- The cache-isolation hardening defaults to a disabled shared RAM cache (`--cache-ram-mib 0`), disabled idle-slot snapshots (`--cache-idle-slots off`), and no unpinned auxiliary requests (`--aux-every 0`). Same-slot request-level prompt/KV reuse remains enabled.
-- The current `--resume` path is **not a precise KV snapshot restore**. It reconstructs each session transcript from successful request events and issues a zero-token prefill (`n_predict=0`, `cache_prompt=false`) for the next pending prompt. A restore event is recorded, but the KV state is recomputed after a server restart.
-- The current restore event records prompt hash/length, slot ID, token counters and timestamp, but does not yet provide a durable snapshot identity, snapshot-file integrity check, or full preload timing ledger.
-- The default synthetic workload is a correctness smoke test, not a representative serving/performance workload.
+- PR [#12](https://github.com/HelaFaye/OmniCortex/pull/12) is open and mergeable on `feat/session-aware-serving-bench`.
+- The earlier pytest regressions are fixed in `d9ec7bae239be950d73e01f56c850e421fa00b96`: the cache-RAM assertion accepts the server's `-cram` or `--cache-ram` spelling, and auxiliary traffic is tested separately so the A/B/A comparator retains strict settings equality.
+- The regression-fix head passed [CI run 46900549551](https://github.com/HelaFaye/OmniCortex/actions/runs/46900549551): pytest and the llama.cpp integration job both passed. That run predates exact snapshot code and does **not** validate the snapshot implementation.
+- Exact snapshot support is now implemented in `scripts/session_bench.py` behind `--snapshot-resume`. It asks the server to save each pinned session slot after a successful turn, validates the returned slot/token/byte/timing data and on-disk file, hashes it, atomically promotes it, then commits a request event referencing it.
+- Restart in exact mode verifies the previous committed turn's snapshot association, run identity, basename/path, byte count and SHA-256 before calling `POST /slots/{slot_id}?action=restore`; the response slot, filename, restored token count, byte count and restore timing are checked. Missing or corrupt snapshots fail closed.
+- Legacy `--resume` without `--snapshot-resume` remains available as an explicitly degraded transcript-replay mode (`mode=transcript_replay`, `degraded=true`). Snapshot mode is part of run identity and must be enabled consistently from the first run through every resume.
+- Fake-server tests now exercise save/restore, per-turn checkpoint metadata, exact resume after an interrupted turn, corruption rejection and inference-only concurrent-batch timing. The fake server stores synthetic JSON state; it does not prove real llama.cpp KV/checkpoint/draft serialization.
+- The pinned mx-llama.cpp source at [`557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`](https://github.com/mxxm-t/mx-llama.cpp/tree/557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08) has been inspected: its slot file includes prompt tokens/target KV and supported context-checkpoint and draft/speculative state. A build/run against that exact revision and an MI50 restore qualification remain outstanding.
+- Snapshot save/restore timings and byte/token counts are retained separately. Concurrent-batch `wall_s` is now the envelope of request inference monotonic start/end timestamps, not worker lifetime, so snapshot-save work is excluded from inference throughput.
+- Repeated bounded-slice CI, server/model preload events, event-ID-idempotent aggregation and pooled/weighted reporting are not implemented yet. Keep those as separate follow-up work; do not claim complete preload accounting.
 
-### CI state and immediate repair
+### CI and branch discipline
 
-The last completed workflow checked during this handoff was run [46891210303](https://github.com/HelaFaye/OmniCortex/actions/runs/46891210303), on commit `9a9e4812dbaa93e340ca9204495fac94a303244a`:
-
-| Job | Result | Detail |
-|---|---|---|
-| `pytest` | **failed** | 2 failed, 838 passed, 33 skipped |
-| `llama.cpp integration` | **passed** | cett-dump build and integration tests passed |
-
-The two failures are test-fixture issues introduced with the cache-isolation change:
-
-1. `test_solo_switch_ab_a_correctness_cache_and_resume` assumes the fake server command uses `--cache-ram`. The fake server advertises both spellings, and the harness correctly chooses the preferred short spelling `-cram`. Make the assertion accept either supported spelling and check that its following value is `0`.
-2. `test_concurrent_requests_use_distinct_slots_and_record_batches` sets `--aux-every 1` only for B, then attempts an A/B/A comparison. The comparator correctly rejects the settings mismatch. Either set `--aux-every 1` for both solo A arms too, or test unpinned auxiliary traffic independently and compare the normal zero-auxiliary A/B/A series.
-
-Fix these first, rerun the full test workflow, and verify both jobs pass before stacking the snapshot-resume implementation on top. The previous CI run [46887778613](https://github.com/HelaFaye/OmniCortex/actions/runs/46887778613) passed on the pre-isolation-hardening head; it does not validate the current head.
+CI is commit-specific. The last fully green run listed above is a pre-snapshot baseline; check the latest PR #12 Checks before treating the snapshot implementation as green. Workflow runs on intermediate commits may be cancelled when a newer PR-head commit arrives. Do not merge PR #12 until the latest head has passed both jobs and the required snapshot acceptance gates are met.
 
 ## Workstream 1 — precise per-slot snapshot resume
 
@@ -62,41 +54,35 @@ Do not silently assume every installed mx build has this API. Probe the binary a
 
 ### Snapshot lifecycle and commit ordering
 
-Implement one durable snapshot per session at each successful turn boundary (or a documented configurable checkpoint cadence, with the default being every turn):
+**Implemented in the current PR branch; fake-server-tested, but not yet validated against the pinned engine binary.**
 
-1. A request completes and its result is available in memory.
-2. Save the affected slot to a unique temporary snapshot filename through the server API. For concurrent mode, save each completed session slot independently after the concurrent response timings have been captured.
-3. Verify the server response identifies the requested slot and reports the expected token count. Verify the file exists, has a plausible nonzero size, and calculate its SHA-256.
-4. Atomically promote the completed temporary file to its immutable snapshot filename (same filesystem), then persist snapshot metadata.
-5. Append/commit the successful request event with a reference to that exact snapshot ID and hash. Only then is that turn considered committed for resume.
+The current `--snapshot-resume` path commits one immutable snapshot per successful session turn:
 
-This ordering is important. If a process dies before the successful request event is committed, an orphan snapshot must not cause the turn to be skipped. If the event is committed, its referenced snapshot must already be present and verified. Preserve previous snapshots until the newer snapshot and matching event are committed; do not overwrite the only recoverable checkpoint in place.
+1. A pinned session request completes; its inference timestamps are captured before snapshot maintenance begins.
+2. The harness requests `action=save` using a unique temporary basename in the run's private `slot-snapshots/` directory.
+3. It checks the returned slot/filename, positive token and byte counts, save timing, regular-file status and exact file size; it then computes SHA-256.
+4. It sets the file to `0600`, atomically renames it to an immutable `.slot` name, and syncs the containing directory.
+5. It appends the successful request event with snapshot ID, SHA-256, bytes, tokens, save duration, session/slot/turn, prompt hash and run-identity hash. The successful request event is the commit point.
 
-On restart:
+An orphan snapshot without a committed successful request event is ignored. On restart the harness selects the snapshot referenced by the last successful turn for that session, verifies session/slot/turn/run identity and safe filename/path, then verifies file size and SHA-256 before restore. The server restore response must match the requested slot and filename and the saved byte/token counts. Exact mode never silently falls back to transcript replay.
 
-- Validate run identity and snapshot metadata before starting any restore.
-- For each session, locate the latest committed snapshot referenced by a successful request event.
-- Verify snapshot hash, byte count, session/slot association and expected model/server/workload/settings identity.
-- Restore directly into that session's pinned slot using the snapshot API. Check returned slot ID and restored token count.
-- Continue at the next uncommitted turn. Do not replay the transcript with a zero-token prefill when a valid exact snapshot is available.
-- If a snapshot is missing, corrupt, incompatible, or restores into the wrong slot, fail closed (or enter an explicit, separately reported replay fallback). Never silently label transcript replay as snapshot restore.
-- A session with no committed turn has no slot snapshot to restore; start it normally.
-
-Bind snapshots to at least: run identity hash; model SHA-256; server binary SHA-256 and version; harness/protocol version; workload SHA-256; rendered-prompt hash at checkpoint; session ID; slot ID; completed turn index; context size; K/V cache types; relevant KV-unified/cache flags; LoRA/draft/speculative configuration if present; snapshot file SHA-256, size and returned token count. Reject mismatches rather than attempting a risky restore.
-
-Keep the snapshot directory private (directory mode `0700`, files mode `0600`), never upload real prompt/KV snapshots as public CI artifacts, use strict server-validated filenames with no path traversal, and keep snapshot retention bounded by a documented policy. A snapshot contains private conversation state even though it is not human-readable.
+The run identity includes snapshot mode, model/workload/harness/host/server identity and benchmark settings. `--snapshot-resume` must therefore be present for the initial run and every resume invocation. A legacy `--resume` without it remains explicitly marked as degraded transcript replay.
 
 ### Crash consistency and concurrent batches
 
-- The event ledger is the source of truth for completed requests; snapshots are recovery state referenced by committed events.
-- Preserve append-only events and existing torn-tail recovery. Validate malformed interior records and hash mismatches strictly.
-- A crash after the model response but before snapshot+event commit means that request is retried from the previous committed slot state; the uncommitted result is not scored.
-- In concurrent mode, each slot can have a committed snapshot independently. A two-session batch counts as a completed aggregate batch only when both matching requests are committed and the batch event records both. A resumed one-sided batch is not retroactively counted as a full concurrent batch.
-- A save/restore operation is maintenance overhead, not part of the model's request TTFT/decode timing. Capture inference request timing before snapshot serialization begins.
+- The append-only request event ledger remains the source of truth; snapshot files are recovery state referenced by committed events.
+- If the process stops before snapshot commit and successful request append, that response is not scored; the next invocation resumes from the previous committed snapshot.
+- Snapshot filenames are unique, file data is stored under a `0700` directory with `0600` files, and filenames are validated before restore.
+- Concurrent requests save their own pinned slot after the individual response completes. Batch inference span is computed from the earliest request inference start to the latest request inference end; post-inference snapshot saves are excluded.
+- Snapshot save and restore duration, bytes and tokens are kept in separate summary accounting. Full server/model preload accounting remains part of Workstream 3.
+
+### Remaining engine-level verification
+
+The fake server persists synthetic JSON state and confirms the harness contract only. Still required: build the exact pinned mx-llama.cpp revision, run a real save/restart/restore parity test, verify context-checkpoint/draft state on that build, then repeat on the actual MI50 server. Test missing/truncated files, wrong session/slot/identity, each crash boundary, and independent per-session checkpoint progress before calling this workstream complete.
 
 ## Workstream 2 — CI that repeatedly resumes each bench until complete
 
-Add a dedicated CI workflow or job (suggested name: `session-bench-resume`) that exercises the real resume state machine, not just the happy path in one uninterrupted process.
+**Status: planned.** The current fake-server test suite covers a single interrupted restart and corrupted-file rejection, but there is not yet a bounded-slice controller or repeated-resume CI job. Add a dedicated workflow (suggested name: `session-bench-resume`) that exercises the real resume state machine across repeated process/server restarts.
 
 ### Hosted deterministic CI lane
 
@@ -120,7 +106,7 @@ The hosted fake-server job proves resumability and accounting; it does not quali
 
 ## Workstream 3 — preload ledger and weighted report accounting
 
-Treat every preload operation as a first-class event. At minimum distinguish:
+**Status: partial.** Slot restore events already retain restore timing, bytes, tokens, status and a snapshot reference; summary totals are present. Server/model process preload events, unique preload event IDs and idempotent aggregation remain to be implemented. Treat every preload operation as a first-class event. At minimum distinguish:
 
 1. **Server/model preload:** each server process start and time-to-ready/model-load interval.
 2. **Slot snapshot preload:** each restore of one session's saved slot state after a server restart.
@@ -178,6 +164,15 @@ Before closing this workstream:
 5. Session isolation and output parity pass on restored snapshots.
 6. Reports include the preload ledger/weighted metrics and explicit no-double-counting note.
 7. Only then proceed to target-workload performance runs and decide whether multi-slot serving should be enabled by default.
+
+## Suggested next execution sequence
+
+1. Verify the latest PR #12 workflow for the exact-snapshot code and fix any failures before further changes.
+2. Add a bounded-slice/clean-stop option and repeated-resume CI for `solo`, `switch` and `concurrent`, including A/B/A and no-duplicate-scoring assertions.
+3. Finish the durable server/model and slot-restore preload ledger, then implement unique-event deduplication, pooled throughput and sample-count-weighted reporting.
+4. Complete crash-boundary, missing/truncated/wrong-identity and per-session divergence tests against the fake server.
+5. Build and test the pinned mx-llama.cpp revision on CPU, then run a separate MI50 hardware save/restart/restore and output-parity qualification.
+6. Only after these gates pass, run target-workload performance experiments and decide whether multi-slot serving should be enabled by default.
 
 ## Suggested first execution sequence
 

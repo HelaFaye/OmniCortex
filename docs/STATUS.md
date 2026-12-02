@@ -1,11 +1,11 @@
 # Progress and plan
 
-Where OmniCortex stands, what has and hasn't been checked, and what comes next. Updated 2026-11-23. The longer plan, phase by phase, is
+Where OmniCortex stands, what has and hasn't been checked, and what comes next. Updated 2026-12-02. The longer plan, phase by phase, is
 [ROADMAP.md](ROADMAP.md).
 
 ## Where things stand
 
-Everything below is on `main`, except the acceptance gate and the training guards, which are in the pull request after #8. It came in
+Everything below is on `main`, except the acceptance gate and the training guards, which are in the pull request after #8. The session-aware serving benchmark is tracked separately in open [PR #12](https://github.com/HelaFaye/OmniCortex/pull/12) and is not yet on `main`. The merged work came in
 through these pull requests:
 - **#3** (merged 2026-11-13): the bulk of it, with the hardening of execution permissions, network services,
   remote transfers, tool rules and the tuning worker;
@@ -44,7 +44,21 @@ The **Checked** column says how far each piece has been verified:
 | Quick-start guides ([QUICKSTART.md](QUICKSTART.md)) | Six task-first paths, linked from Jobs and the help menu; each step opens its job filled in. The Docs tab adds a whole folder (a repository) | CI (every job link is checked against the job's fields) |
 | CI (`.github/workflows/tests.yml`, `binaries.yml`, `android.yml`) | Tests with cached models and a cached llama.cpp build; binaries for 10 targets; the Android APK, and the client's self-test in an Android 13 emulator | Green except 32-bit Windows (best-effort, llama.cpp's own source) |
 | Kivy client ([MOBILE_CLIENTS.md](MOBILE_CLIENTS.md)) | Python/Kivy app for Studio | `clients/kivy`: pairing by link or QR code with certificate pinning, model choice, streamed chat, the risk strip, the truth probe, the emotion jewel, Fix This Mistake, the review lookup. CI against a fake Studio over TLS; the real app driven on a virtual display against a fake Studio; `/api/emotions` on a tiny real model. CI builds the Android APK. Not yet against a real Studio or on a phone |
+| Session-aware serving benchmark ([SESSION_BENCH.md](SESSION_BENCH.md)) | Persistent `solo`/`switch`/`concurrent` sessions, A/B/A correctness, optional per-slot KV snapshot save/restore and resumable event ledger | PR #12 branch; fake-server snapshot/restore and corruption tests; latest snapshot CI must be checked on the PR head. Exact pinned mx binary and MI50 not yet qualified |
 
+
+### Current PR branch — session-aware serving (2026-12-02)
+
+[PR #12 — Add persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12) adds an opt-in exact snapshot path to `scripts/session_bench.py`.
+
+- `--snapshot-resume` enables the server's `--slot-save-path` API and saves an immutable, hash-checked slot file after each successful pinned session turn.
+- Each committed request event references the snapshot's session, slot, turn, identity hash, file SHA-256, byte/token counts and save timing. Resume validates the last committed snapshot before restoring it directly into the same slot.
+- The legacy transcript-replay restore is retained only as an explicitly degraded mode when `--snapshot-resume` is not used.
+- Fake-server tests cover exact save/restore, interrupted continuation, corrupt snapshot rejection and exclusion of snapshot-save time from concurrent-batch inference timing. The fake server does not prove real llama.cpp KV or MI50 behavior.
+- The mx-llama.cpp API has been inspected at the pinned source revision, but the local pinned binary and MI50 still require integration/hardware qualification.
+- The earlier regression-fix commit passed both CI jobs in [run 46900549551](https://github.com/HelaFaye/OmniCortex/actions/runs/46900549551); that run predates the exact-snapshot implementation. Check the latest PR checks for the snapshot branch before treating it as green.
+
+Next: add bounded repeated-resume CI for all three scenarios, complete server/model preload event accounting and weighted reporting, then test the pinned mx CPU build and the MI50 separately. The [Phase 6 roadmap](ROADMAP.md#phase-6-serving) and [engineering handoff](SESSION_BENCH_HANDOFF.md) carry the acceptance criteria.
 Companion repositories:
 - **mi50-arm #1** (merged): a VBIOS check in `check-mi50.sh`, and which MI50 VBIOSes can shrink BAR0 on RK3588.
 - **m10-arm #1** (merged): a Proxmox guide for sharing the Tesla M10 with an LXC container.
