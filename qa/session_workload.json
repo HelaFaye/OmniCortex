@@ -1,0 +1,71 @@
+{
+  "schema": "omnicortex-session-workload/1",
+  "description": "Small deterministic-shape workload for session retention and switching smoke tests. Replace with a frozen task-specific workload for performance qualification.",
+  "system": "You are testing conversation continuity. Be concise, preserve facts stated by the user, and answer only from the conversation when asked about its contents.",
+  "sessions": [
+    {
+      "id": "amber",
+      "turns": [
+        "Remember this project codename: Amber Heron. Reply with only ACK.",
+        "What is the project codename I asked you to remember? Reply with only the codename.",
+        "Add this recorded revision number: 17. Reply with only ACK.",
+        "What are the project codename and revision number? Reply with both, separated by a comma."
+      ],
+      "checks": [
+        {
+          "after_turn": 1,
+          "contains": [
+            "Amber Heron"
+          ],
+          "not_contains": [
+            "Cobalt Finch"
+          ]
+        },
+        {
+          "after_turn": 3,
+          "contains": [
+            "Amber Heron",
+            "17"
+          ],
+          "not_contains": [
+            "Cobalt Finch"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cobalt",
+      "turns": [
+        "Remember this project codename: Cobalt Finch. Reply with only ACK.",
+        "What is the project codename I asked you to remember? Reply with only the codename.",
+        "Add this recorded revision number: 29. Reply with only ACK.",
+        "What are the project codename and revision number? Reply with both, separated by a comma."
+      ],
+      "checks": [
+        {
+          "after_turn": 1,
+          "contains": [
+            "Cobalt Finch"
+          ],
+          "not_contains": [
+            "Amber Heron"
+          ]
+        },
+        {
+          "after_turn": 3,
+          "contains": [
+            "Cobalt Finch",
+            "29"
+          ],
+          "not_contains": [
+            "Amber Heron"
+          ]
+        }
+      ]
+    }
+  ],
+  "auxiliary": [
+    "What is 13 multiplied by 7? Reply with the number only.",
+    "Name the three primary colors. Reply with a comma-separated list."
+  ]
+}
