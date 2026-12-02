@@ -698,7 +698,7 @@ def test_failed_server_preload_remains_importable_for_overhead_accounting(fake_s
     failing_server.chmod(0o700)
 
     out = tmp_path / "failed-preload"
-    with pytest.raises(bench.BenchError, match="server exited before readiness"):
+    with pytest.raises(bench.BenchError, match="llama-server exited with 7"):
         run_bench(model_file, failing_server, workload_file, out, "--scenario", "solo", "--slots", "1",
                   "--snapshot-resume")
 
