@@ -322,6 +322,8 @@ def test_solo_switch_ab_a_correctness_cache_and_resume(fake_server, model_file, 
     assert resumed_summary["request_attempt_failures"] == 1
     assert resumed_summary["snapshot_resume_mode"] == "exact_snapshot"
     assert resumed_summary["slot_snapshot_accounting"]["restore_successes"] == 1
+    assert resumed_summary["slot_snapshot_accounting"]["restore_time_ms"] == 1.5
+    assert resumed_summary["slot_snapshot_accounting"]["save_time_ms"] > 0
     assert resumed_summary["inference_metric_note"].startswith("Snapshot save/restore maintenance is excluded")
     assert resumed_summary["slot_prompt_token_high_water"]
     assert resumed_summary["slot_prompt_processed_high_water"]
@@ -359,6 +361,26 @@ def test_snapshot_resume_rejects_corrupt_committed_snapshot(fake_server, model_f
     with pytest.raises(bench.BenchError, match="SHA-256 mismatch"):
         run_bench(model_file, fake_server, workload_file, out,
                   "--scenario", "switch", "--slots", "2", "--snapshot-resume", "--resume")
+
+
+def test_snapshot_save_overhead_is_excluded_from_concurrent_batch_span(fake_server, model_file, workload_file, tmp_path):
+    out = tmp_path / "concurrent-snapshot"
+    assert run_bench(model_file, fake_server, workload_file, out,
+                     "--scenario", "concurrent", "--slots", "2", "--snapshot-resume") == 0
+    events = event_log(out)
+    session_requests = [e for e in events if e.get("type") == "request" and e.get("kind") == "session"]
+    batches = [e for e in events if e.get("type") == "batch" and e.get("ok")]
+    assert len(batches) == 4
+    for batch in batches:
+        requests = [e for e in session_requests if e.get("batch_id") == batch["event_id"]]
+        assert len(requests) == 2
+        inference_span = max(e["inference_end_mono"] for e in requests) - min(
+            e["inference_start_mono"] for e in requests)
+        assert batch["wall_s"] == pytest.approx(inference_span, abs=1e-6)
+    summary = json.loads((out / "summary.json").read_text())
+    assert summary["slot_snapshot_accounting"]["committed_snapshots"] == 8
+    assert summary["slot_snapshot_accounting"]["save_time_ms"] == 10.0
+    assert summary["slot_snapshot_accounting"]["restore_time_ms"] == 0
 
 
 def test_concurrent_mode_requires_two_slots(fake_server, model_file, workload_file, tmp_path):
