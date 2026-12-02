@@ -299,8 +299,8 @@ Deduplication is idempotent and scoped by `(run_id, event_id)`. Before pooling, 
 ## Current qualification boundary
 
 The fake-server suite covers the benchmark state machine, corruption rejection, clean pauses, repeated restarts,
-preload/event accounting, concurrent batch boundaries and report aggregation. The last fully completed baseline [CI run 46980846853](https://github.com/HelaFaye/OmniCortex/actions/runs/46980846853)
-passed **872 tests, 34 skipped, 6 warnings**; generic llama.cpp integration passed (**17 passed, 2 skipped**). A later strict-switch parser change adds malformed-value regression coverage and must be checked on the final PR head.
+preload/event accounting, concurrent batch boundaries, report aggregation and semantic-check enforcement. Exact-head [CI run 46985205550](https://github.com/HelaFaye/OmniCortex/actions/runs/46985205550)
+passed **879 tests, 34 skipped, 6 warnings**; generic llama.cpp integration passed (**17 passed, 2 skipped**); pinned mx CPU snapshot integration passed (**11 tests**).
 Its synthetic repeated-resume artifact `session-bench-resume-46979277205-1` (SHA-256 `9837f3e45de7198693317b1040b7a24efca44e946f792a06e2b0f347e466d14f`) contains completed
 `solo`, `switch` and `concurrent` reports. The switch A/B/A comparison passed complete token-ID and rendered-prompt
 parity on all eight requests, with all semantic fixture checks passing. The concurrent fixture pooled **4/4 complete
@@ -309,7 +309,7 @@ performance claims.
 
 ### Real pinned mx-llama.cpp CPU snapshot test
 
-The baseline run 46980846853 also passed the real-server integration (7 tests) against
+The latest CPU integration rerun [46985205550](https://github.com/HelaFaye/OmniCortex/actions/runs/46985205550) passed **11 tests**, rechecking the real-server integration and the strict switch/source-binary provenance regression tests against
 `mxxm-t/mx-llama.cpp` commit `557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`. The exact API-only build disables optional
 embedded UI creation and prebuilt UI retrieval. CI verified the pinned revision and converter, then ran an offline tiny
 Llama model with a declared 2,048-token context through a two-slot `switch` workload: one uninterrupted control and
@@ -335,7 +335,7 @@ VRAM headroom or target performance.
 
 ### Remaining MI50/HIP gate
 
-Run the same test on the physical MI50 host with the pinned fork built for gfx906. The GPU switch is strict: unset or `0` selects optional CPU mode, `1` requires GPU qualification, and empty/other values fail configuration. The server executable must resolve to `$OC_MX_LLAMA/build/bin/llama-server`, binding the binary to the checkout whose commit is verified. When `OC_MX_EXPECT_GPU=1`, the test cannot be skipped: missing pinned build inputs, nonpositive `OC_MX_TEST_NGL`, missing expected device, absent/unwritable report path, or missing `hipconfig`/`hipcc` version output fails the test. The test's GPU mode then requires:
+Run the same test on the physical MI50 host with the pinned fork built for gfx906. The GPU switch is strict: unset or `0` selects optional CPU mode, `1` requires GPU qualification, and empty/other values fail configuration. The server executable must resolve to `$OC_MX_LLAMA/build/bin/llama-server`, binding the binary to the checkout whose commit is verified. The separate semantic run with `--require-semantic-checks` must use a workload with at least one nonempty assertion for each session. When `OC_MX_EXPECT_GPU=1`, the test cannot be skipped: missing pinned build inputs, nonpositive `OC_MX_TEST_NGL`, missing expected device, absent/unwritable report path, or missing `hipconfig`/`hipcc` version output fails the test. The test's GPU mode then requires:
 - the expected MI50 device name in `llama-server --list-devices`;
 - nonzero model layers actually offloaded to GPU in both uninterrupted and resumed server logs;
 - eight committed snapshots, six exact restores, zero restore failures, stable distinct slots, and greedy token-ID parity;
