@@ -4,7 +4,7 @@
 **Repository:** [HelaFaye/OmniCortex](https://github.com/HelaFaye/OmniCortex)  
 **Working branch:** `feat/session-aware-serving-bench`  
 **Pull request:** [#12 — Add persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12)  
-**Branch head checked before this handoff update:** `44a4f8e0f2e5794e4f8d9335a379684811aba787`  
+**Branch head checked before this handoff update:** `54b1d50b1f9f1b870f60043f57c713ad617f9f93`  
 **Roadmap:** [Phase 6: serving](ROADMAP.md#phase-6-serving)
 
 ## Objective
@@ -181,3 +181,22 @@ The fake server validates the harness state machine and report arithmetic only. 
 5. Only then run repeated target-workload A/B/A performance trials and evaluate fairness, memory headroom and whether multi-slot serving should remain opt-in or be promoted.
 
 PR #12 remains open. Fake-server CI and host-side report tests do not establish real KV serialization, MI50 correctness or production readiness.
+
+## Repository-wide open pull-request review (2026-12-02)
+
+The repository has two open, non-draft pull requests. Neither is merge-ready; no merge was attempted.
+
+### PR #11 — Consistent interface, MoE cache options, re-describe CI job, and more runtimes reviewed
+
+- PR head: `276c8c2cf6d1a399e820ecdffff47dd629fc7c7e`; its latest commit only adds the branch's root `AGENTS.md` guidance. The latest code-bearing CI observed was commit `4a44bd66a69c1183a32499c8d514a00855866144`: [run 46879300683](https://github.com/HelaFaye/OmniCortex/actions/runs/46879300683) reports pytest and generic llama.cpp integration success. The llama.cpp build step was skipped because the cache was hit. The separate experiment [run 46879300654](https://github.com/HelaFaye/OmniCortex/actions/runs/46879300654) passed.
+- GitHub reports the PR as not mergeable. Its root `AGENTS.md` contains the same shared rules as `main` plus REA-experiment-specific guidance, producing an add/add conflict. Preserve the branch-specific guidance when resolving it.
+- The experiment workflow downloads the Qwen GGUF from a mutable Hugging Face `resolve/main` URL and selects the newest llama.cpp tag at runtime. The checked-in result description does not record the downloaded model's SHA-256 or the resolved `llama-server` binary/build identity. Before merging this research workflow, record those immutable inputs in its report/artifact so results can be reproduced and compared.
+- The code-bearing checks are green, but the current PR head has not been re-verified after its AGENTS-only update; the merge conflict and provenance gap remain open.
+
+### PR #12 — Add persistent-session and batched-decode benchmark
+
+- PR head at this review: `54b1d50b1f9f1b870f60043f57c713ad617f9f93`. GitHub reports it as not mergeable because its root `AGENTS.md` conflicts with the newer root file on `main`; preserve the branch-specific persistent-session guidance.
+- The last passing repeated-resume workflow is [run 46916344427](https://github.com/HelaFaye/OmniCortex/actions/runs/46916344427) on earlier code head `11332db73e30a511fc4e425e31a5e86e41640fd8`. The pooled-reporting additions after that run have no visible Actions run or commit status yet.
+- The pinned mx-llama.cpp CPU save/restart/restore integration and MI50 hardware restore/isolation qualification remain outstanding.
+
+The environment used for this review could not resolve `github.com` from its shell, so a local checkout/test execution was unavailable. GitHub's recorded CI evidence is reported by exact run and commit above; no local test pass is claimed.
