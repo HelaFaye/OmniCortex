@@ -153,6 +153,7 @@ a trustworthy baseline before attempting more kernel or transport changes.
 | **Hardware qualification:** inventory each card, VRAM, PCIe topology, peer capabilities, host RAM/cgroup limits, CPU affinity, clocks, power, temperatures and available RAS/ECC counters; reuse `hostcheck.py`, `vram_budget.py` and the hardware-profile code rather than creating a second inventory system | partial; host and VRAM checks exist, but the actual gfx906 runtime and topology are not qualified |
 | **Frozen benchmark corpus:** freeze distinct prose, code-generation, code-edit and long-prompt inputs; store token IDs, rendered prompt/template identity, model and tokenizer revisions, source attribution, and SHA-256 manifests | planned |
 | **Persistent-server measurement:** warm the same resident engine with distinct inference requests; measure prefill and decode separately at fixed prompt/output sizes; verify zero cross-request prefix/KV reuse or report actual reuse; retain per-request raw records | partial; `engine_optimizer.py` already warms and repeats requests, but uses generated filler and is a tuning tool, not a frozen comparison protocol |
+| **Session retention and batched decode:** measure per-session state retention independently from prefix reuse, then concurrent decode across independent sessions; record prompt work avoided, first-token latency, per-session and aggregate throughput, slot memory and evictions | planned; the UI exposes `parallel`, but the current optimizer hardcodes one slot and disables request prompt caching |
 | **A/B/A comparison and result schema:** run baseline, candidate, then baseline again with the same frozen inputs and effective settings; retain medians, dispersion, token counts, request wall time, startup time and all raw records | planned |
 | **GPU correctness gate:** run the fork's backend-operation tests on the actual GPU, compare representative operations with CPU references, and compare deterministic token streams before accepting performance-only changes | partial; `docs/MX_LLAMA.md` describes the required checks, but real gfx906 execution is unverified |
 | **HIP graph qualification:** test the exact HIP runtime's capture, replay, update, pinned-host input refresh, event dependencies and any peer-copy nodes used by the engine; compare graph-enabled and disabled paths for output correctness and end-to-end benefit | partial; `GGML_HIP_GRAPHS=ON` is already in the profile, but its actual behavior and benefit on the target host have not been measured |
@@ -181,6 +182,42 @@ A deterministic performance-only change should preserve greedy token IDs. Where 
 order and exact equality is not an appropriate operator-level criterion, define a numerical tolerance first and run the
 existing quality/fidelity gate; do not silently waive correctness. A speculative path must be compared with the matching
 non-speculative path, and acceptance rate alone is not evidence of a speedup.
+
+### Session retention and batched decode
+
+Treat these as three separate mechanisms, not one generic "KV cache" feature:
+
+1. **Prompt-prefix reuse** reuses matching prompt tokens across requests. It is useful for shared system prompts and repeated documents, but it is not proof that a conversation's full live state remains resident.
+2. **Session retention** keeps a conversation's KV and any architecture-specific recurrent state available for its next turn, avoiding a full replay of that conversation's history.
+3. **Batched decode** schedules tokens from multiple active sessions together. This can amortize dense/shared weight reads, but it consumes additional per-session state and may increase the number of distinct routed MoE experts touched in each window.
+
+The current mx-llama.cpp server documents parallel slots, continuous batching, a unified KV pool, idle-slot caching and prompt-cache controls. OmniCortex's option table exposes `parallel` and some prompt-cache controls, but not the full slot/cache surface. More importantly, `engine_optimizer.py` starts the server with `-np 1` and sends `cache_prompt: false` on its benchmark request. It therefore cannot measure the intended session-retention path as written. Keep that optimizer as the single-request tuning tool; add a separate persistent-server session workload to the frozen benchmark harness.
+
+Use a fixed engine binary and model, and begin with two slots:
+
+| Arm | Workload | What it isolates |
+|---|---|---|
+| A | One conversation, one turn at a time, one slot | Cold/replay baseline |
+| B | The same conversation over multiple turns, one slot, prompt caching enabled | Prompt-prefix reuse without concurrent sessions |
+| C | Two independent conversations alternated, two slots | Whether each conversation survives the other session's activity |
+| D | One long conversation with a short unrelated side request between turns | Whether auxiliary requests evict the main session |
+| E | Two independent conversations generating simultaneously, two slots | Batched decode and aggregate throughput |
+| F | The same two-session workload with retention and batched decode together | Combined behaviour; compare against C and E |
+
+Only raise the slot count after measuring memory and confirming the two-slot case is stable. Do not assume that `parallel=2` or `parallel=4` is beneficial merely because aggregate throughput rises.
+
+For every request, retain: session ID, slot ID, admission/restore path, actual prompt and generated token counts, engine-reported reused tokens, TTFT, prompt/decode time, per-session tok/s, aggregate generated tok/s, request wall time, peak VRAM/RAM, and slot eviction/restore counters where available. Record whether a request was admitted to an idle slot, resumed from a retained slot, restored from a prompt cache, or recomputed from scratch.
+
+The acceptance gate must include:
+- greedy token-by-token equality between each session run alone and the same session under the multi-session schedule;
+- correct continuation after alternating sessions, slot eviction and restore;
+- isolation after cancellation, early client disconnect and session completion (no token or state leakage between sessions);
+- measured single-session regression as well as aggregate throughput and switching latency;
+- measured slot memory at the exact model, context length and KV type.
+
+Keep model quantization, KV precision, sampling, speculation, prompt template, cache settings and context fixed within each A/B/A comparison. First measure without speculative decoding; test MTP in batched slots only as a separate axis because each slot may require additional draft state and the engine may impose compatibility limits. A high aggregate rate is not a win if individual latency, slot memory, expert residency or output correctness becomes unacceptable.
+
+Do not conflate llama.cpp's prompt-cache reuse, idle-slot caching, a unified KV allocator and per-session live-slot retention. Probe the exact built server's `--help` and record its supported flags before adding them to `engine_options.py`; unsupported options must remain absent from the UI. Relevant current server controls include `--parallel`, continuous batching, `--kv-unified`, `--cache-idle-slots`, `--cache-ram` and `--cache-prompt`, subject to the selected build's support.
 
 ### Order of work
 
@@ -211,6 +248,13 @@ not endorsements of importing their whole engines or patches.
 | [mixa3607/ML-gfx906 `strata-ds4-opt`](https://github.com/mixa3607/ML-gfx906/tree/strata-ds4-opt) at `53640a3d` | Contains MI50 HBM measurement discipline, benchmark/result provenance and an instructive four-MI50 peer-transport experiment that passed startup but timed out on its first prompt. | Adopt one-variable-at-a-time experiments, RAS checks, immutable run provenance, startup gates and explicit rejection of failed transport arms. Do not copy its HBM timing values or DeepSeek deployment configuration. |
 | [mixa3607/ML-gfx906 `maya-bench`](https://github.com/mixa3607/ML-gfx906/tree/maya-bench) at `85799735` | Adds frozen tokenized corpora, source revisions, stable case IDs, a persistent-engine runner, warm-up/measurement separation and fake-engine tests. The runner exposes reuse counters but does not itself guarantee reuse is disabled. | Adapt the frozen-input and persistent-runner design, add independent cache-reuse checks, and test interruption/error handling. Keep corpus sources and licences in the manifest. |
 | [0c33/project-maya](https://github.com/0c33/project-maya/tree/gfx906-deepseek) at `fa5bc1bc` | Reports a two-card 16 GB MI50 DeepSeek deployment with CPU expert spill, I/O stalls, draft economics and thermal watchdogs. Its own results show high draft acceptance did not guarantee faster decoding; it also documents residual long-context stalls. | Adopt stage-level profiling, host-I/O diagnosis, CPU-thread/cpuset checks and sustained thermal monitoring. Treat its model, topology, power and throughput numbers as workload-specific, not OmniCortex baselines. |
+
+| [Strata](https://github.com/Niko1221/Strata) and [PR #559](https://github.com/Niko1221/Strata/pull/559) | The design reference for independent batch slots, per-session state, batched decode windows and server-side request handoff. PR #559 is closed and unmerged; treat it as a design proposal, not an upstream-main feature. |
+| [Strata-gfx906-Gemini](https://github.com/QPhuGit/Strata-gfx906-Gemini/tree/gfx906-opt-0.2.23) (Gemini Argon and Neon) | Documents the gfx906 port's parity gates and the batch/session workflow. Use its testing approach as a reference; do not assume its kernels or performance results transfer to mx-llama.cpp. |
+| [Strata-HotRod](https://github.com/sangharshadhyeta/Strata-HotRod/tree/upstream-dsv41) | DeepSeek-specific examples of KV/VRAM budgeting, request-end telemetry and the risks of read-ahead or expert-cache experiments. Use as measurement guidance only; its CUDA model/host results are not gfx906 baselines. |
+| [rpcribari/Strata](https://github.com/rpcribari/Strata/tree/rp-graft-0214) | Reproducible ROCm 10.1 / Clang 24 gfx906 build recipe and a separately reported toolchain comparison. Treat its speed figures as workload-specific, not as evidence for a particular compiler flag. |
+| [mixa3607/ML-gfx906](https://github.com/mixa3607/ML-gfx906) and [exabit-io/llama.cpp-gfx906-tuning](https://github.com/exabit-io/llama.cpp-gfx906-tuning/blob/main/reports/2026-11-14-rocm-10.1.md) | ROCm gfx906 build automation and detailed LLVM 23/24 code-generation investigation. The latter traces an LLVM 24 gfx906 register-pressure regression to machine LICM and reports the upstream fix; use this to define a compiler-version A/B, not to assume every ROCm 10.2 package has identical contents. |
+| [hboyd2003/Strata](https://github.com/hboyd2003/Strata/tree/perf/gfx906-pf-rocblas-h16) | Its gfx906 experiment log reports `max-ilp` as harmful on that tested workload (−6.6%). This conflicts with gains reported by other builds only at the workload level; keep the flag opt-in and test it with the exact compiler, model and prompt suite. |
 
 **Active engine context:** the reviewed [mxxm-t/mx-llama.cpp](https://github.com/mxxm-t/mx-llama.cpp) head was
 `557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`. Its feature documentation already describes gfx906 weight repacking,
