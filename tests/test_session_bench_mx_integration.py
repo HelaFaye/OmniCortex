@@ -214,6 +214,47 @@ def test_pinned_mx_cpu_slot_snapshot_survives_process_restart_with_token_parity(
     )
     assert not gpu_errors, "GPU qualification prerequisites missing: " + "; ".join(gpu_errors)
 
+    device_list = ""
+    if EXPECT_GPU:
+        assert report_path is not None
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        assert report_path.parent.is_dir() and os.access(report_path.parent, os.W_OK), (
+            f"GPU qualification report directory is not writable: {report_path.parent}"
+        )
+        assert not report_path.exists() or report_path.is_file(), (
+            f"GPU qualification report path is not a regular file: {report_path}"
+        )
+        listed = subprocess.run(
+            [str(MX_SERVER), "--list-devices"], capture_output=True, text=True, timeout=30
+        )
+        device_list = listed.stdout + listed.stderr
+        assert listed.returncode == 0, f"llama-server --list-devices failed: {device_list[-3000:]}"
+        assert EXPECTED_GPU_DEVICE.casefold() in device_list.casefold(), (
+            f"expected GPU device {EXPECTED_GPU_DEVICE!r} not found in --list-devices:\\n{device_list}"
+        )
+    elif report_path is not None:
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+
+    hf_model = tiny_models.make_tiny_llama(
+        tmp_path / "tiny-model", layers=2, hidden=64, ff=128, seed=17, context_length=2048
+    )
+    gguf = tmp_path / "tiny-session.gguf"
+    converted = subprocess.run(
+        [sys.executable, str(CONVERTER), str(hf_model), "--outfile", str(gguf), "--outtype", "f16"],
+        capture_output=True, text=True, timeout=180,
+    )
+    assert converted.returncode == 0 and gguf.is_file(), (
+        f"mx GGUF conversion failed\\nstdout:\\n{converted.stdout[-5000:]}\\nstderr:\\n{converted.stderr[-5000:]}"
+    )
+
+    control_dir = tmp_path / "uninterrupted"
+    control_summary = _run_benchmark(gguf, control_dir, sliced=False, resume=False)
+    assert control_summary["complete"] is True
+    assert control_summary["requests_completed"] == 8
+    control_requests = _scored_requests(control_dir)
+    assert len(control_requests) == 8
+    control_slots = _assert_stable_distinct_session_slots(control_requests)
+
     resumed_dir = tmp_path / "restarted"
     summary = None
     invocation_count = 0
