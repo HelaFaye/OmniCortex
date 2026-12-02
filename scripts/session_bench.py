@@ -594,8 +594,12 @@ def _preload_accounting(events: list[dict], deduplicated_event_records: int = 0)
         "server_process_start_count": len(preloads),
         "unique_scored_requests": len(successful_requests),
         "deduplicated_event_records": deduplicated_event_records,
-        "unique_server_model_preload_event_ids": len({e.get("event_id") for e in preloads}),
-        "unique_snapshot_restore_event_ids": len({e.get("event_id") for e in restores}),
+        "unique_server_model_preload_event_ids": len({
+            (str(e.get("run_id", "")), e.get("event_id")) for e in preloads
+        }),
+        "unique_snapshot_restore_event_ids": len({
+            (str(e.get("run_id", "")), e.get("event_id")) for e in restores
+        }),
         "note": (
             "Preload time is reported separately and is not counted again in per-request "
             "or per-batch performance metrics."
