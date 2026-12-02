@@ -215,7 +215,7 @@ GPU offload, VRAM headroom or MI50 performance. The latest test job reused a val
 Inspected artifact `session-bench-resume-46979277205-1` (62,728 bytes; SHA-256 `9837f3e45de7198693317b1040b7a24efca44e946f792a06e2b0f347e466d14f`). It contains complete `solo`, `switch`
 and `concurrent` fake-server scenarios. The sliced A/B/A switch comparison passed complete rendered-prompt-hash and token-ID
 parity for all eight requests, with the semantic fixture checks passing. The concurrent fixture pooled **4/4 complete batches**
-and reported 5,162.401 tokens/s from deterministic fake batch spans. This is synthetic report-regression evidence only; it is
+and reported 5,733.397 tokens/s from deterministic fake batch spans. This is synthetic report-regression evidence only; it is
 not real mx CPU or MI50 performance data.
 
 #### Remaining MI50/HIP acceptance gate
