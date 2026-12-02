@@ -186,22 +186,80 @@ An aggregate throughput improvement does not establish that one conversation bec
 
 Each run directory contains:
 
-- \`manifest.json\`: model, workload, binary, host and settings identity hashes;
-- \`events.jsonl\`: append-only request attempts, slot snapshots, restoration events and concurrent-batch events;
-- \`summary.json\`: latest successful request state and derived metrics;
-- \`server.log\`: the local server's combined stdout/stderr.
+- `manifest.json`: model, workload, binary, host and settings identity hashes;
+- `events.jsonl`: append-only request attempts, slot telemetry, exact snapshot references, restore events and concurrent-batch events;
+- `summary.json`: latest successful request state, derived metrics and snapshot save/restore accounting;
+- `slot-snapshots/`: private immutable binary slot snapshots, created only when `--snapshot-resume` is enabled;
+- `server.log`: the local server's combined stdout/stderr.
 
-Run directories are created with restrictive permissions (directory \`0700\`, files \`0600\`). Event records contain
-assistant outputs and machine/build metadata. Keep run directories private; do not commit real conversation
-outputs, private prompts or host logs to the repository.
+Run directories are created with restrictive permissions (directory `0700`, files `0600`). Event records and slot
+snapshots contain private assistant outputs and conversation/KV state. Keep run directories private; do not commit
+real conversation outputs, private prompts, snapshot files or host logs to the repository.
 
-To resume an interrupted run, invoke the same command with the same output directory and \`--resume\`. The
-identity check refuses a changed model, workload, server binary, host or setting. A torn final JSONL record is
-recovered; malformed interior records are rejected. Previously successful turns are not retried. When the
-server process has restarted, the harness reconstructs each session's completed transcript plus its next pending
-user turn into the pinned slot with a zero-token prefill before continuing. **KV memory is not persisted across
-a server-process restart**; it is reconstructed from the logged conversation history and is recorded as a
-separate restore event, not counted as a scored request.
+### Two explicit resume modes
+
+**Transcript replay (legacy fallback).** Run the same command with `--resume` but without `--snapshot-resume`.
+The harness rebuilds the completed transcript and issues a zero-token prefill (`n_predict=0`,
+`cache_prompt=false`) into the pinned slot. This reconstructs KV from conversation history; it does not persist
+or restore the previous engine KV state. The event ledger labels this as `mode=transcript_replay` and
+`degraded=true`. Do not describe this path as exact snapshot resume.
+
+**Exact slot snapshot.** Enable `--snapshot-resume` on the initial run and keep it enabled on every subsequent
+invocation. For a restart, add `--resume` while retaining all other options and the same output directory. The
+identity check refuses a changed model, workload, server binary, host, harness or setting, including snapshot mode.
+
+With this mode enabled, the harness starts the server with `--slot-save-path` pointing at the run's private
+`slot-snapshots/` directory. After each successful pinned session completion it:
+
+1. asks the server to save that exact slot to a unique temporary filename;
+2. verifies the returned slot and filename, positive saved-token and byte counts, save timing, regular file and
+   exact reported file size;
+3. calculates SHA-256, sets the file to mode `0600`, atomically renames it to an immutable `.slot` filename,
+   and syncs the snapshot directory;
+4. appends the successful request event with its snapshot ID, hash, byte/token counts, session/slot/turn and
+   run-identity hash.
+
+The request event is the commit point. An orphan snapshot without a successful request event is never selected
+for resume. On restart, the harness locates the snapshot referenced by the last committed turn, checks the
+session/slot/turn and run identity, validates its basename/path, file size and SHA-256, then calls
+`POST /slots/{slot_id}?action=restore`. It verifies the returned slot, filename, restored token count, byte count
+and restore timing. Missing, corrupt, mismatched or unsupported snapshots fail closed; exact mode never silently
+falls back to transcript replay.
+
+The inspected pinned mx-llama.cpp revision serializes prompt tokens and target KV state and appends supported
+context-checkpoint and speculative/draft state. That is a source-level interface finding, not proof that an
+arbitrary local binary or the MI50 build implements the same behavior. See the source pin and qualification
+boundary below.
+
+`summary.json` currently reports committed snapshot count, bytes and tokens saved, save time, restore
+attempt/success/failure counts, bytes and tokens restored, and restore time. Save/restore timings are retained
+separately from scored inference. Concurrent batch spans use monotonic inference start/end timestamps, so
+snapshot serialization is not added to per-request latency or aggregate decode throughput.
+
+The complete server/model preload ledger, bounded repeated-resume CI controller and pooled/weighted report
+aggregation remain follow-up work. Do not claim that all preload time is accounted for until those pieces are
+implemented. The eventual report must state: **Preload time is reported separately and is not counted again in
+per-request or per-batch performance metrics.**
+
+## Current qualification boundary
+
+The offline fake-server tests now exercise the opt-in slot save/restore contract, per-turn snapshot persistence,
+hash and byte-count validation, exact resume after an interrupted run, corruption rejection, save/restore
+accounting and exclusion of snapshot maintenance from concurrent-batch inference timing. The fake server stores
+synthetic JSON state; it does not serialize real llama.cpp KV, context-checkpoint or draft buffers.
+
+The pinned mx-llama.cpp source API was inspected at
+[`557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`](https://github.com/mxxm-t/mx-llama.cpp/tree/557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08),
+but an integration test against a locally built binary at that exact revision and a manual MI50 restore run remain
+outstanding. The generic llama.cpp integration CI job does not by itself prove the snapshot API or GPU path.
+
+## Engineering follow-up
+
+The next implementation milestone is bounded-slice repeated-resume CI for `solo`, `switch` and `concurrent`,
+followed by the durable server/model preload ledger and idempotent pooled/weighted report accounting. Then run
+the pinned mx CPU integration test and the separate MI50 hardware qualification. See the
+[engineering handoff](SESSION_BENCH_HANDOFF.md) and [Phase 6 roadmap](ROADMAP.md#phase-6-serving) for the
+implementation sequence and acceptance criteria.
 
 ## Current qualification boundary
 
