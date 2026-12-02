@@ -612,6 +612,13 @@ def _preload_accounting(events: list[dict], deduplicated_event_records: int = 0)
     }
 
 
+def _write_summary_files(out: Path, store: "ResultStore", summary: dict) -> None:
+    store.write_summary(summary)
+    summary_md = out / "summary.md"
+    summary_md.write_text(_summary_markdown(summary), encoding="utf-8")
+    os.chmod(summary_md, 0o600)
+
+
 def _summary_markdown(summary: dict) -> str:
     perf = summary.get("performance_accounting") or {}
     preload = summary.get("preload_accounting") or {}
@@ -641,8 +648,9 @@ def _summary_markdown(summary: dict) -> str:
         f"| Server/model preload attempts | {preload.get('server_model_preload_attempts', 0)} |",
         f"| Successful / failed starts | {preload.get('server_model_preload_successes', 0)} / {preload.get('server_model_preload_failures', 0)} |",
         f"| Total server/model preload time | {preload.get('server_model_preload_time_ms', 0)} ms |",
-        f"| Exact snapshot restore attempts | {preload.get('snapshot_restore_attempts', 0)} |",
-        f"| Successful / failed exact restores | {preload.get('snapshot_restore_successes', 0)} / {preload.get('snapshot_restore_failures', 0)} |",
+        f"| Restore attempts (all modes) | {preload.get('snapshot_restore_attempts', 0)} |",
+        f"| Successful / failed restores (all modes) | {preload.get('snapshot_restore_successes', 0)} / {preload.get('snapshot_restore_failures', 0)} |",
+        f"| Exact snapshot restores: attempts / successes / failures | {preload.get('exact_snapshot_restore_attempts', 0)} / {preload.get('exact_snapshot_restore_successes', 0)} / {preload.get('exact_snapshot_restore_failures', 0)} |",
         f"| Restored snapshot bytes / tokens | {preload.get('snapshot_bytes_restored', 0)} / {preload.get('snapshot_tokens_restored', 0)} |",
         f"| Successful restore wall time | {preload.get('snapshot_restore_success_elapsed_time_ms', 0)} ms |",
         f"| Token-weighted restore wall-time mean | {preload.get('weighted_mean_snapshot_restore_elapsed_ms_by_tokens')} ms |",
@@ -1633,8 +1641,9 @@ def _report_markdown(report: dict) -> str:
         f"| Server/model preload attempts | {preload.get('server_model_preload_attempts')} |",
         f"| Successful / failed starts | {preload.get('server_model_preload_successes')} / {preload.get('server_model_preload_failures')} |",
         f"| Total server/model preload time | {preload.get('server_model_preload_time_ms')} ms |",
-        f"| Exact snapshot restore attempts | {preload.get('snapshot_restore_attempts')} |",
-        f"| Successful / failed exact restores | {preload.get('snapshot_restore_successes')} / {preload.get('snapshot_restore_failures')} |",
+        f"| Restore attempts (all modes) | {preload.get('snapshot_restore_attempts')} |",
+        f"| Successful / failed restores (all modes) | {preload.get('snapshot_restore_successes')} / {preload.get('snapshot_restore_failures')} |",
+        f"| Exact snapshot restores: attempts / successes / failures | {preload.get('exact_snapshot_restore_attempts')} / {preload.get('exact_snapshot_restore_successes')} / {preload.get('exact_snapshot_restore_failures')} |",
         f"| Restored bytes / tokens | {preload.get('snapshot_bytes_restored')} / {preload.get('snapshot_tokens_restored')} |",
         f"| Token-weighted mean restore wall time | {preload.get('weighted_mean_snapshot_restore_elapsed_ms_by_tokens')} ms |",
         f"| Unweighted mean restore wall time | {preload.get('unweighted_mean_snapshot_restore_elapsed_ms')} ms |",
@@ -1850,6 +1859,7 @@ def main(argv=None) -> int:
             server.start()
         except Exception as exc:
             preload_completed_unix = time.time()
+            elapsed_ms = round((time.monotonic() - preload_started_mono) * 1000, 3)
             store.append({
                 "type": "preload", "event_id": preload_event_id, "kind": "server_model",
                 "invocation_id": preload_event_id, "identity_sha256": store.manifest["identity_sha256"],
@@ -1857,10 +1867,27 @@ def main(argv=None) -> int:
                 "model_size_bytes": identity["model"]["size_bytes"],
                 "server_sha256": identity["server"]["sha256"], "server_version": server.version,
                 "started_unix": preload_started_unix, "completed_unix": preload_completed_unix,
-                "elapsed_ms": round((time.monotonic() - preload_started_mono) * 1000, 3),
+                "elapsed_ms": elapsed_ms,
                 "t": preload_started_unix, "ok": False, "resumed": bool(args.resume),
                 "error": f"{type(exc).__name__}: {exc}"[:1200],
             })
+            failed_summary = {
+                "protocol": PROTOCOL, "scenario": args.scenario, "slots": args.slots,
+                "run_id": store.run_id, "identity_sha256": store.manifest["identity_sha256"],
+                "requests_completed": 0, "requests_failed": 0, "complete": False,
+                "snapshot_resume_mode": ("exact_snapshot" if args.snapshot_resume else "transcript_replay_fallback"),
+                "preload_start_failed": True,
+                "preload_failure": f"{type(exc).__name__}: {exc}"[:1200],
+                "elapsed_s": round(time.monotonic() - preload_started_mono, 3),
+                "slice": {"max_new_requests": args.max_new_requests,
+                          "newly_completed_requests": 0, "paused": False},
+                "performance_accounting": _inference_accounting([], []),
+                "preload_accounting": _preload_accounting(store.events, deduplicated_event_records=0),
+                "inference_metric_note": (
+                    "No inference was scored because the server/model preload failed."
+                ),
+            }
+            _write_summary_files(out, store, failed_summary)
             raise
         preload_completed_unix = time.time()
         store.append({
@@ -1881,10 +1908,7 @@ def main(argv=None) -> int:
         summary["identity_sha256"] = store.manifest["identity_sha256"]
         summary["server_version"] = server.version
         summary["server_command"] = server._build_command(str(server.port))
-        store.write_summary(summary)
-        summary_md = out / "summary.md"
-        summary_md.write_text(_summary_markdown(summary), encoding="utf-8")
-        os.chmod(summary_md, 0o600)
+        _write_summary_files(out, store, summary)
         print(json.dumps(summary, indent=2))
         if summary["requests_failed"]:
             return 2
