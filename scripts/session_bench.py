@@ -1650,6 +1650,7 @@ def _report_markdown(report: dict) -> str:
         f"| Token-weighted mean restore wall time | {preload.get('weighted_mean_snapshot_restore_elapsed_ms_by_tokens')} ms |",
         f"| Unweighted mean restore wall time | {preload.get('unweighted_mean_snapshot_restore_elapsed_ms')} ms |",
         f"| Resume invocations | {preload.get('resume_invocations')} |",
+        f"| Completed within CI retry budget | {preload.get('complete_within_retry_budget')} |",
         f"| Duplicate event records ignored | {report.get('deduplication', {}).get('duplicate_event_records_ignored')} |",
         "", preload.get("note", ""), "",
     ]
