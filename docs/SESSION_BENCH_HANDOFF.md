@@ -4,6 +4,7 @@
 **Repository:** [HelaFaye/OmniCortex](https://github.com/HelaFaye/OmniCortex)  
 **Working branch:** `feat/session-aware-serving-bench`  
 **Pull request:** [#12 — Add persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12)  
+**Branch head checked before this handoff update:** `c1a4373d5364d79add9db14a9d620ef2ebc54bed`  
 **Roadmap:** [Phase 6: serving](ROADMAP.md#phase-6-serving)
 
 ## Objective
@@ -27,10 +28,13 @@ Do not promote multi-slot serving based on aggregate throughput alone. Session i
 - Snapshot save/restore timings and byte/token counts are retained separately. Concurrent-batch `wall_s` is the envelope of request inference monotonic start/end timestamps, not worker lifetime, so snapshot saves are excluded from inference throughput.
 - `--max-new-requests N` performs a clean pause; the summary records `slice.paused=true` and returns success only for a resumable incomplete run. Concurrent mode pauses after a complete cohort/batch.
 - Each server/model startup has a unique preload event (including failed starts) with model/server hashes, run identity and elapsed time. Each physical restore has a unique timed event with snapshot identity, bytes and tokens. Summary totals keep these events separate from scored inference and state the no-double-counting note.
-- Pooled reporting is implemented in `scripts/session_bench.py`: each run writes `summary.md`, and `report --run ... --out ...` produces `report.json`/`report.md` from one or more ledgers with identical `identity_sha256`. Event deduplication is run-scoped; request attempts retain their attempt number; conflicting duplicate records fail closed.
-- Pooled decode and prompt throughput use summed token counts divided by summed measured inference durations. Request means/medians are recomputed from the raw deduplicated observations. Restore wall-time means are reported both unweighted and weighted by restored token count; the server's engine-reported `restore_ms` is a separate metric.
-- Failed server/model startup now retains its preload event and writes an incomplete summary, making failure overhead available to the report importer.
-- Reporting code and tests were added in commits `f7ad96b`, `f17f606`, `80374cb`, `0f49ed8`, `337fb2d`, and `20ec11b`; guide update: `220e40d`. These commits do not yet have an observed current-head CI result. Do not describe the new reporting code as CI-passed until the PR-head run completes.
+- Pooled reporting is implemented in `scripts/session_bench.py`: each run writes `summary.md`; `report --run ... --out ...` writes `report.json`/`report.md` for one or more ledgers with identical `identity_sha256`. The importer deduplicates by run-scoped event identity, preserves request retry attempts, ignores byte-identical re-imports, and fails closed on conflicting duplicates or mismatched benchmark identities.
+- Pooled per-request decode and prompt rates use summed token counts divided by summed per-request measured durations. In `concurrent` mode these are per-request activity rates, not server aggregate rates; complete-batch aggregate throughput is reported separately from batch tokens and batch wall spans. Request means/medians are recomputed from raw deduplicated observations.
+- Restore accounting reports all restore attempts, exact-snapshot and transcript-replay subsets, saved/restored bytes and tokens, client-observed wall time, engine-reported `restore_ms`, and token-weighted plus unweighted exact-restore means. The human-readable report includes resume count and retry-budget completion when a slice-controller record exists.
+- Failed server/model startup retains its failed preload event and writes an incomplete `summary.json` and `summary.md`, so startup failures remain importable and are not silently lost.
+- The repeated-resume test now runs the actual report importer twice over each fully resumed `solo`, `switch`, and `concurrent` result, checking idempotent deduplication, unique request/preload counts, resume invocation count, retry-budget status and Markdown output. Additional tests cover unequal sample counts, pooled rates, weighted restore time, colliding event labels across independent runs, identity mismatch, conflicting duplicate records, failed startup, and old/mixed/current preload-event formats.
+- Recent implementation commits include script changes `21a0d7cdbf9e01f1a52f80368b675a85699c7443`, `a0ff09597a11ee4b632c7ab34fe92e95905d36a0`, `157ee1243cb03221611c90af71bd0abb0982e12d`, and `702ae63e192332b98f1e43da03887e9334951387`; recent regression tests are `647600561ffdbe25fe7e848bd5141c2aee25ae5a`, `8d061e169524932b54a1b2ec80102a6353e9c813`, `50c9835fb41d29adb3b0d21ecf74d5a78ba1b347`, and `5b6d52bba514db7e74fe0014e2f1e1b9a8274282`. The guide was clarified in `c1a4373d5364d79add9db14a9d620ef2ebc54bed`.
+- No workflow run or commit status is visible for the pooled-reporting commits. The last passing CI remains run [46916344427](https://github.com/HelaFaye/OmniCortex/actions/runs/46916344427), on earlier code head `11332db73e30a511fc4e425e31a5e86e41640fd8`; it does not verify the current report implementation. Do not describe the new implementation as CI-passed until the current PR head has a green run.
 
 ### CI and branch discipline
 
@@ -113,68 +117,67 @@ The hosted fake-server job proves resumability and accounting; it does not quali
 
 ## Workstream 3 — preload ledger and weighted report accounting
 
-**Status: implementation added; current-head CI verification pending.** The raw ledger has unique event IDs for each server/model start and each physical restore. New runs also carry a stable manifest-level \`run_id\`; every appended event records it. The report importer scopes event identity by run so it can distinguish duplicate ingestion from separate physical attempts.
+**Status: implementation added; current-head CI verification pending.** Run manifests now have a stable `run_id`; every appended event carries that ID. Imported physical attempts are counted once per run-scoped event identity, while separate process starts and restores remain separate events.
 
-### Identity and import rules
+### Import and deduplication rules
 
-- Import a run directory containing \`manifest.json\`, \`events.jsonl\` and \`summary.json\`.
-- All input manifests must have the same \`identity_sha256\`. This prevents combining different model, workload, server binary, harness, host or benchmark settings.
-- Deduplicate identical records by \`(run_id, type, event_id, attempt)\` for request attempts and \`(run_id, type, event_id)\` for unique physical preload/restore events.
-- A failed request attempt and a later successful attempt are distinct ledger records; score only the latest attempt for that logical request ID. Preserve failures in the report.
-- A repeated import of the same physical preload event counts once. A second server start or restore is a distinct event even if a local event label or snapshot ID is repeated in another run.
-- Ignore byte-identical duplicate records and count them. If the same run-scoped event identity carries different content, fail closed rather than picking one arbitrarily.
-- Failed server/model starts must have an incomplete \`summary.json\` and \`summary.md\` as well as their failed preload event; otherwise the ledger cannot participate in report aggregation. This failure-summary path is implemented and has a regression test.
+- Import directories containing `manifest.json`, `events.jsonl` and `summary.json`.
+- All manifests in one aggregate report must have the same `identity_sha256`. This prevents pooling different model, workload, server binary, harness, host or settings.
+- Deduplicate request attempts by `(run_id, type, event_id, attempt)`; deduplicate unique physical preload/restore events by `(run_id, type, event_id)`.
+- A failed request attempt and its later retry remain distinct records. The latest attempt determines whether that logical request is scored; failed attempts remain visible in failure accounting.
+- Re-importing the same ledger is idempotent. A second physical start or restore is counted separately even if its local event label collides with an event in another run.
+- Byte-identical duplicate event records are ignored and counted. Conflicting content for the same run-scoped event identity fails closed.
+- Failed server/model starts must remain importable. The harness now writes an incomplete summary and human-readable summary alongside the failed preload event.
 
 ### Metric calculation rules
 
 - Keep scored inference measurements separate from startup and snapshot-restore overhead.
-- Decode throughput is \`sum(generated_tokens) / sum(measured_decode_seconds)\`; prompt throughput is \`sum(newly_processed_prompt_tokens) / sum(measured_prompt_seconds)\`. Do not average per-request TPS or per-slice TPS.
-- Arithmetic request means and medians are calculated from the merged raw observations, with their sample counts. Do not average segment means or medians.
-- Concurrent aggregate throughput is calculated from the sum of complete-batch generated tokens divided by the sum of their measured inference wall spans. Partial/uneven batches are excluded.
-- Report total server/model preload attempts, successes, failures and elapsed time.
-- Report all restore attempts/successes/failures, exact-snapshot counts separately from transcript-replay counts, snapshot bytes/tokens saved/restored, and restore elapsed time.
-- Report the **token-weighted mean** restore elapsed time (\`sum(restore_elapsed_ms * restored_tokens) / sum(restored_tokens)\`) alongside the **unweighted mean**. Also retain the engine-reported \`restore_ms\` separately from client-observed wall elapsed time.
-- Report unique scored requests, duplicate/replayed event records, unique physical preload/restore event counts, resume invocation count and CI retry-budget state when a \`slice-controller.json\` is supplied.
-- Include the exact note: **preload time is reported separately and is not counted again in per-request or per-batch performance metrics**.
-- Do not produce an end-to-end latency or throughput figure by silently adding startup/restore overhead. If one is ever added, define its numerator/denominator and event-inclusion rules explicitly.
+- Pooled per-request decode rate is `sum(generated_tokens) / sum(per_request_decode_seconds)`; pooled per-request prompt rate is `sum(newly_processed_prompt_tokens) / sum(per_request_prompt_seconds)`. Do not average per-request TPS or per-slice TPS.
+- In `concurrent` mode, those pooled rates describe per-request activity, not system aggregate throughput. System aggregate throughput is calculated separately as total generated tokens across complete batches divided by the sum of complete-batch inference wall spans. Partial or uneven batches are excluded.
+- Arithmetic request means and medians are calculated from deduplicated raw observations, with sample counts. Never average segment means or medians.
+- Report server/model preload attempts, successes, failures and total elapsed time separately from inference metrics.
+- Report all restore attempts/successes/failures, and exact-snapshot versus transcript-replay subsets. Include snapshot bytes/tokens saved and restored.
+- Report token-weighted restore elapsed mean (`sum(restore_elapsed_ms * restored_tokens) / sum(restored_tokens)`) alongside the unweighted mean. The elapsed metric is client-observed wall time; engine-reported `restore_ms` is shown separately.
+- Report unique scored requests, duplicate/replayed event records, run-scoped unique physical event counts, resume count and retry-budget state where `slice-controller.json` is available.
+- Include the exact note: **Preload time is reported separately and is not counted again in per-request or per-batch performance metrics.**
+- Do not silently add preload/restore time into inference latency or throughput. If an end-to-end metric is later introduced, define its event inclusion and numerator/denominator explicitly.
 
 ### Output and command
 
-A single run writes \`summary.json\` and \`summary.md\`. An A/B/A comparison adds a separate \`preload_and_resume_accounting\` object for A1, B and A2 in \`comparison.json\`.
+Each run writes `summary.json` and `summary.md`. The A/B/A comparator includes separate preload/resume accounting for A1, candidate B and A2 in `comparison.json`.
 
-Aggregate one or more runs of the same exact benchmark identity:
+Aggregate repeated imports or independent runs of the exact same identity:
 
-\`\`\`bash
-python scripts/session_bench.py report \\
-  --run runs/session/switch-a \\
-  --run runs/session/switch-b \\
-  --out reports/session-switch
-\`\`\`
+```bash
+python scripts/session_bench.py report --run runs/session/switch-a --run runs/session/switch-b --out reports/session-switch
+```
 
-The command writes \`report.json\` and \`report.md\`. The report states completeness, run count, snapshot resume modes, pooled inference metrics, preload/restore overhead and deduplication counts. It does not average already-aggregated summary numbers.
+The command writes `report.json` and `report.md`; it does not average already-aggregated segment summaries. The report states completeness, run count, snapshot-resume modes, pooled inference metrics, preload/restore accounting and deduplication counts.
 
-### Tests and acceptance criteria
+### Deterministic tests and acceptance criteria
 
-The deterministic suite now covers:
-- pooled decode/prompt throughput from token and duration totals;
-- sample-count means across uneven run sizes;
+The focused suite covers:
+- pooled per-request decode/prompt rates from token/time totals, plus pooled concurrent aggregate throughput from complete batch wall spans;
+- arithmetic means and medians from raw observations with uneven sample counts;
 - token-weighted and unweighted snapshot-restore wall-time means;
-- run-scoped duplicate handling when the same ledger is imported more than once;
-- independent physical runs with colliding local event labels remaining distinct;
-- failed conflicting duplicates rejected rather than silently selected;
-- failed server startup remaining importable with a failed preload record;
-- report CLI argument parsing and human-readable report generation.
+- duplicate ledger ingestion without double-counting requests or physical events;
+- independent runs with colliding local event labels remaining separate;
+- mismatched identities and conflicting duplicate events rejected;
+- failed server startup retained as an importable failed preload;
+- legacy, mixed-format and current preload resume counting;
+- repeated report generation after each fully resumed `solo`, `switch` and `concurrent` CI scenario, including retry-budget and Markdown output checks.
 
-Additional percentile metrics beyond the currently emitted mean/median can be added from the same raw observation set; no percentile is derived by averaging prior summaries.
+Only mean and median request latency are currently reported. Additional percentiles must be calculated from the same raw observation set; they must never be derived by averaging prior segment percentiles.
 
-**Current verification boundary:** the latest previously passing CI is [run 46916344427](https://github.com/HelaFaye/OmniCortex/actions/runs/46916344427), on code head \`11332db73e30a511fc4e425e31a5e86e41640fd8\`. That run predates the pooled-reporting commits listed above. No current-head CI result for the report implementation has been observed yet. The exact pinned mx-llama.cpp CPU snapshot integration and manual MI50 hardware run are also still outstanding.
+### Verification boundary and remaining gates
 
-### Remaining acceptance gates and execution sequence
+The latest passing CI remains [run 46916344427](https://github.com/HelaFaye/OmniCortex/actions/runs/46916344427), on code head `11332db73e30a511fc4e425e31a5e86e41640fd8`. It passed pytest (843 passed, 33 skipped, 6 warnings), generic llama.cpp integration, and artifact upload; it predates the pooled-reporting changes. No current-head workflow run or status is visible for the new reporting code, so its tests are **not yet CI-verified**.
 
-1. Obtain a green full pytest run and generic llama.cpp integration on the current PR head; inspect the new test results and uploaded artifacts.
-2. Resolve the root \`AGENTS.md\` add/add conflict without losing either main's shared rules or this branch's focused serving guidance. Keep branch-specific instructions in the narrowest appropriate file.
-3. Build the pinned mx-llama.cpp revision \`557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08\` on CPU and run an actual save/stop/restart/restore cycle. Compare uninterrupted and restored token IDs, restored token counts and session isolation.
-4. Run a separate MI50 hardware save/restart/restore and isolation qualification; record exact server executable SHA/version, model hash, GPU/runtime, command line and output parity.
-5. Only after those gates pass, use repeated target-workload A/B/A measurements to assess multi-slot performance, fairness, memory headroom and whether the configuration should remain opt-in or be promoted.
+The fake server validates the harness state machine and report arithmetic only. It does not prove real llama.cpp KV serialization, context checkpoint or draft-state restore. The pinned mx-llama.cpp source at `557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08` has been inspected, but the following remain mandatory:
+1. Run current PR-head pytest and generic llama.cpp integration; inspect logs and the repeated-resume report artifacts.
+2. Resolve the root `AGENTS.md` add/add conflict without losing main's shared rules or the branch's session-benchmark guidance.
+3. Build the pinned mx revision on CPU and run a real save/stop/restart/restore parity test, including per-session slot identity and restored token counts.
+4. Repeat snapshot restore, session-isolation and output-parity checks on the actual MI50 build; record exact server SHA/version, model hash, GPU/runtime and command.
+5. Only then run repeated target-workload A/B/A performance trials and evaluate fairness, memory headroom and whether multi-slot serving should remain opt-in or be promoted.
 
-PR #12 remains open. Fake-server CI and host-side reporting tests do not establish real KV serialization, MI50 correctness, or production readiness.
+PR #12 remains open. Fake-server CI and host-side report tests do not establish real KV serialization, MI50 correctness or production readiness.
