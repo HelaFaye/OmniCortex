@@ -527,6 +527,9 @@ def _run_sliced_to_completion(model_file, fake_server, workload_file, out, scena
     assert imported["preload_and_resume_accounting"]["server_model_preload_attempts"] == len(preloads)
     assert imported["preload_and_resume_accounting"]["resume_invocations"] == len(invocation_summaries) - 1
     assert imported["preload_and_resume_accounting"]["complete_within_retry_budget"] is True
+    assert "Completed within CI retry budget | True" in (
+        (out / "aggregated-report" / "report.md").read_text()
+    )
     return summary
 
 
