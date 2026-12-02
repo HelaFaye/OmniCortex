@@ -98,18 +98,28 @@ def test_grade():
 
 def test_run_with_and_without_evidence(tmp_path):
     rea, analysis = fake_rea(tmp_path)
+    provenance = tmp_path / "provenance.json"
+    provenance.write_text(json.dumps({
+        "model_revision": "fixture-model-revision",
+        "model_sha256": "a" * 64,
+        "llama_cpp_commit": "b" * 40,
+        "llama_server_sha256": "c" * 64,
+    }))
     srv = HTTPServer(("127.0.0.1", 0), Model)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
         rc = RD.main(["run", "--questions", questions(tmp_path), "--analysis", f"server={analysis}", "--rea", rea,
-                      "--endpoint", f"m=http://127.0.0.1:{srv.server_port}/v1@m", "--out", str(tmp_path / "o"),
-                      "--min-right", "2"])
+                      "--endpoint", f"m=http://127.0.0.1:{srv.server_port}/v1@m", "--provenance", str(provenance),
+                      "--out", str(tmp_path / "o"), "--min-right", "2"])
     finally:
         srv.shutdown()
     assert rc == 0
     rep = json.loads((tmp_path / "o" / "re-describe.json").read_text())
     assert rep["summary"]["evidence"]["right"] == 2 and rep["summary"]["none"]["right"] == 0
     assert rep["summary"]["evidence"]["made_up_files"] == 1          # tunnel-magic.mjs isn't in the build
+    assert rep["provenance"]["model_sha256"] == "a" * 64
+    assert rep["provenance"]["llama_cpp_commit"] == "b" * 40
+    assert "llama_server_sha256" in (tmp_path / "o" / "re-describe.md").read_text()
     assert sum("Evidence from a static analysis" in p for p in Model.prompts) == 2
     md = (tmp_path / "o" / "re-describe.md").read_text()
     assert "| evidence | 2 of 2 |" in md and "| none | 0 of 2 |" in md
