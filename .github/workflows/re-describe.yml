@@ -8,6 +8,8 @@
 # It measures; it doesn't gate. A low score is a result, not a failure: the job fails only when the pipeline does.
 #
 # Trust: the target's build runs here with a read-only token that the build steps never see, on a pinned commit.
+# Each run resolves the model repository revision and llama.cpp release tag, then records the exact commit,
+# model SHA-256, server binary SHA-256, REA version, target commit and runner/runtime details in the artifact.
 name: re-describe
 
 on:
@@ -27,7 +29,7 @@ env:
   TARGET_REPO: niko1221/strata
   TARGET_COMMIT: 8db8753d55850a1e36cf61db19faf8f08fa90f30
   REA_VERSION: 7.0.0
-  MODEL_URL: https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf
+  MODEL_REPO: Qwen/Qwen2.5-1.5B-Instruct-GGUF
   MODEL_FILE: qwen2.5-1.5b-instruct-q4_k_m.gguf
 
 jobs:
@@ -110,15 +112,79 @@ jobs:
           sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake ninja-build
           bash scripts/build_llama_tools.sh --portable --server-activations --ref "${{ steps.ref.outputs.ref }}" --dir ~/llama.cpp
 
+      - name: resolve the model repository revision
+        id: model-ref
+        run: |
+          revision=$(curl -fsSL "https://huggingface.co/api/models/$MODEL_REPO" \
+                     | python3 -c "import json,sys; print(json.load(sys.stdin)['sha'])")
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || { echo "invalid Hugging Face model revision: $revision"; exit 1; }
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          echo "model revision $revision"
+
       - uses: actions/cache@v4
         with:
           path: ~/models
-          key: re-describe-${{ env.MODEL_FILE }}
+          key: re-describe-${{ steps.model-ref.outputs.revision }}-${{ env.MODEL_FILE }}
       - name: the model
+        id: model
+        env:
+          MODEL_REVISION: ${{ steps.model-ref.outputs.revision }}
         run: |
           mkdir -p ~/models
-          [ -s ~/models/$MODEL_FILE ] || curl -fsSL -o ~/models/$MODEL_FILE "$MODEL_URL"
-          ls -la ~/models/$MODEL_FILE
+          model_url="https://huggingface.co/$MODEL_REPO/resolve/$MODEL_REVISION/$MODEL_FILE"
+          [ -s ~/models/$MODEL_FILE ] || curl -fsSL -o ~/models/$MODEL_FILE "$model_url"
+          model_sha256=$(sha256sum ~/models/$MODEL_FILE | awk '{print $1}')
+          echo "sha256=$model_sha256" >> "$GITHUB_OUTPUT"
+          echo "sha256=$model_sha256"
+          ls -lh ~/models/$MODEL_FILE
+
+      - name: capture immutable run provenance
+        id: provenance
+        env:
+          MODEL_REVISION: ${{ steps.model-ref.outputs.revision }}
+          MODEL_SHA256: ${{ steps.model.outputs.sha256 }}
+          LLAMA_REF: ${{ steps.ref.outputs.ref }}
+          TARGET_CREATED: ${{ steps.dates.outputs.created }}
+        run: |
+          target_commit=$(git -C "$RUNNER_TEMP/target" rev-parse HEAD)
+          llama_cpp_commit=$(git -C ~/llama.cpp rev-parse HEAD)
+          llama_server_sha256=$(sha256sum ~/llama.cpp/build/bin/llama-server | awk '{print $1}')
+          llama_server_version=$(~/llama.cpp/build/bin/llama-server --version 2>&1 | head -n 1)
+          rea_package_version=$(node -p "require('$RUNNER_TEMP/rea/node_modules/rea-agents/package.json').version")
+          export TARGET_COMMIT_ACTUAL="$target_commit" LLAMA_CPP_COMMIT="$llama_cpp_commit"
+          export LLAMA_SERVER_SHA256="$llama_server_sha256" LLAMA_SERVER_VERSION="$llama_server_version"
+          export REA_PACKAGE_VERSION="$rea_package_version"
+          mkdir -p runs
+          python3 - <<'PY'
+          import json, os, platform, sys
+          data = {
+              "target_repo": os.environ["TARGET_REPO"],
+              "target_commit": os.environ["TARGET_COMMIT_ACTUAL"],
+              "target_created": os.environ["TARGET_CREATED"],
+              "model_repo": os.environ["MODEL_REPO"],
+              "model_revision": os.environ["MODEL_REVISION"],
+              "model_file": os.environ["MODEL_FILE"],
+              "model_sha256": os.environ["MODEL_SHA256"],
+              "model_released": json.loads(open("qa/re/strata-host.jsonl", encoding="utf-8").readline())["meta"]["model_released"],
+              "llama_cpp_repo": "ggml-org/llama.cpp",
+              "llama_cpp_ref": os.environ["LLAMA_REF"],
+              "llama_cpp_commit": os.environ["LLAMA_CPP_COMMIT"],
+              "llama_server_sha256": os.environ["LLAMA_SERVER_SHA256"],
+              "llama_server_version": os.environ["LLAMA_SERVER_VERSION"],
+              "rea_package": "rea-agents",
+              "rea_version_requested": os.environ["REA_VERSION"],
+              "rea_version_installed": os.environ["REA_PACKAGE_VERSION"],
+              "python": sys.version,
+              "node": os.popen("node --version").read().strip(),
+              "runner_platform": platform.platform(),
+              "runner_machine": platform.machine(),
+              "server_configuration": {"port": 8090, "context": 8192, "threads": os.cpu_count(), "quantization": "Q4_K_M"},
+          }
+          with open("runs/provenance.json", "w", encoding="utf-8") as f:
+              json.dump(data, f, indent=2, sort_keys=True)
+              f.write("\n")
+          print(json.dumps(data, indent=2, sort_keys=True))
+          PY
 
       - name: serve the model
         run: |
@@ -133,7 +199,7 @@ jobs:
           python scripts/re_describe.py run --questions qa/re/strata-host.jsonl \
             --analysis app=runs/rea-app.json --analysis server=runs/rea-server.json --rea "$REA" \
             --endpoint "qwen=http://127.0.0.1:8090/v1@qwen" --target-created "${{ steps.dates.outputs.created }}" \
-            --out runs/re-describe
+            --provenance runs/provenance.json --out runs/re-describe
           cat runs/re-describe/re-describe.md >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
@@ -145,4 +211,5 @@ jobs:
             runs/*.modules.json
             runs/*.err
             runs/llama-server.log
+            runs/provenance.json
           if-no-files-found: warn
