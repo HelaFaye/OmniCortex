@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import platform
 import re
 import subprocess
 import sys
@@ -40,6 +41,15 @@ pytestmark = pytest.mark.skipif(
 
 sys.path.insert(0, str(ROOT / "tests"))
 import tiny_models  # noqa: E402
+
+
+def _optional_command_output(command: list[str]) -> str | None:
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    value = (result.stdout + result.stderr).strip()
+    return value[:2000] if result.returncode == 0 and value else None
 
 
 def _events(run_dir: Path) -> list[dict]:
@@ -226,6 +236,17 @@ def test_pinned_mx_cpu_slot_snapshot_survives_process_restart_with_token_parity(
             "test": "pinned-mx-slot-snapshot-process-restart-token-parity",
             "mx_llama_cpp_commit": revision,
             "llama_server_sha256": hashlib.sha256(MX_SERVER.read_bytes()).hexdigest(),
+            "llama_server_version": _optional_command_output([str(MX_SERVER), "--version"]),
+            "host_platform": platform.platform(),
+            "host_machine": platform.machine(),
+            "hipconfig_version": _optional_command_output(["hipconfig", "--version"]),
+            "hipcc_version": _optional_command_output(["hipcc", "--version"]),
+            "hip_visible_devices": os.environ.get("HIP_VISIBLE_DEVICES") or None,
+            "rocr_visible_devices": os.environ.get("ROCR_VISIBLE_DEVICES") or None,
+            "model_context_length": 2048,
+            "server_context_length": 2048,
+            "server_slot_count": 2,
+            "max_generation_tokens": 8,
             "model_sha256": hashlib.sha256(gguf.read_bytes()).hexdigest(),
             "workload_sha256": hashlib.sha256((ROOT / "qa" / "session_workload.json").read_bytes()).hexdigest(),
             "server_ngl": TEST_NGL,
@@ -240,6 +261,10 @@ def test_pinned_mx_cpu_slot_snapshot_survives_process_restart_with_token_parity(
             "resume_invocations": summary["preload_accounting"]["resume_invocations"],
             "snapshot_restore_successes": summary["preload_accounting"]["snapshot_restore_successes"],
             "snapshot_restore_failures": summary["preload_accounting"]["snapshot_restore_failures"],
+            "snapshot_bytes_saved": summary["preload_accounting"]["snapshot_bytes_saved"],
+            "snapshot_tokens_saved": summary["preload_accounting"]["snapshot_tokens_saved"],
+            "snapshot_bytes_restored": summary["preload_accounting"]["snapshot_bytes_restored"],
+            "snapshot_tokens_restored": summary["preload_accounting"]["snapshot_tokens_restored"],
             "committed_snapshots": len(saved_by_session_turn),
             "token_id_parity_verified": True,
         }

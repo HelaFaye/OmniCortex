@@ -87,11 +87,54 @@ This is a benchmark harness, not a fork modification. It does not prove that the
 or benefits from continuous batching: that still requires running the qualification workload on the target
 binary and hardware.
 
+### Pinned session snapshot qualification (2026-12-02)
+
+The pinned fork's real slot save/restore path has now passed a CPU-backend process-restart integration test in
+[PR #12 CI run 46971564134](https://github.com/HelaFaye/OmniCortex/actions/runs/46971564134).
+Source commit: `557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`.
+The sanitized artifact `mx-session-snapshot-46971564134` records server SHA-256
+`1b88fc7b6d6946e0cc407ebf8a2c28a223895000703c011f4d3b8ae451d45af0`, generated fixture-model SHA-256
+`adf392234e26903221cc0253d7fe83cd06efbc75a903d00fa16cb1916230ff0f`, and workload SHA-256
+`1b17ec20a9bda841aed19b4a14c6aee64e8b0b32ad485a9bf15562a0510724d3`.
+
+The test ran two sessions in separate pinned slots, saved all eight turns, restarted the server between single-request
+slices, restored six previously committed turn snapshots, and compared all eight resumed greedy token streams with
+the uninterrupted control. Result: **8/8 token parity; 8 committed snapshots; 6/6 exact restores; 0 restore failures;
+`amber` remained in slot 0 and `cobalt` in slot 1**. The server was CPU-only (`--ngl 0`); this validates the
+fork's real CPU save/restore API, not HIP or MI50 behavior.
+
+#### MI50/HIP follow-up
+
+The same integration test can be run against a HIP-built server. Build the pinned fork on the MI50 host with the
+host's supported ROCm toolchain, then run the GPU-qualified test. The test requires both a device-list match and
+a positive GPU layer-offload entry in the actual server log.
+
+```bash
+bash scripts/build_llama_tools.sh --backend hip \
+  --repo https://github.com/mxxm-t/mx-llama.cpp \
+  --ref 557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08 \
+  --dir "$HOME/mx-llama.cpp" --portable \
+  --cmake "-DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DAMDGPU_TARGETS=gfx906 -DGGML_HIP_GRAPHS=ON -DGGML_HIP_RCCL=OFF" -j 2
+
+export GGML_ENABLE_CUSTOM_AR=0
+export OC_MX_LLAMA="$HOME/mx-llama.cpp"
+export OC_MX_LLAMA_SERVER="$OC_MX_LLAMA/build/bin/llama-server"
+export OC_MX_TEST_NGL=99
+export OC_MX_EXPECT_GPU=1
+export OC_MX_EXPECT_GPU_DEVICE=MI50
+export OC_MX_QUALIFICATION_REPORT=artifacts/mi50-session-snapshot-result.json
+python -m pytest -q -p no:cacheprovider -rs tests/test_session_bench_mx_integration.py
+```
+
+Do not report MI50 qualification from a CPU build, a successful HIP compile, or `--list-devices` alone. The test must
+confirm actual layer offload, restore correctness, session-slot isolation and token parity on the physical card.
+
 ## What has been checked
 
 | Check | Result |
 |---|---|
 | cett-dump and the server activations patch build into the fork (`cdc81da`, CPU backend) | builds, no errors |
 | `tests/test_llamacpp_integration.py` with the fork's binaries: cett-dump, `--by-weight`, the extraction pipeline and live server activations against PyTorch | 5 passed; the 2 Docker tests were skipped |
+| Pinned mx slot snapshot save/restart/restore (`tests/test_session_bench_mx_integration.py`, source `557a6068`) | CPU backend CI: 8/8 uninterrupted/resumed token parity; 8 snapshots; 6 exact restores; 0 failures; stable two-session slots; GPU offload and MI50 remain unverified |
 | The fork's `llama-server` has `-sm tensor`, `-tps` and `-lm dio` | yes |
-| The HIP build, and anything on an MI50 | not yet: no gfx906 card was available |
+| The HIP build and physical MI50 execution | not yet verified; the CPU snapshot integration passed, but it used `--ngl 0`; run the GPU-qualified command above on gfx906 |

@@ -298,28 +298,76 @@ Deduplication is idempotent and scoped by `(run_id, event_id)`. Before pooling, 
 
 ## Current qualification boundary
 
-The fake-server suite covers exact slot snapshots, corruption rejection, clean pauses, repeated process/server restarts,
-preload identity, request deduplication, concurrent batch boundaries and report aggregation. [CI run 46967121739](https://github.com/HelaFaye/OmniCortex/actions/runs/46967121739)
-passed on PR #12 head `e93483ba7fc56b9aaf83c2b4f9e819c437266a5f`: **852 passed, 34 skipped, 6 warnings**; generic
-llama.cpp integration passed and the synthetic report artifact uploaded. The artifact verifies all three fake-server
-scenarios and their aggregated reports, including pooled concurrent batches, preload/restore deduplication and retry-budget
-completion.
+The fake-server suite covers the benchmark state machine, corruption rejection, clean pauses, repeated restarts,
+preload/event accounting, concurrent batch boundaries and report aggregation. Current-head [CI run 46971564134](https://github.com/HelaFaye/OmniCortex/actions/runs/46971564134)
+passed **866 tests, 34 skipped, 6 warnings**; generic llama.cpp integration passed (**17 passed, 2 skipped**).
+Its synthetic repeated-resume artifact contains completed `solo`, `switch` and `concurrent` reports, an A/B/A
+switch comparison with complete token-ID and rendered-prompt parity across eight requests, and four pooled
+concurrent batches. Those fake-server timings are test-fixture values, not hardware performance claims.
 
-The pinned mx-llama.cpp CPU lane was added to `.github/workflows/tests.yml` and checks out the exact source revision
-`557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`. Its first CI attempt failed while building `llama-server`: the fork's
-CMake configuration attempted to download a latest embedded Llama Chat UI bundle, then rejected that bundle because
-it lacked the legacy `bundle[hash].js` and `bundle[hash].css` names. This happened before the snapshot integration test
-started. The REST API test does not need the UI; the workflow is being corrected to set both
-`LLAMA_BUILD_UI=OFF` and `LLAMA_USE_PREBUILT_UI=OFF`. No pinned mx CPU snapshot parity result is claimed yet.
+### Real pinned mx-llama.cpp CPU snapshot test
 
-The fake server stores synthetic JSON state; it does not serialize real llama.cpp KV, context-checkpoint or draft buffers.
-The pinned mx source API has been inspected, but actual save/restart/restore correctness must still pass on the binary built
-from that exact revision. MI50 hardware restore, cross-session isolation and output parity are a separate required gate.
+The same run built and tested `mxxm-t/mx-llama.cpp` at exact commit
+`557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`. The API-only build disables optional embedded UI creation and
+prebuilt UI retrieval. The integration test generates a tiny offline Llama model with a declared 2,048-token
+context, converts it with that pinned fork's converter, and exercises a two-slot `switch` workload:
+one uninterrupted control and a second run split across fresh server processes with one scored request per
+invocation.
+
+The sanitized artifact `mx-session-snapshot-46971564134` records:
+- exact mx source commit `557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`;
+- `llama-server` SHA-256 `1b88fc7b6d6946e0cc407ebf8a2c28a223895000703c011f4d3b8ae451d45af0`;
+- generated model SHA-256 `adf392234e26903221cc0253d7fe83cd06efbc75a903d00fa16cb1916230ff0f`;
+- workload SHA-256 `1b17ec20a9bda841aed19b4a14c6aee64e8b0b32ad485a9bf15562a0510724d3`;
+- 8/8 uninterrupted/resumed scored requests, eight committed snapshots and seven resume invocations;
+- six successful exact restores, zero restore failures, slot assignment `amber → 0` / `cobalt → 1), and greedy token-ID parity.
+
+This proves that the pinned server's **CPU backend** can save a real slot state, restart in a new server process, restore
+the exact slot state, and continue both sessions with matching greedy output. It also verifies the fork's exact
+slot-save/restore response fields and the snapshot files' byte counts and hashes. The test model is randomly
+initialized and deliberately tiny: this is a state-serialization, slot-affinity and token-parity test, not a
+model-quality or semantic-answer evaluation. The run used `--ngl 0`; it does **not** prove HIP/gfx906 operation,
+GPU layer offload, MI50 behavior, VRAM headroom or performance.
+
+### Remaining MI50/HIP gate
+
+Run the same test on the actual MI50 host with the pinned fork built for gfx906. The test has an explicit GPU mode:
+it requires the named device in `llama-server --list-devices`, requires nonzero GPU layer offload in both server logs,
+and writes HIP/host/server/model/workload provenance into its sanitized report.
+
+Build the exact fork (using the host's supported ROCm/hipcc toolchain):
+
+```bash
+bash scripts/build_llama_tools.sh --backend hip \
+  --repo https://github.com/mxxm-t/mx-llama.cpp \
+  --ref 557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08 \
+  --dir "$HOME/mx-llama.cpp" --portable \
+  --cmake "-DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DAMDGPU_TARGETS=gfx906 -DGGML_HIP_GRAPHS=ON -DGGML_HIP_RCCL=OFF" -j 2
+```
+
+Then run:
+
+```bash
+export GGML_ENABLE_CUSTOM_AR=0
+export OC_MX_LLAMA="$HOME/mx-llama.cpp"
+export OC_MX_LLAMA_SERVER="$OC_MX_LLAMA/build/bin/llama-server"
+export OC_MX_TEST_NGL=99
+export OC_MX_EXPECT_GPU=1
+export OC_MX_EXPECT_GPU_DEVICE=MI50
+export OC_MX_QUALIFICATION_REPORT=artifacts/mi50-session-snapshot-result.json
+python -m pytest -q -p no:cacheprovider -rs tests/test_session_bench_mx_integration.py
+```
+
+A hardware pass requires the resulting JSON to report `gpu_offload_verified: true`, a matching MI50 device,
+eight committed snapshots, six successful restores, zero failures, stable distinct slots and token-ID parity.
+Retain the report and exact ROCm/driver versions with the hardware handoff. A CPU pass, a device-list match alone,
+or a HIP build without actual layer offload is not an MI50 pass.
 
 ## Engineering follow-up
 
-The pooled/weighted report implementation and deterministic tests are now on PR #12, but are not yet covered by
-a verified current-head CI run. The immediate next step is to obtain that CI result and inspect the generated
-reports in the repeated-resume artifact. Then run the pinned mx CPU snapshot save/restart/restore integration
-test and the separate MI50 hardware qualification. See the [engineering handoff](SESSION_BENCH_HANDOFF.md)
-and [Phase 6 roadmap](ROADMAP.md#phase-6-serving) for the acceptance criteria.
+1. Run the pinned mx integration on a real MI50 HIP build using the GPU-mode command above; keep `GGML_ENABLE_CUSTOM_AR=0` for the initial safe qualification.
+2. Inspect the sanitized report and server logs. Require the actual MI50 device and nonzero layer offload, exact snapshot restores, stable session slots and greedy parity.
+3. Run the semantic workload on a suitable instruction-tuned model with `--require-semantic-checks` to complement the tiny-fixture state-serialization test.
+4. Only after hardware correctness passes, run target-workload A/B/A performance trials and assess per-session fairness, memory headroom, startup cost and restore overhead.
+
+See the [engineering handoff](SESSION_BENCH_HANDOFF.md) and [Phase 6 roadmap](ROADMAP.md#phase-6-serving) for the full acceptance criteria.

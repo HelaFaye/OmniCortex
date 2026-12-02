@@ -171,16 +171,71 @@ Only mean and median request latency are currently reported. Additional percenti
 
 ### Verification boundary and remaining gates
 
-The latest passing CI remains [run 46916344427](https://github.com/HelaFaye/OmniCortex/actions/runs/46916344427), on code head `11332db73e30a511fc4e425e31a5e86e41640fd8`. It passed pytest (843 passed, 33 skipped, 6 warnings), generic llama.cpp integration, and artifact upload; it predates the pooled-reporting changes. No current-head workflow run or status is visible for the new reporting code, so its tests are **not yet CI-verified**.
+Current verified source head before this documentation/provenance follow-up:
+`10e6c578a16c369c7d593cd2421a02a4e3632617`.
 
-The fake server validates the harness state machine and report arithmetic only. It does not prove real llama.cpp KV serialization, context checkpoint or draft-state restore. The pinned mx-llama.cpp source at `557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08` has been inspected, but the following remain mandatory:
-1. Run current PR-head pytest and generic llama.cpp integration; inspect logs and the repeated-resume report artifacts.
-2. Resolve the root `AGENTS.md` add/add conflict without losing main's shared rules or the branch's session-benchmark guidance.
-3. Build the pinned mx revision on CPU and run a real save/stop/restart/restore parity test, including per-session slot identity and restored token counts.
-4. Repeat snapshot restore, session-isolation and output-parity checks on the actual MI50 build; record exact server SHA/version, model hash, GPU/runtime and command.
-5. Only then run repeated target-workload A/B/A performance trials and evaluate fairness, memory headroom and whether multi-slot serving should remain opt-in or be promoted.
+The exact-head [CI run 46971564134](https://github.com/HelaFaye/OmniCortex/actions/runs/46971564134) completed successfully:
+- pytest: **866 passed, 34 skipped, 6 warnings**;
+- generic llama.cpp integration: **17 passed, 2 skipped**;
+- pinned mx-llama.cpp CPU snapshot integration: passed, including build, exact revision verification, converter installation, real save/restore and artifact upload.
 
-PR #12 remains open. Fake-server CI and host-side report tests do not establish real KV serialization, MI50 correctness or production readiness.
+#### Real pinned mx CPU result
+
+Source: `mxxm-t/mx-llama.cpp` commit `557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`.
+
+Inspected sanitized artifact `mx-session-snapshot-46971564134` (637 bytes; artifact SHA-256
+`014fecf77258ed0a842d8f7b14b15958fbcb64dbe787e927b9c5f2d3076facef`):
+- `llama-server` SHA-256: `1b88fc7b6d6946e0cc407ebf8a2c28a223895000703c011f4d3b8ae451d45af0`;
+- generated model SHA-256: `adf392234e26903221cc0253d7fe83cd06efbc75a903d00fa16cb1916230ff0f`;
+- workload SHA-256: `1b17ec20a9bda841aed19b4a14c6aee64e8b0b32ad485a9bf15562a0510724d3`;
+- server backend: CPU (`ngl=0`), model/server context 2048, two server slots;
+- uninterrupted and resumed runs: 8/8 scored requests each, greedy token-ID parity passed;
+- eight committed snapshots, seven resume invocations, six successful exact restores, zero restore failures;
+- stable session mapping: `amber → slot 0`, `cobalt → slot 1`;
+- snapshot bytes/tokens saved and restored are recorded in the JSON artifact.
+
+The test fixture is an offline randomly initialized tiny Llama model. This proves the real pinned server's CPU slot-state serialization,
+restart/restore, slot affinity and greedy continuation parity; it does not prove semantic answer quality, HIP/gfx906 operation,
+GPU offload, VRAM headroom or MI50 performance.
+
+#### Synthetic report artifact
+
+[The repeated-resume artifact from the same run](https://github.com/HelaFaye/OmniCortex/actions/runs/46971564134) contains completed
+`solo`, `switch` and `concurrent` fake-server runs and their aggregate reports. Its A/B/A switch comparison passed prompt-hash
+and token-ID parity for all eight requests with semantic fixture checks passing. The concurrent report pooled four complete batches.
+These fixture timings are arithmetic/report regression evidence only, not mx CPU or MI50 performance results.
+
+#### Remaining MI50/HIP acceptance gate
+
+No physical MI50/GFX906 execution is available from the hosted Actions runner. PR #12 must remain open until an engineer runs the same
+test on the actual MI50 host with a HIP-built server. Use the current command in [MX_LLAMA.md](MX_LLAMA.md#mi50hip-follow-up)
+or run:
+
+```bash
+bash scripts/build_llama_tools.sh --backend hip \
+  --repo https://github.com/mxxm-t/mx-llama.cpp \
+  --ref 557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08 \
+  --dir "$HOME/mx-llama.cpp" --portable \
+  --cmake "-DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DAMDGPU_TARGETS=gfx906 -DGGML_HIP_GRAPHS=ON -DGGML_HIP_RCCL=OFF" -j 2
+
+export GGML_ENABLE_CUSTOM_AR=0
+export OC_MX_LLAMA="$HOME/mx-llama.cpp"
+export OC_MX_LLAMA_SERVER="$OC_MX_LLAMA/build/bin/llama-server"
+export OC_MX_TEST_NGL=99
+export OC_MX_EXPECT_GPU=1
+export OC_MX_EXPECT_GPU_DEVICE=MI50
+export OC_MX_QUALIFICATION_REPORT=artifacts/mi50-session-snapshot-result.json
+python -m pytest -q -p no:cacheprovider -rs tests/test_session_bench_mx_integration.py
+```
+
+A valid MI50 pass must include `gpu_offload_verified: true`, a device-list match for MI50, eight snapshots, six successful restores,
+zero restore failures, distinct stable slots, greedy token parity, and exact server/model/workload/HIP provenance. Also run the
+semantic workload with a suitable instruction-tuned model and `--require-semantic-checks`; the tiny random fixture is not a semantic
+quality test. Keep preload/restore overhead separate from inference performance. Only after the hardware gate passes should the
+engineer run target-workload A/B/A performance and memory/fairness qualification.
+
+PR #12 remains open. The CPU acceptance gate is now passed; the MI50/HIP hardware gate is the remaining blocker to claiming
+gfx906 support or promoting multi-slot serving.
 
 ## Repository-wide pull-request review (2026-12-02)
 
