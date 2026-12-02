@@ -26,7 +26,17 @@ except ValueError as exc:
     raise RuntimeError("OC_MX_TEST_NGL must be a non-negative integer") from exc
 if TEST_NGL < 0:
     raise RuntimeError("OC_MX_TEST_NGL must be a non-negative integer")
-EXPECT_GPU = os.environ.get("OC_MX_EXPECT_GPU") == "1"
+def _parse_expect_gpu(value: str | None) -> bool:
+    """Parse the GPU acceptance switch without silently downgrading invalid values."""
+    if value is None:
+        return False
+    normalized = value.strip()
+    if normalized not in {"0", "1"}:
+        raise RuntimeError("OC_MX_EXPECT_GPU must be exactly '0' (optional) or '1' (required GPU gate)")
+    return normalized == "1"
+
+
+EXPECT_GPU = _parse_expect_gpu(os.environ.get("OC_MX_EXPECT_GPU"))
 EXPECTED_GPU_DEVICE = os.environ.get("OC_MX_EXPECT_GPU_DEVICE", "").strip()
 QUALIFICATION_REPORT = os.environ.get("OC_MX_QUALIFICATION_REPORT")
 MX_SERVER = Path(os.environ.get("OC_MX_LLAMA_SERVER", "")).expanduser().resolve() if os.environ.get(
@@ -82,6 +92,20 @@ def _gpu_qualification_errors(
 
 sys.path.insert(0, str(ROOT / "tests"))
 import tiny_models  # noqa: E402
+
+
+def test_gpu_qualification_switch_defaults_to_optional_cpu_mode():
+    assert _parse_expect_gpu(None) is False
+    assert _parse_expect_gpu("0") is False
+    assert _parse_expect_gpu(" 0 ") is False
+
+
+def test_gpu_qualification_switch_requires_exact_boolean_value():
+    assert _parse_expect_gpu("1") is True
+    assert _parse_expect_gpu(" 1 ") is True
+    for invalid in ("", " ", "true", "yes", "on", "2"):
+        with pytest.raises(RuntimeError, match="OC_MX_EXPECT_GPU must be exactly"):
+            _parse_expect_gpu(invalid)
 
 
 def test_gpu_qualification_is_not_skipped_when_build_configuration_is_missing():
