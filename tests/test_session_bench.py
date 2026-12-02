@@ -527,7 +527,24 @@ def _run_sliced_to_completion(model_file, fake_server, workload_file, out, scena
     assert imported["deduplication"]["duplicate_event_records_ignored"] == len(events)
     assert imported["preload_and_resume_accounting"]["server_model_preload_attempts"] == len(preloads)
     assert imported["preload_and_resume_accounting"]["resume_invocations"] == len(invocation_summaries) - 1
-    assert imported["preload_and_resume_accounting"]["complete_within_retry_budget"] is True
+    accounting = imported["preload_and_resume_accounting"]
+    assert accounting["complete_within_retry_budget"] is True
+    assert accounting["duplicate_preload_event_ids"] == len(preloads)
+    assert accounting["duplicate_snapshot_restore_event_ids"] == len(restores)
+
+    batch_events = [e for e in events if e.get("type") == "batch" and e.get("ok")]
+    pooled_batches = imported["performance_accounting"]["concurrent_batches"]
+    expected_tokens = sum(int(e.get("generated_tokens") or 0) for e in batch_events)
+    expected_wall_s = sum(float(e.get("wall_s") or 0) for e in batch_events)
+    assert pooled_batches["complete_batch_count"] == len(batch_events)
+    assert pooled_batches["generated_tokens"] == expected_tokens
+    assert pooled_batches["aggregate_inference_wall_time_s"] == pytest.approx(expected_wall_s)
+    expected_rate = expected_tokens / expected_wall_s if expected_wall_s else None
+    if expected_rate is None:
+        assert pooled_batches["pooled_aggregate_tokens_per_second"] is None
+    else:
+        assert pooled_batches["pooled_aggregate_tokens_per_second"] == pytest.approx(expected_rate, rel=1e-3)
+
     report_md = (out / "aggregated-report" / "report.md").read_text()
     assert "Completed within CI retry budget | True" in report_md
     assert "Pooled decode and prompt rates use summed per-request durations" in report_md
@@ -679,6 +696,18 @@ def test_report_deduplicates_reimported_ledgers_but_scopes_request_ids_by_run(tm
     assert preload["snapshot_tokens_restored"] == 18
     assert preload["duplicate_preload_event_ids"] == 1
     assert preload["duplicate_snapshot_restore_event_ids"] == 1
+
+
+def test_failed_request_reimport_does_not_count_as_a_duplicate_scored_request(tmp_path):
+    run = _write_aggregate_run(tmp_path / "failed-only", "failed-only", [
+        {"type": "request", "event_id": "request:amber:0", "attempt": 1, "kind": "session",
+         "ok": False, "error": "failed before scoring"},
+    ])
+    report = bench.aggregate_runs([str(run), str(run)], str(tmp_path / "failed-only-report"))
+    assert report["request_accounting"]["unique_scored_requests"] == 0
+    assert report["request_accounting"]["unique_request_attempt_failures"] == 1
+    assert report["request_accounting"]["duplicate_scored_request_ids"] == 0
+    assert report["deduplication"]["duplicate_event_records_ignored"] == 1
 
 
 def test_report_rejects_conflicting_duplicate_event_ids(tmp_path):
