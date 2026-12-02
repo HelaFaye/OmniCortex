@@ -20,6 +20,7 @@ import argparse
 import concurrent.futures
 import hashlib
 import json
+import math
 import os
 import platform
 import re
@@ -405,6 +406,242 @@ class ServerProcess:
             self.log_handle.close()
 
 
+
+def _metric_number(event: dict, field: str) -> float | None:
+    value = event.get(field)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    result = float(value)
+    return result if math.isfinite(result) else None
+
+
+def _mean(values: list[float]) -> float | None:
+    return round(sum(values) / len(values), 3) if values else None
+
+
+def _request_tokens(event: dict) -> int:
+    value = event.get("predicted_n")
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    token_ids = event.get("token_ids")
+    return len(token_ids) if isinstance(token_ids, list) else 0
+
+
+def _latest_request_events(events: list[dict]) -> list[dict]:
+    latest: dict[tuple[str, str], dict] = {}
+    for event in events:
+        if event.get("type") != "request" or not isinstance(event.get("event_id"), str):
+            continue
+        key = (str(event.get("run_id", "")), event["event_id"])
+        prior = latest.get(key)
+        attempt = event.get("attempt", 0)
+        prior_attempt = prior.get("attempt", 0) if prior else -1
+        if prior is None or (isinstance(attempt, int) and attempt >= prior_attempt):
+            latest[key] = event
+    return list(latest.values())
+
+
+def _inference_accounting(session_requests: list[dict], batches: list[dict]) -> dict:
+    """Pool measured numerators/denominators and calculate means from raw request observations."""
+    ttft = [v for e in session_requests if (v := _metric_number(e, "ttft_ms")) is not None and v >= 0]
+    prompt_ms = [v for e in session_requests if (v := _metric_number(e, "prompt_ms")) is not None and v >= 0]
+    decode_ms = [v for e in session_requests if (v := _metric_number(e, "predicted_ms")) is not None and v >= 0]
+
+    decode_rows = []
+    for event in session_requests:
+        tokens = _request_tokens(event)
+        duration = _metric_number(event, "predicted_ms")
+        if tokens >= 0 and duration is not None and duration > 0:
+            decode_rows.append((tokens, duration))
+    prompt_rows = []
+    for event in session_requests:
+        tokens = event.get("prompt_n")
+        duration = _metric_number(event, "prompt_ms")
+        if isinstance(tokens, int) and not isinstance(tokens, bool) and tokens >= 0 and duration is not None and duration > 0:
+            prompt_rows.append((tokens, duration))
+
+    measured_decode_tokens = sum(tokens for tokens, _ in decode_rows)
+    decode_time_ms = sum(duration for _, duration in decode_rows)
+    measured_prompt_tokens = sum(tokens for tokens, _ in prompt_rows)
+    prompt_time_ms = sum(duration for _, duration in prompt_rows)
+
+    batch_rows = []
+    for event in batches:
+        tokens = event.get("generated_tokens")
+        wall_s = _metric_number(event, "wall_s")
+        if isinstance(tokens, int) and not isinstance(tokens, bool) and tokens >= 0 and wall_s is not None and wall_s > 0:
+            batch_rows.append((tokens, wall_s))
+    batch_tokens = sum(tokens for tokens, _ in batch_rows)
+    batch_wall_s = sum(seconds for _, seconds in batch_rows)
+
+    return {
+        "sample_count": len(session_requests),
+        "generated_tokens": sum(_request_tokens(e) for e in session_requests),
+        "decode_rate": {
+            "measured_sample_count": len(decode_rows),
+            "generated_tokens_with_timing": measured_decode_tokens,
+            "inference_decode_time_ms": round(decode_time_ms, 3),
+            "pooled_tokens_per_second": round(measured_decode_tokens / (decode_time_ms / 1000), 3)
+                if decode_time_ms > 0 else None,
+        },
+        "prompt_rate": {
+            "measured_sample_count": len(prompt_rows),
+            "newly_processed_prompt_tokens": measured_prompt_tokens,
+            "prompt_processing_time_ms": round(prompt_time_ms, 3),
+            "pooled_tokens_per_second": round(measured_prompt_tokens / (prompt_time_ms / 1000), 3)
+                if prompt_time_ms > 0 else None,
+        },
+        "request_timing_means": {
+            "ttft_sample_count": len(ttft),
+            "mean_ttft_ms": _mean(ttft),
+            "median_ttft_ms": round(median(ttft), 3) if ttft else None,
+            "prompt_processing_sample_count": len(prompt_ms),
+            "mean_prompt_processing_ms": _mean(prompt_ms),
+            "decode_sample_count": len(decode_ms),
+            "mean_decode_ms": _mean(decode_ms),
+            "note": "Arithmetic means and medians are recomputed from deduplicated request observations, not averaged from segment summaries.",
+        },
+        "concurrent_batches": {
+            "complete_batch_count": len(batch_rows),
+            "generated_tokens": batch_tokens,
+            "aggregate_inference_wall_time_s": round(batch_wall_s, 6),
+            "pooled_aggregate_tokens_per_second": round(batch_tokens / batch_wall_s, 3)
+                if batch_wall_s > 0 else None,
+        },
+    }
+
+
+def _preload_accounting(events: list[dict], deduplicated_event_records: int = 0) -> dict:
+    """Summarize physical process preloads and restores separately from scored inference."""
+    preloads = [e for e in events if e.get("type") == "preload" and e.get("kind") == "server_model"]
+    restores = [e for e in events if e.get("type") == "restore"]
+    exact = [e for e in restores if e.get("mode") == "exact_snapshot"]
+    replay = [e for e in restores if e.get("mode") == "transcript_replay"]
+    exact_ok = [e for e in exact if e.get("ok")]
+    preload_elapsed = [v for e in preloads if (v := _metric_number(e, "elapsed_ms")) is not None and v >= 0]
+    preload_ok_elapsed = [v for e in preloads if e.get("ok")
+                          and (v := _metric_number(e, "elapsed_ms")) is not None and v >= 0]
+    restore_elapsed = [v for e in exact_ok if (v := _metric_number(e, "elapsed_ms")) is not None and v >= 0]
+    engine_restore_ms = [v for e in exact_ok if (v := _metric_number(e, "restore_ms")) is not None and v >= 0]
+    weighted_elapsed = [
+        (elapsed, int(tokens))
+        for e in exact_ok
+        if (elapsed := _metric_number(e, "elapsed_ms")) is not None and elapsed >= 0
+        and isinstance((tokens := e.get("restored_tokens")), int) and not isinstance(tokens, bool) and tokens > 0
+    ]
+    weighted_engine = [
+        (duration, int(tokens))
+        for e in exact_ok
+        if (duration := _metric_number(e, "restore_ms")) is not None and duration >= 0
+        and isinstance((tokens := e.get("restored_tokens")), int) and not isinstance(tokens, bool) and tokens > 0
+    ]
+    snapshots = [e for e in _latest_request_events(events) if e.get("ok") and e.get("kind") != "auxiliary"
+                 and isinstance(e.get("snapshot"), dict)]
+    saved_bytes = sum(int(e["snapshot"].get("bytes") or 0) for e in snapshots)
+    saved_tokens = sum(int(e["snapshot"].get("tokens") or 0) for e in snapshots)
+
+    preload_by_run: dict[str, list[dict]] = {}
+    for event in preloads:
+        preload_by_run.setdefault(str(event.get("run_id", "")), []).append(event)
+    resume_invocations = 0
+    for rows in preload_by_run.values():
+        flagged = [e for e in rows if isinstance(e.get("resumed"), bool)]
+        if flagged:
+            resume_invocations += sum(1 for e in flagged if e["resumed"])
+        else:
+            resume_invocations += max(0, len(rows) - 1)
+
+    successful_requests = [e for e in _latest_request_events(events)
+                           if e.get("ok") and e.get("kind") != "auxiliary"]
+    weighted_elapsed_sum = sum(duration * weight for duration, weight in weighted_elapsed)
+    weighted_elapsed_tokens = sum(weight for _, weight in weighted_elapsed)
+    weighted_engine_sum = sum(duration * weight for duration, weight in weighted_engine)
+    weighted_engine_tokens = sum(weight for _, weight in weighted_engine)
+
+    return {
+        "server_model_preload_attempts": len(preloads),
+        "server_model_preload_successes": sum(1 for e in preloads if e.get("ok")),
+        "server_model_preload_failures": sum(1 for e in preloads if not e.get("ok")),
+        "server_model_preload_time_ms": round(sum(preload_elapsed), 3),
+        "server_model_preload_success_time_ms": round(sum(preload_ok_elapsed), 3),
+        "snapshot_restore_attempts": len(exact),
+        "snapshot_restore_successes": len(exact_ok),
+        "snapshot_restore_failures": sum(1 for e in exact if not e.get("ok")),
+        "transcript_replay_restore_attempts": len(replay),
+        "transcript_replay_restore_successes": sum(1 for e in replay if e.get("ok")),
+        "transcript_replay_restore_failures": sum(1 for e in replay if not e.get("ok")),
+        "snapshot_bytes_saved": saved_bytes,
+        "snapshot_tokens_saved": saved_tokens,
+        "snapshot_bytes_restored": sum(int(e.get("snapshot_bytes") or 0) for e in exact_ok),
+        "snapshot_tokens_restored": sum(int(e.get("restored_tokens") or 0) for e in exact_ok),
+        "snapshot_restore_elapsed_time_ms": round(sum(
+            v for e in exact if (v := _metric_number(e, "elapsed_ms")) is not None and v >= 0), 3),
+        "snapshot_restore_success_elapsed_time_ms": round(sum(restore_elapsed), 3),
+        "snapshot_restore_engine_reported_time_ms": round(sum(engine_restore_ms), 3),
+        "weighted_mean_snapshot_restore_elapsed_ms_by_tokens": round(
+            weighted_elapsed_sum / weighted_elapsed_tokens, 3) if weighted_elapsed_tokens else None,
+        "unweighted_mean_snapshot_restore_elapsed_ms": _mean(restore_elapsed),
+        "snapshot_restore_elapsed_sample_count": len(restore_elapsed),
+        "weighted_mean_engine_restore_ms_by_tokens": round(
+            weighted_engine_sum / weighted_engine_tokens, 3) if weighted_engine_tokens else None,
+        "unweighted_mean_engine_restore_ms": _mean(engine_restore_ms),
+        "resume_invocations": resume_invocations,
+        "server_process_start_count": len(preloads),
+        "unique_scored_requests": len(successful_requests),
+        "deduplicated_event_records": deduplicated_event_records,
+        "unique_server_model_preload_event_ids": len({e.get("event_id") for e in preloads}),
+        "unique_snapshot_restore_event_ids": len({e.get("event_id") for e in restores}),
+        "note": (
+            "Server/model preload and snapshot-restore overhead are reported separately and are not counted "
+            "again in per-request or per-batch inference performance metrics. The weighted restore mean uses "
+            "restored token counts as weights; the unweighted mean gives each successful exact restore one vote. "
+            "Elapsed restore time is client-observed wall time; engine-reported restore_ms is shown separately."
+        ),
+    }
+
+
+def _summary_markdown(summary: dict) -> str:
+    perf = summary.get("performance_accounting") or {}
+    preload = summary.get("preload_accounting") or {}
+    decode = perf.get("decode_rate") or {}
+    prompt = perf.get("prompt_rate") or {}
+    timing = perf.get("request_timing_means") or {}
+    batches = perf.get("concurrent_batches") or {}
+    lines = [
+        "# Session benchmark summary", "",
+        f"- **Status:** {'complete' if summary.get('complete') else 'incomplete/resumable' if (summary.get('slice') or {}).get('paused') else 'incomplete/failed'}",
+        f"- **Scenario:** {summary.get('scenario')} ({summary.get('slots')} slots)",
+        f"- **Unique scored requests:** {summary.get('requests_completed', 0)}",
+        f"- **Snapshot mode:** {summary.get('snapshot_resume_mode')}",
+        "", "## Pooled inference metrics", "",
+        "| Metric | Value |", "|---|---:|",
+        f"| Generated tokens | {perf.get('generated_tokens', 0)} |",
+        f"| Pooled decode throughput | {decode.get('pooled_tokens_per_second')} tokens/s |",
+        f"| Decode time | {decode.get('inference_decode_time_ms')} ms |",
+        f"| Pooled prompt throughput | {prompt.get('pooled_tokens_per_second')} tokens/s |",
+        f"| Mean TTFT | {timing.get('mean_ttft_ms')} ms ({timing.get('ttft_sample_count', 0)} samples) |",
+        f"| Mean prompt processing | {timing.get('mean_prompt_processing_ms')} ms |",
+        f"| Mean decode duration | {timing.get('mean_decode_ms')} ms |",
+        f"| Complete concurrent batches | {batches.get('complete_batch_count', 0)} |",
+        f"| Pooled concurrent aggregate throughput | {batches.get('pooled_aggregate_tokens_per_second')} tokens/s |",
+        "", "## Preload and resume accounting", "",
+        "| Metric | Value |", "|---|---:|",
+        f"| Server/model preload attempts | {preload.get('server_model_preload_attempts', 0)} |",
+        f"| Successful / failed starts | {preload.get('server_model_preload_successes', 0)} / {preload.get('server_model_preload_failures', 0)} |",
+        f"| Total server/model preload time | {preload.get('server_model_preload_time_ms', 0)} ms |",
+        f"| Exact snapshot restore attempts | {preload.get('snapshot_restore_attempts', 0)} |",
+        f"| Successful / failed exact restores | {preload.get('snapshot_restore_successes', 0)} / {preload.get('snapshot_restore_failures', 0)} |",
+        f"| Restored snapshot bytes / tokens | {preload.get('snapshot_bytes_restored', 0)} / {preload.get('snapshot_tokens_restored', 0)} |",
+        f"| Successful restore wall time | {preload.get('snapshot_restore_success_elapsed_time_ms', 0)} ms |",
+        f"| Token-weighted restore wall-time mean | {preload.get('weighted_mean_snapshot_restore_elapsed_ms_by_tokens')} ms |",
+        f"| Unweighted restore wall-time mean | {preload.get('unweighted_mean_snapshot_restore_elapsed_ms')} ms |",
+        f"| Resumed invocations | {preload.get('resume_invocations', 0)} |",
+        f"| Deduplicated event records | {preload.get('deduplicated_event_records', 0)} |",
+        "", preload.get("note", ""), "",
+    ]
+    return "\n".join(lines)
+
+
 class ResultStore:
     def __init__(self, out: Path, identity: dict, resume: bool):
         self.out = out.expanduser().resolve()
@@ -424,9 +661,15 @@ class ResultStore:
         else:
             if resume:
                 raise BenchError(f"cannot resume: no manifest exists in {self.out}")
-            self.manifest = {"protocol": PROTOCOL, "identity": identity, "identity_sha256": identity_hash,
+            self.manifest = {"protocol": PROTOCOL, "run_id": sha256_bytes(
+                                 f"{os.getpid()}:{time.time_ns()}".encode("utf-8")),
+                             "identity": identity, "identity_sha256": identity_hash,
                              "created_unix": time.time()}
             self._write_json(self.manifest_path, self.manifest)
+        self.run_id = self.manifest.get("run_id") or sha256_bytes(canonical_json({
+            "identity_sha256": self.manifest.get("identity_sha256"),
+            "created_unix": self.manifest.get("created_unix"),
+        }))
         self.events: list[dict] = []
         self.latest: dict[str, dict] = {}
         successful_requests: set[str] = set()
@@ -482,6 +725,7 @@ class ResultStore:
 
     def append(self, event: dict) -> None:
         with self.lock:
+            event.setdefault("run_id", self.run_id)
             if event.get("type") == "request" and self.success(event.get("event_id", "")):
                 raise BenchError(f"refusing to append another attempt after successful request {event['event_id']!r}")
             prior = [e for e in self.events if e.get("event_id") == event.get("event_id")]
@@ -1024,6 +1268,8 @@ class SessionRunner:
             "slot_prompt_processed_high_water": self._slot_metric_high_water("n_prompt_tokens_processed"),
             "slot_prompt_cache_high_water": self._slot_metric_high_water("n_prompt_tokens_cache"),
             "snapshot_resume_mode": ("exact_snapshot" if self.args.snapshot_resume else "transcript_replay_fallback"),
+            "run_id": self.store.run_id,
+            "performance_accounting": _inference_accounting(session_requests, batches),
             "slot_snapshot_accounting": {
                 "committed_snapshots": sum(1 for e in session_requests if isinstance(e.get("snapshot"), dict)),
                 "bytes_written": sum(int(e["snapshot"].get("bytes") or 0) for e in session_requests
@@ -1052,23 +1298,8 @@ class SessionRunner:
                 "newly_completed_requests": self.newly_completed_requests,
                 "paused": bool(self.slice_paused and not complete),
             },
-            "preload_accounting": {
-                "server_model_preload_attempts": len(preload_events),
-                "server_model_preload_successes": sum(1 for e in preload_events if e.get("ok")),
-                "server_model_preload_failures": sum(1 for e in preload_events if not e.get("ok")),
-                "server_model_preload_time_ms": round(
-                    sum(float(e.get("elapsed_ms") or 0) for e in preload_events), 3),
-                "snapshot_restore_attempts": len(restore_events),
-                "snapshot_restore_successes": sum(1 for e in restore_events if e.get("ok")),
-                "snapshot_restore_failures": sum(1 for e in restore_events if not e.get("ok")),
-                "snapshot_restore_time_ms": round(
-                    sum(float(e.get("elapsed_ms") or 0) for e in restore_events), 3),
-                "unique_scored_requests": len(session_requests),
-                "note": (
-                    "Preload time is reported separately and is not counted again in per-request "
-                    "or per-batch performance metrics."
-                ),
-            },
+            "preload_accounting": _preload_accounting(
+                self.store.events, deduplicated_event_records=0),
             "inference_metric_note": (
                 "Snapshot save/restore maintenance is excluded from request timing and concurrent-batch throughput."
             ),
@@ -1081,7 +1312,13 @@ def parse_args(argv=None) -> argparse.Namespace:
     if argv is None:
         argv = sys.argv[1:]
     argv = list(argv)
-    command = argv.pop(0) if argv and argv[0] in ("run", "compare") else "run"
+    command = argv.pop(0) if argv and argv[0] in ("run", "compare", "report") else "run"
+    if command == "report":
+        parser = argparse.ArgumentParser(description="Pool and deduplicate imported session benchmark ledgers")
+        parser.add_argument("--run", action="append", required=True, dest="run_dirs",
+                            help="run directory containing manifest.json, events.jsonl and summary.json (repeatable)")
+        parser.add_argument("--out", required=True, help="directory for report.json and report.md")
+        return argparse.Namespace(command="report", **vars(parser.parse_args(argv)))
     if command == "compare":
         parser = argparse.ArgumentParser(description="Compare a solo A/B/A series with a two-slot session run")
         parser.add_argument("--a1", required=True, help="first solo reference run (scenario=solo, slots=1)")
@@ -1190,7 +1427,17 @@ def estimate_slot_kv_capacity(model: Path, slot_context_capacity: dict, cache_ty
     return result
 
 
-def _load_run(directory: str) -> tuple[dict, dict, dict[str, dict]]:
+
+def _manifest_run_id(manifest: dict) -> str:
+    if isinstance(manifest.get("run_id"), str) and manifest["run_id"]:
+        return manifest["run_id"]
+    return sha256_bytes(canonical_json({
+        "identity_sha256": manifest.get("identity_sha256"),
+        "created_unix": manifest.get("created_unix"),
+    }))
+
+
+def _load_ledger(directory: str) -> tuple[dict, dict, list[dict], Path, dict | None]:
     root = Path(directory).expanduser().resolve()
     manifest = read_json(root / "manifest.json")
     summary = read_json(root / "summary.json")
@@ -1201,13 +1448,209 @@ def _load_run(directory: str) -> tuple[dict, dict, dict[str, dict]]:
         lines = events_path.read_text(encoding="utf-8").splitlines()
     except OSError as exc:
         raise BenchError(f"cannot read {events_path}: {exc}") from exc
-    requests: dict[str, dict] = {}
+    events = []
     for number, line in enumerate(lines, 1):
         try:
             event = json.loads(line)
         except json.JSONDecodeError as exc:
             raise BenchError(f"malformed {events_path} line {number}") from exc
-        if isinstance(event, dict) and event.get("type") == "request":
+        if not isinstance(event, dict) or not isinstance(event.get("event_id"), str) or not event["event_id"]:
+            raise BenchError(f"invalid event record in {events_path} line {number}")
+        events.append(event)
+    controller = None
+    controller_path = root / "slice-controller.json"
+    if controller_path.is_file():
+        try:
+            controller = read_json(controller_path)
+        except BenchError:
+            controller = None
+    return manifest, summary, events, root, controller
+
+
+def _aggregate_ledgers(ledgers: list[tuple[dict, dict, list[dict], Path, dict | None]]) -> dict:
+    if not ledgers:
+        raise BenchError("report requires at least one run ledger")
+    identity_sha = ledgers[0][0].get("identity_sha256")
+    if not identity_sha or any(item[0].get("identity_sha256") != identity_sha for item in ledgers):
+        raise BenchError("cannot pool ledgers with different benchmark identities; aggregate one configuration at a time")
+
+    unique_events: dict[tuple, dict] = {}
+    duplicate_records = 0
+    duplicate_request_keys: set[tuple[str, str]] = set()
+    duplicate_preload_ids: set[tuple[str, str]] = set()
+    duplicate_restore_ids: set[tuple[str, str]] = set()
+    run_info: dict[str, dict] = {}
+    for manifest, summary, rows, root, controller in ledgers:
+        run_id = _manifest_run_id(manifest)
+        prior_run = run_info.get(run_id)
+        if prior_run and prior_run["identity_sha256"] != identity_sha:
+            raise BenchError(f"run ID {run_id} was reused with a different identity")
+        if prior_run is None:
+            run_info[run_id] = {
+                "identity_sha256": identity_sha,
+                "summary": summary,
+                "root": root,
+                "controller": controller,
+                "manifest": manifest,
+            }
+        else:
+            prior_summary = prior_run["summary"]
+            if (bool(summary.get("complete")) and not bool(prior_summary.get("complete"))) or (
+                int(summary.get("requests_completed") or 0) > int(prior_summary.get("requests_completed") or 0)
+            ):
+                prior_run["summary"] = summary
+                prior_run["root"] = root
+                prior_run["controller"] = controller
+        for raw in rows:
+            event = dict(raw)
+            if event.get("run_id") not in (None, run_id):
+                raise BenchError(f"event {event['event_id']!r} carries a run ID that disagrees with its manifest")
+            event["run_id"] = run_id
+            event_type = event.get("type", "unknown")
+            event_id = event["event_id"]
+            if event_type == "request":
+                attempt = event.get("attempt", 1)
+                key = (run_id, event_type, event_id, attempt)
+            elif event_type in ("preload", "restore"):
+                key = (run_id, event_type, event_id)
+            else:
+                key = (run_id, event_type, event_id, event.get("attempt", 1))
+            prior = unique_events.get(key)
+            if prior is not None:
+                if canonical_json(prior) != canonical_json(event):
+                    raise BenchError(
+                        f"conflicting duplicate event {event_type}:{event_id} in imported ledgers"
+                    )
+                duplicate_records += 1
+                if event_type == "request":
+                    duplicate_request_keys.add((run_id, event_id))
+                elif event_type == "preload":
+                    duplicate_preload_ids.add((run_id, event_id))
+                elif event_type == "restore":
+                    duplicate_restore_ids.add((run_id, event_id))
+                continue
+            unique_events[key] = event
+
+    events = list(unique_events.values())
+    latest = _latest_request_events(events)
+    scored = [e for e in latest if e.get("ok") and e.get("kind") != "auxiliary"]
+    auxiliary = [e for e in latest if e.get("ok") and e.get("kind") == "auxiliary"]
+    failed_attempts = [e for e in events if e.get("type") == "request" and not e.get("ok")]
+    batches = [e for e in events if e.get("type") == "batch" and e.get("ok")]
+    inference = _inference_accounting(scored, batches)
+    preload = _preload_accounting(events, deduplicated_event_records=duplicate_records)
+    complete = all(bool(info["summary"].get("complete")) for info in run_info.values())
+    controllers = [info["controller"] for info in run_info.values() if info.get("controller")]
+    retry_budget = None
+    if controllers:
+        retry_budget = {
+            "controller_count": len(controllers),
+            "all_controllers_complete": all(bool(item.get("complete")) for item in controllers),
+            "within_retry_budget": all(
+                isinstance(item.get("max_attempts"), int)
+                and len(item.get("invocations", [])) <= item.get("max_attempts")
+                for item in controllers
+            ),
+            "max_attempts": [item.get("max_attempts") for item in controllers],
+        }
+    first_summary = ledgers[0][1]
+    return {
+        "schema": "omnicortex-session-bench-report/1",
+        "identity_sha256": identity_sha,
+        "scenario": first_summary.get("scenario"),
+        "slots": first_summary.get("slots"),
+        "run_count": len(run_info),
+        "complete": complete,
+        "snapshot_resume_modes": sorted({
+            str(info["summary"].get("snapshot_resume_mode", "unknown")) for info in run_info.values()
+        }),
+        "request_accounting": {
+            "unique_scored_requests": len(scored),
+            "unique_auxiliary_requests": len(auxiliary),
+            "unique_request_attempt_failures": len(failed_attempts),
+            "duplicate_scored_request_ids": len(duplicate_request_keys),
+        },
+        "performance_accounting": inference,
+        "preload_and_resume_accounting": {
+            **preload,
+            "duplicate_preload_event_ids": len(duplicate_preload_ids),
+            "duplicate_snapshot_restore_event_ids": len(duplicate_restore_ids),
+            "server_model_preload_time_ms": preload["server_model_preload_time_ms"],
+            "snapshot_restore_wall_time_ms": preload["snapshot_restore_elapsed_time_ms"],
+            "retry_budget": retry_budget,
+            "complete_within_retry_budget": (
+                bool(retry_budget["all_controllers_complete"] and retry_budget["within_retry_budget"])
+                if retry_budget else None
+            ),
+        },
+        "deduplication": {
+            "input_ledger_count": len(ledgers),
+            "unique_run_count": len(run_info),
+            "unique_event_records": len(events),
+            "duplicate_event_records_ignored": duplicate_records,
+        },
+        "note": "Preload and snapshot-restore overhead is excluded from pooled inference throughput and request timing.",
+    }
+
+
+def _report_markdown(report: dict) -> str:
+    inference = report.get("performance_accounting") or {}
+    decode = inference.get("decode_rate") or {}
+    prompt = inference.get("prompt_rate") or {}
+    timing = inference.get("request_timing_means") or {}
+    batches = inference.get("concurrent_batches") or {}
+    preload = report.get("preload_and_resume_accounting") or {}
+    request = report.get("request_accounting") or {}
+    lines = [
+        "# Aggregated session benchmark report", "",
+        f"- **Status:** {'complete' if report.get('complete') else 'incomplete'}",
+        f"- **Scenario:** {report.get('scenario')} ({report.get('slots')} slots)",
+        f"- **Independent runs:** {report.get('run_count')}",
+        f"- **Unique scored requests:** {request.get('unique_scored_requests')}",
+        "", "## Pooled inference metrics", "",
+        "| Metric | Value |", "|---|---:|",
+        f"| Generated tokens | {inference.get('generated_tokens')} |",
+        f"| Pooled decode throughput | {decode.get('pooled_tokens_per_second')} tokens/s |",
+        f"| Pooled prompt throughput | {prompt.get('pooled_tokens_per_second')} tokens/s |",
+        f"| Mean TTFT | {timing.get('mean_ttft_ms')} ms ({timing.get('ttft_sample_count')} samples) |",
+        f"| Median TTFT | {timing.get('median_ttft_ms')} ms |",
+        f"| Complete concurrent batches | {batches.get('complete_batch_count')} |",
+        f"| Pooled concurrent aggregate throughput | {batches.get('pooled_aggregate_tokens_per_second')} tokens/s |",
+        "", "## Preload and resume accounting", "",
+        "| Metric | Value |", "|---|---:|",
+        f"| Server/model preload attempts | {preload.get('server_model_preload_attempts')} |",
+        f"| Successful / failed starts | {preload.get('server_model_preload_successes')} / {preload.get('server_model_preload_failures')} |",
+        f"| Total server/model preload time | {preload.get('server_model_preload_time_ms')} ms |",
+        f"| Exact snapshot restore attempts | {preload.get('snapshot_restore_attempts')} |",
+        f"| Successful / failed exact restores | {preload.get('snapshot_restore_successes')} / {preload.get('snapshot_restore_failures')} |",
+        f"| Restored bytes / tokens | {preload.get('snapshot_bytes_restored')} / {preload.get('snapshot_tokens_restored')} |",
+        f"| Token-weighted mean restore wall time | {preload.get('weighted_mean_snapshot_restore_elapsed_ms_by_tokens')} ms |",
+        f"| Unweighted mean restore wall time | {preload.get('unweighted_mean_snapshot_restore_elapsed_ms')} ms |",
+        f"| Resume invocations | {preload.get('resume_invocations')} |",
+        f"| Duplicate event records ignored | {report.get('deduplication', {}).get('duplicate_event_records_ignored')} |",
+        "", preload.get("note", ""), "",
+    ]
+    return "\n".join(lines)
+
+
+def aggregate_runs(run_dirs: list[str], out_dir: str) -> dict:
+    ledgers = [_load_ledger(directory) for directory in run_dirs]
+    report = _aggregate_ledgers(ledgers)
+    target = Path(out_dir).expanduser().resolve()
+    target.mkdir(parents=True, exist_ok=True)
+    ResultStore._write_json(target / "report.json", report)
+    markdown_path = target / "report.md"
+    markdown_path.write_text(_report_markdown(report), encoding="utf-8")
+    os.chmod(markdown_path, 0o600)
+    print(json.dumps(report, indent=2))
+    return report
+
+
+def _load_run(directory: str) -> tuple[dict, dict, dict[str, dict]]:
+    manifest, summary, events, root, _ = _load_ledger(directory)
+    requests: dict[str, dict] = {}
+    for event in events:
+        if event.get("type") == "request":
             requests[event["event_id"]] = event
     if not summary.get("complete"):
         raise BenchError(f"{root} is incomplete; A/B/A comparison requires complete runs")
@@ -1327,6 +1770,11 @@ def compare_runs(a1_dir: str, b_dir: str, a2_dir: str, out_dir: str | None = Non
                   "candidate_continuation_processed_tokens": sum(int(eb[k].get("prompt_n") or 0) for k in continuation)},
         "candidate_concurrent_batch_coverage": sb.get("concurrent_batch_coverage"),
         "candidate_concurrent_batch_count": len(b_batches),
+        "preload_and_resume_accounting": {
+            "a1": _aggregate_ledgers([_load_ledger(a1_dir)])["preload_and_resume_accounting"],
+            "candidate": _aggregate_ledgers([_load_ledger(b_dir)])["preload_and_resume_accounting"],
+            "a2": _aggregate_ledgers([_load_ledger(a2_dir)])["preload_and_resume_accounting"],
+        },
         "slot_context_capacity": sb.get("slot_context_capacity", {}),
         "kv_capacity_estimate": sb.get("kv_capacity_estimate", {"status": "unavailable"}),
         "interpretation": "Token-ID parity is a correctness gate. TTFT and throughput are descriptive: keep the two-slot profile opt-in until repeated A/B/A runs show a repeatable target-workload benefit with acceptable per-session latency and memory headroom.",
@@ -1352,6 +1800,9 @@ def main(argv=None) -> int:
     args = parse_args(argv)
     if args.command == "compare":
         compare_runs(args.a1, args.b, args.a2, args.out)
+        return 0
+    if args.command == "report":
+        aggregate_runs(args.run_dirs, args.out)
         return 0
     model = Path(args.model).expanduser().resolve()
     workload_path = Path(args.workload).expanduser().resolve()
@@ -1395,7 +1846,7 @@ def main(argv=None) -> int:
                 "server_sha256": identity["server"]["sha256"], "server_version": server.version,
                 "started_unix": preload_started_unix, "completed_unix": preload_completed_unix,
                 "elapsed_ms": round((time.monotonic() - preload_started_mono) * 1000, 3),
-                "t": preload_started_unix, "ok": False,
+                "t": preload_started_unix, "ok": False, "resumed": bool(args.resume),
                 "error": f"{type(exc).__name__}: {exc}"[:1200],
             })
             raise
@@ -1408,7 +1859,7 @@ def main(argv=None) -> int:
             "server_sha256": identity["server"]["sha256"], "server_version": server.version,
             "started_unix": preload_started_unix, "completed_unix": preload_completed_unix,
             "elapsed_ms": round((time.monotonic() - preload_started_mono) * 1000, 3),
-            "t": preload_started_unix, "ok": True,
+            "t": preload_started_unix, "ok": True, "resumed": bool(args.resume),
         })
         assert server.http is not None
         runner = SessionRunner(args, workload, server.http, store, server.slots_endpoint)
@@ -1419,6 +1870,9 @@ def main(argv=None) -> int:
         summary["server_version"] = server.version
         summary["server_command"] = server._build_command(str(server.port))
         store.write_summary(summary)
+        summary_md = out / "summary.md"
+        summary_md.write_text(_summary_markdown(summary), encoding="utf-8")
+        os.chmod(summary_md, 0o600)
         print(json.dumps(summary, indent=2))
         if summary["requests_failed"]:
             return 2
