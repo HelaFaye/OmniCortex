@@ -662,8 +662,8 @@ def test_report_deduplicates_reimported_ledgers_but_scopes_request_ids_by_run(tm
     assert preload["server_model_preload_attempts"] == 2
     assert preload["snapshot_restore_attempts"] == 2
     assert preload["snapshot_tokens_restored"] == 18
-    assert preload["duplicate_preload_event_ids"] == 0
-    assert preload["duplicate_snapshot_restore_event_ids"] == 0
+    assert preload["duplicate_preload_event_ids"] == 1
+    assert preload["duplicate_snapshot_restore_event_ids"] == 1
 
 
 def test_report_rejects_conflicting_duplicate_event_ids(tmp_path):
