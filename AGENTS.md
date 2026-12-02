@@ -78,7 +78,6 @@ OmniCortex is a cross-platform LLM research/workbench project spanning model ana
 
 This project integrates llama.cpp, H-Neurons-derived methods, serving engines, model/tokenizer sources, and model formats. Track exact upstream refs; distinguish upstream capabilities from local adaptations.
 
-
 ## Branch-specific work focus: persistent-session and batched-serving benchmark
 
 This branch develops `scripts/session_bench.py` and the persistent-session workload described by `docs/SESSION_BENCH.md`; the active handoff is `docs/SESSION_BENCH_HANDOFF.md`. This is separate from the single-request parameter search in `engine_optimizer.py`.
