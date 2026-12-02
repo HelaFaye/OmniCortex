@@ -1556,7 +1556,7 @@ def _aggregate_ledgers(ledgers: list[tuple[dict, dict, list[dict], Path, dict | 
                     )
                 duplicate_records += 1
                 if event_type == "request":
-                    if event.get("kind") != "auxiliary":
+                    if event.get("ok") and event.get("kind") != "auxiliary":
                         duplicate_request_keys.add((run_id, event_id))
                 elif event_type == "preload":
                     duplicate_preload_ids.add((run_id, event_id))
