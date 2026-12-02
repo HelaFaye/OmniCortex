@@ -501,6 +501,11 @@ def _inference_accounting(session_requests: list[dict], batches: list[dict]) -> 
             "mean_decode_ms": _mean(decode_ms),
             "note": "Arithmetic means and medians are recomputed from deduplicated request observations, not averaged from segment summaries.",
         },
+        "rate_interpretation": (
+            "Pooled decode and prompt rates use summed per-request durations. In concurrent mode these are "
+            "per-request activity rates, not system aggregate rates; system aggregate decode throughput is "
+            "calculated separately from complete-batch wall spans."
+        ),
         "concurrent_batches": {
             "complete_batch_count": len(batch_rows),
             "generated_tokens": batch_tokens,
@@ -637,9 +642,9 @@ def _summary_markdown(summary: dict) -> str:
         "", "## Pooled inference metrics", "",
         "| Metric | Value |", "|---|---:|",
         f"| Generated tokens | {perf.get('generated_tokens', 0)} |",
-        f"| Pooled decode throughput | {decode.get('pooled_tokens_per_second')} tokens/s |",
+        f"| Pooled per-request decode rate | {decode.get('pooled_tokens_per_second')} tokens/s |",
         f"| Decode time | {decode.get('inference_decode_time_ms')} ms |",
-        f"| Pooled prompt throughput | {prompt.get('pooled_tokens_per_second')} tokens/s |",
+        f"| Pooled per-request prompt rate | {prompt.get('pooled_tokens_per_second')} tokens/s |",
         f"| Mean TTFT | {timing.get('mean_ttft_ms')} ms ({timing.get('ttft_sample_count', 0)} samples) |",
         f"| Mean prompt processing | {timing.get('mean_prompt_processing_ms')} ms |",
         f"| Mean decode duration | {timing.get('mean_decode_ms')} ms |",
@@ -660,7 +665,7 @@ def _summary_markdown(summary: dict) -> str:
         f"| Unweighted restore wall-time mean | {preload.get('unweighted_mean_snapshot_restore_elapsed_ms')} ms |",
         f"| Resumed invocations | {preload.get('resume_invocations', 0)} |",
         f"| Deduplicated event records | {preload.get('deduplicated_event_records', 0)} |",
-        "", preload.get("note", ""), "",
+        "", inference.get("rate_interpretation", ""), "", preload.get("note", ""), "",
     ]
     return "\n".join(lines)
 
@@ -1633,8 +1638,8 @@ def _report_markdown(report: dict) -> str:
         "", "## Pooled inference metrics", "",
         "| Metric | Value |", "|---|---:|",
         f"| Generated tokens | {inference.get('generated_tokens')} |",
-        f"| Pooled decode throughput | {decode.get('pooled_tokens_per_second')} tokens/s |",
-        f"| Pooled prompt throughput | {prompt.get('pooled_tokens_per_second')} tokens/s |",
+        f"| Pooled per-request decode rate | {decode.get('pooled_tokens_per_second')} tokens/s |",
+        f"| Pooled per-request prompt rate | {prompt.get('pooled_tokens_per_second')} tokens/s |",
         f"| Mean TTFT | {timing.get('mean_ttft_ms')} ms ({timing.get('ttft_sample_count')} samples) |",
         f"| Median TTFT | {timing.get('median_ttft_ms')} ms |",
         f"| Complete concurrent batches | {batches.get('complete_batch_count')} |",
@@ -1654,7 +1659,7 @@ def _report_markdown(report: dict) -> str:
         f"| Resume invocations | {preload.get('resume_invocations')} |",
         f"| Completed within CI retry budget | {preload.get('complete_within_retry_budget')} |",
         f"| Duplicate event records ignored | {report.get('deduplication', {}).get('duplicate_event_records_ignored')} |",
-        "", preload.get("note", ""), "",
+        "", inference.get("rate_interpretation", ""), "", preload.get("note", ""), "",
     ]
     return "\n".join(lines)
 
