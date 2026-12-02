@@ -26,6 +26,8 @@ except ValueError as exc:
     raise RuntimeError("OC_MX_TEST_NGL must be a non-negative integer") from exc
 if TEST_NGL < 0:
     raise RuntimeError("OC_MX_TEST_NGL must be a non-negative integer")
+
+
 def _parse_expect_gpu(value: str | None) -> bool:
     """Parse the GPU acceptance switch without silently downgrading invalid values."""
     if value is None:
