@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -18,6 +19,15 @@ ROOT = Path(__file__).resolve().parents[1]
 PINNED_MX_COMMIT = "557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08"
 MX_ROOT_VALUE = os.environ.get("OC_MX_LLAMA")
 MX_ROOT = Path(MX_ROOT_VALUE).expanduser().resolve() if MX_ROOT_VALUE else None
+try:
+    TEST_NGL = int(os.environ.get("OC_MX_TEST_NGL", "0"))
+except ValueError as exc:
+    raise RuntimeError("OC_MX_TEST_NGL must be a non-negative integer") from exc
+if TEST_NGL < 0:
+    raise RuntimeError("OC_MX_TEST_NGL must be a non-negative integer")
+EXPECT_GPU = os.environ.get("OC_MX_EXPECT_GPU") == "1"
+EXPECTED_GPU_DEVICE = os.environ.get("OC_MX_EXPECT_GPU_DEVICE", "").strip()
+QUALIFICATION_REPORT = os.environ.get("OC_MX_QUALIFICATION_REPORT")
 MX_SERVER = Path(os.environ.get("OC_MX_LLAMA_SERVER", "")).expanduser().resolve() if os.environ.get(
     "OC_MX_LLAMA_SERVER") else (MX_ROOT / "build" / "bin" / "llama-server" if MX_ROOT else None)
 CONVERTER = MX_ROOT / "convert_hf_to_gguf.py" if MX_ROOT else None
@@ -46,7 +56,7 @@ def _run_benchmark(model: Path, out: Path, *, sliced: bool, resume: bool) -> dic
         "--model", str(model), "--server", str(MX_SERVER),
         "--workload", str(ROOT / "qa" / "session_workload.json"),
         "--out", str(out), "--scenario", "switch", "--slots", "2",
-        "--ctx", "2048", "--ngl", "0", "--max-tokens", "8",
+        "--ctx", "2048", "--ngl", str(TEST_NGL), "--max-tokens", "8",
         "--snapshot-resume", "--load-timeout", "180", "--request-timeout", "120",
     ]
     if sliced:
@@ -97,7 +107,9 @@ def test_pinned_mx_cpu_slot_snapshot_survives_process_restart_with_token_parity(
         f"expected pinned mx-llama.cpp {PINNED_MX_COMMIT}, got {revision}"
     )
 
-    hf_model = tiny_models.make_tiny_llama(tmp_path / "tiny-model", layers=2, hidden=64, ff=128, seed=17)
+    hf_model = tiny_models.make_tiny_llama(
+        tmp_path / "tiny-model", layers=2, hidden=64, ff=128, seed=17, context_length=2048
+    )
     gguf = tmp_path / "tiny-session.gguf"
     converted = subprocess.run(
         [sys.executable, str(CONVERTER), str(hf_model), "--outfile", str(gguf), "--outtype", "f16"],
@@ -114,6 +126,19 @@ def test_pinned_mx_cpu_slot_snapshot_survives_process_restart_with_token_parity(
     control_requests = _scored_requests(control_dir)
     assert len(control_requests) == 8
     control_slots = _assert_stable_distinct_session_slots(control_requests)
+
+    device_list = ""
+    if EXPECT_GPU:
+        assert TEST_NGL > 0, "GPU qualification requires OC_MX_TEST_NGL > 0"
+        assert EXPECTED_GPU_DEVICE, "GPU qualification requires OC_MX_EXPECT_GPU_DEVICE (for example MI50)"
+        listed = subprocess.run(
+            [str(MX_SERVER), "--list-devices"], capture_output=True, text=True, timeout=30
+        )
+        device_list = listed.stdout + listed.stderr
+        assert listed.returncode == 0, f"llama-server --list-devices failed: {device_list[-3000:]}"
+        assert EXPECTED_GPU_DEVICE.casefold() in device_list.casefold(), (
+            f"expected GPU device {EXPECTED_GPU_DEVICE!r} not found in --list-devices:\n{device_list}"
+        )
 
     resumed_dir = tmp_path / "restarted"
     summary = None
@@ -184,3 +209,38 @@ def test_pinned_mx_cpu_slot_snapshot_survives_process_restart_with_token_parity(
     assert summary["preload_accounting"]["resume_invocations"] == 7
     assert summary["preload_accounting"]["snapshot_restore_successes"] == 6
     assert summary["preload_accounting"]["snapshot_restore_failures"] == 0
+
+    gpu_offload_verified = False
+    if EXPECT_GPU:
+        for run_dir in (control_dir, resumed_dir):
+            server_log = (run_dir / "server.log").read_text(encoding="utf-8", errors="replace")
+            assert re.search(r"offloaded\\s+[1-9]\\d*/\\d+\\s+layers to GPU", server_log, re.IGNORECASE), (
+                f"GPU was listed but no model layers were confirmed offloaded in {run_dir / 'server.log'}"
+            )
+        gpu_offload_verified = True
+
+    if QUALIFICATION_REPORT:
+        report_path = Path(QUALIFICATION_REPORT).expanduser()
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        result = {
+            "test": "pinned-mx-slot-snapshot-process-restart-token-parity",
+            "mx_llama_cpp_commit": revision,
+            "llama_server_sha256": hashlib.sha256(MX_SERVER.read_bytes()).hexdigest(),
+            "model_sha256": hashlib.sha256(gguf.read_bytes()).hexdigest(),
+            "workload_sha256": hashlib.sha256((ROOT / "qa" / "session_workload.json").read_bytes()).hexdigest(),
+            "server_ngl": TEST_NGL,
+            "gpu_expected": EXPECT_GPU,
+            "gpu_device_match": EXPECTED_GPU_DEVICE or None,
+            "gpu_device_list": device_list or None,
+            "gpu_offload_verified": gpu_offload_verified,
+            "session_slots": resumed_slots,
+            "session_slot_isolation_verified": True,
+            "uninterrupted_scored_requests": len(control_requests),
+            "resumed_scored_requests": len(resumed_requests),
+            "resume_invocations": summary["preload_accounting"]["resume_invocations"],
+            "snapshot_restore_successes": summary["preload_accounting"]["snapshot_restore_successes"],
+            "snapshot_restore_failures": summary["preload_accounting"]["snapshot_restore_failures"],
+            "committed_snapshots": len(saved_by_session_turn),
+            "token_id_parity_verified": True,
+        }
+        report_path.write_text(json.dumps(result, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
