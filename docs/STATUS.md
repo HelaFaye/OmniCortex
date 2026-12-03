@@ -5,9 +5,9 @@ Where OmniCortex stands, what has and hasn't been checked, and what comes next. 
 
 ## Where things stand
 
-Everything below is on `main` except the session-aware serving work in open PR #12 and the initial LittleBit
-integration in open draft PR #13. PR #11 (the consistent interface, MoE cache options, and REA evidence-to-description
-evaluation) merged on 2026-12-02. The merged work came in through these pull requests:
+Everything below is on `main`, except the MoE engine options, the interface clean-up and the `re-describe` job, which
+are in pull request #11. It came in
+through these pull requests:
 - **#3** (merged 2026-11-13): the bulk of it, with the hardening of execution permissions, network services,
   remote transfers, tool rules and the tuning worker;
 - **#4**: the audit fixes and the Kivy client's API layer;
@@ -18,9 +18,6 @@ evaluation) merged on 2026-12-02. The merged work came in through these pull req
   to a repository;
 - **#9** (merged 2026-11-24): the acceptance gate and the training guards;
 - **#10** (merged 2026-11-25): the hardware compatibility matrix.
-- **#11** (merged 2026-12-02): consistent interface, MoE cache options, runtime compatibility review, and REA evidence-to-description experiment.
-- **#12** (open): persistent-session and batched-serving benchmark; physical MI50/HIP and workload qualification remains outstanding.
-- **#13** (open draft): pinned LittleBit/LittleBit-2 Hugging Face/PyTorch training, evaluation, and checkpoint inspection; numerical and hardware qualification remains outstanding.
 
 Each area has its own document.
 
