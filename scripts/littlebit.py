@@ -261,7 +261,7 @@ def resolve_training_model_source(
         if not candidate.is_dir():
             raise LittleBitError(f"local model path is not a directory: {candidate}")
         if model_revision:
-            raise LittleBitError("--model-revision applies to Hugging Face model IDs, not local directories")
+            raise LittleBitError("--model-revision applies to Hugging Face model IDs, not local model directories")
         root = candidate.resolve()
         if not (root / "config.json").is_file():
             raise LittleBitError(f"local model directory is missing config.json: {root}")
