@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Improved (LittleBit training reproducibility)
+
+- LittleBit training resolves Hugging Face model IDs to immutable Hub commit snapshots (or fingerprints a local model directory), passes the snapshot path to upstream, and hashes every input file.
+- It derives the exact prepared dataset-cache key with the pinned upstream tokenizer routine, hashes the complete tokenized training cache, and rechecks model and pre-existing dataset trees after training before writing the checkpoint manifest.
+- Studio's LittleBit training job exposes `--model-revision`. These hashes identify the model and tokenized data actually consumed; they do not claim that the upstream C4/Wikitext source dataset revision itself was pinned.
+
+
 ### Added (can a local model describe a program from its build?)
 
 - The `re-describe` CI job and `scripts/re_describe.py` ([docs/RE_DESCRIBE.md](docs/RE_DESCRIBE.md)). REA analyses a
