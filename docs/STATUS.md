@@ -5,12 +5,13 @@ Where OmniCortex stands, what has and hasn't been checked, and what comes next. 
 
 ## Where things stand
 
-The published baseline is `main` at `7067a225172e1e29f6557329feb3572ca4b2bcb9`. PR #11 merged into
+The published baseline is `main` at `be6fc8a33412822a37fd50bd4c24fda74953e4ae`. PR #11 merged into
 `e42d0cb` on 2026-12-02; PR #14 added restricted SAGE checkpoint loading and
 its malicious-pickle regression; PR #15 refreshed the post-audit status; PR #16
 replaced shell-form evaluator interpolation with argv-based, `shell=False`
 execution; PR #17 synchronized the post-merge handoff; PR #18 stabilized the
-RAG embedding sidecar test fixture. All are part of `main`, not pending work.
+RAG embedding sidecar test fixture; PR #19 refreshed status and audit evidence.
+All are part of `main`, not pending work.
 
 The merged work arrived through:
 - **#3** (merged 2026-11-13): execution-permission, network-service, remote-transfer, tool-rule and tuning-worker hardening;
@@ -27,14 +28,20 @@ The merged work arrived through:
 - **#16** (merged 2026-12-03): shell-free evaluator argv parsing, path/metacharacter regressions and operator documentation;
 - **#17** (merged 2026-12-03): post-evaluator status and audit synchronization;
 - **#18** (merged 2026-12-03): RAG sidecar test fixture port-selection, upload-response and cleanup hardening.
+- **#19** (merged 2026-12-03): post-RAG-fix status/audit refresh and verified post-merge main CI evidence.
 
 Two larger feature branches remain open; do not describe either as a released
 `main` feature until merged:
+Both branches still use merge base `e42d0cb`. Compared with `main` at
+`be6fc8a33412822a37fd50bd4c24fda74953e4ae`, PR #12 is 155 ahead and 56
+behind, and PR #13 is 115 ahead and 56 behind. Synchronize each branch with
+current `main`, resolve overlap, and rerun exact-head CI before merge review.
+
 
 | PR | Branch | State checked 2026-12-03 | Boundary |
 |---|---|---|---|
-| [#12 — persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12) | `feat/session-aware-serving-bench` | Open; head `fa34b696726755df26dec29009a82c62786c1fe1`; test run #47033198294 passed; binary matrix #47033198089 passed all 10 target jobs | Adds session/snapshot measurement and Proxmox LXC readiness logic. Exact-head pytest, generic llama.cpp integration, pinned mx CPU slot-snapshot integration and all 10 binary matrix jobs passed. Physical MI50/HIP, GPU offload, semantic workload and target performance qualification remain outstanding. |
-| [#13 — LittleBit quantization workflow](https://github.com/HelaFaye/OmniCortex/pull/13) | `feat/littlebit-integration` | Open draft; see the live PR head/checks. Last green baseline #47044525601 predates the immutable model-revision and prepared-dataset provenance changes. | Adds pinned LittleBit QAT, safe inspection, immutable model-revision and prepared tokenized-dataset provenance, next-token fidelity, paired TestQA and frozen HF Truth Probe transfer CLI/Studio jobs. The earlier default-deny `--trust-remote-code` gates remain in place. New provenance code has synthetic tests, but the current PR tip still needs exact-head CI. No real model-pair run; the 30-row truth set still relies on operator-asserted disjointness. BF16-only upstream training excludes MI50/gfx906. |
+| [#12 — persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12) | `feat/session-aware-serving-bench` | Open; head `fa34b696726755df26dec29009a82c62786c1fe1`; compared with `main` at `be6fc8a`: 155 commits ahead / 56 behind (merge base `e42d0cb`); historical tests and all 10 binary matrix jobs passed on the old base | Adds session/snapshot measurement and Proxmox LXC readiness logic. The prior pytest, generic llama.cpp integration, pinned mx CPU slot-snapshot integration and 10 binary matrix jobs are green for that head, but this branch has not been synchronized with current `main`. Update/resolve the branch and rerun exact-head CI before merge review. Physical MI50/HIP, GPU offload, semantic workload and target performance qualification remain outstanding. |
+| [#13 — LittleBit quantization workflow](https://github.com/HelaFaye/OmniCortex/pull/13) | `feat/littlebit-integration` | Open draft; head `af2cdd3`; compared with `main` at `be6fc8a`: 115 commits ahead / 56 behind (merge base `e42d0cb`); no exact-head CI for this tip | Adds pinned LittleBit QAT, safe inspection, immutable model-revision and prepared tokenized-dataset provenance, next-token fidelity, paired TestQA and frozen HF Truth Probe transfer CLI/Studio jobs. The earlier default-deny `--trust-remote-code` gates remain in place. Last green run #47044525601 is on pre-provenance head `bc5d46e`; sync/resolve this branch and run exact-head CI before review. No real model-pair run; the 30-row truth set still relies on operator-asserted disjointness. BF16-only upstream training excludes MI50/gfx906. |
 
 Each area has its own document.
 
@@ -66,7 +73,7 @@ The **Checked** column says how far each piece has been verified:
 | Training guards ([RETRAINING.md](RETRAINING.md#guards-stay-close-to-the-base-stop-a-collapsing-run)) | `--kl-anchor` (KL to the base on replay rows, LoRA/QLoRA) and `--guard-every` (stops on collapsing diversity, rising abstention or empty replies, KL drift, NaN loss; exit 5) | CI on a tiny real model (LoRA); not on a real model at scale |
 | Acceptance gate ([ACCEPT_GATE.md](ACCEPT_GATE.md)) | One verdict (accept, review, reject) from the retrain gate, quantization fidelity and the adapter check; default and strict presets (truth probe within 0.02 AUROC) | CI; local on the Qwen2.5-1.5B fidelity report (results in the doc) |
 | Quick-start guides ([QUICKSTART.md](QUICKSTART.md)) | Six task-first paths, linked from Jobs and the help menu; each step opens its job filled in. The Docs tab adds a whole folder (a repository) | CI (every job link is checked against the job's fields) |
-| CI (`.github/workflows/tests.yml`, `binaries.yml`, `android.yml`, `re-describe.yml`) | CPU tests, llama.cpp integration, native binary matrix, Android APK/emulator self-test, and scheduled/dispatch REA evaluation | PR #18 exact-head run [#47118921822](https://github.com/HelaFaye/OmniCortex/actions/runs/47118921822) passed: pytest 855 passed, 33 skipped, 7 warnings; llama.cpp integration 17 passed, 2 skipped. Post-merge main run [#47120270205](https://github.com/HelaFaye/OmniCortex/actions/runs/47120270205) also passed: pytest 855 passed, 33 skipped, 7 warnings; llama.cpp integration 17 passed, 2 skipped. Main push #47116914678 had one intermittent RAG sidecar fixture failure; PR #18 hardens the test and the post-merge main run is green. Check each independent binary, Android and scheduled workflow at its own current head. Windows x86 remains best-effort |
+| CI (`.github/workflows/tests.yml`, `binaries.yml`, `android.yml`, `re-describe.yml`) | CPU tests, llama.cpp integration, native binary matrix, Android APK/emulator self-test, and scheduled/dispatch REA evaluation | PR #18 exact-head run [#47118921822](https://github.com/HelaFaye/OmniCortex/actions/runs/47118921822) passed: pytest 855 passed, 33 skipped, 7 warnings; llama.cpp integration 17 passed, 2 skipped. Post-merge main run [#47120270205](https://github.com/HelaFaye/OmniCortex/actions/runs/47120270205) also passed: pytest 855 passed, 33 skipped, 7 warnings; llama.cpp integration 17 passed, 2 skipped. The later main push [#47123075638](https://github.com/HelaFaye/OmniCortex/actions/runs/47123075638), on PR #19's merge commit `be6fc8a`, also completed successfully. Main push #47116914678 had one intermittent RAG sidecar fixture failure; PR #18 hardens the test and both post-merge main runs are green. Check each independent binary, Android and scheduled workflow at its own current head. Windows x86 remains best-effort |
 | Kivy client ([MOBILE_CLIENTS.md](MOBILE_CLIENTS.md)) | Python/Kivy app for Studio | `clients/kivy`: pairing by link or QR code with certificate pinning, model choice, streamed chat, the risk strip, the truth probe, the emotion jewel, Fix This Mistake, the review lookup. CI against a fake Studio over TLS; the real app driven on a virtual display against a fake Studio; `/api/emotions` on a tiny real model. CI builds the Android APK. Not yet against a real Studio or on a phone |
 
 Companion repositories:
