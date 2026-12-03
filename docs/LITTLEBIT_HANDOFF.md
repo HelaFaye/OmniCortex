@@ -37,14 +37,28 @@ Example:
       --device auto --max-tokens 1024 \
       --trust-remote-code
 
-The report is littlebit-fidelity.json and littlebit-fidelity.md. It gives full-vocabulary forward KL
+The next-token report is littlebit-fidelity.json and littlebit-fidelity.md. It gives full-vocabulary forward KL
 (reference to LittleBit), top-1 agreement, and teacher-forced perplexity on exactly matching token IDs.
 The report uses a deliberately separate schema; it is not input to scripts/accept_gate.py.
+
+## TestQA knowledge comparison
+
+    python scripts/littlebit_testqa.py \
+      --upstream ~/src/LittleBit \
+      --reference ~/models/qwen2.5-0.5b-instruct \
+      --littlebit runs/littlebit/qwen2.5-0.5b-littlebit2 \
+      --tasks qa/bank --per-subject 5 --seed 0 \
+      --out runs/littlebit-testqa --trust-remote-code
+
+This uses the existing OmniCortex TestQA graders and caches each model's outputs separately. It only includes
+reasoning, factual QA, constraints and canary tasks. Code-execution and image tasks are excluded, and no
+generated code is executed. Review the same task IDs, per-subject rows, confident mistakes, new abstentions
+and ungraded canary refusals together.
 
 ## Remaining qualification
 
 - Expand next-token distribution measurements across enough fixed tokens and representative subjects.
-- Add TestQA comparisons using the existing reference-correct / LittleBit-wrong / abstained accounting.
+- Run scripts/littlebit_testqa.py on a fixed, balanced TestQA bank. It reuses the reference-correct / LittleBit-wrong / abstained accounting and keeps canaries separate. Expand coverage beyond the safe text-only reasoning/QA/constraints tasks; code-execution and image task support is intentionally excluded.
 - Add H-Neuron/CETT and truth-probe transfer measurements where the PyTorch instrumentation path supports
   the model architecture. Do not reuse GGUF-only activation results as if they came from a Transformers model.
 - Combine the evidence in a LittleBit-aware acceptance report and require the needed measurements before
