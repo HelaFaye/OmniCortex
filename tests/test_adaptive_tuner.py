@@ -80,9 +80,8 @@ def test_local_evaluator_keeps_dynamic_paths_as_literal_argv(tmp_path, monkeypat
     )
 
     result = client.submit({"scale": 0.5, "timeout": 30})
-    model_path = result["model"]
-
     assert result["status"] == "completed", result
+    model_path = result["model"]
     assert result["score"] == 0.9
     args = json.loads(capture.read_text())
     assert args[args.index("--model") + 1] == model_path
