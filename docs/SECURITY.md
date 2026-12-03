@@ -127,6 +127,13 @@ code.
   TLS-terminating proxy or a plaintext VPN hop; it cannot protect against a
   compromised worker, which holds the key)
 
+Evaluator execution in the tuning worker, local adaptive tuner and Scale Sweep Lab uses an argv template:
+POSIX-style quoting groups static arguments, placeholders are expanded only after tokenization, and the
+result is passed to `subprocess.run(..., shell=False)`. Shell pipelines, redirection, globbing, variable
+expansion and command substitution are not supported; use a wrapper executable for multi-step evaluation.
+The executable and its static arguments remain operator-controlled trusted configuration. This avoids shell
+interpretation of generated model/profile paths; it is not a sandbox for the evaluator process.
+
 **Studio pairing and links**
 - [x] one-time pairing codes (~59 bits, single use, throttled claims; claimable for `--pair-code-ttl`, 5 minutes by default)
 - [x] persistent or temporary device access; expiry is enforced on every request, the browser cookie
@@ -166,3 +173,50 @@ public issue.
 OmniCortex does not execute custom Python code from a model repository by default. Hugging Face loaders are configured with `trust_remote_code=False`, and the CLI tools that support custom architectures require the explicit `--trust-remote-code` option. Studio exposes the same choice as an unchecked opt-in. The legacy `--no_trust_remote_code` flag remains accepted as an explicit deny for existing command lines.
 
 Enabling this option executes code supplied by the model repository in the OmniCortex process. Use it only for a repository you have reviewed and trust.
+
+## PyTorch checkpoint files
+
+PyTorch `.pt` and `.pth` files use pickle-based serialization. Loading a checkpoint from an
+untrusted source with the unrestricted loader can execute Python code in the OmniCortex process.
+Treat downloaded, shared, user-uploaded and model-generated checkpoint files as untrusted.
+
+Use `scripts/safe_load.py::torch_load` for checkpoint reads. It requests PyTorch's
+`weights_only=True` restricted loader and rejects files that require arbitrary Python objects.
+SAGE's protected-direction and edit-checkpoint paths use this helper. Do not add direct
+`torch.load(..., weights_only=False)` calls for files that may come from outside the process.
+
+`OC_TRUST_PICKLE=1` is an explicit compatibility escape hatch for a file the operator created
+and independently trusts. It permits unrestricted pickle loading and can execute code from that
+file. Do not set it in Studio, remote workers, automated jobs, CI, or shared service environments;
+do not use it to make a downloaded or third-party checkpoint load.
+Prefer tensor-only checkpoints or formats such as safetensors for exchange.
+
+## LittleBit integration trust boundary
+
+The draft LittleBit integration in [PR #13](https://github.com/HelaFaye/OmniCortex/pull/13)
+uses the pinned SamsungLabs/LittleBit loader, whose upstream training and model
+construction paths call Transformers with `trust_remote_code=True`. This runs
+Python supplied by the model repository inside the training/evaluation process.
+
+**The current PR #13 branch has default-deny acknowledgement gates at all five
+execution entry points.** The CLI operations are generic train, generic
+evaluate, next-token fidelity, paired TestQA and Truth Probe transfer. Their
+five corresponding Studio job forms expose the same opt-in. Generic training
+and evaluation refuse to proceed unless `--trust-remote-code` is supplied;
+the Studio checkboxes are unchecked by default. The tests cover denial before
+upstream validation and continuation after explicit opt-in. This implementation
+is on the PR #13 branch, not yet on `main`; keep the PR in draft until its
+latest-head checks and the remaining model-quality gates are satisfied.
+
+The opt-in is an acknowledgement, not a sandbox. Enabling it allows
+repository-supplied code to execute in the OmniCortex process. Review the exact
+model/tokenizer code and dependencies before opting in, prefer immutable local
+snapshots, and do not expose secrets or broad host filesystem access to these
+jobs. A dedicated Python environment prevents package collisions; it does not
+contain arbitrary code execution.
+
+Truth Probe transfer also requires explicit operator assertions when probe
+metadata cannot establish reference provenance or holdout disjointness.
+Existing probe artifacts do not record the training-row fingerprint, and
+model-ID labels do not prove identical base weights. These remain measurement
+provenance limitations, not security controls.

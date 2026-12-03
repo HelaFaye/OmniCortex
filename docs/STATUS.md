@@ -5,19 +5,42 @@ Where OmniCortex stands, what has and hasn't been checked, and what comes next. 
 
 ## Where things stand
 
-Everything below is on `main`, except the MoE engine options, the interface clean-up and the `re-describe` job, which
-are in pull request #11. It came in
-through these pull requests:
-- **#3** (merged 2026-11-13): the bulk of it, with the hardening of execution permissions, network services,
-  remote transfers, tool rules and the tuning worker;
-- **#4**: the audit fixes and the Kivy client's API layer;
+The published baseline is `main` at `be6fc8a33412822a37fd50bd4c24fda74953e4ae`. PR #11 merged into
+`e42d0cb` on 2026-12-02; PR #14 added restricted SAGE checkpoint loading and
+its malicious-pickle regression; PR #15 refreshed the post-audit status; PR #16
+replaced shell-form evaluator interpolation with argv-based, `shell=False`
+execution; PR #17 synchronized the post-merge handoff; PR #18 stabilized the
+RAG embedding sidecar test fixture; PR #19 refreshed status and audit evidence.
+All are part of `main`, not pending work.
+
+The merged work arrived through:
+- **#3** (merged 2026-11-13): execution-permission, network-service, remote-transfer, tool-rule and tuning-worker hardening;
+- **#4**: audit fixes and the Kivy client's API layer;
 - **#5**: mx-llama.cpp;
-- **#6** (merged 2026-11-16): the Kivy client app, desktop and Android;
+- **#6** (merged 2026-11-16): Kivy desktop and Android client;
 - **#7** (merged 2026-11-17): quantization fidelity;
-- **#8** (merged 2026-11-23): the quick-start guides, repository folders in Docs, the roadmap, and adapting a model
-  to a repository;
-- **#9** (merged 2026-11-24): the acceptance gate and the training guards;
-- **#10** (merged 2026-11-25): the hardware compatibility matrix.
+- **#8** (merged 2026-11-23): quick starts, Docs repository folders and repository adaptation;
+- **#9** (merged 2026-11-24): acceptance gate and training guards;
+- **#10** (merged 2026-11-25): hardware compatibility matrix;
+- **#11** (merged 2026-12-02): consistent interface, MoE cache options, REA evaluation and its provenance-recording workflow;
+- **#14** (merged 2026-12-03): repository audit, restricted SAGE checkpoint loading, malicious-pickle regression and security/status/roadmap documentation;
+- **#15** (merged 2026-12-03): post-audit main-baseline and audit-evidence synchronization;
+- **#16** (merged 2026-12-03): shell-free evaluator argv parsing, path/metacharacter regressions and operator documentation;
+- **#17** (merged 2026-12-03): post-evaluator status and audit synchronization;
+- **#18** (merged 2026-12-03): RAG sidecar test fixture port-selection, upload-response and cleanup hardening.
+- **#19** (merged 2026-12-03): post-RAG-fix status/audit refresh and verified post-merge main CI evidence;
+- **#20** (merged 2026-12-03): feature-branch base-sync requirements and LittleBit provenance boundaries.
+
+Two larger feature branches remain open; do not describe either as a released
+`main` feature until merged. PR #12 still requires its own synchronization
+with current `main`. PR #13 has now incorporated current `main` through a
+two-parent merge; exact-head CI and review remain required before merge.
+
+
+| PR | Branch | State checked 2026-12-03 | Boundary |
+|---|---|---|---|
+| [#12 — persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12) | `feat/session-aware-serving-bench` | Open; head `fa34b696726755df26dec29009a82c62786c1fe1`; compared with `main` at `be6fc8a`: 155 commits ahead / 56 behind (merge base `e42d0cb`); historical tests and all 10 binary matrix jobs passed on the old base | Adds session/snapshot measurement and Proxmox LXC readiness logic. The prior pytest, generic llama.cpp integration, pinned mx CPU slot-snapshot integration and 10 binary matrix jobs are green for that head, but this branch has not been synchronized with current `main`. Update/resolve the branch and rerun exact-head CI before merge review. Physical MI50/HIP, GPU offload, semantic workload and target performance qualification remain outstanding. |
+| [#13 — LittleBit quantization workflow](https://github.com/HelaFaye/OmniCortex/pull/13) | `feat/littlebit-integration` | Open draft; synchronized with current `main` at `8e734092` using a two-parent merge; no exact-head Actions run or commit status yet | Adds pinned LittleBit QAT, immutable model and prepared-tokenized-dataset provenance, next-token fidelity, paired TestQA, frozen HF Truth Probe transfer and a fail-closed three-lane candidate assessment. The assessment rejects mismatched report provenance and remains review-only pending HF H-Neuron/CETT plus stronger base/probe provenance. No real model-pair run; the 30-row truth set remains operator-asserted disjoint. BF16-only upstream training excludes MI50/gfx906. |
 
 Each area has its own document.
 
@@ -41,15 +64,15 @@ The **Checked** column says how far each piece has been verified:
 | Proxmox backend ([PROXMOX.md](PROXMOX.md)) | OmniCortex in an LXC container with the host's GPUs; MI50 VBIOS check | Simulated hosts |
 | mx-llama.cpp ([MX_LLAMA.md](MX_LLAMA.md)) | The MI50-tuned llama.cpp fork as the `amd-gfx906-mx` profile; split mode `tensor`, `-tps`, `-lm dio` in Studio | CI; cett-dump and the server activations patch built into the fork and its binaries passed the integration tests (CPU); HIP not on hardware |
 | Quantization fidelity ([QUANT_FIDELITY.md](QUANT_FIDELITY.md)) | Did a quant keep what the model knows: KL and top token, TestQA answers lost, H-neuron drift, truth probe transfer; a verdict per quant | CI (tiny model's Q8_0 and Q4_0); local on Qwen2.5-1.5B (F16 against Q8_0, Q4_K_M, Q2_K; results in the doc) |
-| LittleBit / LittleBit-2 ([LITTLEBIT.md](LITTLEBIT.md)) | Pinned upstream QAT/evaluation, immutable model/data provenance, safe checkpoint inspection, matched next-token fidelity, paired TestQA, frozen HF Truth Probe transfer, and a fail-closed three-lane candidate assessment in Studio | Synthetic tests added for provenance/evaluators/aggregator; current PR head has no Actions run or commit status yet; no real trained-checkpoint comparison or GPU/accelerator validation; assessment remains review-only pending HF H-Neuron/CETT and stronger weight/probe provenance; BF16-only upstream training blocks MI50/gfx906 |
+| LittleBit / LittleBit-2 ([LITTLEBIT.md](LITTLEBIT.md)) | Pinned HF/PyTorch QAT, immutable model/prepared-dataset provenance, safe checkpoint inspection, matched next-token fidelity, paired TestQA, frozen Truth Probe transfer and a fail-closed three-lane candidate assessment | Synthetic tests added; synchronized PR #13 head has no exact-head CI yet; no real trained-checkpoint comparison or GPU/accelerator validation; candidate assessment remains review-only pending HF H-Neuron/CETT and stronger weight/probe provenance; BF16-only upstream training blocks MI50/gfx906 |
 | Adapting a model to a repository ([REPO_ADAPT.md](REPO_ADAPT.md)) | Scan, teacher questions grounded in the source, judge, 85/15 mix with replay, holdout of whole symbols, provenance manifest, staleness by interface fingerprint, adapter size check | CI with a fake teacher; local trial with Qwen2.5-1.5B as teacher and judge (results in the doc); not yet trained or measured on a real adapter |
-| Describing a program from its build ([RE_DESCRIBE.md](RE_DESCRIBE.md)) | REA analyses a build of Strata (newer than the model), and Qwen2.5-1.5B answers ten questions with and without the evidence; graded against the source | CI job `re-describe` (weekly, on demand, on its own changes); each run now records the resolved Hugging Face model revision/file SHA-256 and llama.cpp commit/server SHA-256 in its JSON/Markdown report and artifact; provenance change awaits current-head CI |
+| Describing a program from its build ([RE_DESCRIBE.md](RE_DESCRIBE.md)) | REA analyses a build of Strata (newer than the model), and Qwen2.5-1.5B answers ten questions with and without the evidence; graded against the source | Merged via #11; REA workflow run #46964988724 passed on the PR head and records model revision/file SHA-256 plus llama.cpp commit/server SHA-256; scheduled/manual experiment remains distinct from routine tests |
 | Hardware compatibility ([COMPATIBILITY.md](COMPATIBILITY.md)) | Every hardware profile's status per engine and feature, with evidence or a reason; shown in Setup | CI checks the matrix is complete and the doc matches; only the CPU rows are verified |
 | MoE engine options and cache tuning ([ENGINE.md](ENGINE.md#mixture-of-experts-models-larger-than-the-card)) | `-cmoe`, `-ncmoe`, `-ot`, `--moe-cache-mib`, `--moe-cache-cpu-share`; a job that runs llama.cpp's tuner | CI with a fake server and tuner; checked against the mx-llama.cpp build's `--help`; not run on a MoE model on a GPU |
 | Training guards ([RETRAINING.md](RETRAINING.md#guards-stay-close-to-the-base-stop-a-collapsing-run)) | `--kl-anchor` (KL to the base on replay rows, LoRA/QLoRA) and `--guard-every` (stops on collapsing diversity, rising abstention or empty replies, KL drift, NaN loss; exit 5) | CI on a tiny real model (LoRA); not on a real model at scale |
 | Acceptance gate ([ACCEPT_GATE.md](ACCEPT_GATE.md)) | One verdict (accept, review, reject) from the retrain gate, quantization fidelity and the adapter check; default and strict presets (truth probe within 0.02 AUROC) | CI; local on the Qwen2.5-1.5B fidelity report (results in the doc) |
 | Quick-start guides ([QUICKSTART.md](QUICKSTART.md)) | Six task-first paths, linked from Jobs and the help menu; each step opens its job filled in. The Docs tab adds a whole folder (a repository) | CI (every job link is checked against the job's fields) |
-| CI (`.github/workflows/tests.yml`, `binaries.yml`, `android.yml`) | Tests with cached models and a cached llama.cpp build; binaries for 10 targets; the Android APK, and the client's self-test in an Android 13 emulator | Green except 32-bit Windows (best-effort, llama.cpp's own source) |
+| CI (`.github/workflows/tests.yml`, `binaries.yml`, `android.yml`, `re-describe.yml`) | CPU tests, llama.cpp integration, native binary matrix, Android APK/emulator self-test, and scheduled/dispatch REA evaluation | PR #18 exact-head run [#47118921822](https://github.com/HelaFaye/OmniCortex/actions/runs/47118921822) passed: pytest 855 passed, 33 skipped, 7 warnings; llama.cpp integration 17 passed, 2 skipped. Post-merge main run [#47120270205](https://github.com/HelaFaye/OmniCortex/actions/runs/47120270205) also passed: pytest 855 passed, 33 skipped, 7 warnings; llama.cpp integration 17 passed, 2 skipped. The later main push [#47123075638](https://github.com/HelaFaye/OmniCortex/actions/runs/47123075638), on PR #19's merge commit `be6fc8a`, also completed successfully. Main push #47116914678 had one intermittent RAG sidecar fixture failure; PR #18 hardens the test and both post-merge main runs are green. Check each independent binary, Android and scheduled workflow at its own current head. Windows x86 remains best-effort |
 | Kivy client ([MOBILE_CLIENTS.md](MOBILE_CLIENTS.md)) | Python/Kivy app for Studio | `clients/kivy`: pairing by link or QR code with certificate pinning, model choice, streamed chat, the risk strip, the truth probe, the emotion jewel, Fix This Mistake, the review lookup. CI against a fake Studio over TLS; the real app driven on a virtual display against a fake Studio; `/api/emotions` on a tiny real model. CI builds the Android APK. Not yet against a real Studio or on a phone |
 
 Companion repositories:
@@ -74,12 +97,8 @@ checked:
 | Every Studio job's fields against its script's flags | All 102 Python jobs match (`tests/test_job_specs.py` checks this on every run) |
 | Markdown links; paths named in the docs | No broken links. Missing paths appear only in historical CHANGELOG entries, or belong to a review board's repository |
 | Secrets, large files | None. The only key-like strings are the sanitizer's own detection patterns |
-| Unsafe loading, shell, archives | **Fixed:** five `torch.load(..., weights_only=False)` calls could run code from a `.pt` file from elsewhere (a downloaded feature dictionary, shared steering or emotion vectors). They now go through `scripts/safe_load.py` (weights only; `OC_TRUST_PICKLE=1` for a file you made). The `shell=True` evaluator commands come from the operator's command line, never the API. The one zip extraction relies on Python's own path sanitising |
+| Unsafe loading, shell, archives | **Fixed:** five `torch.load(..., weights_only=False)` calls could run code from a `.pt` file from elsewhere. They now go through `scripts/safe_load.py` (weights only; `OC_TRUST_PICKLE=1` for a file you made). PR #16 replaces the three evaluator `shell=True` calls with a shared argv parser and `shell=False`, with path/metacharacter regression coverage; the evaluator executable remains trusted operator configuration. The one zip extraction relies on Python's own path sanitising |
 | Old names | One user-visible log line in the llama-server activations patch now says OmniCortex. Its marker and C++ names keep the old spelling on purpose: renaming them would make the patch apply twice to an existing checkout |
-
-Minor, not fixed: two of the three tuning scripts substitute file paths into the evaluator command unquoted (the
-third quotes `{profile}`), so a path containing a space breaks that command. Passing paths through the
-`OC_MODEL`/`OC_PROFILE` environment variables, which all three already set, avoids it.
 
 ## Still to check on real hardware
 
@@ -185,3 +204,20 @@ alongside it.
   - running Llaminar as an engine: on GB10, llama.cpp's CUDA backend is ahead at prompt processing (1063 against
     319 tokens/s) and generation (28.8 against 22.8).
 - **No refusal-removal weight edits** (like Project Maya's "Derisked" quant) are planned.
+
+
+## Repository audit follow-up — 2026-12-03
+
+Current `main` is `7067a225172e1e29f6557329feb3572ca4b2bcb9`, after PR #18 merged the RAG sidecar test-fixture correction.
+The original audit scope and findings are in [audit/AUDIT_2026-12-02.md](audit/AUDIT_2026-12-02.md).
+
+- **PR #14 / checkpoint safety:** merged. All three SAGE checkpoint reads use the restricted loader; exact-head run [#47045458863](https://github.com/HelaFaye/OmniCortex/actions/runs/47045458863) passed 847 tests, 33 skipped, 7 warnings; llama.cpp integration passed 17, 2 skipped.
+- **PR #15 / documentation:** merged. It synchronizes the public status and audit handoff with PR #14's verified merge and CI evidence.
+- **PR #16 / evaluator execution:** merged. Exact-head run [#47115765986](https://github.com/HelaFaye/OmniCortex/actions/runs/47115765986) passed 855 tests, 33 skipped, 7 warnings; llama.cpp integration passed 17, 2 skipped. The three evaluator call sites parse templates before placeholder expansion and invoke argv with `shell=False`; evaluator executables remain trusted operator configuration, not a sandbox.
+- **PR #17 / documentation:** merged; it synchronized the post-PR16 main baseline and corrected PR #13's pre-provenance CI qualification.
+- **PR #18 / RAG test stability:** merged. Exact-head run [#47118921822](https://github.com/HelaFaye/OmniCortex/actions/runs/47118921822) and post-merge main run [#47120270205](https://github.com/HelaFaye/OmniCortex/actions/runs/47120270205) both passed 855 tests, 33 skipped, 7 warnings and llama.cpp integration 17 passed, 2 skipped. The RAG test now checks that the backend port and adjacent sidecar port are both bindable, asserts each upload's HTTP status, and waits for sidecar cleanup. This corrects the test fixture; no production RAG runtime code changed.
+- **PR #12:** remains open. Exact-head tests, pinned mx CPU slot-snapshot integration and all 10 binary-matrix target jobs passed. Physical Proxmox/MI50 host, VBIOS/BAR/coherency, container ROCm, gfx906 HIP/GPU offload, session isolation/parity and target A/B performance remain unqualified.
+- **PR #13:** remains a draft. The last green run [#47044525601](https://github.com/HelaFaye/OmniCortex/actions/runs/47044525601) passed 902 tests, 33 skipped, 6 warnings and llama.cpp integration 17 passed, 2 skipped on the pre-provenance baseline `bc5d46e`. The later immutable Hub model-revision and prepared-dataset provenance commits need exact-current-head CI; use the live PR checks. Real matched-model fidelity, paired TestQA and Truth Probe transfer results are still absent; the 30-row holdout's disjointness is operator-asserted. Upstream BF16-only training still blocks MI50/gfx906.
+- **Project license:** no root `LICENSE`, `COPYING` or `NOTICE` file is present. A maintainer rights review must determine the intended license scope and third-party notices; this audit does not choose a license.
+- **Hardware qualification:** MI50/gfx906, Orange Pi/Proxmox, Tesla M10/Maxwell-on-ARM, ROCm/HIP, CUDA and Vulkan rows remain unverified without dated physical evidence.
+

@@ -63,6 +63,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+from safe_load import torch_load  # noqa: E402
+
 BETA, GAMMA, ZETA = 2 / 3, -0.1, 1.1          # Hard Concrete (Louizos et al., 2018)
 
 
@@ -221,7 +223,7 @@ def protected_basis(a, model, tok, n_layers: int, d: int):
     torch = _torch()
     import concept_edit as ce
     if a.protect:
-        st = torch.load(a.protect, map_location="cpu")
+        st = torch_load(a.protect, map_location="cpu")
         basis = st["basis"]
     else:
         if not (a.protect_concept and a.protect_baseline):
@@ -342,7 +344,7 @@ def train(a) -> int:
 
 def chat(a) -> int:
     torch = _torch()
-    st = torch.load(a.edits, map_location="cpu")
+    st = torch_load(a.edits, map_location="cpu")
     model, tok = load(a.model or st["base_model"], a.cpu)
     edits = SageEdits.from_state(st)
     if not a.no_edits:
@@ -361,7 +363,7 @@ def export(a) -> int:
     """The additive part as a llama.cpp control vector (direction.<layer>, layer >= 1)."""
     torch = _torch()
     import numpy as np
-    st = torch.load(a.edits, map_location="cpu")
+    st = torch_load(a.edits, map_location="cpu")
     edits = SageEdits.from_state(st)
     ga = edits.gate(edits.la).detach()                          # [L, H]
     vec = (ga[:, :, None] * edits.a.detach()).sum(1)            # [L, d]: summed over heads

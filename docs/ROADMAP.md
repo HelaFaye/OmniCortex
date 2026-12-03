@@ -36,9 +36,130 @@ The setup the spec is written for:
 - bitsandbytes doesn't run on gfx906, so QLoRA isn't available there. `finetune.py` already refuses QLoRA on ROCm
   and says so.
 
+## Active qualification gates (2026-12-02)
+
+These are in-flight work, not capabilities already released on `main`. The
+latest branch and CI state is tracked in [STATUS.md](STATUS.md).
+
+**Branch synchronization gate (2026-12-03):** PR #12 and PR #13 both still
+descend from `e42d0cb`. Compared with `main` at `be6fc8a33412822a37fd50bd4c24fda74953e4ae`,
+PR #12 is 155 commits ahead / 56 behind; PR #13 is 115 ahead / 56 behind.
+Their historical green checks do not validate integration with the current
+mainline. Synchronize each branch, resolve overlap, and require a fresh
+exact-head workflow before merging either one.
+
+### Persistent sessions and Proxmox / MI50 serving — PR #12
+
+**Status: implementation under review; branch synchronization and hardware
+qualification outstanding.**
+
+The branch is 155 commits ahead and 56 behind current `main` (merge base
+`e42d0cb`). Its earlier tests, mx CPU slot snapshot integration and binary
+matrix are green on the old base only. Synchronize/resolve the branch and rerun
+exact-head CI before merge review.
+
+The work adds a repeatable `solo`, `switch` and `concurrent` session harness,
+exact per-slot snapshot/restore checks, and a Proxmox LXC plan/check/apply
+path. Keep multi-slot serving opt-in. The merge/promotion gate is:
+
+1. Current-head CI must pass, including the pytest Proxmox guards, generic
+   llama.cpp integration and pinned mx CPU slot snapshot integration.
+2. On the actual target, verify host GPU binding, device nodes, VBIOS/BAR
+   aperture and PCIe coherency; review the generated LXC plan before applying.
+3. Inside the container, verify `/dev/kfd`, a real `/dev/dri/renderD*`,
+   ROCm toolchain visibility and `rocminfo` reporting gfx906.
+4. Build the exact pinned mx-llama.cpp revision for gfx906 with backend-ops
+   enabled; record source commit, binary hash, HIP versions and host state.
+5. Pass the GPU-qualified snapshot/restart/restore and greedy token-ID parity
+   checks with actual GPU layer offload. Then run an instruction-tuned
+   multi-session workload with assertions for each session.
+6. Compare matched solo-A1 / two-slot-B / solo-A2 trials. Review per-session
+   latency/fairness, first-turn regression, memory headroom, snapshot restore
+   and preload costs separately from inference throughput.
+
+The fake host/container tests prove planning and guard behavior only. The
+pinned mx CPU integration proves CPU slot serialization and continuation
+parity only. Neither proves HIP/gfx906 operation or MI50 performance. The
+Proxmox `apply` action is an explicit host-side operation; Studio's job only
+prints a plan and does not install drivers, change firmware, resize BARs or
+configure VFIO.
+
+### LittleBit quantization — PR #13
+
+**Status: draft integration; branch synchronized with current main; exact-head CI,
+real model-pair evidence and hardware qualification remain outstanding.**
+
+LittleBit is a separate Hugging Face/PyTorch QAT and checkpoint path, not a
+GGUF/llama.cpp quantizer. The branch pins SamsungLabs/LittleBit at
+`8d119d30b64c25f8750f82cceeb7bd0044221b78` (CC BY-NC 4.0). The current
+feature branch includes the current main commit as a second parent; keep the
+draft open until CI validates the synchronized head.
+
+The integration includes the upstream training/evaluation wrapper, safe
+packed-safetensors inspection, manifests and Studio jobs. Training resolves a
+Hub model ID to an immutable commit SHA and fingerprints the downloaded model
+tree before and after training. It derives the exact upstream tokenizer-cache
+key and fingerprints the prepared tokenized dataset cache. The raw C4/Wikitext
+source revision selected by upstream `load_dataset` defaults is not separately
+pinned; the prepared cache hash identifies the actual tokenized data consumed.
+
+Three preliminary comparison components are present:
+
+- **Next-token distribution fidelity:** local safetensors-only reference and
+  LittleBit checkpoints; architecture/tokenizer checks; full-vocabulary
+  forward KL, top-1 agreement and teacher-forced perplexity over identical
+  token IDs. Its report remains a preliminary schema, not the full
+  `scripts/accept_gate.py` report. The fixed 32-line corpus and 1,024-token cap
+  are smoke-scale.
+- **Paired TestQA retention:** `scripts/littlebit_testqa.py` and the Studio
+  job use existing graders for reasoning, QA, constraints and canaries.
+  Code-execution and image tasks are excluded; generated code is not executed.
+  Reports separate confident mistakes, new abstentions, canaries and errors.
+- **Frozen HF Truth Probe transfer:** `scripts/littlebit_truth_transfer.py`
+  keeps the reference-trained probe fixed while scoring identical labelled
+  held-out answers on both models. The bundled 30-row set is a starter, not
+  representative validation. The existing probe format has no training-row
+  fingerprint, so holdout disjointness remains operator-asserted.
+
+The read-only `scripts/littlebit_acceptance.py` aggregator and Studio job
+combine all three reports. It rejects mismatched schemas, upstream revision,
+fully hashed reference/LittleBit checkpoint files, tokenizer, architecture,
+quantization metadata or inconsistent metrics, then re-applies the existing
+default/strict thresholds. It deliberately cannot return **accept** yet:
+HF H-Neuron/CETT activity drift and classifier flag flips are unmeasured;
+base-weight identity and probe/reference identity are label-matched or
+operator-asserted rather than cryptographically established. Passing the
+available metric lanes therefore remains **review**. A measurement failure
+or incompatible/missing inputs is rejected.
+
+The pinned upstream loader enables Transformers `trust_remote_code=True`.
+All execution entry points retain explicit default-deny opt-ins; this is
+operator acknowledgement, not sandboxing. The upstream trainer hard-codes
+BF16 for student/teacher training and saved parameters. MI50/gfx906 training
+remains blocked pending a reviewed, numerically validated FP16/FP32 adaptation.
+
+| Qualification item | Current status |
+|---|---|
+| Upstream pin, license and attribution | pinned; external, CC BY-NC 4.0 |
+| Training input provenance | immutable Hub model commit and full model-tree hashes; exact prepared tokenized-cache hash; raw dataset source revision not independently pinned |
+| Safe checkpoint inspection | JSON and safetensors-header inspection, packed-factor/shape pairing, optional shard hashes; no pickle loading |
+| Next-token fidelity | evaluator implemented; synthetic tests only; no real model comparison |
+| Paired TestQA retention | CLI, Studio job and synthetic helper tests; no real pair evaluated |
+| Frozen Truth Probe transfer | CLI, Studio job, synthetic helper tests and 30-row starter holdout; no real transfer result |
+| Candidate-quality assessment | cross-report identity and threshold aggregation implemented; review-only pending H-Neuron/CETT and stronger base/probe provenance |
+| Probe/reference and holdout provenance | model identity labels and operator assertions; no immutable base-weight match or probe training-row fingerprint |
+| Remote code trust | default-deny opt-ins at CLI and Studio execution entry points |
+| MI50/gfx906 training | blocked by upstream BF16-only trainer |
+| Serving / GGUF / physical GPU | unqualified |
+
+Do not infer numerical quality, model-family coverage or hardware support from
+wrapper tests, synthetic fixtures, a process exit code or a small smoke
+corpus. Real matched-checkpoint experiments and complete acceptance evidence
+are required before promotion.
+
 ## Phase 0: interface review and quick starts (2026-11-23)
 
-**Status: done in this pull request.**
+**Status: done; merged via PR #11 on 2026-12-02.**
 
 **What was reviewed:**
 - the sidebar (Chat; Models; Docs; Tools; Tasks; Studio; Connect; Add-ons; System; Setup; Settings);
@@ -461,20 +582,3 @@ Phases 5 to 9 follow. The open items in [STATUS.md](STATUS.md)'s *Next stage* st
 - the per-layer size budget;
 - the fp16 range check;
 - A/B tests of settings.
-
-## LittleBit: sub-1-bit latent-factor quantization (started 2026-12-02)
-
-[SamsungLabs/LittleBit](https://github.com/SamsungLabs/LittleBit) is a separate Hugging Face/PyTorch checkpoint format, not a GGUF quantization type. The first OmniCortex integration is documented in [LITTLEBIT.md](LITTLEBIT.md).
-
-| Item | Status |
-|---|---|
-| Pin and provenance | implemented: pinned the upstream repository to `8d119d30b64c25f8750f82cceeb7bd0044221b78`; training resolves Hub model IDs to immutable commit snapshots and hashes the full model tree plus the exact prepared tokenized dataset cache; source remains external and CC BY-NC 4.0 |
-| Safe checkpoint inspection | implemented in this branch: JSON and safetensors-header inspection, packed-factor/shape pairing, optional shard hashes; no pickle loading |
-| Training and evaluation entry points | implemented in this branch as Studio jobs delegating to upstream; training preflight enforces the pinned upstream BF16 requirement |
-| LittleBit-vs-reference fidelity | partial in this branch: matched local HF safetensors and LittleBit checkpoints; tokenizer/backend and base-model provenance checks; full-vocabulary forward KL, top-1 agreement and teacher-forced perplexity on fixed token IDs; paired safe-text TestQA retention; frozen HF Truth Probe transfer; all with content hashes. A read-only three-lane candidate assessment now enforces cross-report identity and re-applies default/strict limits. It remains review-only until HF H-Neuron/CETT drift is measured; base-weight identity and probe holdout disjointness remain operator/label assertions. Remaining: broader balanced TestQA and token coverage, H-Neuron/CETT, independent holdout/probe provenance, model-family coverage and hardware validation |
-| Studio inference / GGUF conversion | unqualified: the packed Hugging Face format is not currently a llama.cpp GGUF quant |
-| MI50/gfx906 training | blocked by upstream's hard-coded BF16 training and checkpoint save path; requires a separately reviewed and hardware-validated FP16/FP32 adaptation |
-| CUDA/ROCm/CPU numerical correctness and model-family coverage | unqualified until measured on matched checkpoints and real target hardware |
-
-Do not promote the method based only on an upstream import, metadata inspection, synthetic CI fixture or successful process launch. The evaluator's synthetic metric tests verify accounting; no trained model has yet been compared. Increase the fixed text corpus and run on actual matched checkpoints before interpreting any distribution score as a quality result.
-

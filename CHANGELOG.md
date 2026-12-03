@@ -10,10 +10,17 @@
 
 ### Added (LittleBit candidate-quality assessment)
 
-- scripts/littlebit_acceptance.py and the Studio *Assess LittleBit quality evidence* job combine the matched next-token, paired TestQA and frozen Truth Probe reports.
+- `scripts/littlebit_acceptance.py` and the Studio *Assess LittleBit quality evidence* job combine the matched next-token, paired TestQA and frozen Truth Probe reports.
 - The aggregator rejects mismatched schemas, upstream revisions, checkpoint/tokenizer hashes and incompatible model metadata, then re-evaluates the existing default/strict metric limits.
 - A passing numeric result remains **review**, not accept, until the HF LittleBit H-Neuron/CETT lane and stronger weight/probe provenance are established.
 
+### Changed (evaluator execution)
+
+- The adaptive tuner, tuning worker and Scale Sweep Lab now parse evaluator templates into argument vectors
+  and invoke them with `shell=False`. Existing quoted placeholders such as `--model "{model}"` remain
+  supported; model/profile paths are expanded after tokenization and remain one literal argument even when
+  they contain spaces or shell metacharacters. Shell operators are no longer interpreted; use an executable
+  wrapper for pipelines or other multi-step evaluation.
 
 ### Added (can a local model describe a program from its build?)
 
