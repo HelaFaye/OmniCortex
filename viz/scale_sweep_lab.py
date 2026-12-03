@@ -47,8 +47,8 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:7px;bord
 <section class="card"><h2>Evaluation + pruning</h2>
 <label>Baseline score (0–1)</label><input id="baseline" type="number" min="0" max="1" step="0.001" placeholder="0.80">
 <label>Margin of error / tolerance</label><input id="moe" type="number" min="0" max="1" step="0.01" value="0.05">
-<label>Evaluator command</label><textarea id="eval" placeholder="python scripts/my_evaluator.py --model \"{model}\" --scale {scale} --json"></textarea>
-<p>Evaluator must print JSON such as <code>{&quot;correct&quot;:82,&quot;total&quot;:100}</code> or <code>{&quot;score&quot;:0.82}</code>. Auto-delete only runs when an evaluator and baseline are supplied.</p>
+<label>Evaluator command template (argv; no shell)</label><textarea id="eval" placeholder="python scripts/my_evaluator.py --model \"{model}\" --scale {scale} --json"></textarea>
+<p>Parsed as an executable plus arguments without a shell. Quote static arguments normally; {model}, {scale}, {baseline}, and {profile} are expanded after parsing, each as one literal argument. Shell operators are not interpreted. Evaluator must print JSON such as <code>{&quot;correct&quot;:82,&quot;total&quot;:100}</code> or <code>{&quot;score&quot;:0.82}</code>. Auto-delete only runs when an evaluator and baseline are supplied.</p>
 <label><input id="autodel" type="checkbox" style="width:auto"> automatically delete underperforming candidates</label></section>
 <section class="card wide"><h2>Activation / H-Neuron footprint</h2><div id="activationMeta"></div><svg id="layerChart" class="chart" viewBox="0 0 1000 260"></svg><div id="heatmap"></div></section>
 <section class="card wide"><h2>Suppression / amplification response</h2><svg id="scaleChart" class="chart" viewBox="0 0 1000 260"></svg><div id="planTable"></div></section>
