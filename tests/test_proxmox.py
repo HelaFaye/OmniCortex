@@ -139,6 +139,17 @@ def test_rocm_plan_blocks_gpu_bound_to_vfio(tmp_path, monkeypatch):
     assert not calls
 
 
+def test_rocm_plan_requires_an_amd_gpu(tmp_path, monkeypatch):
+    facts = PX.host_facts(str(m10_server(tmp_path)), machine="x86_64")
+    pl = PX.plan(facts, 108, rocm="/opt/rocm")
+    assert any("no AMD GPU was detected" in blocker for blocker in pl["blockers"])
+    calls = []
+    monkeypatch.setattr(PX.shutil, "which", lambda _name: "/usr/bin/pct")
+    monkeypatch.setattr(PX.subprocess, "run", lambda *args, **kwargs: calls.append(args))
+    assert PX.apply(pl, log=lambda _line: None) == 2
+    assert not calls
+
+
 def test_rocm_mount_resolves_symlink_and_apply_refuses_missing_source(tmp_path, monkeypatch):
     root = mi50_board(tmp_path / "host")
     real = tmp_path / "rocm-6.3.3"
