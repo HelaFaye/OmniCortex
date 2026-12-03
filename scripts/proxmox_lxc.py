@@ -197,12 +197,12 @@ def plan(facts: dict, ctid: int, role: str = "agent", render_gid: int | None = N
         if render_gid is None:
             warn.append("render group id inside the container unknown: run `pct exec "
                         f"{ctid} -- getent group render` and pass --render-gid (apply looks it up itself)")
-        if any(g["driver"] not in (None, "amdgpu") for g in amd):
-            bound = ", ".join(sorted({g['driver'] for g in amd if g['driver']}))
-            warn.append("an AMD GPU is bound to " + bound
+        if any(g["driver"] != "amdgpu" for g in amd):
+            bound = ", ".join(sorted({g["driver"] or "unbound" for g in amd if g["driver"] != "amdgpu"}))
+            warn.append("an AMD GPU is " + bound
                         + ": amdgpu must bind on the host (no vfio-pci.ids=, no amdgpu blacklist)")
             if rocm:
-                blockers.append("ROCm requested, but an AMD GPU is bound to " + bound + "; bind the host GPU to amdgpu first.")
+                blockers.append("ROCm requested, but an AMD GPU is " + bound + "; bind the host GPU to amdgpu first.")
         if facts["kfd"]:
             dev("/dev/kfd", render_gid)
         else:
