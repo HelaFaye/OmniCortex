@@ -39,6 +39,7 @@ while [[ $# -gt 0 ]]; do
     *) echo "unknown option $1" >&2; exit 1 ;;
   esac
 done
+CMAKE_ENV=()
 case "$BACKEND" in
   cpu) FLAGS=() ;;
   vulkan) FLAGS=(-DGGML_VULKAN=ON) ;;
@@ -94,7 +95,6 @@ case "$BACKEND" in
     ;;
   *) echo "backend must be cpu, vulkan, cuda, metal or hip" >&2; exit 1 ;;
 esac
-CMAKE_ENV=()
 TARGETS=(llama-cett-dump llama-server llama-quantize llama-eval-callback llama-perplexity)
 if [[ "$RPC" == 1 ]]; then FLAGS+=(-DGGML_RPC=ON); TARGETS+=(rpc-server); fi
 if [[ ! -d "$DIR/.git" ]]; then
