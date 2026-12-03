@@ -104,6 +104,7 @@ def test_acpi_arm_host_does_not_assume_pcie_coherency(tmp_path):
     detected = PX.host_facts(str(dmi), machine="aarch64")
     assert detected["board"] == "rockchip,rk3588"
     assert detected["coherent_pcie"] is False
+    assert detected["pcie_window"] is None  # DMI identifies the board, not its DT-vs-ACPI PCIe aperture
 
 
 def test_rocm_plan_does_not_pass_absent_kfd_or_apply(tmp_path, monkeypatch):
