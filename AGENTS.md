@@ -76,7 +76,7 @@ OmniCortex is a cross-platform LLM research/workbench project spanning model ana
 
 ## Upstream/dependency scope
 
-This project integrates llama.cpp, H-Neurons-derived methods, serving engines, model/tokenizer sources, and model formats. Track exact upstream refs; distinguish upstream capabilities from local adaptations. The LittleBit integration is a separately pinned Hugging Face/PyTorch path; keep its dependencies optional, preserve checkpoint and license provenance, and do not present it as GGUF or claim MI50 training until an FP16/FP32 upstream path is validated (see `docs/LITTLEBIT.md`).
+This project integrates llama.cpp, H-Neurons-derived methods, serving engines, model/tokenizer sources, and model formats. Track exact upstream refs; distinguish upstream capabilities from local adaptations. The LittleBit integration is a separately pinned Hugging Face/PyTorch path; keep its dependencies optional, preserve checkpoint and license provenance, and do not present it as GGUF or claim MI50 training until an FP16/FP32 upstream path is validated (see `docs/LITTLEBIT.md`). Its pinned trainer enables Transformers `trust_remote_code=True`; only use reviewed model code in the dedicated environment, which is not a sandbox.
 
 ## Branch-specific work focus: REA evidence-to-description evaluation
 
