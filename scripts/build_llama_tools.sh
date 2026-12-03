@@ -39,7 +39,6 @@ while [[ $# -gt 0 ]]; do
     *) echo "unknown option $1" >&2; exit 1 ;;
   esac
 done
-CMAKE_ENV=()
 case "$BACKEND" in
   cpu) FLAGS=() ;;
   vulkan) FLAGS=(-DGGML_VULKAN=ON) ;;
@@ -89,7 +88,9 @@ case "$BACKEND" in
       echo "Source the ROCm environment (for example mi50-arm/scripts/rocm-env.sh) or set HIPCXX." >&2
       exit 1
     fi
-    CMAKE_ENV=(env "HIPCXX=$HIPCXX" "HIP_PATH=$HIP_PATH" "ROCM_PATH=$ROCM_PATH")
+    PATH="$ROCM_PATH/bin:$ROCM_PATH/llvm/bin:$PATH"
+    LD_LIBRARY_PATH="$ROCM_PATH/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    export ROCM_PATH HIP_PATH HIPCXX PATH LD_LIBRARY_PATH
     echo "HIP compiler: $HIPCXX"
     echo "HIP path: $HIP_PATH"
     ;;
@@ -115,7 +116,7 @@ rm -rf "$DIR/tools/cett-dump"
 cp -r "$here/llama-tools/cett-dump" "$DIR/tools/"
 grep -q 'add_subdirectory(cett-dump)' "$DIR/tools/CMakeLists.txt" || echo 'add_subdirectory(cett-dump)' >> "$DIR/tools/CMakeLists.txt"
 if [[ "$ACTS" == 1 ]]; then python3 "$here/llama-tools/server-activations/apply_patch.py" "$DIR"; fi
-"${CMAKE_ENV[@]}" cmake -S "$DIR" -B "$DIR/build" -DCMAKE_BUILD_TYPE=Release -DLLAMA_CURL=OFF -DGGML_NATIVE="$NATIVE" "${FLAGS[@]}" $EXTRA
+cmake -S "$DIR" -B "$DIR/build" -DCMAKE_BUILD_TYPE=Release -DLLAMA_CURL=OFF -DGGML_NATIVE="$NATIVE" "${FLAGS[@]}" $EXTRA
 cmake --build "$DIR/build" --config Release -j "$JOBS" \
   --target "${TARGETS[@]}"
 cat <<MSG
