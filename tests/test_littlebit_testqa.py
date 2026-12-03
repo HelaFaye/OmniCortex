@@ -14,7 +14,7 @@ def task(task_id, kind="qa", **extra):
     return {"id": task_id, "kind": kind, "subject": "factual", "prompt": "Question?", **extra}
 
 
-def test_select_tasks_excludes_code_execution_and_image_tasks():
+def test_select_tasks_excludes_all_code_and_image_tasks():
     tasks = [
         task("a", "qa", aliases=["answer"]),
         task("b", "code_exec", entry_point="main", tests=["assert main()"]),
