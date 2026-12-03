@@ -611,7 +611,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--temp-dir", help="directory for temporary reference log-probabilities (default: --out)")
     parser.add_argument("--device", default="auto", help="cpu, cuda, cuda:0, mps, or auto")
     parser.add_argument("--dtype", choices=["auto", "float32", "float16", "bfloat16"], default="auto")
-    parser.add_argument("--max-tokens", type=int, default=256, help="maximum next-token positions across all lines")
+    parser.add_argument("--max-tokens", type=int, default=1024, help="maximum next-token positions across all lines")
     parser.add_argument("--max-sequence-length", type=int, default=256)
     parser.add_argument("--max-temp-gib", type=float, default=8.0, help="cap for temporary reference log-probabilities")
     parser.add_argument("--skip-weight-hash", action="store_true", help="record shard sizes but omit full weight hashes")
