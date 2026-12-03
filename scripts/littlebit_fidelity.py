@@ -145,7 +145,64 @@ def tokenizer_fingerprint(tokenizer) -> str:
             "sep_token_id", "cls_token_id", "mask_token_id",
         )
     }
-    return canonical_sha256({"vocab": sorted(vocab.items()), "special_token_ids": special_ids})
+    backend = getattr(tokenizer, "backend_tokenizer", None)
+    backend_config = backend.to_str() if backend is not None else None
+    return canonical_sha256({
+        "class": tokenizer.__class__.__name__,
+        "vocab": sorted(vocab.items()),
+        "special_token_ids": special_ids,
+        "backend_config": backend_config,
+    })
+
+
+def littlebit_base_model_identity(root: Path, config: dict[str, Any]) -> str | None:
+    base_path = root / "base_model.json"
+    if base_path.is_file():
+        try:
+            info = json.loads(base_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise FidelityError(f"invalid base_model.json: {exc}") from exc
+        if not isinstance(info, dict):
+            raise FidelityError("base_model.json must contain a JSON object")
+        if info.get("model_id"):
+            return str(info["model_id"])
+    manifest_path = root / littlebit.MANIFEST_NAME
+    if manifest_path.is_file():
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise FidelityError(f"invalid {manifest_path.name}: {exc}") from exc
+        if not isinstance(manifest, dict):
+            raise FidelityError(f"{manifest_path.name} must contain a JSON object")
+        training = manifest.get("training") or {}
+        if isinstance(training, dict) and training.get("model_id"):
+            return str(training["model_id"])
+    value = config.get("_name_or_path")
+    return str(value) if value else None
+
+
+def check_base_model_identity(
+    reference_config: dict[str, Any],
+    quant_root: Path,
+    quant_config: dict[str, Any],
+    *,
+    assume_same: bool,
+) -> dict[str, Any]:
+    reference_id = reference_config.get("_name_or_path")
+    quant_id = littlebit_base_model_identity(quant_root, quant_config)
+    reference_id = str(reference_id) if reference_id else None
+    matched = reference_id is not None and quant_id is not None and reference_id == quant_id
+    if not matched and not assume_same:
+        raise FidelityError(
+            "cannot establish that the checkpoints share the same base weights "
+            f"(reference identity={reference_id!r}, LittleBit identity={quant_id!r}); "
+            "verify the base model and pass --assume-same-base-model to record that explicit assertion"
+        )
+    return {
+        "reference_identity": reference_id,
+        "littlebit_identity": quant_id,
+        "status": "matched-metadata" if matched else "operator-asserted",
+    }
 
 
 def load_text_sequences(
@@ -417,6 +474,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     reference_config = read_model_config(reference_root)
     quant_config = read_model_config(quant_root)
     architecture = check_architecture(reference_config, quant_config)
+    base_identity = check_base_model_identity(
+        reference_config, quant_root, quant_config, assume_same=args.assume_same_base_model
+    )
     quant_inspection = littlebit.inspect_checkpoint(quant_root, hash_weights=not args.skip_weight_hash)
     reference_fingerprint = fingerprint_model(reference_root, hash_weights=not args.skip_weight_hash)
 
@@ -564,6 +624,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 **reference_fingerprint,
                 "model_type": reference_config.get("model_type"),
                 "architecture": architecture,
+                "base_model_identity": base_identity,
                 "tokenizer_sha256": reference_tokenizer_hash,
             },
             "littlebit": {
@@ -617,6 +678,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--skip-weight-hash", action="store_true", help="record shard sizes but omit full weight hashes")
     parser.add_argument("--trust-remote-code", action="store_true",
                         help="allow reviewed local model/tokenizer Python code to execute")
+    parser.add_argument("--assume-same-base-model", action="store_true",
+                        help="assert that both local checkpoints originate from the same base weights when metadata cannot prove it")
     parser.add_argument("--preset", choices=list(QF.PRESETS), default="default")
     parser.add_argument("--max-kld", type=float)
     parser.add_argument("--min-same-top", type=float)
