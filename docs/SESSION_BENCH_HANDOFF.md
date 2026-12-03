@@ -4,7 +4,7 @@
 **Repository:** [HelaFaye/OmniCortex](https://github.com/HelaFaye/OmniCortex)  
 **Working branch:** `feat/session-aware-serving-bench`  
 **Pull request:** [#12 — Add persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12)  
-**Latest fully green PR #12 head before this documentation-only refresh:** `c310dbcb5194d4208024ae04e85b53da75ee555b`  
+**Latest fully green PR #12 evidence before gfx906/Proxmox integration:** `c310dbcb5194d4208024ae04e85b53da75ee555b`  
 **Strict GPU-switch regression commit:** `7ce21646eaa702af486046d2cc7fe536e975f316`  
 **Source/binary provenance guard:** `e79d8380e8aaa41a8702ec7d3dc14515f46c1634`  
 **Root AGENTS.md policy commit:** `f81a76330c87f345e10e710243fdaf8d5d947ce8`  
@@ -44,6 +44,47 @@ ROCm host.
 - Related documentation correction: [mi50-arm PR #4](https://github.com/HelaFaye/mi50-arm/pull/4) fixes the stale
   README assertion that native AArch64 ROCm needs no patches. Its documentation CI passed in run
   [47024009508](https://github.com/HelaFaye/mi50-arm/actions/runs/47024009508); the PR remains open.
+
+### Proxmox LXC deployment preparation (2026-12-02)
+
+The Proxmox backend is intended to host OmniCortex in an arm64/amd64 LXC while the Proxmox host retains ownership
+of the GPU driver. For the Orange Pi 5 Plus/RK3588 + MI50, this is the required model: no VFIO passthrough, no
+`vfio-pci` binding, and no kernel module inside the container. The host must have the patched amdgpu/KFD path
+working before the LXC can use the card.
+
+Implementation changes:
+- `scripts/proxmox_lxc.py` now resolves ROCm/models bind-source paths and carries them as preflight requirements;
+  `apply` checks every source directory before issuing any `pct` command. `/dev/kfd` is passed only when it exists.
+- ROCm mounts remain read-only at `/opt/rocm`; the generated environment carries `ROCM_PATH`, `HIP_PATH`,
+  `HIP_PLATFORM`, `PATH`, `LD_LIBRARY_PATH`, `CMAKE_PREFIX_PATH`, and sets
+  `HSA_USERPTR_FOR_PAGED_MEM=0` unless PCIe coherency is positively established.
+- The LXC check verifies the ROCm mount and HIP tool executables, warns about environment paths, runs `rocminfo`,
+  and fails when it cannot find any GPU agent.
+- Host coherency detection is tri-state. Known RK3588 identity is non-coherent; x86 is treated as coherent; an
+  unidentified ARM/ACPI host remains unknown and cannot be marked VFIO-capable. This avoids treating an absent
+  device-tree compatible string as proof of coherency.
+- `amd-gfx906-mx` now matches ROCm gfx906 devices only; `amd-gfx906-arm` matches Vulkan only. A ROCm MI50 on
+  AArch64 therefore selects the pinned mx/HIP profile rather than the Vulkan fallback.
+- `tests/test_proxmox.py` adds simulated cases for missing KFD, missing bind sources (and no partial `pct` apply),
+  symlinked ROCm mounts, ACPI/DMI identity, HIP environment, and positive/negative rocminfo agent enumeration.
+  `tests/test_proxmox.py` is part of the existing pytest suite; no separate workflow was added.
+
+Relevant commits on this PR branch:
+- Proxmox plan/runtime implementation: `e3ea5c013196dc6da5553a2a1ee56400d9be5105`.
+- Proxmox regression fixtures: `60704ffea1d1977e0cd0a75a2458006967c88287` and shell-fixture correction
+  `fe4a977bc78f8d55b5f2c2dfaeff2b5b802eb3dd`.
+- ARM ROCm/Vulkan profile matching regression: `a786d8ecae4be90ed41f106f9281ffa8e901d595`; profile selectors
+  `7c721dcb9cfd713ec50088d21787f0d41350d3a6` and `d727f7c276790d8a8e0c782e251033c268e1e39e`.
+- Proxmox usage guide: `f1e002e5770870f167cd4fffbbe7404ad29d2280`; AGENTS rule:
+  `7461a441a0db26eab85f3e55b43b7ce59f6c2767`.
+
+Validation boundary: all these Proxmox tests are fake-sysfs/fake-runtime tests. They prove planning, preflight and
+check behavior only. There is no physical Proxmox host, Orange Pi LXC, patched amdgpu/KFD, mounted ROCm runtime,
+or MI50 execution result in this session. After the current PR head's CI is green, the board sequence remains:
+read-only host inventory and VBIOS/BAR check → verify `/dev/kfd` and amdgpu binding → LXC dry-run review → apply
+to an existing CT → container `proxmox_lxc.py check` and `rocminfo` → HIP smoke test → pinned mx build with
+`--backend-ops` → `llama-server --list-devices` → `gpu-parity.sh -b ROCm0` → GPU-qualified snapshot/semantic
+session tests. Stop on any failed gate.
 
 ## Objective
 
@@ -296,15 +337,26 @@ The next task is **physical MI50/HIP qualification**, not more fake-server work 
 #### Pinned MI50 build and test commands
 
 ```bash
+# In the LXC container, with /opt/rocm mounted read-only and the planned environment applied.
+. "$HOME/mi50-arm/scripts/rocm-env.sh"
+hipcc --offload-arch=gfx906 "$HOME/mi50-arm/tests/hip-smoke.hip" -o /tmp/mi50-hip-smoke
+/tmp/mi50-hip-smoke
+
+# Build the exact pinned mx source in a separate checkout and include backend parity tooling.
 bash scripts/build_llama_tools.sh --backend hip \
   --repo https://github.com/mxxm-t/mx-llama.cpp \
   --ref 557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08 \
-  --dir "$HOME/mx-llama.cpp" --portable \
+  --dir "$HOME/mx-llama.cpp-qualified" --portable --backend-ops \
   --cmake "-DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DAMDGPU_TARGETS=gfx906 -DGGML_HIP_GRAPHS=ON -DGGML_HIP_RCCL=OFF" -j 2
+
+git -C "$HOME/mx-llama.cpp-qualified" rev-parse HEAD
+file "$HOME/mx-llama.cpp-qualified/build/bin/llama-server"
+"$HOME/mx-llama.cpp-qualified/build/bin/llama-server" --list-devices
+LLAMA_BIN="$HOME/mx-llama.cpp-qualified/build/bin" "$HOME/mi50-arm/scripts/gpu-parity.sh" -b ROCm0
 
 mkdir -p artifacts
 export GGML_ENABLE_CUSTOM_AR=0
-export OC_MX_LLAMA="$HOME/mx-llama.cpp"
+export OC_MX_LLAMA="$HOME/mx-llama.cpp-qualified"
 export OC_MX_LLAMA_SERVER="$OC_MX_LLAMA/build/bin/llama-server"
 export OC_MX_TEST_NGL=99
 export OC_MX_EXPECT_GPU=1
