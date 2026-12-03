@@ -31,6 +31,29 @@ class TruthTransferError(RuntimeError):
     """Invalid probe, data, model or feature-stage compatibility."""
 
 
+def truth_source_fingerprint(path: Path) -> dict[str, Any]:
+    if path.is_file():
+        files = [path]
+    elif path.is_dir():
+        files = sorted(path.rglob("*.jsonl"))
+    else:
+        raise TruthTransferError(f"truth data path is neither a file nor a directory: {path}")
+    if not files:
+        raise TruthTransferError(f"no JSONL truth-data files found at {path}")
+    entries = []
+    for file_path in files:
+        entries.append({
+            "path": str(file_path.relative_to(path)) if path.is_dir() else file_path.name,
+            "size_bytes": file_path.stat().st_size,
+            "sha256": LF.sha256_file(file_path),
+        })
+    return {
+        "path": str(path),
+        "files": entries,
+        "source_sha256": LF.canonical_sha256(entries),
+    }
+
+
 def _origin_status(probe, reference_config, assume_probe_reference):
     trained_model = probe.meta.get("model")
     reference_model = reference_config.get("_name_or_path")
@@ -245,11 +268,14 @@ def run(args):
         raise TruthTransferError("the supplied probe must have been trained with the Hugging Face backend")
     if not probe.stages or len(probe.stages) != len(probe.auc):
         raise TruthTransferError("probe has inconsistent or empty stages")
+    if len(set(probe.stages)) != len(probe.stages):
+        raise TruthTransferError("probe stage names are not unique")
+    if len(probe.coef) != len(probe.stages) or len(probe.mean) != len(probe.stages) or len(probe.std) != len(probe.stages):
+        raise TruthTransferError("probe parameter arrays do not match its stage list")
     probe_origin = _origin_status(probe, reference_config, args.assume_probe_reference)
 
     truth_path = Path(args.truth_data).expanduser().resolve()
-    if not truth_path.exists():
-        raise TruthTransferError(f"truth data does not exist: {truth_path}")
+    source_fingerprint = truth_source_fingerprint(truth_path)
     rows = TP.build_rows([str(truth_path)], seed=args.seed, borrow=False)
     if args.max_rows:
         rows = rows[:args.max_rows]
@@ -275,6 +301,12 @@ def run(args):
     if ref_hash != lb_hash:
         raise TruthTransferError("reference and LittleBit tokenizers differ")
 
+    reference_fingerprint = LF.fingerprint_model(
+        reference_root, hash_weights=not args.skip_weight_hash
+    )
+    littlebit_fingerprint = littlebit.inspect_checkpoint(
+        littlebit_root, hash_weights=not args.skip_weight_hash
+    )
     ref_features, ref_labels = _extract(
         "reference", reference_root, rows, probe, upstream, dtype, device, args.trust_remote_code
     )
@@ -288,15 +320,27 @@ def run(args):
         "schema": REPORT_SCHEMA,
         "scope": "preliminary-hf-truth-probe-transfer",
         "upstream": upstream,
-        "reference": {"path": str(reference_root), "model_type": reference_config.get("model_type"),
-                      "architecture": architecture},
-        "littlebit": {"path": str(littlebit_root), "model_type": littlebit_config.get("model_type"),
-                      "quantization": littlebit.inspect_checkpoint(littlebit_root)["quantization"]},
+        "reference": {
+            **reference_fingerprint,
+            "model_type": reference_config.get("model_type"),
+            "architecture": architecture,
+        },
+        "littlebit": {
+            "path": str(littlebit_root),
+            "model_type": littlebit_config.get("model_type"),
+            "quantization": littlebit_fingerprint["quantization"],
+            "packed_factor_tensor_count": littlebit_fingerprint["packed_factor_tensor_count"],
+            "files": littlebit_fingerprint["files"],
+            "weights_hashed": not args.skip_weight_hash,
+        },
         "base_model_identity": base_identity,
         "probe_reference_identity": probe_origin,
         "probe": {"path": str(probe_path), "sha256": LF.sha256_file(probe_path), "meta": probe.meta},
-        "truth_data": {"path": str(truth_path), "sha256": LF.sha256_file(truth_path) if truth_path.is_file()
-                       else data_hash, "rows_sha256": data_hash, "rows": len(rows)},
+        "truth_data": {
+            **source_fingerprint,
+            "rows_sha256": data_hash,
+            "rows": len(rows),
+        },
         "tokenizer_sha256": ref_hash,
         "holdout_disjointness": "operator-asserted",
         "runtime": {"device": str(device), "dtype": str(dtype).replace("torch.", ""),
@@ -317,27 +361,6 @@ def run(args):
     return report
 
 
-def _origin_status(probe, reference_config, assume):
-    probe_model = probe.meta.get("model")
-    reference_model = reference_config.get("_name_or_path")
-    if probe_model and reference_model and str(probe_model) == str(reference_model):
-        return {
-            "status": "model-id-label-matches-not-weight-verified",
-            "probe_model_label": str(probe_model),
-            "reference_model_label": str(reference_model),
-        }
-    if not assume:
-        raise TruthTransferError(
-            "probe metadata does not identify this reference checkpoint; verify probe provenance and pass "
-            "--assume-probe-reference"
-        )
-    return {
-        "status": "operator-asserted",
-        "probe_model_label": str(probe_model) if probe_model else None,
-        "reference_model_label": str(reference_model) if reference_model else None,
-    }
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--upstream", required=True)
@@ -345,7 +368,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--littlebit", required=True)
     parser.add_argument("--probe", required=True)
     parser.add_argument("--truth-data", required=True, help="local JSONL/file/folder with explicit true and false rows")
-    parser.add_argument("--max-rows", type=int, default=200)
+    parser.add_argument("--max-rows", type=int, default=200, help="maximum held-out truth rows (0: all)")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--out", default="runs/littlebit-truth-transfer")
     parser.add_argument("--device", default="auto")
@@ -354,6 +377,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--assume-same-base-model", action="store_true")
     parser.add_argument("--assume-probe-reference", action="store_true")
     parser.add_argument("--assume-holdout-disjoint", action="store_true")
+    parser.add_argument("--skip-weight-hash", action="store_true",
+                        help="record shard sizes but omit full model weight SHA-256 hashes")
     args = parser.parse_args(argv)
     if args.max_rows < 0:
         parser.error("--max-rows must be nonnegative")
