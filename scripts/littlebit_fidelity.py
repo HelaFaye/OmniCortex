@@ -431,6 +431,7 @@ def markdown_report(report: dict[str, Any]) -> str:
         f"- LittleBit upstream commit: {report['upstream']['commit']}",
         f"- Reference checkpoint: {report['reference']['path']}",
         f"- LittleBit checkpoint: {report['littlebit']['path']}",
+        f"- Base model identity: {report['reference']['base_model_identity']['status']}",
         f"- Token IDs SHA-256: {report['data']['token_ids_sha256']}",
         f"- Text input SHA-256: {report['data']['text_file_sha256']}",
         f"- Device: {report['runtime']['device']}; dtype: {report['runtime']['dtype']}",
