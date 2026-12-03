@@ -127,6 +127,8 @@ def cache_identity(role, fingerprint, tokenizer_hash, task_hash, upstream, args,
         "tokenizer_sha256": tokenizer_hash, "task_sha256": task_hash,
         "upstream_commit": upstream["commit"], "device": str(device), "dtype": str(dtype),
         "max_input_tokens": args.max_input_tokens, "max_new_tokens": args.max_new_tokens,
+        "testqa_grader_sha256": LF.sha256_file(HERE / "testqa.py"),
+        "runner_sha256": LF.sha256_file(Path(__file__).resolve()),
     })
 
 
@@ -163,7 +165,7 @@ def run_model(role, root, tasks, upstream, fingerprint, tokenizer_hash, task_has
             rows.append({
                 "id": task["id"], "kind": task["kind"], "subject": task["subject"],
                 "verdict": verdict, "note": note, "seconds": round(time.monotonic() - t0, 3),
-                "text": testqa.strip_think(answer).strip()[:600],
+                "text": testqa.strip_think(answer).strip(),
             })
             print(f"PROGRESS {role} {index}/{len(tasks)} {task['id']} {verdict}", flush=True)
     finally:
