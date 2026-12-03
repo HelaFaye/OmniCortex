@@ -74,8 +74,9 @@ not a substitute for those gates.
 The Proxmox path now prepares a container for the same pinned gfx906 mx serving stack without moving the GPU driver
 into the container. The host retains amdgpu/KFD and its non-coherent PCIe kernel fixes; LXC receives `/dev/kfd`, AMD
 render nodes, and a read-only host ROCm mount. The plan now supplies the HIP/ROCm environment, resolves symlinked
-mount sources, and makes `apply` reject missing host directories before issuing any `pct` changes. The container
-check verifies the ROCm tools and invokes `rocminfo` to require a visible GPU agent.
+mount sources, and makes `apply` reject missing host directories before issuing any `pct` changes. A
+`--rocm` plan is blocked if no AMD GPU or host `/dev/kfd` is detected, or if the AMD GPU is known to be bound to
+a non-`amdgpu` driver. The container check verifies the ROCm tools and invokes `rocminfo` to require a visible GPU agent.
 
 The host detector treats unidentified ARM/ACPI PCIe coherency as unknown, not as coherent, and therefore withholds
 VFIO eligibility. The hardware matcher now selects the gfx906 mx profile only for ROCm devices and the ARM fallback
