@@ -237,7 +237,7 @@ def test_resolve_training_dataset_cache_uses_pinned_upstream_key(tmp_path, monke
     )
     assert result["tokenizer_cache_key"] == "abc1234"
     assert Path(result["cache_path"]) == cache.resolve()
-    assert calls[0][1]["cwd"] == str(tmp_path)
+    assert calls[0][1]["cwd"] == tmp_path
     assert "from utils.datautils import load_tokenizer" in calls[0][0][2]
 
 
