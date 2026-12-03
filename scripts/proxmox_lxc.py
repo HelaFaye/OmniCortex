@@ -211,6 +211,8 @@ def plan(facts: dict, ctid: int, role: str = "agent", render_gid: int | None = N
             if rocm:
                 blockers.append("ROCm requested, but host /dev/kfd is missing; fix the host kernel/KFD before applying this HIP container plan.")
         for g in amd:
+            if not g["render"] and rocm:
+                blockers.append(f"ROCm requested, but AMD GPU {g['pci']} has no amdgpu DRM render node; verify the host driver binding.")
             for r in g["render"]:
                 dev(r, render_gid)
             if card_nodes:
