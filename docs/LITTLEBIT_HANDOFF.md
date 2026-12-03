@@ -1,8 +1,12 @@
 # LittleBit integration handoff
 
-Updated 2026-12-03. Current implementation branch: `feat/littlebit-integration`.
-Current PR tip and required checks: see the live [PR #13](https://github.com/HelaFaye/OmniCortex/pull/13). This handoff intentionally does not hard-code its own branch SHA, which would become stale whenever this file changes.
-Last fully green pre-provenance baseline: `bc5d46ec5591aee23fc8bbb51521b64d5eb54c18`, CI run [47044525601](https://github.com/HelaFaye/OmniCortex/actions/runs/47044525601). It predates the immutable model-revision, prepared-dataset provenance and candidate-assessment commits. The GitHub API currently returns no Actions run or commit status for the live PR head; do not treat the old green run as validation of the current branch.
+Updated 2026-12-03 after PR #13 merged. The implementation is on `main` at merge commit
+[`3f8e587`](https://github.com/HelaFaye/OmniCortex/commit/3f8e587f9800082478b67791807fb24aed174f05); the source PR head was
+`fe2a8056191af5e958f9f54ed53663a28ca3a645`. Exact-head workflow
+[#47218195430](https://github.com/HelaFaye/OmniCortex/actions/runs/47218195430) passed: pytest
+934 passed / 33 skipped / 7 warnings, Browser UI (Playwright) 1 passed, and llama.cpp
+integration 17 passed / 2 optional Docker checks skipped. These results validate the
+synthetic/test harness only; no live LittleBit training or real checkpoint pair has been run.
 
 ## Current state
 
@@ -38,7 +42,7 @@ dataset hashing reads the full files and can add I/O time for large checkpoints/
 
 ## Before the first model comparison
 
-1. Check PR #13 CI on the exact current head and fix any failures before removing draft status.
+1. For new code changes, require fresh CI on the resulting `main` commit. The merged PR head passed the three jobs recorded above; do not treat those synthetic tests as a real model-quality result.
 2. Prepare a local full-precision/reference Transformers checkpoint and a matching LittleBit checkpoint
    from the same base model and tokenizer. Both must use safetensors. The evaluator intentionally does
    not download model repositories or load pickle-based .bin weights.
@@ -135,7 +139,10 @@ upstream tokenizer-cache-key discovery (through a mocked subprocess), numeric ac
 bounds, and default-deny remote-code gates. They do not download a real base model, prepare C4/Wikitext, run
 LittleBit inference or training, verify a trained checkpoint, or establish model quality or hardware support.
 
-The last fully green PR #13 baseline before the training-provenance change was
-`bc5d46ec5591aee23fc8bbb51521b64d5eb54c18`, CI run
-[47044525601](https://github.com/HelaFaye/OmniCortex/actions/runs/47044525601) (pytest and llama.cpp
-integration). The provenance changes after that commit require their own exact-head CI run.
+Exact-head validation for the merged PR is run
+[#47218195430](https://github.com/HelaFaye/OmniCortex/actions/runs/47218195430) on
+`fe2a8056191af5e958f9f54ed53663a28ca3a645`: pytest 934 passed / 33 skipped / 7 warnings,
+Playwright 1 passed, and llama.cpp integration 17 passed / 2 optional Docker checks skipped.
+The earlier pre-provenance run #47044525601 is superseded and must not be used as evidence
+for the merged implementation. The remaining real-model and hardware qualification gaps above
+are not closed by CI.

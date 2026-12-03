@@ -38,23 +38,25 @@ The setup the spec is written for:
 
 ## Active qualification gates (2026-12-02)
 
-These are in-flight work, not capabilities already released on `main`. The
-latest branch and CI state is tracked in [STATUS.md](STATUS.md).
+These are qualification work, not capabilities already fully qualified on `main`.
+The LittleBit integration scaffolding has merged; model-quality evidence and target
+hardware validation remain outstanding. The latest branch and CI state is tracked in
+[STATUS.md](STATUS.md).
 
-**Branch synchronization gate (2026-12-03):** PR #12 and PR #13 both still
-descend from `e42d0cb`. Compared with `main` at `be6fc8a33412822a37fd50bd4c24fda74953e4ae`,
-PR #12 is 155 commits ahead / 56 behind; PR #13 is 115 ahead / 56 behind.
-Their historical green checks do not validate integration with the current
-mainline. Synchronize each branch, resolve overlap, and require a fresh
-exact-head workflow before merging either one.
+**Branch synchronization gate (2026-12-03):** PR #13 merged at `3f8e587` after
+incorporating the then-current `main` and passing exact-head CI. PR #12 remains
+unsynchronized: its current head is `7a6e453ad84dd36e7a511c47da1f24162596256b`,
+159 commits ahead / 140 behind current `main` (merge base `8e73409264e62d55ba07276e09e89e44a1501ad1`).
+Synchronize PR #12, resolve overlap, and require a fresh exact-head workflow before
+merge review.
 
 ### Persistent sessions and Proxmox / MI50 serving — PR #12
 
 **Status: implementation under review; branch synchronization and hardware
 qualification outstanding.**
 
-The branch is 155 commits ahead and 56 behind current `main` (merge base
-`e42d0cb`). Its earlier tests, mx CPU slot snapshot integration and binary
+The branch is 159 commits ahead and 140 behind current `main` (merge base
+`8e734092`). Its earlier tests, mx CPU slot snapshot integration and binary
 matrix are green on the old base only. Synchronize/resolve the branch and rerun
 exact-head CI before merge review.
 
@@ -84,16 +86,17 @@ Proxmox `apply` action is an explicit host-side operation; Studio's job only
 prints a plan and does not install drivers, change firmware, resize BARs or
 configure VFIO.
 
-### LittleBit quantization — PR #13
+### LittleBit quantization — merged PR #13
 
-**Status: draft integration; branch synchronized with current main; exact-head CI,
-real model-pair evidence and hardware qualification remain outstanding.**
+**Status: integration merged to `main` at `3f8e587`; exact PR-head CI passed; real
+model-pair evidence, H-Neuron/CETT and hardware qualification remain outstanding.**
 
 LittleBit is a separate Hugging Face/PyTorch QAT and checkpoint path, not a
 GGUF/llama.cpp quantizer. The branch pins SamsungLabs/LittleBit at
-`8d119d30b64c25f8750f82cceeb7bd0044221b78` (CC BY-NC 4.0). The current
-feature branch includes the current main commit as a second parent; keep the
-draft open until CI validates the synchronized head.
+`8d119d30b64c25f8750f82cceeb7bd0044221b78` (CC BY-NC 4.0). The merged feature head includes the current main commit as a second parent. Its
+exact-head workflow [#47218195430](https://github.com/HelaFaye/OmniCortex/actions/runs/47218195430)
+passed pytest (934 passed, 33 skipped, 7 warnings), Browser UI (Playwright; 1 passed),
+and llama.cpp integration (17 passed, 2 optional Docker checks skipped).
 
 The integration includes the upstream training/evaluation wrapper, safe
 packed-safetensors inspection, manifests and Studio jobs. Training resolves a
