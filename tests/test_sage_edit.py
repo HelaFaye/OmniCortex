@@ -1,6 +1,7 @@
 """SAGE: gated activation edits that leave a protected subspace untouched."""
 import json
 import os
+import pickle
 import subprocess
 import sys
 import time
@@ -16,6 +17,36 @@ torch = pytest.importorskip("torch")
 import sage_edit as sg  # noqa: E402
 
 LLAMA = Path(os.environ.get("OC_LLAMA") or "~/llama.cpp").expanduser()
+
+
+
+def test_checkpoint_loaders_reject_untrusted_pickle(tmp_path, monkeypatch):
+    """All SAGE checkpoint entry points must use the restricted tensor loader."""
+    marker = tmp_path / "pickle-executed"
+
+    class MaliciousCheckpoint:
+        def __reduce__(self):
+            # A normal pickle loader would call this and create the marker.
+            return (Path.write_text, (marker, "executed"))
+
+    checkpoint = tmp_path / "untrusted.pt"
+    checkpoint.write_bytes(pickle.dumps(MaliciousCheckpoint()))
+    monkeypatch.delenv("OC_TRUST_PICKLE", raising=False)
+
+    from types import SimpleNamespace
+
+    attempts = [
+        lambda: sg.protected_basis(
+            SimpleNamespace(protect=str(checkpoint), protect_global=None),
+            None, None, 1, 2,
+        ),
+        lambda: sg.main(["chat", "--edits", str(checkpoint), "--cpu", "test"]),
+        lambda: sg.main(["export", "--edits", str(checkpoint), "--cvector", str(tmp_path / "out.gguf")]),
+    ]
+    for attempt in attempts:
+        with pytest.raises(ValueError, match="could run code"):
+            attempt()
+        assert not marker.exists(), "untrusted checkpoint executed code"
 
 
 def test_edit_never_moves_the_protected_component():
