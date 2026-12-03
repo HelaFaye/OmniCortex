@@ -72,9 +72,29 @@ case "$BACKEND" in
     fi
     echo "CUDA ${CUDA_MAJOR:-?}, architectures: ${CUDA_ARCH:-llama.cpp default}" ;;
   metal) FLAGS=(-DGGML_METAL=ON) ;;
-  hip|rocm) FLAGS=(-DGGML_HIP=ON) ;;
+  hip|rocm)
+    FLAGS=(-DGGML_HIP=ON)
+    : "${ROCM_PATH:=${HIP_PATH:-/opt/rocm}}"
+    HIP_PATH="${HIP_PATH:-$ROCM_PATH}"
+    if [[ -z "${HIPCXX:-}" ]]; then
+      if command -v hipconfig >/dev/null 2>&1; then
+        HIPCXX="$(hipconfig -l)/clang"
+      else
+        HIPCXX="$ROCM_PATH/llvm/bin/clang"
+      fi
+    fi
+    if [[ ! -x "$HIPCXX" ]]; then
+      echo "HIP compiler not executable: $HIPCXX" >&2
+      echo "Source the ROCm environment (for example mi50-arm/scripts/rocm-env.sh) or set HIPCXX." >&2
+      exit 1
+    fi
+    CMAKE_ENV=(env "HIPCXX=$HIPCXX" "HIP_PATH=$HIP_PATH" "ROCM_PATH=$ROCM_PATH")
+    echo "HIP compiler: $HIPCXX"
+    echo "HIP path: $HIP_PATH"
+    ;;
   *) echo "backend must be cpu, vulkan, cuda, metal or hip" >&2; exit 1 ;;
 esac
+CMAKE_ENV=()
 TARGETS=(llama-cett-dump llama-server llama-quantize llama-eval-callback llama-perplexity)
 if [[ "$RPC" == 1 ]]; then FLAGS+=(-DGGML_RPC=ON); TARGETS+=(rpc-server); fi
 if [[ ! -d "$DIR/.git" ]]; then
@@ -95,7 +115,7 @@ rm -rf "$DIR/tools/cett-dump"
 cp -r "$here/llama-tools/cett-dump" "$DIR/tools/"
 grep -q 'add_subdirectory(cett-dump)' "$DIR/tools/CMakeLists.txt" || echo 'add_subdirectory(cett-dump)' >> "$DIR/tools/CMakeLists.txt"
 if [[ "$ACTS" == 1 ]]; then python3 "$here/llama-tools/server-activations/apply_patch.py" "$DIR"; fi
-cmake -S "$DIR" -B "$DIR/build" -DCMAKE_BUILD_TYPE=Release -DLLAMA_CURL=OFF -DGGML_NATIVE="$NATIVE" "${FLAGS[@]}" $EXTRA
+"${CMAKE_ENV[@]}" cmake -S "$DIR" -B "$DIR/build" -DCMAKE_BUILD_TYPE=Release -DLLAMA_CURL=OFF -DGGML_NATIVE="$NATIVE" "${FLAGS[@]}" $EXTRA
 cmake --build "$DIR/build" --config Release -j "$JOBS" \
   --target "${TARGETS[@]}"
 cat <<MSG
