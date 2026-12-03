@@ -56,6 +56,12 @@ README for the target platform, record the actual installed environment, and do 
 CUDA wheel is suitable for ROCm or CPU hosts. The wrapper checks package presence and the PyTorch device
 properties it needs; it does not resolve or install package versions.
 
+**Model-code trust:** the pinned upstream training loader passes `trust_remote_code=True` to
+Transformers. A model repository can therefore supply Python code that runs on the training host. Use only
+model repositories whose code and dependencies you have reviewed; prefer an immutable local snapshot after
+review. The dedicated virtual environment limits dependency collision but is not a sandbox and does not
+make untrusted model code safe. Do not expose secrets or broad host credentials to a training job.
+
 The wrapper currently records the model identifier or local path, but it does not resolve a Hugging Face
 model ID to an immutable Hub commit or fingerprint the dataset files after upstream downloads/preparation.
 For repeatable experiments, supply an immutable local model snapshot and retain an immutable, separately
