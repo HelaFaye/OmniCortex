@@ -468,7 +468,7 @@ Phases 5 to 9 follow. The open items in [STATUS.md](STATUS.md)'s *Next stage* st
 
 | Item | Status |
 |---|---|
-| Pin and provenance | started: pinned the upstream repository to `8d119d30b64c25f8750f82cceeb7bd0044221b78`; source remains external and CC BY-NC 4.0 |
+| Pin and provenance | implemented: pinned the upstream repository to `8d119d30b64c25f8750f82cceeb7bd0044221b78`; training resolves Hub model IDs to immutable commit snapshots and hashes the full model tree plus the exact prepared tokenized dataset cache; source remains external and CC BY-NC 4.0 |
 | Safe checkpoint inspection | implemented in this branch: JSON and safetensors-header inspection, packed-factor/shape pairing, optional shard hashes; no pickle loading |
 | Training and evaluation entry points | implemented in this branch as Studio jobs delegating to upstream; training preflight enforces the pinned upstream BF16 requirement |
 | LittleBit-vs-reference fidelity | partial in this branch: matched local HF safetensors and LittleBit checkpoints; tokenizer-backend and base-model provenance checks; full-vocabulary forward KL, top-1 agreement and teacher-forced perplexity on fixed token IDs, with hashes and a preliminary non-gate report. Implemented preliminary paired TestQA knowledge retention with the existing graders and canary accounting; Implemented preliminary frozen HF Truth Probe transfer on a separate labelled holdout; Remaining: larger representative TestQA coverage and review, H-Neuron/CETT drift, independent review of held-out Truth Probe transfer results, and a LittleBit-aware acceptance report |
