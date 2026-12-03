@@ -146,7 +146,7 @@ def host_facts(root: str = "/", machine: str | None = None) -> dict:
         "machine": arch,
         "board": board,
         "coherent_pcie": coherent,
-        "pcie_window": NONCOHERENT.get(known_board) if known_board else None,
+        "pcie_window": NONCOHERENT.get(known_board) if known_board in compat else None,
         "vfio_possible": coherent is True and any((Path(root) / "sys/kernel/iommu_groups").glob("*")),
         "proxmox": (Path(root) / "usr/sbin/pct").exists() or (Path(root) / "etc/pve").is_dir(),
         "big_cores": big_cores(root),
