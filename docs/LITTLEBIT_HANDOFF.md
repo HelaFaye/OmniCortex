@@ -1,6 +1,6 @@
 # LittleBit integration handoff
 
-Updated 2026-12-02. Current implementation branch: feat/littlebit-integration. Security-gate work starts from `920a308`.
+Updated 2026-12-03. Current implementation branch: `feat/littlebit-integration`. PR #13 remains draft.
 Pull request: https://github.com/HelaFaye/OmniCortex/pull/13
 
 ## Current state
@@ -12,6 +12,26 @@ evaluator. The official upstream is SamsungLabs/LittleBit at commit
 
 LittleBit is a Hugging Face/PyTorch checkpoint format, not GGUF. Its upstream source remains external
 (CC BY-NC 4.0) and is not vendored.
+
+## Reproducible training-input provenance
+
+The training wrapper now resolves Hub model IDs before starting upstream training:
+
+- `--model-revision` accepts a Hub branch, tag or commit (default `main`).
+- The wrapper resolves that name through Hugging Face Hub to a 40-character commit SHA, downloads that immutable snapshot, and passes its local snapshot path to the pinned upstream trainer.
+- A local model directory is accepted without `--model-revision`.
+- Every file in the selected model snapshot/local directory is SHA-256 hashed. The tree is hashed again after training; any input mutation prevents a provenance manifest from being written.
+- The wrapper imports the pinned upstream `utils.datautils.load_tokenizer` implementation to compute the same tokenizer-hash cache key that `prepare_dataset` uses.
+- After training, every file in the actual prepared tokenized dataset cache is hashed. If a pre-existing cache changes during training, manifest creation is refused.
+
+The manifest stores these records under `provenance.model_source` and
+`provenance.training_dataset`. This identifies the model bytes and tokenized training data actually
+consumed. The upstream `load_dataset` calls still use their pinned-code defaults for C4/Wikitext
+source revisions; do not describe the content hash as a source-revision pin. The content hash covers
+the exact prepared training cache, which is the data the trainer consumes.
+
+The new `--model-revision` field is also available in Studio's LittleBit training job. Model and
+dataset hashing reads the full files and can add I/O time for large checkpoints/datasets.
 
 ## Before the first model comparison
 
@@ -98,7 +118,13 @@ promotion-sized benchmark.
 
 ## What CI proves
 
-The wrapper and fidelity-metric tests use synthetic data. They validate command construction, safe checkpoint
-metadata inspection, numeric accounting, tokenizer/input bounds, and default-deny remote-code gates for the
-CLI entry points. They do not run LittleBit inference, verify a trained checkpoint, or establish model quality
-or hardware support.
+The wrapper and evaluator tests use synthetic data. They validate command construction, safe checkpoint
+metadata inspection, exact Hub revision resolution (through a mocked Hub response), full-tree content hashing,
+upstream tokenizer-cache-key discovery (through a mocked subprocess), numeric accounting, tokenizer/input
+bounds, and default-deny remote-code gates. They do not download a real base model, prepare C4/Wikitext, run
+LittleBit inference or training, verify a trained checkpoint, or establish model quality or hardware support.
+
+The last fully green PR #13 baseline before the training-provenance change was
+`bc5d46ec5591aee23fc8bbb51521b64d5eb54c18`, CI run
+[47044525601](https://github.com/HelaFaye/OmniCortex/actions/runs/47044525601) (pytest and llama.cpp
+integration). The provenance changes after that commit require their own exact-head CI run.
