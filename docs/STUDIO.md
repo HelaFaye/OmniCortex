@@ -16,6 +16,34 @@ apps share one library.
 Studio does not implement inference, tokenization or sampling; llama.cpp does
 that. Studio handles everything around it.
 
+## Browser-level UI CI
+
+The `Browser UI (Playwright)` job in `.github/workflows/tests.yml` launches a real
+headless Chromium browser against an isolated Studio instance. It uses the
+existing fake `llama-server` and temporary model/state directories, so the
+journey does not download model weights or require an accelerator.
+
+The smoke journey exercises model discovery and selection, sends a chat by
+pressing Enter, checks the streamed reply, creates a Docs collection, opens
+Jobs through the Tasks sidebar flyout, selects the LittleBit acceptance form,
+and verifies the mobile navigation at phone width. Uncaught browser JavaScript
+exceptions fail the test. The workflow uploads a screenshot as the
+`omnicortex-browser-ui` artifact, including on failure when a screenshot could
+be captured.
+
+Run it locally after installing Chromium:
+
+```bash
+python -m pip install -r browser_tests/requirements.txt pytest
+python -m playwright install chromium
+OC_UI_SCREENSHOT=ui-artifacts/studio-ui.png python -m pytest -q -ra browser_tests
+```
+
+This is a fast UI regression smoke test, not a replacement for the Python
+unit/API suite or the separate llama.cpp integration and hardware qualification
+tests. It verifies user-visible behavior against the fake inference backend;
+real model loading, GPU operation, and full deployment remain outside its scope.
+
 ## Built around what people do most
 
 People who run OmniCortex most often come to do these things, in roughly
@@ -72,7 +100,7 @@ How the pages get people there:
 | Remote access | LM Link (proprietary) | `--host` + token + TLS, device pairing with per-device tokens, and **linked hosts**: another machine's models served from this Studio |
 | Chat with your documents (RAG) | yes | yes; BM25 with no model, or hybrid with any embedding GGUF / endpoint; replies cite passages |
 | MCP client: chat can call tools from MCP servers | yes | yes; stdio or streamable HTTP, `mcp.json` in the same format; each call asks first unless auto-approved |
-| **Jobs page**: TestQA, deficit datasets, fine-tuning, merge/GGUF, SWE-bench, LiveBench, CLIP_benchmark from the browser | no | yes, at `/jobs` |
+| **Jobs page**: TestQA, deficit datasets, fine-tuning, merge/GGUF, SWE-bench, LiveBench, CLIP_benchmark, and LittleBit preflight/train/evaluate/inspect/distribution-fidelity/TestQA-retention/Truth-Probe-transfer jobs | no | yes, at `/jobs`; LittleBit training can pin a Hub revision and records the exact model and prepared tokenized-dataset content hashes ([LITTLEBIT.md](LITTLEBIT.md)) |
 
 The transfer system also ships an MCP *server* (see [TRANSFER.md](TRANSFER.md)).
 

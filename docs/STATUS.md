@@ -5,7 +5,8 @@ Where OmniCortex stands, what has and hasn't been checked, and what comes next. 
 
 ## Where things stand
 
-The published baseline is `main` at `be6fc8a33412822a37fd50bd4c24fda74953e4ae`. PR #11 merged into
+The published `main` history includes the LittleBit integration from PR #13,
+merged on 2026-12-03 at [`3f8e587`](https://github.com/HelaFaye/OmniCortex/commit/3f8e587f9800082478b67791807fb24aed174f05). PR #11 merged into
 `e42d0cb` on 2026-12-02; PR #14 added restricted SAGE checkpoint loading and
 its malicious-pickle regression; PR #15 refreshed the post-audit status; PR #16
 replaced shell-form evaluator interpolation with argv-based, `shell=False`
@@ -28,21 +29,21 @@ The merged work arrived through:
 - **#16** (merged 2026-12-03): shell-free evaluator argv parsing, path/metacharacter regressions and operator documentation;
 - **#17** (merged 2026-12-03): post-evaluator status and audit synchronization;
 - **#18** (merged 2026-12-03): RAG sidecar test fixture port-selection, upload-response and cleanup hardening.
-- **#19** (merged 2026-12-03): post-RAG-fix status/audit refresh and verified post-merge main CI evidence.
-- **#11** (merged 2026-12-02): consistent interface, MoE cache options, runtime compatibility review, and REA evidence-to-description experiment with immutable model/engine provenance.
+- **#19** (merged 2026-12-03): post-RAG-fix status/audit refresh and verified post-merge main CI evidence;
+- **#20** (merged 2026-12-03): feature-branch base-sync requirements and LittleBit provenance boundaries;
+- **#13** (merged 2026-12-03): pinned LittleBit QAT integration, model/dataset provenance, preliminary comparison tools, Studio jobs, and browser UI CI. This merges the implementation scaffolding only; model-pair and hardware qualification remain open.
 
-Two larger feature branches remain open; do not describe either as a released
-`main` feature until merged:
-Both branches still use merge base `e42d0cb`. Compared with `main` at
-`be6fc8a33412822a37fd50bd4c24fda74953e4ae`, PR #12 is 155 ahead and 56
-behind, and PR #13 is 115 ahead and 56 behind. Synchronize each branch with
-current `main`, resolve overlap, and rerun exact-head CI before merge review.
+One larger feature branch remains open: PR #12. Its current head is
+`7a6e453ad84dd36e7a511c47da1f24162596256b`, which is 159 commits ahead and 141
+behind `main` (merge base `8e73409264e62d55ba07276e09e89e44a1501ad1`); it must be
+synchronized and revalidated before merge review. PR #13 is merged; its exact-head
+CI passed, but real LittleBit model-pair and hardware qualification remain open.
 
 
 | PR | Branch | State checked 2026-12-03 | Boundary |
 |---|---|---|---|
-| [#12 — persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12) | `feat/session-aware-serving-bench` | Open; head `fa34b696726755df26dec29009a82c62786c1fe1`; compared with `main` at `be6fc8a`: 155 commits ahead / 56 behind (merge base `e42d0cb`); historical tests and all 10 binary matrix jobs passed on the old base | Adds session/snapshot measurement and Proxmox LXC readiness logic. The prior pytest, generic llama.cpp integration, pinned mx CPU slot-snapshot integration and 10 binary matrix jobs are green for that head, but this branch has not been synchronized with current `main`. Update/resolve the branch and rerun exact-head CI before merge review. Physical MI50/HIP, GPU offload, semantic workload and target performance qualification remain outstanding. |
-| [#13 — LittleBit quantization workflow](https://github.com/HelaFaye/OmniCortex/pull/13) | `feat/littlebit-integration` | Open draft; head `af2cdd3`; compared with `main` at `be6fc8a`: 115 commits ahead / 56 behind (merge base `e42d0cb`); no exact-head CI for this tip | Adds pinned LittleBit QAT, safe inspection, immutable model-revision and prepared tokenized-dataset provenance, next-token fidelity, paired TestQA and frozen HF Truth Probe transfer CLI/Studio jobs. The earlier default-deny `--trust-remote-code` gates remain in place. Last green run #47044525601 is on pre-provenance head `bc5d46e`; sync/resolve this branch and run exact-head CI before review. No real model-pair run; the 30-row truth set still relies on operator-asserted disjointness. BF16-only upstream training excludes MI50/gfx906. |
+| [#12 — persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12) | `feat/session-aware-serving-bench` | Open; head `7a6e453ad84dd36e7a511c47da1f24162596256b`; 159 commits ahead / 141 behind `main` (merge base `8e734092`); old-base tests, pinned mx CPU slot-snapshot integration and all 10 binary matrix jobs passed | Adds session/snapshot measurement and Proxmox LXC readiness logic. Existing checks are green for the old base only; the branch must incorporate current `main`, resolve overlap and rerun exact-head CI before merge review. Physical MI50/HIP, GPU offload, semantic workload and target performance qualification remain outstanding. |
+| [#13 — LittleBit quantization workflow](https://github.com/HelaFaye/OmniCortex/pull/13) | `feat/littlebit-integration` | Merged 2026-12-03; merge commit [`3f8e587`](https://github.com/HelaFaye/OmniCortex/commit/3f8e587f9800082478b67791807fb24aed174f05); exact PR-head run [#47218195430](https://github.com/HelaFaye/OmniCortex/actions/runs/47218195430) passed | Adds pinned LittleBit QAT, immutable model and prepared-tokenized-dataset provenance, next-token fidelity, paired TestQA, frozen HF Truth Probe transfer and a fail-closed three-lane candidate assessment. The assessment remains review-only pending HF H-Neuron/CETT plus stronger base/probe provenance. No real model-pair run; the 30-row truth set remains operator-asserted disjoint. BF16-only upstream training excludes MI50/gfx906. |
 
 Each area has its own document.
 
@@ -66,7 +67,7 @@ The **Checked** column says how far each piece has been verified:
 | Proxmox backend ([PROXMOX.md](PROXMOX.md)) | Host-owned AMD KFD/amdgpu, read-only ROCm LXC mount, device-node and runtime checks, ACPI-safe coherency detection, MI50/VBIOS gating | Simulated RK3588/MI50 and x86/M10 hosts; hardware remains untested |
 | mx-llama.cpp ([MX_LLAMA.md](MX_LLAMA.md)) | The MI50-tuned llama.cpp fork as the `amd-gfx906-mx` profile; split mode `tensor`, `-tps`, `-lm dio` in Studio | CI; cett-dump and the server activations patch built into the fork and its binaries passed the integration tests (CPU); HIP not on hardware |
 | Quantization fidelity ([QUANT_FIDELITY.md](QUANT_FIDELITY.md)) | Did a quant keep what the model knows: KL and top token, TestQA answers lost, H-neuron drift, truth probe transfer; a verdict per quant | CI (tiny model's Q8_0 and Q4_0); local on Qwen2.5-1.5B (F16 against Q8_0, Q4_K_M, Q2_K; results in the doc) |
-| LittleBit / LittleBit-2 ([draft PR #13 guide](https://github.com/HelaFaye/OmniCortex/blob/feat/littlebit-integration/docs/LITTLEBIT.md)) | Separate HF/PyTorch QAT path with safe inspection, immutable model and prepared-dataset provenance, next-token fidelity, paired TestQA retention and frozen HF Truth Probe transfer | Last green baseline #47044525601 predates provenance changes. Current tip needs exact-head CI; no real paired-model or transfer result. The 30-row holdout is operator-asserted disjoint; default-deny train/evaluate opt-ins remain in place; BF16-only upstream training excludes MI50/gfx906 |
+| LittleBit / LittleBit-2 ([LITTLEBIT.md](LITTLEBIT.md)) | Pinned HF/PyTorch QAT, immutable model/prepared-dataset provenance, safe checkpoint inspection, matched next-token fidelity, paired TestQA, frozen Truth Probe transfer and a fail-closed three-lane candidate assessment | Merged via PR #13; exact-head CI passed (pytest 934 passed / 33 skipped / 7 warnings, Playwright 1 passed, llama.cpp 17 passed / 2 optional skips). No real trained-checkpoint comparison or GPU/accelerator validation; candidate assessment remains review-only pending HF H-Neuron/CETT and stronger weight/probe provenance; BF16-only upstream training blocks MI50/gfx906 |
 | Adapting a model to a repository ([REPO_ADAPT.md](REPO_ADAPT.md)) | Scan, teacher questions grounded in the source, judge, 85/15 mix with replay, holdout of whole symbols, provenance manifest, staleness by interface fingerprint, adapter size check | CI with a fake teacher; local trial with Qwen2.5-1.5B as teacher and judge (results in the doc); not yet trained or measured on a real adapter |
 | Describing a program from its build ([RE_DESCRIBE.md](RE_DESCRIBE.md)) | REA analyses a build of Strata (newer than the model); Qwen2.5-1.5B answers ten questions with and without the evidence, graded against the source | Merged via #11; workflow run [#46964988724](https://github.com/HelaFaye/OmniCortex/actions/runs/46964988724) passed on the PR head; 1/10 right with evidence, 0/10 without. The report records the resolved model revision and file SHA-256, llama.cpp commit and server SHA-256, REA 7.0.0, pinned target commit and runner details; scheduled/manual evaluation remains distinct from routine CI |
 | Hardware compatibility ([COMPATIBILITY.md](COMPATIBILITY.md)) | Every hardware profile's status per engine and feature, with evidence or a reason; shown in Setup | CI checks the matrix is complete and the doc matches; only the CPU rows are verified |
@@ -253,7 +254,7 @@ alongside it.
 
 ## Repository audit follow-up — 2026-12-03
 
-Current `main` is `7067a225172e1e29f6557329feb3572ca4b2bcb9`, after PR #18 merged the RAG sidecar test-fixture correction.
+PR #13 subsequently merged the LittleBit integration to `main` at `3f8e587`; the exact PR head passed run [#47218195430](https://github.com/HelaFaye/OmniCortex/actions/runs/47218195430).
 The original audit scope and findings are in [audit/AUDIT_2026-12-02.md](audit/AUDIT_2026-12-02.md).
 
 - **PR #14 / checkpoint safety:** merged. All three SAGE checkpoint reads use the restricted loader; exact-head run [#47045458863](https://github.com/HelaFaye/OmniCortex/actions/runs/47045458863) passed 847 tests, 33 skipped, 7 warnings; llama.cpp integration passed 17, 2 skipped.
@@ -262,7 +263,7 @@ The original audit scope and findings are in [audit/AUDIT_2026-12-02.md](audit/A
 - **PR #17 / documentation:** merged; it synchronized the post-PR16 main baseline and corrected PR #13's pre-provenance CI qualification.
 - **PR #18 / RAG test stability:** merged. Exact-head run [#47118921822](https://github.com/HelaFaye/OmniCortex/actions/runs/47118921822) and post-merge main run [#47120270205](https://github.com/HelaFaye/OmniCortex/actions/runs/47120270205) both passed 855 tests, 33 skipped, 7 warnings and llama.cpp integration 17 passed, 2 skipped. The RAG test now checks that the backend port and adjacent sidecar port are both bindable, asserts each upload's HTTP status, and waits for sidecar cleanup. This corrects the test fixture; no production RAG runtime code changed.
 - **PR #12:** remains open. Exact-head tests, pinned mx CPU slot-snapshot integration and all 10 binary-matrix target jobs passed. Physical Proxmox/MI50 host, VBIOS/BAR/coherency, container ROCm, gfx906 HIP/GPU offload, session isolation/parity and target A/B performance remain unqualified.
-- **PR #13:** remains a draft. The last green run [#47044525601](https://github.com/HelaFaye/OmniCortex/actions/runs/47044525601) passed 902 tests, 33 skipped, 6 warnings and llama.cpp integration 17 passed, 2 skipped on the pre-provenance baseline `bc5d46e`. The later immutable Hub model-revision and prepared-dataset provenance commits need exact-current-head CI; use the live PR checks. Real matched-model fidelity, paired TestQA and Truth Probe transfer results are still absent; the 30-row holdout's disjointness is operator-asserted. Upstream BF16-only training still blocks MI50/gfx906.
+- **PR #13 / LittleBit:** merged at `3f8e587`. Exact PR-head run [#47218195430](https://github.com/HelaFaye/OmniCortex/actions/runs/47218195430) passed pytest (934 passed, 33 skipped, 7 warnings), Browser UI/Playwright (1 passed) and llama.cpp integration (17 passed, 2 optional Docker checks skipped). These tests validate the synthetic harness and browser journey, not a live LittleBit training run or real checkpoint comparison. The 30-row holdout's disjointness remains operator-asserted; H-Neuron/CETT and stronger base/probe provenance remain outstanding; upstream BF16-only training still blocks MI50/gfx906.
 - **Project license:** no root `LICENSE`, `COPYING` or `NOTICE` file is present. A maintainer rights review must determine the intended license scope and third-party notices; this audit does not choose a license.
 - **Hardware qualification:** MI50/gfx906, Orange Pi/Proxmox, Tesla M10/Maxwell-on-ARM, ROCm/HIP, CUDA and Vulkan rows remain unverified without dated physical evidence.
 

@@ -1,0 +1,32 @@
+A database transaction groups several operations into one logical unit, so a failure can roll back the entire change.
+A binary search repeatedly compares the target with the middle element of a sorted sequence and discards half of the remaining range.
+In Python, a generator yields values lazily and can avoid keeping a complete result collection in memory.
+A TCP connection provides an ordered byte stream, while application protocols define message boundaries and semantics.
+The derivative of x squared is two times x, and the constant of integration is needed when recovering an antiderivative.
+A probability distribution assigns nonnegative mass to outcomes and its total probability must equal one.
+A confidence interval describes uncertainty in an estimated population parameter under a stated sampling procedure.
+The shortest path in an unweighted graph can be found with breadth-first search because each edge has equal cost.
+A cache improves average access latency by retaining values that are likely to be requested again.
+The central limit theorem explains why standardized sums of many independent variables often approach a normal distribution.
+A transformer attention layer forms queries, keys, and values and uses their compatibility scores to mix information across positions.
+A compiler front end usually performs lexical analysis, parsing, and semantic checks before generating an intermediate representation.
+A file hash can identify the exact bytes of an artifact, but it does not prove that the artifact is trustworthy.
+A process has its own virtual address space, while threads in that process share memory and other process resources.
+The determinant of a square matrix is zero when its rows or columns are linearly dependent.
+In a relational database, a foreign key constrains a value to refer to a row in another table.
+A heat sink transfers thermal energy from a component to surrounding air through conduction and convection.
+A Kalman filter combines a prediction from a system model with a noisy observation to estimate hidden state.
+A finite state machine consists of states, transitions, and rules that determine how inputs change the current state.
+The Nyquist sampling theorem relates the highest representable signal frequency to the sampling rate.
+A memory allocator manages blocks of memory and must balance fragmentation, throughput, and metadata overhead.
+In a distributed system, a timeout does not prove that a remote operation failed because the response may simply be delayed.
+The Euclidean algorithm computes the greatest common divisor by repeatedly replacing a pair with the divisor and remainder.
+A JSON object maps string keys to values, and arrays preserve the order of their elements.
+A neural network optimizer updates parameters using gradients computed from a loss function and a chosen learning rate.
+A REST API commonly uses resource-oriented URLs and HTTP methods to express operations on application state.
+A checksum detects accidental data corruption, while a cryptographic hash is designed to resist deliberate collisions.
+The ideal gas law relates pressure, volume, amount of substance, and absolute temperature.
+A queue processes items in first-in first-out order, whereas a stack processes items in last-in first-out order.
+A lock protects a critical section from concurrent access, but careless lock ordering can create deadlock.
+A reliable experiment records its inputs, software versions, environment, measurement procedure, and raw observations.
+A model's top predicted token can remain unchanged even when probability mass moves substantially among alternative tokens.

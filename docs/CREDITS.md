@@ -78,6 +78,14 @@ What [FEATURES.md](FEATURES.md) implements, and where it departs from these work
 | [Project Maya](https://github.com/mw00/project-maya)'s per-quant quality reports | The idea behind `quant_fidelity.py`: report what a quant loses, not only how far it moved ([QUANT_FIDELITY.md](QUANT_FIDELITY.md)) |
 | [mx-llama.cpp](https://github.com/mxxm-t/mx-llama.cpp) (mxxm-t), a llama.cpp fork tuned for gfx906 | The `amd-gfx906-mx` hardware profile: its build flags, `-sm tensor -tps`, `-lm dio`, and the notes on its peer-write AllReduce ([MX_LLAMA.md](MX_LLAMA.md)); session-slot, prompt-cache and continuous-batching API qualification (`session_bench.py`) |
 
+## Low-bit quantization
+
+| Work | Used for |
+|---|---|
+| Lee, Kim, You & Kim (2025), *LittleBit: Ultra Low-Bit Quantization via Latent Factorization*, NeurIPS 2025, [arXiv:2506.13771](https://arxiv.org/abs/2506.13771) | The latent low-rank factorization, binary latent factors and learned magnitude scales used by the optional LittleBit checkpoint workflow ([LITTLEBIT.md](LITTLEBIT.md)) |
+| Lee & Kim (2026), *LittleBit-2: Maximizing the Spectral Energy Gain in Sub-1-Bit LLMs via Latent Geometry Alignment*, ICML 2026, [arXiv:2603.00042](https://arxiv.org/abs/2603.00042) | Optional Joint-ITQ initialization exposed as `--use-itq` in the LittleBit workflow |
+| [SamsungLabs/LittleBit](https://github.com/SamsungLabs/LittleBit), pinned at `8d119d30b64c25f8750f82cceeb7bd0044221b78` (CC BY-NC 4.0) | External implementation invoked by `scripts/littlebit.py`; not vendored into OmniCortex. See [LITTLEBIT.md](LITTLEBIT.md) for the dependency pin and license boundary. |
+
 ## Training, merging and data
 
 | Work | Used for |

@@ -1,0 +1,297 @@
+# LittleBit integration
+
+OmniCortex integrates the official SamsungLabs/LittleBit implementation through a pinned local checkout.
+It does not vendor the upstream code or reinterpret LittleBit checkpoints as GGUF files.
+
+## What the integration covers
+
+- **LittleBit (NeurIPS 2025):** latent low-rank factorization with binary factors and learned magnitude
+  vectors; optional residual factorization.
+- **LittleBit-2 (ICML 2026):** the same deployed factorized layer with optional joint iterative
+  quantization (Joint-ITQ) during initialization. It is opt-in with the option **--use-itq true**.
+- **Training:** **scripts/littlebit.py train** launches the upstream DeepSpeed trainer and validates the
+  checkpoint after upstream returns. A successful process exit is not enough: upstream currently catches
+  some save exceptions, so OmniCortex checks for the LittleBit configs and packed factor tensors.
+- **Evaluation:** **scripts/littlebit.py evaluate** delegates perplexity and zero-shot evaluation to the
+  upstream **eval.py**.
+- **Inspection:** **scripts/littlebit.py inspect** reads JSON metadata and safetensors headers only. It
+  never unpickles .pt files or loads model weights. It checks that packed factors have matching shape
+  metadata and can optionally hash the large model shards.
+- **Provenance:** completed training writes **omnicortex-littlebit-manifest.json** beside the model.
+  The manifest records the exact upstream commit, quantization configuration, immutable Hub model
+  revision (or local model tree hash), the full input-model content hash, the exact prepared tokenized
+  dataset-cache content hash, and checkpoint file sizes and SHA-256 hashes. It does not certify quality.
+
+## Pinned upstream and license
+
+The initial integration is pinned to
+[8d119d30b64c25f8750f82cceeb7bd0044221b78](https://github.com/SamsungLabs/LittleBit/commit/8d119d30b64c25f8750f82cceeb7bd0044221b78)
+of [SamsungLabs/LittleBit](https://github.com/SamsungLabs/LittleBit). The current pin includes the
+upstream LittleBit-2 initialization option, packed checkpoint reader, and inference folding path.
+Before changing the pin, review the upstream diff, README, release notes, dependencies, model-family
+support, serialization and license, then update the tests and provenance documentation.
+
+LittleBit's source is licensed CC BY-NC 4.0. OmniCortex does not copy its source files; the wrapper
+delegates to a user-supplied checkout. Attribution and research citations are recorded in
+[CREDITS.md](CREDITS.md). This integration does not imply Samsung endorsement.
+
+## Install and preflight
+
+Keep the upstream requirements in a dedicated Python environment. OmniCortex intentionally does not add
+DeepSpeed, lm-eval, datasets, or LittleBit's version-specific dependency pins to its core install.
+
+    git clone https://github.com/SamsungLabs/LittleBit.git ~/src/LittleBit
+    git -C ~/src/LittleBit checkout --detach 8d119d30b64c25f8750f82cceeb7bd0044221b78
+    python -m venv ~/venvs/littlebit
+    # Install the requirements and PyTorch build appropriate to the training host
+    # using the exact instructions in the pinned upstream README.
+    ~/venvs/littlebit/bin/python scripts/littlebit.py preflight \
+      --upstream ~/src/LittleBit --python ~/venvs/littlebit/bin/python --mode evaluate
+
+The wrapper requires the upstream Git checkout to be clean and at the exact pin. It will not silently
+execute an unreviewed branch, dirty working tree, or newer source revision.
+
+The upstream README recommends Python 3.12. Its README's CUDA/PyTorch/Transformers installation example and
+its current `requirements.txt` do not describe one identical fully locked environment. Follow the pinned
+README for the target platform, record the actual installed environment, and do not assume the example's
+CUDA wheel is suitable for ROCm or CPU hosts. The wrapper checks package presence and the PyTorch device
+properties it needs; it does not resolve or install package versions.
+
+**Model-code trust is default-deny at the OmniCortex launch boundary.** The pinned upstream training
+script sets `trust_remote_code=True` when loading the student model. Its quantized-model loader also sets
+that option in `quantization/utils/quant_util.py`, and `eval.py` sets it for the full-precision baseline
+path. A model repository can therefore supply Python code that runs in the training/evaluation process.
+
+The generic `scripts/littlebit.py train` and `evaluate` commands refuse to proceed unless the operator
+passes `--trust-remote-code`. Studio exposes the same unchecked-by-default option on both jobs. This flag
+is an explicit acknowledgement gate; it does not change the pinned upstream implementation or sandbox
+the resulting process. Review the model and tokenizer code and dependencies first, prefer immutable local
+snapshots after review, and do not expose secrets or broad host credentials to a training/evaluation job.
+A dedicated virtual environment limits dependency collisions but is not a sandbox.
+
+The training wrapper now resolves a Hub model ID and requested branch/tag/commit (default:
+`main`) through Hugging Face Hub metadata, downloads the resolved 40-character commit snapshot,
+and passes that local snapshot path to upstream training. It hashes every file in that snapshot and
+re-hashes it after training; a changed input tree prevents manifest creation. Local model directories
+are fingerprinted the same way. Use `--model-revision` to select a branch, tag or commit explicitly.
+
+The wrapper also asks the pinned upstream tokenizer routine for the exact seven-character dataset-cache
+key used by `prepare_dataset`. After training it fingerprints every file in that prepared, tokenized
+cache (including the Arrow shards and metadata). If a pre-existing cache changes during training, the
+manifest is refused. The manifest records both content trees and their SHA-256 digests. The upstream
+dataset downloader still resolves its source datasets according to the pinned upstream code; the
+manifest's content hash identifies the exact tokenized training data actually consumed, rather than
+claiming an immutable upstream C4/Wikitext revision.
+
+These additions make the training inputs auditable and content-addressed. They do not prove that an
+arbitrary model repository's Python code is safe or that two different base snapshots have equivalent
+weights.
+
+Studio launches these jobs on the host/container running Studio. The current integration does not dispatch
+LittleBit training to a remote worker or Proxmox GPU container automatically.
+
+## Train
+
+Example for a BF16-capable accelerator:
+
+    python scripts/littlebit.py train \
+      --upstream ~/src/LittleBit --python ~/venvs/littlebit/bin/python \
+      --model-id Qwen/Qwen2.5-0.5B --dataset c4_wiki \
+      --save-dir runs/littlebit --f-name qwen2.5-0.5b-littlebit2 \
+      --num-gpus 1 --eff-bit 0.5 --residual true --use-itq true \\
+      --trust-remote-code
+
+The initial wrapper exposes the upstream training options used by the integration. It launches the
+upstream DeepSpeed module with an argument vector (no shell), refuses to overwrite a non-empty output
+directory, and validates the produced checkpoint before recording a manifest. Training requires the
+upstream dependencies, its dataset preparation, and a compatible accelerator/runtime; this wrapper
+does not install packages or fetch gated model/dataset assets. The `--trust-remote-code` flag is required
+for the command (including `--dry-run`) so the security acknowledgement is visible before launch.
+
+**Important hardware limitation:** the pinned upstream **main.py** currently hard-codes
+**TrainingArguments(bf16=True)**, loads the student and teacher in BF16, and saves model parameters as
+BF16. The wrapper detects this before launching and refuses training when the selected accelerator does
+not report BF16 support. In particular, this means LittleBit training on MI50/gfx906 is not supported
+by this initial integration. A real FP16/FP32 adaptation must be made and validated separately; a
+successful import or CPU test is not evidence of MI50 training support.
+
+## Evaluate
+
+    python scripts/littlebit.py evaluate \
+      --upstream ~/src/LittleBit --python ~/venvs/littlebit/bin/python \
+      --model-id runs/littlebit/qwen2.5-0.5b-littlebit2 \
+      --ppl-task wikitext2,c4 --zeroshot-task boolq,piqa \
+      --seqlen 2048 --batch-size 1 \\
+      --trust-remote-code
+
+The upstream evaluator selects BF16 only when the device reports support and otherwise selects FP32.
+Actual accelerator correctness and performance still require target-hardware validation.
+
+## Inspect and record
+
+    python scripts/littlebit.py inspect \
+      --checkpoint runs/littlebit/qwen2.5-0.5b-littlebit2 \
+      --write-manifest --json
+
+Inspection does not load tensors. **--hash-weights** reads all checkpoint shards and can take substantial
+time on multi-GiB models. Writing a manifest also hashes every model shard automatically. The effective
+bit target in the configuration is a requested target, not a measured model-quality or deployment guarantee.
+
+## Matched next-token distribution fidelity
+
+The first model-quality measurement is implemented in **scripts/littlebit_fidelity.py** and exposed in
+Studio as **Measure LittleBit distribution fidelity**. It compares a local full-precision Transformers
+checkpoint with a local LittleBit checkpoint on exactly the same token IDs.
+
+    python scripts/littlebit_fidelity.py \
+      --upstream ~/src/LittleBit \
+      --reference ~/models/qwen2.5-0.5b-instruct \
+      --littlebit runs/littlebit/qwen2.5-0.5b-littlebit2 \
+      --texts qa/littlebit-fidelity.txt \
+      --out runs/littlebit-fidelity \
+      --device auto --max-tokens 1024 --max-sequence-length 256 \
+      --trust-remote-code
+
+The text file is UTF-8 with one fixed sample per line. The evaluator verifies local checkpoint architectures, tokenizer vocabularies and tokenizer backend configuration,
+and rejects a reference model without safetensors weights. It checks base-model identity labels when present.
+**A matching model-ID label is not proof of identical base weights or an immutable Hub revision.** The report
+therefore calls a matching label `identity-labels-match-not-weight-verified`. When labels are absent or differ,
+the operator must explicitly pass --assume-same-base-model after independently verifying the same base weights;
+the report records that as `operator-asserted`.
+
+It does not download models or datasets. Use local, reviewed, immutable snapshots for both models and retain
+the input file. The evaluator also verifies that the imported LittleBit loader actually comes from the pinned
+upstream checkout, not a different installed Python package.
+
+The evaluator runs one model at a time. It writes the reference's float32, full-vocabulary log-probabilities
+to a temporary memory-mapped file, unloads the reference model, and then loads LittleBit. The temporary
+cache is approximately:
+
+    prediction_tokens * vocabulary_size * 4 bytes
+
+The default cap is 8 GiB; use --max-temp-gib to change it, or --temp-dir to select a filesystem with enough
+space. The default 1024 prediction tokens are an initial qualification sample, not a representative benchmark.
+The starter corpus at qa/littlebit-fidelity.txt is a fixed, authored smoke corpus. Increase the token count
+and use a fixed, task-representative corpus for a promotion decision. Temporary log-probabilities are deleted after the report is written.
+
+The report includes full-vocabulary forward KL (reference to LittleBit), top-1 agreement, teacher-forced
+perplexity for both models, checkpoint/config/tokenizer hashes, text and token-ID hashes, runtime dtype and
+device, and a preliminary keeps/check/loses result using the existing next-token thresholds. Weight shards
+are SHA-256 hashed by default; --skip-weight-hash omits the potentially expensive full-file reads.
+
+**Remote model code is an explicit trust decision.** The pinned LittleBit loader itself hard-codes
+Transformers trust_remote_code=True. This evaluator therefore refuses to start unless
+--trust-remote-code is supplied. Review the model and tokenizer Python code before opting in; the
+environment is not a sandbox.
+
+This report uses its own preliminary schema and is deliberately not accepted by scripts/accept_gate.py.
+The next-token report measures only distributions. The paired TestQA report adds answer retention, but neither
+report measures H-Neuron/CETT drift, truth-probe AUROC transfer, serving performance, or GPU correctness.
+
+
+## Paired TestQA knowledge fidelity
+
+The next preliminary measurement is implemented in scripts/littlebit_testqa.py and exposed in Studio as
+Measure LittleBit TestQA retention. It loads the same local TestQA tasks for the reference and LittleBit
+models, formats prompts with the model's chat template when available, and uses OmniCortex's existing
+TestQA grading functions for reasoning, factual QA, instruction constraints and canaries.
+
+    python scripts/littlebit_testqa.py \
+      --upstream ~/src/LittleBit \
+      --reference ~/models/qwen2.5-0.5b-instruct \
+      --littlebit runs/littlebit/qwen2.5-0.5b-littlebit2 \
+      --tasks qa/bank \
+      --per-subject 5 --seed 0 \
+      --out runs/littlebit-testqa \
+      --trust-remote-code
+
+Generation is greedy for repeatability. Reference and LittleBit models run sequentially. Per-model answer caches
+are bound to model/config/weight fingerprints, tokenizer identity, task-set hash, upstream commit, runtime
+dtype/device and generation limits. Use --force to regenerate, or a new --cache-dir for a separate run.
+
+All code task kinds (including executable-code tasks) and image tasks are explicitly excluded. This tool never executes generated model code.
+The report keeps confident mistakes separate from new abstentions, compares the same task IDs, includes
+per-subject counts and keeps ungraded canary answered/refused results outside accuracy. It records excluded
+task types. Choose a larger balanced bank and review the raw rows for a promotion decision.
+
+This report has its own preliminary schema. It is not the full acceptance gate and does not claim H-Neuron/CETT
+drift, truth-probe AUROC transfer, vision performance, model serving performance or hardware qualification.
+A model-ID label match is not proof of the exact same base weights; the same base provenance assertion and
+remote-code trust requirements described above still apply.
+
+The current engineering handoff and qualification sequence are tracked in [LITTLEBIT_HANDOFF.md](LITTLEBIT_HANDOFF.md).
+
+## Truth Probe transfer
+
+The third preliminary quality check is implemented in scripts/littlebit_truth_transfer.py and is exposed
+in Studio as Measure LittleBit Truth Probe transfer. It uses OmniCortex's existing HF Truth Probe feature
+extractor and Probe format. The probe is trained on the reference checkpoint and then kept frozen while the
+same held-out labelled answers are featurized by the reference and LittleBit checkpoints.
+
+The starter split is deliberately separate:
+
+- Probe training rows: build from qa/truth (or a larger training bank).
+- Transfer holdout: qa/littlebit-truth-heldout.jsonl. Do not include this file in probe training.
+
+Example training and transfer:
+
+    python scripts/truth_probe.py data --bank qa/truth --out runs/littlebit-truth-train.jsonl
+    python scripts/truth_probe.py train \
+      --hf ~/models/qwen2.5-0.5b-instruct \
+      --data runs/littlebit-truth-train.jsonl \
+      --out runs/qwen2.5-0.5b.truth.npz \
+      --device auto --dtype float32
+
+    python scripts/littlebit_truth_transfer.py \
+      --upstream ~/src/LittleBit \
+      --reference ~/models/qwen2.5-0.5b-instruct \
+      --littlebit runs/littlebit/qwen2.5-0.5b-littlebit2 \
+      --probe runs/qwen2.5-0.5b.truth.npz \
+      --truth-data qa/littlebit-truth-heldout.jsonl \
+      --assume-holdout-disjoint \
+      --out runs/littlebit-truth-transfer \
+      --device auto --trust-remote-code
+
+The probe file stores no training-row fingerprint. The runner therefore refuses unless the operator explicitly
+asserts that the supplied evaluation rows are disjoint from probe training. It also checks that the probe
+uses the HF backend, its stages match exactly in both models, and its model label identifies the reference;
+otherwise the operator must explicitly assert the probe/reference provenance. Model-ID equality is a label
+match, not proof of identical base weights. The report records all assertions, source file hashes, canonical
+row hash, probe hash, model/config/weight hashes, tokenizer hash, and per-stage held-out AUROC.
+
+This is a transfer measurement for the probe's learned representation, not a proof that the model knows a
+fact or a full H-Neuron/CETT comparison. Its report schema is preliminary and is not accepted by
+scripts/accept_gate.py. Use a larger held-out set for promotion decisions; the bundled 30-question file is
+only a reproducible starter.
+
+## LittleBit candidate-quality assessment and remaining qualification
+
+LittleBit checkpoints are Hugging Face/PyTorch artifacts. They are not GGUF quants and do not currently
+flow through **quantization_lab.py**, **quant_select.py**, or the GGUF-only measurements in
+[QUANT_FIDELITY.md](QUANT_FIDELITY.md). The three preliminary measurements now have a read-only aggregator:
+**scripts/littlebit_acceptance.py** (also exposed in Studio as *Assess LittleBit quality evidence*).
+
+Run it only after generating the matched next-token, TestQA and Truth Probe reports:
+
+    python scripts/littlebit_acceptance.py \
+      --fidelity runs/littlebit-fidelity/littlebit-fidelity.json \
+      --testqa runs/littlebit-testqa/littlebit-testqa.json \
+      --truth-transfer runs/littlebit-truth-transfer/littlebit-truth-transfer.json \
+      --preset strict --out runs/littlebit-acceptance
+
+It writes **littlebit-acceptance.json** and **littlebit-acceptance.md**. Before scoring, it requires all
+three reports to agree on the pinned upstream revision, fully hashed reference and LittleBit checkpoint
+contents, tokenizer, model architecture and quantization metadata. It also validates the probe and dataset
+fingerprints, checks metric consistency, and recalculates the three metric lanes against the selected
+default/strict limits. Missing hashes, mismatched inputs or incompatible schemas are rejected.
+
+This is a candidate-quality assessment, not the repository's deployment acceptance gate. It deliberately
+cannot return *accept* yet: the HF LittleBit path has no H-Neuron/CETT activity-drift and classifier-flip
+measurement, while base-weight identity and Truth Probe holdout disjointness remain label-matched or
+operator-asserted rather than cryptographically established. Passing the available numeric lanes therefore
+returns *review*; a metric failure returns *reject*. No report can establish GGUF conversion, serving,
+model-family breadth, CUDA/ROCm numerical correctness or target-hardware performance.
+
+The tests for this aggregator use synthetic reports. The first CI tests exercise the wrapper, checkpoint
+metadata validation, packed-key structure, input provenance and deterministic accounting. They do not run
+LittleBit training or establish numerical correctness on CUDA, ROCm, MI50, ARM, or any model family.
