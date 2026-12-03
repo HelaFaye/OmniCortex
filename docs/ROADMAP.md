@@ -118,13 +118,14 @@ OmniCortex acceptance gate. They do not yet establish H-Neuron/CETT drift,
 truth-probe transfer quality on a real model, or broad model-family coverage.
 
 **Security gate:** upstream LittleBit training and model construction enable
-Transformers `trust_remote_code=True`. As of draft PR #13 head `5008c7d`,
-the generic `scripts/littlebit.py train/evaluate` commands now refuse to
-launch unless `--trust-remote-code` is explicitly supplied; both Studio job
-forms expose the same default-false opt-in. Regression tests cover denied and
-opted-in invocations. The flag is an operator acknowledgement, not a sandbox.
-The exact-head CI run #47043824673 is still in progress at this refresh; do not
-treat the security change as CI-verified until it completes.
+Transformers trust_remote_code=True. The five CLI commands (train, evaluate,
+next-token fidelity, paired TestQA and Truth Probe transfer) and their
+corresponding five Studio job forms expose explicit default-deny
+--trust-remote-code opt-ins on the PR #13 code-bearing commit 5008c7d.
+That commit passed exact-head run #47043824673 (902 passed, 33 skipped; the
+llama.cpp integration passed 17 with 2 skipped). The current branch head
+bc5d46e is a documentation-only follow-up with run #47044525601 in
+progress. The flag is operator acknowledgement, not a sandbox.
 
 The upstream trainer hard-codes BF16 for student/teacher training and saved
 parameters. The wrapper refuses accelerators that do not report BF16, so
@@ -140,7 +141,7 @@ numerically validated FP16/FP32 adaptation.
 | Paired TestQA retention | CLI, Studio job and synthetic helper tests implemented; no real pair evaluated |
 | Frozen Truth Probe transfer | CLI, Studio job, seven synthetic helper tests and 30-row starter holdout; no real transfer result |
 | Probe/reference and holdout provenance | model identity labels and operator assertions; no immutable weight match or probe training-row fingerprint |
-| Remote code trust | all five CLI/Studio execution entry points now expose default-deny opt-in on PR #13 head `5008c7d`; exact-head CI pending |
+| Remote code trust | five CLI commands and corresponding five Studio job forms have default-deny opt-ins; code head `5008c7d` passed exact-head CI; docs-only head `bc5d46e` CI pending |
 | MI50/gfx906 training | blocked by upstream BF16-only trainer |
 | H-Neuron/CETT / full acceptance | not measured or integrated into a complete LittleBit acceptance report |
 | Serving / GGUF / physical GPU | unqualified |
