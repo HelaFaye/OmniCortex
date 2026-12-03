@@ -184,24 +184,32 @@ file. Do not set it in Studio, remote workers, automated jobs, CI, or shared ser
 do not use it to make a downloaded or third-party checkpoint load.
 Prefer tensor-only checkpoints or formats such as safetensors for exchange.
 
-## Pending LittleBit integration trust boundary
+## LittleBit integration trust boundary
 
 The draft LittleBit integration in [PR #13](https://github.com/HelaFaye/OmniCortex/pull/13)
 uses the pinned SamsungLabs/LittleBit loader, whose upstream training and model
 construction paths call Transformers with `trust_remote_code=True`. This runs
 Python supplied by the model repository inside the training/evaluation process.
-The draft next-token fidelity, paired TestQA and Truth Probe transfer CLIs
-have separate explicit `--trust-remote-code` opt-ins, and their Studio job
-forms expose those choices. Truth Probe transfer also requires operator
-assertions for probe/reference provenance and holdout disjointness because
-existing probe artifacts do not record the training-row fingerprint.
-However, the current `scripts/littlebit.py train` and `evaluate` wrappers do not
-enforce an equivalent default-deny gate, including their Studio job forms.
 
-Until that is corrected, only run LittleBit train/evaluate with reviewed model
-and tokenizer code and a local immutable snapshot. A dedicated Python
-environment prevents package collisions; it is not a sandbox and does not
-contain arbitrary code execution. Do not expose secrets, credentials or broad
-host filesystem access to these jobs. Before promoting PR #13, add an explicit
-operator trust flag to both CLI wrappers and Studio jobs, default it to false,
-refuse execution without it, and add regression tests for both paths.
+**The current PR #13 branch has default-deny acknowledgement gates at all five
+execution entry points.** The CLI operations are generic train, generic
+evaluate, next-token fidelity, paired TestQA and Truth Probe transfer. Their
+five corresponding Studio job forms expose the same opt-in. Generic training
+and evaluation refuse to proceed unless `--trust-remote-code` is supplied;
+the Studio checkboxes are unchecked by default. The tests cover denial before
+upstream validation and continuation after explicit opt-in. This implementation
+is on the PR #13 branch, not yet on `main`; keep the PR in draft until its
+latest-head checks and the remaining model-quality gates are satisfied.
+
+The opt-in is an acknowledgement, not a sandbox. Enabling it allows
+repository-supplied code to execute in the OmniCortex process. Review the exact
+model/tokenizer code and dependencies before opting in, prefer immutable local
+snapshots, and do not expose secrets or broad host filesystem access to these
+jobs. A dedicated Python environment prevents package collisions; it does not
+contain arbitrary code execution.
+
+Truth Probe transfer also requires explicit operator assertions when probe
+metadata cannot establish reference provenance or holdout disjointness.
+Existing probe artifacts do not record the training-row fingerprint, and
+model-ID labels do not prove identical base weights. These remain measurement
+provenance limitations, not security controls.
