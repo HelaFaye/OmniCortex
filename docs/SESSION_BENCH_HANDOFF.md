@@ -1,6 +1,6 @@
 # Engineering handoff: exact snapshots, bounded resume and pooled reporting
 
-**Date:** 2026-12-02  
+**Date:** 2026-12-03  
 **Repository:** [HelaFaye/OmniCortex](https://github.com/HelaFaye/OmniCortex)  
 **Working branch:** `feat/session-aware-serving-bench`  
 **Pull request:** [#12 — Add persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12)  
@@ -14,9 +14,10 @@
 
 ## Live state and latest continuation
 
-- PR #12 remains open, non-draft and unmerged; its base is `main` at `e42d0cb437d626a213116e7eae1f5199eb78d275`. Do not merge until physical MI50/HIP correctness and target-workload performance are reviewed.
-- Latest exact-head [CI run 47003800221](https://github.com/HelaFaye/OmniCortex/actions/runs/47003800221) passed all three jobs on `c310dbcb5194d4208024ae04e85b53da75ee555b`: pytest **879 passed, 34 skipped, 6 warnings**; generic llama.cpp integration **17 passed, 2 skipped**; pinned mx CPU snapshot integration **11 passed**.
-- The run uploaded `session-bench-resume-47003800221-1` (62,688 bytes) and `mx-session-snapshot-47003800221` (865 bytes). Both artifacts are from the exact documentation-head run; detailed historical CPU/synthetic measurements remain separately identified by their source run IDs.
+- PR #12 remains open, non-draft and unmerged; its base is current `main` at `0bf0ef11f9e3b2d1fef5d1a3638ef7422e9f317d`. The branch is synchronized by two-parent merge commit [`429e418`](https://github.com/HelaFaye/OmniCortex/commit/429e4189a64b447c60e550a2f186fe334ef3782e) and compares 160 ahead / 0 behind. Keep multi-slot serving opt-in; do not merge until physical MI50/HIP correctness, semantic session isolation and target-workload performance are reviewed.
+- Exact-head [CI run #47221636070](https://github.com/HelaFaye/OmniCortex/actions/runs/47221636070) passed all four jobs on `429e418`: pytest **978 passed, 34 skipped, 7 warnings**; Browser UI/Playwright **1 passed**; generic llama.cpp integration **17 passed, 2 optional Docker checks skipped**; pinned mx CPU slot-snapshot integration **11 passed**.
+- Binary matrix [run #47221636041](https://github.com/HelaFaye/OmniCortex/actions/runs/47221636041) has nine successful targets. The first macOS ARM64 job was cancelled while queued, before any build step; a single-job retry is running as run attempt 2. The matrix is not complete until that job succeeds.
+- Run #47221636070 uploaded `session-bench-resume-47221636070-1` (62,733 bytes), `mx-session-snapshot-47221636070` (865 bytes), and `omnicortex-browser-ui` (52,222 bytes). These are hosted test evidence/artifacts, not physical hardware qualification.
 - The qualification safeguards are now regression-tested together: `OC_MX_EXPECT_GPU` accepts unset/`0` for optional CPU mode and only `1` for required GPU mode; malformed values fail. `OC_MX_LLAMA_SERVER` must resolve to the pinned checkout's `build/bin/llama-server`. When `--require-semantic-checks` is used, every session must have at least one meaningful `contains`/`not_contains` assertion and every assertion must pass. The corresponding commits are `7ce21646eaa702af486046d2cc7fe536e975f316`, `e79d8380e8aaa41a8702ec7d3dc14515f46c1634`, and `9eda64b6b7a5af07eab51605071ad11275ab8f4c`.
 - The 469865 run was hosted x86_64 CPU CI (`server_ngl=0`); no physical MI50/HIP result is available.
 
@@ -400,7 +401,7 @@ Its latest code checks passed on head `704d6c4b9f37e10ff61586d5420d664a33a8c19b`
 
 ### PR #12 — still open
 
-PR #12's branch is `feat/session-aware-serving-bench` and remains open, non-draft and unmerged. The latest completed exact-head CI evidence is [run 47003800221](https://github.com/HelaFaye/OmniCortex/actions/runs/47003800221) on documentation head `c310dbcb5194d4208024ae04e85b53da75ee555b`: pytest (879 passed, 34 skipped, 6 warnings), generic llama.cpp integration (17 passed, 2 skipped), and pinned mx CPU snapshot integration (11 passed). The current handoff/roadmap reconciliation is documentation-only; physical MI50/HIP and target-workload gates remain mandatory.
+PR #12's branch is `feat/session-aware-serving-bench` and remains open, non-draft and unmerged. The current synchronized head is `429e4189a64b447c60e550a2f186fe334ef3782e`; exact-head [run #47221636070](https://github.com/HelaFaye/OmniCortex/actions/runs/47221636070) passed all four test jobs (pytest 978/34/7 warnings, Playwright 1, llama.cpp 17 passed/2 optional skips, pinned mx CPU snapshot 11). Binary matrix [run #47221636041](https://github.com/HelaFaye/OmniCortex/actions/runs/47221636041) has nine successful targets and a macOS ARM64 retry in progress. Physical MI50/HIP and target-workload gates remain mandatory.
 
 The CPU qualification is complete. The physical MI50/HIP save/restart/restore, actual GPU layer offload, semantic session-isolation and output-parity qualification remains mandatory. PR #12 must remain open until the separate MI50 gate and target-workload hardware performance review are completed.
 

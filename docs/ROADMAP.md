@@ -43,29 +43,34 @@ The LittleBit integration scaffolding has merged; model-quality evidence and tar
 hardware validation remain outstanding. The latest branch and CI state is tracked in
 [STATUS.md](STATUS.md).
 
-**Branch synchronization gate (2026-12-03):** PR #13 merged at `3f8e587` after
-incorporating the then-current `main` and passing exact-head CI. PR #12 remains
-unsynchronized: its current head is `7a6e453ad84dd36e7a511c47da1f24162596256b`,
-159 commits ahead / 141 behind current `main` (merge base `8e73409264e62d55ba07276e09e89e44a1501ad1`).
-Synchronize PR #12, resolve overlap, and require a fresh exact-head workflow before
-merge review.
+**Branch synchronization gate (updated 2026-12-03):** PR #13 is merged at
+`3f8e587`. PR #12 is now synchronized with current `main` via two-parent merge
+commit [`429e418`](https://github.com/HelaFaye/OmniCortex/commit/429e4189a64b447c60e550a2f186fe334ef3782e).
+It compares 160 commits ahead / 0 behind, with current `main` as its merge base.
+Exact-head tests [#47221636070](https://github.com/HelaFaye/OmniCortex/actions/runs/47221636070)
+passed all four jobs. Binary matrix [#47221636041](https://github.com/HelaFaye/OmniCortex/actions/runs/47221636041)
+has nine successful targets; macOS ARM64 retry is in progress.
 
 ### Persistent sessions and Proxmox / MI50 serving — PR #12
 
-**Status: implementation under review; branch synchronization and hardware
-qualification outstanding.**
+**Status: implementation under review; synchronized with current `main`; exact-head
+software CI passed; physical hardware qualification remains outstanding.**
 
-The branch is 159 commits ahead and 141 behind current `main` (merge base
-`8e734092`). Its earlier tests, mx CPU slot snapshot integration and binary
-matrix are green on the old base only. Synchronize/resolve the branch and rerun
-exact-head CI before merge review.
+The branch is 160 commits ahead and 0 behind current `main` (merge base
+`0bf0ef11`). Exact-head run [#47221636070](https://github.com/HelaFaye/OmniCortex/actions/runs/47221636070)
+passed pytest (978 passed, 34 skipped, 7 warnings), Browser UI (1 passed), generic
+llama.cpp integration (17 passed, 2 optional Docker checks skipped), and pinned mx
+CPU snapshot integration (11 passed). Binary run [#47221636041](https://github.com/HelaFaye/OmniCortex/actions/runs/47221636041)
+has nine successful targets; macOS ARM64 retry is running. Hosted CI does not replace
+the physical MI50/HIP and target-workload gates below.
 
 The work adds a repeatable `solo`, `switch` and `concurrent` session harness,
 exact per-slot snapshot/restore checks, and a Proxmox LXC plan/check/apply
 path. Keep multi-slot serving opt-in. The merge/promotion gate is:
 
-1. Current-head CI must pass, including the pytest Proxmox guards, generic
-   llama.cpp integration and pinned mx CPU slot snapshot integration.
+1. Keep exact-head CI green after subsequent code changes. The synchronized
+   head has passed pytest (including Proxmox guards), browser UI, generic
+   llama.cpp integration and the pinned mx CPU slot snapshot integration.
 2. On the actual target, verify host GPU binding, device nodes, VBIOS/BAR
    aperture and PCIe coherency; review the generated LXC plan before applying.
 3. Inside the container, verify `/dev/kfd`, a real `/dev/dri/renderD*`,
