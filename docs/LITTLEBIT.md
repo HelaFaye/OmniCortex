@@ -130,11 +130,15 @@ checkpoint with a local LittleBit checkpoint on exactly the same token IDs.
       --trust-remote-code
 
 The text file is UTF-8 with one fixed sample per line. The evaluator verifies local checkpoint architectures, tokenizer vocabularies and tokenizer backend configuration,
-and rejects a reference model without safetensors weights. It also checks base-model identity metadata; when
-that cannot establish the same source weights, the operator must explicitly pass --assume-same-base-model after
-verifying both checkpoints came from the same base.
-It does not download models or datasets. Use local, reviewed, immutable snapshots for both models and
-retain the input file.
+and rejects a reference model without safetensors weights. It checks base-model identity labels when present.
+**A matching model-ID label is not proof of identical base weights or an immutable Hub revision.** The report
+therefore calls a matching label `identity-labels-match-not-weight-verified`. When labels are absent or differ,
+the operator must explicitly pass --assume-same-base-model after independently verifying the same base weights;
+the report records that as `operator-asserted`.
+
+It does not download models or datasets. Use local, reviewed, immutable snapshots for both models and retain
+the input file. The evaluator also verifies that the imported LittleBit loader actually comes from the pinned
+upstream checkout, not a different installed Python package.
 
 The evaluator runs one model at a time. It writes the reference's float32, full-vocabulary log-probabilities
 to a temporary memory-mapped file, unloads the reference model, and then loads LittleBit. The temporary
