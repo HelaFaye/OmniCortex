@@ -82,7 +82,7 @@ The host detector treats unidentified ARM/ACPI PCIe coherency as unknown, not as
 VFIO eligibility. The hardware matcher now selects the gfx906 mx profile only for ROCm devices and the ARM fallback
 profile only for Vulkan devices. Regression cases cover absent KFD, missing bind sources, ACPI identity ambiguity,
 ROCm environment propagation, and GPU-agent detection. These are simulated-host/runtime tests; no physical
-Proxmox node, Orange Pi, or MI50 has been qualified in this session. Exact-head tests run 47030259088 is queued and binaries run 47030259125 is pending for head `3be2b0b450d670152bae89690d3ce4a8620cbc41`.
+Proxmox node, Orange Pi, or MI50 has been qualified in this session. Exact-head tests run 47030827847 and binaries run 47030827892 are in progress for head `45aa7d65c09762776192a5b83c78b160b7e48869`; neither has completed.
 
 
 Companion repositories:
