@@ -4,6 +4,7 @@ import json
 import struct
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -130,12 +131,135 @@ def test_inspect_rejects_index_keys_missing_from_shard_header(tmp_path):
 def test_manifest_records_upstream_pin_and_weight_hashes(tmp_path):
     root = _checkpoint(tmp_path)
     inspection = littlebit.inspect_checkpoint(root, hash_weights=True)
-    manifest_path = littlebit.write_manifest(root, inspection, training={"seed": 42})
+    manifest_path = littlebit.write_manifest(
+        root, inspection, training={"seed": 42}, provenance={"model_source": {"resolved_revision": "a" * 40}}
+    )
     manifest = json.loads(manifest_path.read_text())
     assert manifest["upstream"]["commit"] == littlebit.UPSTREAM_COMMIT
     assert manifest["training"]["seed"] == 42
+    assert manifest["provenance"]["model_source"]["resolved_revision"] == "a" * 40
     assert any(item.get("sha256") for item in manifest["files"] if item["path"] == "model.safetensors")
 
+
+
+def test_fingerprint_directory_is_stable_and_detects_content_changes(tmp_path):
+    root = tmp_path / "tree"
+    root.mkdir()
+    (root / "b.bin").write_bytes(b"beta")
+    (root / "a.bin").write_bytes(b"alpha")
+    first = littlebit.fingerprint_directory(root)
+    second = littlebit.fingerprint_directory(root)
+    assert first["tree_sha256"] == second["tree_sha256"]
+    assert [item["path"] for item in first["files"]] == ["a.bin", "b.bin"]
+    assert first["file_count"] == 2
+    (root / "a.bin").write_bytes(b"changed")
+    third = littlebit.fingerprint_directory(root)
+    assert third["tree_sha256"] != first["tree_sha256"]
+
+
+def test_resolve_training_model_source_fingerprints_local_snapshot(tmp_path):
+    model = tmp_path / "model"
+    model.mkdir()
+    (model / "config.json").write_text('{"model_type":"llama"}')
+    (model / "model.safetensors").write_bytes(b"weights")
+    result = littlebit.resolve_training_model_source(
+        sys.executable, str(model), None, tmp_path
+    )
+    assert result["source"] == "local-directory"
+    assert result["path"] == str(model.resolve())
+    assert result["resolved_revision"] is None
+    assert len(result["content"]["tree_sha256"]) == 64
+    assert len(next(item for item in result["content"]["files"] if item["path"] == "model.safetensors")["sha256"]) == 64
+
+
+def test_resolve_training_model_source_pins_hub_id_to_snapshot_commit(tmp_path, monkeypatch):
+    snapshot = tmp_path / "hub-snapshot"
+    snapshot.mkdir()
+    (snapshot / "config.json").write_text('{"model_type":"llama"}')
+    (snapshot / "model.safetensors").write_bytes(b"hub weights")
+    revision = "0123456789abcdef0123456789abcdef01234567"
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append((argv, kwargs))
+        return SimpleNamespace(
+            returncode=0,
+            stdout=json.dumps({
+                "repository": "org/model",
+                "requested_revision": "release",
+                "resolved_revision": revision,
+                "snapshot_path": str(snapshot),
+            }) + "\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(littlebit, "_run", fake_run)
+    result = littlebit.resolve_training_model_source(
+        "littlebit-python", "org/model", "release", tmp_path
+    )
+    assert result["source"] == "huggingface-hub"
+    assert result["resolved_revision"] == revision
+    assert result["requested_revision"] == "release"
+    assert result["path"] == str(snapshot.resolve())
+    assert calls[0][0][-2:] == ["org/model", "release"]
+
+
+def test_resolve_training_model_source_rejects_revision_for_local_path(tmp_path):
+    model = tmp_path / "model"
+    model.mkdir()
+    (model / "config.json").write_text('{"model_type":"llama"}')
+    with pytest.raises(littlebit.LittleBitError, match="local model directories"):
+        littlebit.resolve_training_model_source(
+            sys.executable, str(model), "main", tmp_path
+        )
+
+
+def test_resolve_training_dataset_cache_uses_pinned_upstream_key(tmp_path, monkeypatch):
+    data_root = tmp_path / "data"
+    cache = data_root / "c4_wiki" / "abc1234"
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append((argv, kwargs))
+        return SimpleNamespace(
+            returncode=0,
+            stdout=json.dumps({
+                "cache_path": str(cache),
+                "tokenizer_cache_key": "abc1234",
+                "tokenizer_hash_input_sha256": "f" * 64,
+            }) + "\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(littlebit, "_run", fake_run)
+    result = littlebit.resolve_training_dataset_cache(
+        "littlebit-python", tmp_path, tmp_path / "model", data_root, "c4_wiki"
+    )
+    assert result["tokenizer_cache_key"] == "abc1234"
+    assert Path(result["cache_path"]) == cache.resolve()
+    assert calls[0][1]["cwd"] == str(tmp_path)
+    assert "from utils.datautils import load_tokenizer" in calls[0][0][2]
+
+
+def test_resolve_training_dataset_cache_rejects_path_outside_data_root(tmp_path, monkeypatch):
+    outside = tmp_path / "outside" / "cache"
+    outside.mkdir(parents=True)
+
+    def fake_run(argv, **kwargs):
+        return SimpleNamespace(
+            returncode=0,
+            stdout=json.dumps({
+                "cache_path": str(outside),
+                "tokenizer_cache_key": "abc1234",
+            }) + "\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(littlebit, "_run", fake_run)
+    with pytest.raises(littlebit.LittleBitError, match="outside --data-root"):
+        littlebit.resolve_training_dataset_cache(
+            "littlebit-python", tmp_path, tmp_path / "model", tmp_path / "data", "c4_wiki"
+        )
 
 def test_train_environment_refuses_accelerators_without_bf16(monkeypatch):
     monkeypatch.setattr(littlebit, "probe_python", lambda *args: {
@@ -278,6 +402,7 @@ def test_cli_help_does_not_import_optional_ml_stack():
     assert "--use-itq" in result.stdout
     assert "--eff-bit" in result.stdout
     assert "--trust-remote-code" in result.stdout
+    assert "--model-revision" in result.stdout
 
 
 
