@@ -89,6 +89,12 @@ def test_safe_tensor_shards_rejects_pickle_fallback(tmp_path):
         LF.safe_tensor_shards(tmp_path)
 
 
+def test_remote_model_code_requires_explicit_operator_opt_in():
+    with pytest.raises(LF.FidelityError, match="trust_remote_code=True"):
+        LF.require_remote_code_opt_in(False)
+    assert LF.require_remote_code_opt_in(True) is None
+
+
 def test_fidelity_schema_is_marked_as_preliminary_not_acceptance_gate():
     assert LF.REPORT_SCHEMA == "omnicortex-littlebit-fidelity/1"
     assert LF.REPORT_SCHEMA != "omnicortex-quant-fidelity/1"
