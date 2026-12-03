@@ -56,11 +56,17 @@ README for the target platform, record the actual installed environment, and do 
 CUDA wheel is suitable for ROCm or CPU hosts. The wrapper checks package presence and the PyTorch device
 properties it needs; it does not resolve or install package versions.
 
-**Model-code trust:** the pinned upstream training loader passes `trust_remote_code=True` to
-Transformers. A model repository can therefore supply Python code that runs on the training host. Use only
-model repositories whose code and dependencies you have reviewed; prefer an immutable local snapshot after
-review. The dedicated virtual environment limits dependency collision but is not a sandbox and does not
-make untrusted model code safe. Do not expose secrets or broad host credentials to a training job.
+**Model-code trust is default-deny at the OmniCortex launch boundary.** The pinned upstream training
+script sets `trust_remote_code=True` when loading the student model. Its quantized-model loader also sets
+that option in `quantization/utils/quant_util.py`, and `eval.py` sets it for the full-precision baseline
+path. A model repository can therefore supply Python code that runs in the training/evaluation process.
+
+The generic `scripts/littlebit.py train` and `evaluate` commands refuse to proceed unless the operator
+passes `--trust-remote-code`. Studio exposes the same unchecked-by-default option on both jobs. This flag
+is an explicit acknowledgement gate; it does not change the pinned upstream implementation or sandbox
+the resulting process. Review the model and tokenizer code and dependencies first, prefer immutable local
+snapshots after review, and do not expose secrets or broad host credentials to a training/evaluation job.
+A dedicated virtual environment limits dependency collisions but is not a sandbox.
 
 The wrapper currently records the model identifier or local path, but it does not resolve a Hugging Face
 model ID to an immutable Hub commit or fingerprint the dataset files after upstream downloads/preparation.
@@ -78,13 +84,15 @@ Example for a BF16-capable accelerator:
       --upstream ~/src/LittleBit --python ~/venvs/littlebit/bin/python \
       --model-id Qwen/Qwen2.5-0.5B --dataset c4_wiki \
       --save-dir runs/littlebit --f-name qwen2.5-0.5b-littlebit2 \
-      --num-gpus 1 --eff-bit 0.5 --residual true --use-itq true
+      --num-gpus 1 --eff-bit 0.5 --residual true --use-itq true \\
+      --trust-remote-code
 
 The initial wrapper exposes the upstream training options used by the integration. It launches the
 upstream DeepSpeed module with an argument vector (no shell), refuses to overwrite a non-empty output
 directory, and validates the produced checkpoint before recording a manifest. Training requires the
 upstream dependencies, its dataset preparation, and a compatible accelerator/runtime; this wrapper
-does not install packages or fetch gated model/dataset assets.
+does not install packages or fetch gated model/dataset assets. The `--trust-remote-code` flag is required
+for the command (including `--dry-run`) so the security acknowledgement is visible before launch.
 
 **Important hardware limitation:** the pinned upstream **main.py** currently hard-codes
 **TrainingArguments(bf16=True)**, loads the student and teacher in BF16, and saves model parameters as
@@ -99,7 +107,8 @@ successful import or CPU test is not evidence of MI50 training support.
       --upstream ~/src/LittleBit --python ~/venvs/littlebit/bin/python \
       --model-id runs/littlebit/qwen2.5-0.5b-littlebit2 \
       --ppl-task wikitext2,c4 --zeroshot-task boolq,piqa \
-      --seqlen 2048 --batch-size 1
+      --seqlen 2048 --batch-size 1 \\
+      --trust-remote-code
 
 The upstream evaluator selects BF16 only when the device reports support and otherwise selects FP32.
 Actual accelerator correctness and performance still require target-hardware validation.

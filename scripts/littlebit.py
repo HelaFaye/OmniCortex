@@ -501,7 +501,19 @@ def command_inspect(args: argparse.Namespace) -> int:
     return 0
 
 
+def _require_remote_code_opt_in(args: argparse.Namespace, operation: str) -> None:
+    """Fail closed before calling pinned upstream code that enables trust_remote_code."""
+    if not getattr(args, "trust_remote_code", False):
+        raise LittleBitError(
+            f"pinned LittleBit upstream {operation} can execute Python supplied by the model "
+            "repository because it hard-codes Transformers trust_remote_code=True. Review the "
+            "model and tokenizer code, then pass --trust-remote-code to acknowledge execution "
+            "in this process. A dedicated environment is not a sandbox."
+        )
+
+
 def command_train(args: argparse.Namespace) -> int:
+    _require_remote_code_opt_in(args, "training")
     upstream = validate_upstream(args.upstream)
     python = resolve_python(args.python)
     command, output = build_train_command(args, upstream, python)
@@ -516,6 +528,7 @@ def command_train(args: argparse.Namespace) -> int:
         )
     print(f"LittleBit upstream: {upstream['commit']}")
     print(f"PyTorch: {environment.get('torch')} on {environment.get('device_count')} accelerator(s)")
+    print("Model-code execution: explicitly acknowledged with --trust-remote-code")
     print("Starting upstream DeepSpeed training. Upstream output will be retained below.")
     returncode = _stream(command, cwd=Path(upstream["path"]))
     if returncode != 0:
@@ -548,6 +561,7 @@ def command_train(args: argparse.Namespace) -> int:
         "deepspeed_config": str(Path(args.ds_config_path).expanduser().resolve()) if args.ds_config_path else None,
         "report": args.report,
         "upstream_training_precision": "bfloat16 (hard-coded by upstream main.py)",
+        "trust_remote_code_opt_in": bool(args.trust_remote_code),
     }
     manifest_path = write_manifest(output, report, training=training)
     print(f"Validated LittleBit checkpoint: {output}")
@@ -556,6 +570,7 @@ def command_train(args: argparse.Namespace) -> int:
 
 
 def command_evaluate(args: argparse.Namespace) -> int:
+    _require_remote_code_opt_in(args, "evaluation")
     upstream = validate_upstream(args.upstream)
     python = resolve_python(args.python)
     local_model = Path(args.model_id).expanduser()
@@ -569,6 +584,7 @@ def command_evaluate(args: argparse.Namespace) -> int:
     environment = check_environment(python, "evaluate")
     print(f"LittleBit upstream: {upstream['commit']}")
     print(f"PyTorch: {environment.get('torch')}")
+    print("Model-code execution: explicitly acknowledged with --trust-remote-code")
     returncode = _stream(command, cwd=Path(upstream["path"]))
     if returncode != 0:
         raise LittleBitError(f"upstream LittleBit evaluation exited with status {returncode}")
@@ -620,6 +636,7 @@ def _parser() -> argparse.ArgumentParser:
     train.add_argument("--min-split-dim", type=int, default=8)
     train.add_argument("--use-itq", type=_bool, default=False, help="enable LittleBit-2 Joint-ITQ initialization")
     train.add_argument("--itq-n-iter", type=int, default=50)
+    train.add_argument("--trust-remote-code", action="store_true", help="allow reviewed model/tokenizer Python code to execute; required by the pinned upstream trainer")
     train.add_argument("--dry-run", action="store_true", help="print argv without importing model dependencies or training")
     train.set_defaults(func=command_train)
 
@@ -635,6 +652,7 @@ def _parser() -> argparse.ArgumentParser:
     evaluate.add_argument("--limit", type=int, default=-1)
     evaluate.add_argument("--use-accelerator", action="store_true")
     evaluate.add_argument("--fp-eval", action="store_true", help="evaluate an unquantized Transformers baseline")
+    evaluate.add_argument("--trust-remote-code", action="store_true", help="allow reviewed model/tokenizer Python code to execute; required by the pinned upstream loader")
     evaluate.add_argument("--dry-run", action="store_true")
     evaluate.set_defaults(func=command_evaluate)
 

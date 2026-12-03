@@ -277,3 +277,51 @@ def test_cli_help_does_not_import_optional_ml_stack():
     assert result.returncode == 0
     assert "--use-itq" in result.stdout
     assert "--eff-bit" in result.stdout
+    assert "--trust-remote-code" in result.stdout
+
+
+
+@pytest.mark.parametrize(
+    ("command", "required_args"),
+    [
+        ("train", ["--upstream", "unused", "--model-id", "org/model", "--save-dir", "runs"]),
+        ("evaluate", ["--upstream", "unused", "--model-id", "org/model"]),
+    ],
+)
+def test_model_code_execution_is_default_denied_before_upstream_access(
+    command, required_args, monkeypatch, capsys
+):
+    accessed = []
+    monkeypatch.setattr(littlebit, "validate_upstream", lambda value: accessed.append(value))
+    result = littlebit.main([command, *required_args])
+    captured = capsys.readouterr()
+
+    assert result == 2
+    assert "--trust-remote-code" in captured.err
+    assert "not a sandbox" in captured.err
+    assert accessed == []
+
+
+@pytest.mark.parametrize(
+    ("command", "required_args"),
+    [
+        ("train", ["--upstream", "unused", "--model-id", "org/model", "--save-dir", "runs"]),
+        ("evaluate", ["--upstream", "unused", "--model-id", "org/model"]),
+    ],
+)
+def test_model_code_execution_opt_in_reaches_upstream_validation(
+    command, required_args, monkeypatch, capsys
+):
+    accessed = []
+
+    def reached_validation(value):
+        accessed.append(value)
+        raise littlebit.LittleBitError("reached upstream validation")
+
+    monkeypatch.setattr(littlebit, "validate_upstream", reached_validation)
+    result = littlebit.main([command, *required_args, "--trust-remote-code"])
+    captured = capsys.readouterr()
+
+    assert result == 2
+    assert accessed == ["unused"]
+    assert "reached upstream validation" in captured.err

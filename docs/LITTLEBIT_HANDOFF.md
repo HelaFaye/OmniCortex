@@ -1,6 +1,6 @@
 # LittleBit integration handoff
 
-Updated 2026-12-02. Current implementation branch: feat/littlebit-integration.
+Updated 2026-12-02. Current implementation branch: feat/littlebit-integration. Security-gate work starts from `920a308`.
 Pull request: https://github.com/HelaFaye/OmniCortex/pull/13
 
 ## Current state
@@ -19,8 +19,11 @@ LittleBit is a Hugging Face/PyTorch checkpoint format, not GGUF. Its upstream so
 2. Prepare a local full-precision/reference Transformers checkpoint and a matching LittleBit checkpoint
    from the same base model and tokenizer. Both must use safetensors. The evaluator intentionally does
    not download model repositories or load pickle-based .bin weights.
-3. Review any model/tokenizer Python code. The pinned upstream LittleBit loader hard-codes
-   Transformers trust_remote_code=True; explicitly pass --trust-remote-code only after review.
+3. Review any model/tokenizer Python code. The pinned upstream trainer, quantized-model loader and
+   evaluator hard-code Transformers trust_remote_code=True. Both generic `littlebit.py train/evaluate`
+   commands and their Studio jobs now fail closed unless the operator explicitly opts in with
+   `--trust-remote-code`. This records consent; it does not sandbox upstream code. Use the flag only
+   after reviewing the exact local model/tokenizer code.
 4. Run the fixed starter corpus, then repeat with a larger task-representative corpus. Record the exact
    model/config/weight/tokenizer hashes and text/token-ID hashes. A matching model-ID label is not proof of identical base weights or an immutable Hub revision.
    If labels differ or are absent, independently verify the base weights and explicitly pass
@@ -96,5 +99,6 @@ promotion-sized benchmark.
 ## What CI proves
 
 The wrapper and fidelity-metric tests use synthetic data. They validate command construction, safe checkpoint
-metadata inspection, numeric accounting, tokenizer/input bounds, and the trust-remote-code guard. They do
-not run LittleBit inference, verify a trained checkpoint, or establish model quality or hardware support.
+metadata inspection, numeric accounting, tokenizer/input bounds, and default-deny remote-code gates for the
+CLI entry points. They do not run LittleBit inference, verify a trained checkpoint, or establish model quality
+or hardware support.
