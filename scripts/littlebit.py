@@ -205,12 +205,21 @@ def _checkpoint_keys(root: Path) -> tuple[list[str], list[Path]]:
             raise LittleBitError("model.safetensors.index.json has no weight_map entries")
         files = sorted({str(name) for name in weight_map.values()})
         resolved: list[Path] = []
+        actual_keys: set[str] = set()
         for name in files:
             candidate = (root / name).resolve()
             if root.resolve() not in candidate.parents or not candidate.is_file():
                 raise LittleBitError(f"invalid or missing checkpoint shard in weight_map: {name}")
+            shard_keys = set(_safetensors_keys(candidate))
+            expected = {str(key) for key, shard in weight_map.items() if str(shard) == name}
+            missing = expected - shard_keys
+            if missing:
+                raise LittleBitError(
+                    f"checkpoint index references keys absent from {name}: {', '.join(sorted(missing)[:8])}"
+                )
+            actual_keys.update(shard_keys)
             resolved.append(candidate)
-        return sorted(str(key) for key in weight_map), resolved
+        return sorted(actual_keys), resolved
 
     shards = sorted(root.glob("model*.safetensors"))
     if not shards:
@@ -378,7 +387,7 @@ def build_train_command(args: argparse.Namespace, upstream: dict[str, str], pyth
     output = save_dir / (args.f_name or "littlebit-model")
     ds_config = Path(args.ds_config_path).expanduser().resolve() if args.ds_config_path else None
 
-    if output.exists() and any(output.iterdir()):
+    if output.exists() and (not output.is_dir() or any(output.iterdir())):
         raise LittleBitError(f"refusing to overwrite non-empty training output: {output}")
 
     argv = [
@@ -492,6 +501,18 @@ def command_train(args: argparse.Namespace) -> int:
         "per_device_train_batch_size": args.per_device_train_batch_size,
         "gradient_accumulation_steps": args.gradient_accumulation_steps,
         "learning_rate": args.lr,
+        "warmup_ratio": args.warmup_ratio,
+        "l2l_loss_scale": args.l2l_loss_scale,
+        "quant_func": args.quant_func,
+        "quant_mod": "LittleBitLinear",
+        "eff_bit_target": args.eff_bit,
+        "split_dim": args.split_dim,
+        "residual": args.residual,
+        "kv_factor": args.kv_factor,
+        "min_split_dim": args.min_split_dim,
+        "use_itq": args.use_itq,
+        "itq_n_iter": args.itq_n_iter,
+        "deepspeed_config": str(Path(args.ds_config_path).expanduser().resolve()) if args.ds_config_path else None,
         "report": args.report,
         "upstream_training_precision": "bfloat16 (hard-coded by upstream main.py)",
     }
