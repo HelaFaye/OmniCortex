@@ -127,6 +127,13 @@ code.
   TLS-terminating proxy or a plaintext VPN hop; it cannot protect against a
   compromised worker, which holds the key)
 
+Evaluator execution in the tuning worker, local adaptive tuner and Scale Sweep Lab uses an argv template:
+POSIX-style quoting groups static arguments, placeholders are expanded only after tokenization, and the
+result is passed to `subprocess.run(..., shell=False)`. Shell pipelines, redirection, globbing, variable
+expansion and command substitution are not supported; use a wrapper executable for multi-step evaluation.
+The executable and its static arguments remain operator-controlled trusted configuration. This avoids shell
+interpretation of generated model/profile paths; it is not a sandbox for the evaluator process.
+
 **Studio pairing and links**
 - [x] one-time pairing codes (~59 bits, single use, throttled claims; claimable for `--pair-code-ttl`, 5 minutes by default)
 - [x] persistent or temporary device access; expiry is enforced on every request, the browser cookie

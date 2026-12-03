@@ -946,8 +946,8 @@ SPECS.update({
                    F("worker", req=True, default="local", help="local, or a tuning worker URL"),
                    F("source", help="local: the GGUF to scale"), F("profile", help="local: h_neurons.json"),
                    F("output_dir", help="local: where candidates go"),
-                   F("evaluator", help="local: e.g. python scripts/eval_lmstudio.py --lmstudio "
-                                       "http://host:1234 --model {model}"),
+                   F("evaluator", help="local executable + argv template (no shell); use a wrapper for pipelines, e.g. "
+                                       "python scripts/eval_lmstudio.py --lmstudio http://host:1234 --model {model}"),
                    F("min", kind="float", default=0.1), F("max", kind="float", default=0.9),
                    F("initial_step", kind="float", default=0.1), F("resolution", kind="float", default=0.01),
                    F("batch_size", kind="int", default=2), F("margin_of_error", kind="float", default=0.03),

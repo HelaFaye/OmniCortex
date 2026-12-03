@@ -14,7 +14,6 @@ import argparse
 import json
 import math
 import os
-import shlex
 import subprocess
 import time
 import urllib.error
@@ -23,6 +22,8 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from evaluator_command import format_evaluator_argv
 
 
 def wilson_interval(correct:int,total:int,z:float=1.96):
@@ -125,8 +126,8 @@ class LocalWorkerClient(WorkerClient):
             result={'status':'completed','scale':scale,'model':out,'worker':'local'}
             if self.evaluator_cmd:
                 env=os.environ.copy(); env.update({'OC_MODEL':out,'OC_SCALE':str(scale),'OC_PROFILE':self.profile})
-                ecmd=self.evaluator_cmd.format(model=out,scale=scale,profile=shlex.quote(self.profile))
-                ep=subprocess.run(ecmd,shell=True,capture_output=True,text=True,timeout=int(job.get('timeout',3600)),env=env)
+                ecmd=format_evaluator_argv(self.evaluator_cmd,model=out,scale=scale,profile=self.profile)
+                ep=subprocess.run(ecmd,shell=False,capture_output=True,text=True,timeout=int(job.get('timeout',3600)),env=env)
                 if ep.returncode!=0: raise RuntimeError((ep.stderr or ep.stdout)[-4000:])
                 text=ep.stdout.strip(); obj=None
                 for i in range(len(text)-1,-1,-1):
@@ -348,7 +349,7 @@ def main(argv=None):
     s.add_argument('--source',help='local worker: the GGUF to scale'); s.add_argument('--profile',help='local worker: h_neurons.json')
     s.add_argument('--output-dir',help='local worker: where candidates go (the transfer watcher\'s folder)')
     s.add_argument('--suppressor',default=str(Path(__file__).resolve().parent/'suppress_gguf.py'))
-    s.add_argument('--evaluator',default='',help='local worker: command printing a JSON score; {model} {scale} {profile}')
+    s.add_argument('--evaluator',default='',help='local worker: executable + argv template printing JSON; no shell; {model} {scale} {profile}')
     a=p.parse_args(argv)
     if a.cmd=='tune':
         import oc_security

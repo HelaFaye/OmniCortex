@@ -30,6 +30,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Sequence
 
+from evaluator_command import format_evaluator_argv
+
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SUPPRESS = ROOT / "scripts" / "suppress_gguf.py"
@@ -348,8 +350,8 @@ class SweepEngine:
                         if evaluator_cmd:
                             env = os.environ.copy()
                             env.update({"OC_MODEL": str(dest), "OC_SCALE": str(c.scale), "OC_BASELINE": str(baseline_score if baseline_score is not None else ""), "OC_PROFILE": profile})
-                            cmd = evaluator_cmd.format(model=str(dest), scale=str(c.scale), baseline=str(baseline_score if baseline_score is not None else ""), profile=profile)
-                            ep = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout, env=env)
+                            cmd = format_evaluator_argv(evaluator_cmd, model=str(dest), scale=str(c.scale), baseline=str(baseline_score if baseline_score is not None else ""), profile=profile)
+                            ep = subprocess.run(cmd, shell=False, capture_output=True, text=True, timeout=timeout, env=env)
                             if ep.returncode != 0:
                                 raise SweepError(f"evaluator failed ({ep.returncode}): {(ep.stderr or ep.stdout)[-2000:]}")
                             ev = parse_eval_json(ep.stdout)
@@ -404,7 +406,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--suppressor", default=str(DEFAULT_SUPPRESS))
     s.add_argument("--timeout", type=int, default=3600)
     s.add_argument("--state", default="")
-    s.add_argument("--evaluator-cmd", default="")
+    s.add_argument("--evaluator-cmd", default="", help="executable + argv template printing JSON; no shell; {model} {scale} {baseline} {profile}")
     s.add_argument("--baseline-score", type=float)
     s.add_argument("--margin-of-error", type=float, default=0.05)
     s.add_argument("--auto-delete", action="store_true")
