@@ -18,12 +18,13 @@ def test_select_tasks_excludes_code_execution_and_image_tasks():
     tasks = [
         task("a", "qa", aliases=["answer"]),
         task("b", "code_exec", entry_point="main", tests=["assert main()"]),
-        task("c", "qa", aliases=["answer"], image="image.png"),
-        task("d", "canary"),
+        task("c", "code", modules=["os"]),
+        task("d", "qa", aliases=["answer"], image="image.png"),
+        task("e", "canary"),
     ]
     selected, excluded = LT.select_tasks(tasks)
-    assert [row["id"] for row in selected] == ["a", "d"]
-    assert excluded == {"unsupported_kind": 1, "image_task": 1}
+    assert [row["id"] for row in selected] == ["a", "e"]
+    assert excluded == {"unsupported_kind": 2, "image_task": 1}
 
 
 def test_select_tasks_per_subject_sampling_is_reproducible():
