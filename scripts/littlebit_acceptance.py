@@ -95,6 +95,20 @@ def _integer(value: Any, field: str, *, minimum: int = 0) -> int:
     return value
 
 
+def _validate_thresholds(thresholds: dict[str, Any]) -> None:
+    bounds = {
+        "max_kld": (0, None),
+        "min_same_top": (0, 100),
+        "min_agreement": (0, 1),
+        "max_lost": (0, 1),
+        "min_cett_cos": (-1, 1),
+        "max_flag_flips": (0, 1),
+        "max_auc_drop": (0, 1),
+    }
+    for key, (minimum, maximum) in bounds.items():
+        _number(thresholds.get(key), f"thresholds.{key}", minimum=minimum, maximum=maximum)
+
+
 def _reference_fingerprint(report: dict[str, Any], label: str) -> dict[str, Any]:
     reference = _object(report.get("reference"), f"{label}.reference")
     config_hash = _sha(reference.get("config_sha256"), f"{label}.reference.config_sha256")
@@ -276,6 +290,9 @@ def _validate_metrics(reports: dict[str, dict[str, Any]], provenance: dict[str, 
     qa = reports["testqa"]
     knowledge = _object(qa.get("knowledge"), "testqa.knowledge")
     qa_n = _integer(knowledge.get("n"), "testqa.knowledge.n", minimum=1)
+    if qa_n > _integer(_object(qa.get("tasks"), "testqa.tasks").get("count"),
+                       "testqa.tasks.count", minimum=1):
+        raise AcceptanceError("TestQA paired item count exceeds its selected task-set size")
     lost_rate = _number(knowledge.get("lost_rate"), "testqa.knowledge.lost_rate", minimum=0, maximum=1)
     ci = knowledge.get("lost_ci")
     if not isinstance(ci, list) or len(ci) != 2:
@@ -289,8 +306,13 @@ def _validate_metrics(reports: dict[str, dict[str, Any]], provenance: dict[str, 
     mistakes = _integer(knowledge.get("confident_mistakes"), "testqa.knowledge.confident_mistakes")
     abstains = _integer(knowledge.get("now_abstains"), "testqa.knowledge.now_abstains")
     gained = _integer(knowledge.get("gained"), "testqa.knowledge.gained")
-    if mistakes + abstains > qa_n:
+    lost_count = mistakes + abstains
+    if lost_count > qa_n:
         raise AcceptanceError("TestQA lost-answer counts exceed the paired comparable item count")
+    if round(lost_count / qa_n, 4) != lost_rate:
+        raise AcceptanceError("TestQA lost-answer rate does not match its confident-mistake and abstention counts")
+    if not lost_ci[0] <= lost_rate <= lost_ci[1]:
+        raise AcceptanceError("TestQA lost-answer confidence interval does not contain the observed lost-answer rate")
     summaries = {}
     for role in ("reference", "littlebit"):
         role_report = _object(qa.get(role), f"testqa.{role}")
@@ -300,6 +322,10 @@ def _validate_metrics(reports: dict[str, dict[str, Any]], provenance: dict[str, 
             for key in ("graded", "correct", "wrong", "unparsable", "abstained", "errors", "timeout",
                         "canary_answered", "canary_refused", "canary_errors")
         }
+        scored_total = sum(summaries[role][key] for key in
+                           ("correct", "wrong", "unparsable", "abstained", "timeout"))
+        if scored_total != summaries[role]["graded"]:
+            raise AcceptanceError(f"TestQA {role} graded count does not equal its scored verdict counts")
 
     truth = reports["truth_probe"]
     truth_metrics = _object(truth.get("metrics"), "truth_probe.metrics")
@@ -361,6 +387,7 @@ def decide(checks: dict[str, dict[str, Any]]) -> tuple[str, list[str]]:
 
 def build_report(reports: dict[str, dict[str, Any]], thresholds: dict[str, float],
                  input_files: dict[str, Path] | None = None) -> dict[str, Any]:
+    _validate_thresholds(thresholds)
     if set(reports) != set(INPUT_SCHEMAS):
         raise AcceptanceError("exactly the fidelity, TestQA and truth-probe reports are required")
     for label, expected in INPUT_SCHEMAS.items():
