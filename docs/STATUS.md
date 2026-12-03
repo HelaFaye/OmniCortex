@@ -30,11 +30,16 @@ The merged work arrived through:
 
 Two larger feature branches remain open; do not describe either as a released
 `main` feature until merged:
+Both branches still use merge base `e42d0cb`. Compared with `main` at
+`be6fc8a33412822a37fd50bd4c24fda74953e4ae`, PR #12 is 155 ahead and 56
+behind, and PR #13 is 115 ahead and 56 behind. Synchronize each branch with
+current `main`, resolve overlap, and rerun exact-head CI before merge review.
+
 
 | PR | Branch | State checked 2026-12-03 | Boundary |
 |---|---|---|---|
-| [#12 — persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12) | `feat/session-aware-serving-bench` | Open; head `fa34b696726755df26dec29009a82c62786c1fe1`; test run #47033198294 passed; binary matrix #47033198089 passed all 10 target jobs | Adds session/snapshot measurement and Proxmox LXC readiness logic. Exact-head pytest, generic llama.cpp integration, pinned mx CPU slot-snapshot integration and all 10 binary matrix jobs passed. Physical MI50/HIP, GPU offload, semantic workload and target performance qualification remain outstanding. |
-| [#13 — LittleBit quantization workflow](https://github.com/HelaFaye/OmniCortex/pull/13) | `feat/littlebit-integration` | Open draft; see the live PR head/checks. Last green baseline #47044525601 predates the immutable model-revision and prepared-dataset provenance changes. | Adds pinned LittleBit QAT, safe inspection, immutable model-revision and prepared tokenized-dataset provenance, next-token fidelity, paired TestQA and frozen HF Truth Probe transfer CLI/Studio jobs. The earlier default-deny `--trust-remote-code` gates remain in place. New provenance code has synthetic tests, but the current PR tip still needs exact-head CI. No real model-pair run; the 30-row truth set still relies on operator-asserted disjointness. BF16-only upstream training excludes MI50/gfx906. |
+| [#12 — persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12) | `feat/session-aware-serving-bench` | Open; head `fa34b696726755df26dec29009a82c62786c1fe1`; compared with `main` at `be6fc8a`: 155 commits ahead / 56 behind (merge base `e42d0cb`); historical tests and all 10 binary matrix jobs passed on the old base | Adds session/snapshot measurement and Proxmox LXC readiness logic. The prior pytest, generic llama.cpp integration, pinned mx CPU slot-snapshot integration and 10 binary matrix jobs are green for that head, but this branch has not been synchronized with current `main`. Update/resolve the branch and rerun exact-head CI before merge review. Physical MI50/HIP, GPU offload, semantic workload and target performance qualification remain outstanding. |
+| [#13 — LittleBit quantization workflow](https://github.com/HelaFaye/OmniCortex/pull/13) | `feat/littlebit-integration` | Open draft; head `af2cdd3`; compared with `main` at `be6fc8a`: 115 commits ahead / 56 behind (merge base `e42d0cb`); no exact-head CI for this tip | Adds pinned LittleBit QAT, safe inspection, immutable model-revision and prepared tokenized-dataset provenance, next-token fidelity, paired TestQA and frozen HF Truth Probe transfer CLI/Studio jobs. The earlier default-deny `--trust-remote-code` gates remain in place. Last green run #47044525601 is on pre-provenance head `bc5d46e`; sync/resolve this branch and run exact-head CI before review. No real model-pair run; the 30-row truth set still relies on operator-asserted disjointness. BF16-only upstream training excludes MI50/gfx906. |
 
 Each area has its own document.
 
