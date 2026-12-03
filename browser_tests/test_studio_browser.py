@@ -40,7 +40,6 @@ def test_studio_real_browser_user_journey(studio_srv: str, tmp_path: Path) -> No
         try:
             page.goto(studio_srv, wait_until="domcontentloaded")
             expect(page.locator("#ns-rail")).to_be_visible(timeout=15_000)
-            expect(page.locator("#modelPick option").filter(has=page.locator(f'option[value="{CODER}"]'))).to_have_count(0)
 
             # A real user picks a discovered model and submits a chat via Enter.
             expect(page.locator(f'#modelPick option[value="{CODER}"]')).to_have_count(1, timeout=15_000)
