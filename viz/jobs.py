@@ -348,7 +348,7 @@ SPECS: dict[str, dict] = {
                    F("out", default="runs/littlebit-fidelity"), F("temp_dir"),
                    F("device", default="auto", help="cpu, cuda, cuda:0, mps, or auto"),
                    F("dtype", choices=["auto", "float32", "float16", "bfloat16"], default="auto"),
-                   F("max_tokens", kind="int", default=256),
+                   F("max_tokens", kind="int", default=1024),
                    F("max_sequence_length", kind="int", default=256),
                    F("max_temp_gib", kind="float", default=8.0),
                    F("skip_weight_hash", kind="bool"),
