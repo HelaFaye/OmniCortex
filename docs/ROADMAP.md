@@ -136,10 +136,11 @@ report.
 
 ## Phase 3A: qualify and optimize gfx906 inference
 
-**Status: planned.** This is an inference-and-systems workstream alongside Phase 3's training work. It uses the existing
-`amd-gfx906-mx` profile and `mxxm-t/mx-llama.cpp`; it does not replace that engine or assume that another
-gfx906 engine's kernels are drop-in compatible. Hardware results must be collected on the actual MI50 host before
-a setting or performance claim is promoted.
+**Status: partial, hardware gates pending.** This is an inference-and-systems workstream alongside Phase 3's training work. It uses the pinned
+`amd-gfx906-mx` profile and `mxxm-t/mx-llama.cpp`; it does not replace that engine or assume another gfx906
+engine's kernels are drop-in compatible. The ROCm build, backend-op parity executable, and Proxmox LXC deployment
+path are now wired and covered by simulated/CPU tests. Physical MI50 results are still required before a setting
+or performance claim is promoted.
 
 **Why this is separate from training:** the current profile builds a gfx906-targeted HIP engine and enables
 `GGML_HIP_GRAPHS`, but [STATUS.md](STATUS.md) records the GPU path as untested on hardware. The existing
@@ -149,13 +150,14 @@ a trustworthy baseline before attempting more kernel or transport changes.
 
 | Item | Status |
 |---|---|
-| **Pin the inference stack:** record the mx-llama.cpp commit, OmniCortex integration patches, ROCm/hipcc/clang, rocBLAS and driver versions, CMake options, model/tokenizer hashes, and effective server configuration for every run | planned; the profile can already accept a `llama.ref`, but the built-in gfx906 profile does not pin a tested ref |
-| **Hardware qualification:** inventory each card, VRAM, PCIe topology, peer capabilities, host RAM/cgroup limits, CPU affinity, clocks, power, temperatures and available RAS/ECC counters; reuse `hostcheck.py`, `vram_budget.py` and the hardware-profile code rather than creating a second inventory system | partial; host and VRAM checks exist, but the actual gfx906 runtime and topology are not qualified |
+| **Pin the inference stack:** record the mx-llama.cpp commit, OmniCortex integration patches, ROCm/hipcc/clang, rocBLAS and driver versions, CMake options, model/tokenizer hashes, and effective server configuration for every run | partial; built-in profile pins mx commit `557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08` and fixed CMake flags, but host ROCm/driver and model-run provenance remain uncollected |
+| **Hardware qualification:** inventory each card, VRAM, PCIe topology, peer capabilities, host RAM/cgroup limits, CPU affinity, clocks, power, temperatures and available RAS/ECC counters; reuse `hostcheck.py`, `vram_budget.py` and the hardware-profile code rather than creating a second inventory system | partial; host/VRAM checks and a simulated RK3588 Proxmox LXC plan exist, but actual gfx906 runtime, topology, GTT coherency and thermal behavior are not qualified |
+| **Proxmox LXC deployment:** pass host-owned KFD/render devices into an unprivileged arm64 container, mount ROCm read-only, preserve non-coherent PCIe settings, and verify the runtime before the pinned mx build | partial; simulated RK3588/MI50 plans and ROCm-agent checks are covered; real Proxmox/MI50 operation remains untested |
 | **Frozen benchmark corpus:** freeze distinct prose, code-generation, code-edit and long-prompt inputs; store token IDs, rendered prompt/template identity, model and tokenizer revisions, source attribution, and SHA-256 manifests | planned |
 | **Persistent-server measurement:** warm the same resident engine with distinct inference requests; measure prefill and decode separately at fixed prompt/output sizes; verify zero cross-request prefix/KV reuse or report actual reuse; retain per-request raw records | partial; `engine_optimizer.py` already warms and repeats requests, but uses generated filler and is a tuning tool, not a frozen comparison protocol |
 | **Session retention and batched decode:** measure per-session state retention independently from prefix reuse, then concurrent decode across independent sessions; record prompt work avoided, first-token latency, per-session and aggregate throughput, slot memory and evictions | planned; the UI exposes `parallel`, but the current optimizer hardcodes one slot and disables request prompt caching |
 | **A/B/A comparison and result schema:** run baseline, candidate, then baseline again with the same frozen inputs and effective settings; retain medians, dispersion, token counts, request wall time, startup time and all raw records | planned |
-| **GPU correctness gate:** run the fork's backend-operation tests on the actual GPU, compare representative operations with CPU references, and compare deterministic token streams before accepting performance-only changes | partial; `docs/MX_LLAMA.md` describes the required checks, but real gfx906 execution is unverified |
+| **GPU correctness gate:** run the fork's backend-operation tests on the actual GPU, compare representative operations with CPU references, and compare deterministic token streams before accepting performance-only changes | partial; profile/build helper now optionally builds `test-backend-ops` and `docs/MX_LLAMA.md` documents the HIP smoke and ROCm-vs-CPU parity sequence; no physical gfx906 execution is verified |
 | **HIP graph qualification:** test the exact HIP runtime's capture, replay, update, pinned-host input refresh, event dependencies and any peer-copy nodes used by the engine; compare graph-enabled and disabled paths for output correctness and end-to-end benefit | partial; `GGML_HIP_GRAPHS=ON` is already in the profile, but its actual behavior and benefit on the target host have not been measured |
 | **rocBLAS prefill tuning experiment:** only if profiling shows rocBLAS-backed GEMMs are material, enumerate candidates by exact shape and token bucket, validate numerical output, and generate a tuning table guarded by gfx906 and the full rocBLAS version | planned; no tuning result or static table is to be assumed portable |
 | **MoE and host-I/O diagnosis:** record expert-cache hits/misses, CPU fallback work, page faults, I/O wait, thread placement and stall durations; compare thread counts against the actual cpuset; evaluate random-access advice only for measured random-read paths | partial; the engine options and MoE-cache tuner exist, but the complete MI50-side diagnosis is not integrated |
