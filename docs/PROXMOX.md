@@ -33,7 +33,7 @@ On the Proxmox host:
 
 ```bash
 python scripts/proxmox_lxc.py host                       # GPUs, device nodes, coherency, fast cores
-python scripts/amd_vbios.py --window-mib 1024  # Device Tree mode; use 768 for edk2 ACPI mode                              # MI50/MI60: what the VBIOS allows
+python scripts/amd_vbios.py --window-mib 1024  # Device Tree mode; use 768 for edk2 ACPI mode
 python scripts/proxmox_lxc.py plan --ctid 101 --role agent --models /srv/models --rocm /opt/rocm
 python scripts/proxmox_lxc.py apply --ctid 101 --role agent --models /srv/models --rocm /opt/rocm --yes
 ```
