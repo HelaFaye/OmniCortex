@@ -61,7 +61,7 @@ Implementation changes:
   `HSA_USERPTR_FOR_PAGED_MEM=0` unless PCIe coherency is positively established.
 - The LXC check verifies the ROCm mount and HIP tool executables, warns about environment paths, runs `rocminfo`,
   and fails when it cannot find any GPU agent. When `--rocm` is requested, plan/apply also block a missing AMD
-  GPU, missing host `/dev/kfd`, or an AMD device known to be bound to a non-`amdgpu` driver.
+  GPU, missing host `/dev/kfd`, or an AMD device that is unbound or bound to a non-`amdgpu` driver.
 - Host coherency detection is tri-state. Known RK3588 identity is non-coherent; x86 is treated as coherent; an
   unidentified ARM/ACPI host remains unknown and cannot be marked VFIO-capable. This avoids treating an absent
   device-tree compatible string as proof of coherency. A DMI-only RK3588 identity also leaves the PCIe aperture
@@ -81,7 +81,9 @@ Relevant commits on this PR branch:
   `fe4a977bc78f8d55b5f2c2dfaeff2b5b802eb3dd`, fail-closed apply coverage
   `87d311534c9cd31b1d56426cb144208423d83d0e` / `948a34c48f3da8076f484ce6ddc0376068012cf2`, and CLI
   no-lookup/no-pct regression `0063538191d358ece69b02fb9443eecd5ad1ee09`. The plan API docstring is clarified in
-  `5de1cd21c0568f5df7b7c436cce2a5c479e64930`; latest Proxmox docs/status/handoff are in
+  `5de1cd21c0568f5df7b7c436cce2a5c479e64930`; unbound AMD blocker and regression are in
+  `f9353c8055bf797a6bcc5d95353407c523967190` / `88094d1e0bdd7952c28ca22bfe8ab534c321040b`; latest Proxmox
+  guide fix is `3be2b0b450d670152bae89690d3ce4a8620cbc41`; latest Proxmox docs/status/handoff are in
   `f2cdd2607fd7568989cde93098db8629cfd0cddc`, `681c63dcdad37a2a3798cc24b758dfdc817f7b8a`, and this
   handoff commit.
 - ARM ROCm/Vulkan profile matching regression: `a786d8ecae4be90ed41f106f9281ffa8e901d595`; profile selectors
