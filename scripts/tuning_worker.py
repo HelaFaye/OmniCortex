@@ -29,6 +29,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import oc_security as sec  # noqa: E402
 import oc_http  # noqa: E402
+from evaluator_command import format_evaluator_argv  # noqa: E402
 
 JOB_ID_RE = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 
@@ -454,8 +455,8 @@ class Store:
         # from the API; the model path is passed via env as well as {model}.
         env = os.environ.copy()
         env.update({"OC_MODEL": str(out), "OC_SCALE": str(scale), "OC_PROFILE": str(self.profile)})
-        cmd = self.evaluator.format(model=str(out), scale=scale, profile=str(self.profile))
-        ep = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout, env=env)
+        cmd = format_evaluator_argv(self.evaluator, model=str(out), scale=scale, profile=str(self.profile))
+        ep = subprocess.run(cmd, shell=False, capture_output=True, text=True, timeout=timeout, env=env)
         if ep.returncode != 0:
             raise RuntimeError((ep.stderr or ep.stdout)[-4000:])
         text = ep.stdout.strip()
@@ -564,7 +565,7 @@ def main(argv=None):
     p.add_argument("--source", required=True)
     p.add_argument("--profile", required=True)
     p.add_argument("--suppressor", required=True)
-    p.add_argument("--evaluator", default="", help="shell command printing a JSON score; {model} {scale} {profile}")
+    p.add_argument("--evaluator", default="", help="executable + argv template printing JSON; no shell; {model} {scale} {profile}")
     p.add_argument("--workers", type=int, default=1)
     p.add_argument("--max-threads", type=int, default=32,
                    help="maximum concurrent HTTP handlers (1..256)")
