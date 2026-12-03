@@ -73,6 +73,10 @@ def test_rk3588_mi50_plan(tmp_path):
     assert ["pct", "set", "101", "-mp1", "/srv/models,mp=/models"] in pl["pct"]
     assert pl["conf"] == ["lxc.cgroup2.cpuset.cpus: 4-7"]
     assert pl["env"]["HSA_USERPTR_FOR_PAGED_MEM"] == "0"
+    assert pl["env"]["ROCM_PATH"] == pl["env"]["HIP_PATH"] == "/opt/rocm"
+    assert "/opt/rocm/bin" in pl["env"]["PATH"] and "/opt/rocm/llvm/bin" in pl["env"]["PATH"]
+    assert pl["env"]["LD_LIBRARY_PATH"] == "/opt/rocm/lib"
+    assert pl["env"]["CMAKE_PREFIX_PATH"] == "/opt/rocm"
     assert any("VFIO" in x for x in pl["warnings"])
     assert pl["port"] == 47871 and any("omnicortex-remote.sh serve" in x for x in pl["container"])
     text = PX.render(pl)
@@ -81,6 +85,97 @@ def test_rk3588_mi50_plan(tmp_path):
     assert any("getent group render" in x for x in PX.plan(f, 101)["warnings"])
     with pytest.raises(ValueError):
         PX.plan(f, 5)
+
+
+def test_acpi_arm_host_does_not_assume_pcie_coherency(tmp_path):
+    root = mi50_board(tmp_path)
+    (root / "proc/device-tree/compatible").unlink()
+    (root / "sys/kernel/iommu_groups/0").mkdir(parents=True)
+    f = PX.host_facts(str(root), machine="aarch64")
+    assert f["coherent_pcie"] is None
+    assert not f["vfio_possible"]
+    pl = PX.plan(f, 103, render_gid=993, rocm="/opt/rocm")
+    assert pl["env"]["HSA_USERPTR_FOR_PAGED_MEM"] == "0"
+    assert any("coherency could not be established" in x for x in pl["warnings"])
+
+    dmi = mi50_board(tmp_path / "dmi")
+    (dmi / "proc/device-tree/compatible").unlink()
+    w(dmi / "sys/class/dmi/id/product_name", "Orange Pi 5 Plus")
+    detected = PX.host_facts(str(dmi), machine="aarch64")
+    assert detected["board"] == "rockchip,rk3588"
+    assert detected["coherent_pcie"] is False
+
+
+def test_rocm_plan_does_not_pass_absent_kfd(tmp_path):
+    f = PX.host_facts(str(mi50_board(tmp_path, kfd=False)), machine="aarch64")
+    pl = PX.plan(f, 104, render_gid=993, rocm="/opt/rocm")
+    devices = [entry[4] for entry in pl["pct"] if entry[3].startswith("-dev")]
+    assert "/dev/kfd,gid=993" not in devices
+    assert any("/dev/kfd missing" in warning for warning in pl["warnings"])
+    assert any("HSA_USERPTR_FOR_PAGED_MEM" in warning or "coherency" in warning for warning in pl["warnings"])
+
+
+def test_rocm_mount_resolves_symlink_and_apply_refuses_missing_source(tmp_path, monkeypatch):
+    root = mi50_board(tmp_path / "host")
+    real = tmp_path / "rocm-6.3.3"
+    real.mkdir()
+    alias = tmp_path / "rocm"
+    alias.symlink_to(real, target_is_directory=True)
+    f = PX.host_facts(str(root), machine="aarch64")
+    pl = PX.plan(f, 105, render_gid=993, rocm=str(alias))
+    mp = next(entry for entry in pl["pct"] if entry[3] == "-mp0")
+    assert mp[4] == f"{real.resolve()},mp=/opt/rocm,ro=1"
+    assert str(real.resolve()) in pl["host_paths"]
+
+    missing = PX.plan(f, 106, render_gid=993, rocm=str(tmp_path / "missing-rocm"))
+    calls = []
+    monkeypatch.setattr(PX.shutil, "which", lambda _name: "/usr/bin/pct")
+    monkeypatch.setattr(PX.subprocess, "run", lambda *args, **kwargs: calls.append(args) or None)
+    messages = []
+    assert PX.apply(missing, log=messages.append) == 2
+    assert not calls
+    assert any("no pct changes made" in message for message in messages)
+
+
+def test_proxmox_check_validates_mounted_rocm_and_gpu_agent(tmp_path):
+    root = mi50_board(tmp_path)
+    w(root / "dev/dri/renderD128", "")
+    bindir = root / "opt/rocm/bin"
+    bindir.mkdir(parents=True)
+    for name, content in {
+        "hipcc": "#!/bin/sh\\necho HIP compiler\\n",
+        "hipconfig": "#!/bin/sh\\necho HIP config\\n",
+        "rocminfo": "#!/bin/sh\\nprintf '%s\\n' '*******' 'Agent 1' '  Name: gfx906' '  Device Type: GPU'\\n",
+    }.items():
+        path = bindir / name
+        path.write_text(content)
+        path.chmod(0o755)
+    env = {
+        "ROCM_PATH": "/opt/rocm",
+        "HIP_PATH": "/opt/rocm",
+        "HIP_PLATFORM": "amd",
+        "HSA_USERPTR_FOR_PAGED_MEM": "0",
+        "PATH": "/opt/rocm/bin:/opt/rocm/llvm/bin:/usr/bin:/bin",
+        "LD_LIBRARY_PATH": "/opt/rocm/lib",
+        "CMAKE_PREFIX_PATH": "/opt/rocm",
+    }
+    result = PX.check(str(root), env=env)
+    assert not any(row["level"] == "fail" for row in result), result
+    assert any(row["level"] == "pass" and "gfx906" in row["text"] for row in result)
+
+    no_agent = root / "no-agent"
+    mi50_board(no_agent)
+    w(no_agent / "dev/dri/renderD128", "")
+    empty_bin = no_agent / "opt/rocm/bin"
+    empty_bin.mkdir(parents=True)
+    for name in ("hipcc", "hipconfig"):
+        exe = empty_bin / name
+        exe.write_text("#!/bin/sh\\nexit 0\\n")
+        exe.chmod(0o755)
+    (empty_bin / "rocminfo").write_text("#!/bin/sh\\necho no-agents\\n")
+    (empty_bin / "rocminfo").chmod(0o755)
+    failed = PX.check(str(no_agent), env=env)
+    assert any(row["level"] == "fail" and "no GPU agents" in row["text"] for row in failed)
 
 
 def test_m10_server_plan(tmp_path):
