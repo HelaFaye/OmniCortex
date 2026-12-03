@@ -141,9 +141,9 @@ cache is approximately:
     prediction_tokens * vocabulary_size * 4 bytes
 
 The default cap is 8 GiB; use --max-temp-gib to change it, or --temp-dir to select a filesystem with enough
-space. The default 256 prediction tokens are intentionally a small smoke/qualification sample, not a
-representative benchmark. Increase the token count and use a fixed, representative corpus for a promotion
-decision. Temporary log-probabilities are deleted after the report is written.
+space. The default 1024 prediction tokens are an initial qualification sample, not a representative benchmark.
+The starter corpus at qa/littlebit-fidelity.txt is a fixed, authored smoke corpus. Increase the token count
+and use a fixed, task-representative corpus for a promotion decision. Temporary log-probabilities are deleted after the report is written.
 
 The report includes full-vocabulary forward KL (reference to LittleBit), top-1 agreement, teacher-forced
 perplexity for both models, checkpoint/config/tokenizer hashes, text and token-ID hashes, runtime dtype and
@@ -158,6 +158,9 @@ environment is not a sandbox.
 This report uses its own preliminary schema and is deliberately not accepted by scripts/accept_gate.py.
 It measures only next-token distributions. It does not yet measure TestQA answer retention, H-Neuron/CETT
 drift, truth-probe AUROC transfer, serving performance, or GPU correctness.
+
+
+The current engineering handoff and qualification sequence are tracked in [LITTLEBIT_HANDOFF.md](LITTLEBIT_HANDOFF.md).
 
 ## Boundaries and next qualification
 
