@@ -70,6 +70,7 @@ def test_local_evaluator_keeps_dynamic_paths_as_literal_argv(tmp_path, monkeypat
     capture = tmp_path / "argv.json"
     monkeypatch.setenv("CAPTURE", str(capture))
     output_dir = tmp_path / f"candidates $(touch {marker})"
+    output_dir.mkdir(parents=True)
     command = (
         f"{shlex.quote(sys.executable)} {shlex.quote(str(evaluator))} "
         "--model {model} --scale {scale} --profile {profile}"
