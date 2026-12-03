@@ -1,9 +1,10 @@
 import json
+import shlex
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 
-from scale_sweep_lab import parse_scales, scale_tag, wilson_interval, parse_eval_json, activation_profile_data
+from scale_sweep_lab import SweepEngine, parse_scales, scale_tag, wilson_interval, parse_eval_json, activation_profile_data
 
 
 def test_scale_grid():
@@ -37,3 +38,53 @@ def test_activation_profile(tmp_path):
     assert d['n_layers'] == 3
     assert d['layers'][0]['selected'] == 2
     assert d['layers'][1]['selected'] == 0
+
+
+def test_scale_sweep_evaluator_keeps_dynamic_paths_as_literal_argv(tmp_path, monkeypatch):
+    marker = "scale-sweep-evaluator-shell-marker"
+    monkeypatch.chdir(tmp_path)
+    model = tmp_path / "base model.gguf"
+    model.write_bytes(b"GGUF")
+    profile = tmp_path / "profile with spaces.json"
+    profile.write_text(json.dumps({
+        "n_layers": 1, "n_neurons": 1, "by_layer": {"0": [0]}
+    }))
+    suppressor = tmp_path / "suppressor.py"
+    suppressor.write_text(
+        "import shutil, sys\na=sys.argv\n"
+        "shutil.copyfile(a[a.index('--gguf')+1], a[a.index('--out')+1])\n"
+    )
+    evaluator = tmp_path / "sweep evaluator.py"
+    evaluator.write_text(
+        "import json, os, sys\n"
+        "open(os.environ['CAPTURE'], 'w').write(json.dumps(sys.argv[1:]))\n"
+        "print(json.dumps({'score': 0.9}))\n"
+    )
+    capture = tmp_path / "sweep-argv.json"
+    monkeypatch.setenv("CAPTURE", str(capture))
+    output_dir = tmp_path / f"sweep output $(touch {marker})"
+    command = (
+        f"{shlex.quote(sys.executable)} {shlex.quote(str(evaluator))} "
+        '--model "{model}" --scale "{scale}" --baseline "{baseline}" '
+        '--profile "{profile}"'
+    )
+
+    result = SweepEngine().run(
+        model=str(model),
+        profile=str(profile),
+        output_dir=str(output_dir),
+        scales=[0.5],
+        scratch_policy="none",
+        suppressor=str(suppressor),
+        evaluator_cmd=command,
+        baseline_score=0.8,
+    )
+    args = json.loads(capture.read_text())
+    model_path = result["history"][0]["output"]
+
+    assert result["history"][0]["score"] == 0.9
+    assert args[args.index("--model") + 1] == model_path
+    assert args[args.index("--profile") + 1] == str(profile)
+    assert args[args.index("--scale") + 1] == "0.5"
+    assert args[args.index("--baseline") + 1] == "0.8"
+    assert not (tmp_path / marker).exists()
