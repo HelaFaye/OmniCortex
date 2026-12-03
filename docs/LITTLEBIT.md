@@ -1,0 +1,108 @@
+# LittleBit integration
+
+OmniCortex integrates the official SamsungLabs/LittleBit implementation through a pinned local checkout.
+It does not vendor the upstream code or reinterpret LittleBit checkpoints as GGUF files.
+
+## What the integration covers
+
+- **LittleBit (NeurIPS 2025):** latent low-rank factorization with binary factors and learned magnitude
+  vectors; optional residual factorization.
+- **LittleBit-2 (ICML 2026):** the same deployed factorized layer with optional joint iterative
+  quantization (Joint-ITQ) during initialization. It is opt-in with the option **--use-itq true**.
+- **Training:** **scripts/littlebit.py train** launches the upstream DeepSpeed trainer and validates the
+  checkpoint after upstream returns. A successful process exit is not enough: upstream currently catches
+  some save exceptions, so OmniCortex checks for the LittleBit configs and packed factor tensors.
+- **Evaluation:** **scripts/littlebit.py evaluate** delegates perplexity and zero-shot evaluation to the
+  upstream **eval.py**.
+- **Inspection:** **scripts/littlebit.py inspect** reads JSON metadata and safetensors headers only. It
+  never unpickles .pt files or loads model weights. It checks that packed factors have matching shape
+  metadata and can optionally hash the large model shards.
+- **Provenance:** completed training writes **omnicortex-littlebit-manifest.json** beside the model.
+  The manifest records the exact upstream commit, quantization configuration, training inputs, and
+  checkpoint file sizes and SHA-256 hashes. It does not certify quality.
+
+## Pinned upstream and license
+
+The initial integration is pinned to
+[8d119d30b64c25f8750f82cceeb7bd0044221b78](https://github.com/SamsungLabs/LittleBit/commit/8d119d30b64c25f8750f82cceeb7bd0044221b78)
+of [SamsungLabs/LittleBit](https://github.com/SamsungLabs/LittleBit). The current pin includes the
+upstream LittleBit-2 initialization option, packed checkpoint reader, and inference folding path.
+Before changing the pin, review the upstream diff, README, release notes, dependencies, model-family
+support, serialization and license, then update the tests and provenance documentation.
+
+LittleBit's source is licensed CC BY-NC 4.0. OmniCortex does not copy its source files; the wrapper
+delegates to a user-supplied checkout. Attribution and research citations are recorded in
+[CREDITS.md](CREDITS.md). This integration does not imply Samsung endorsement.
+
+## Install and preflight
+
+Keep the upstream requirements in a dedicated Python environment. OmniCortex intentionally does not add
+DeepSpeed, lm-eval, datasets, or LittleBit's version-specific dependency pins to its core install.
+
+    git clone https://github.com/SamsungLabs/LittleBit.git ~/src/LittleBit
+    git -C ~/src/LittleBit checkout --detach 8d119d30b64c25f8750f82cceeb7bd0044221b78
+    python -m venv ~/venvs/littlebit
+    # Install the requirements and PyTorch build appropriate to the training host
+    # using the exact instructions in the pinned upstream README.
+    ~/venvs/littlebit/bin/python scripts/littlebit.py preflight \
+      --upstream ~/src/LittleBit --python ~/venvs/littlebit/bin/python --mode evaluate
+
+The wrapper requires the upstream Git checkout to be clean and at the exact pin. It will not silently
+execute an unreviewed branch, dirty working tree, or newer source revision.
+
+## Train
+
+Example for a BF16-capable accelerator:
+
+    python scripts/littlebit.py train \
+      --upstream ~/src/LittleBit --python ~/venvs/littlebit/bin/python \
+      --model-id Qwen/Qwen2.5-0.5B --dataset c4_wiki \
+      --save-dir runs/littlebit --f-name qwen2.5-0.5b-littlebit2 \
+      --num-gpus 1 --eff-bit 0.5 --residual true --use-itq true
+
+The initial wrapper exposes the upstream training options used by the integration. It launches the
+upstream DeepSpeed module with an argument vector (no shell), refuses to overwrite a non-empty output
+directory, and validates the produced checkpoint before recording a manifest. Training requires the
+upstream dependencies, its dataset preparation, and a compatible accelerator/runtime; this wrapper
+does not install packages or fetch gated model/dataset assets.
+
+**Important hardware limitation:** the pinned upstream **main.py** currently hard-codes
+**TrainingArguments(bf16=True)**, loads the student and teacher in BF16, and saves model parameters as
+BF16. The wrapper detects this before launching and refuses training when the selected accelerator does
+not report BF16 support. In particular, this means LittleBit training on MI50/gfx906 is not supported
+by this initial integration. A real FP16/FP32 adaptation must be made and validated separately; a
+successful import or CPU test is not evidence of MI50 training support.
+
+## Evaluate
+
+    python scripts/littlebit.py evaluate \
+      --upstream ~/src/LittleBit --python ~/venvs/littlebit/bin/python \
+      --model-id runs/littlebit/qwen2.5-0.5b-littlebit2 \
+      --ppl-task wikitext2,c4 --zeroshot-task boolq,piqa \
+      --seqlen 2048 --batch-size 1
+
+The upstream evaluator selects BF16 only when the device reports support and otherwise selects FP32.
+Actual accelerator correctness and performance still require target-hardware validation.
+
+## Inspect and record
+
+    python scripts/littlebit.py inspect \
+      --checkpoint runs/littlebit/qwen2.5-0.5b-littlebit2 \
+      --write-manifest --json
+
+Inspection does not load tensors. **--hash-weights** reads all checkpoint shards and can take substantial
+time on multi-GiB models. The effective bit target in the configuration is a requested target, not a
+measured model-quality or deployment guarantee.
+
+## Boundaries and next qualification
+
+LittleBit checkpoints are Hugging Face/PyTorch artifacts. They are not GGUF quants and do not currently
+flow through **quantization_lab.py**, **quant_select.py**, or the GGUF-only measurements in
+[QUANT_FIDELITY.md](QUANT_FIDELITY.md). Before promotion, add matched reference-vs-LittleBit
+measurements using fixed tokenized corpora, next-token KL/top-token agreement, TestQA lost-answer
+analysis, H-Neuron/truth-probe transfer, and the existing acceptance gate. Serving through Studio,
+conversion to GGUF, and use on gfx906 remain unqualified.
+
+The first CI tests exercise the wrapper, checkpoint metadata validation, packed-key structure, and
+command construction with synthetic data. They do not run LittleBit training or establish numerical
+correctness on CUDA, ROCm, MI50, ARM, or any model family.
