@@ -185,17 +185,28 @@ def run_model(role, root, tasks, upstream, fingerprint, tokenizer_hash, task_has
 
 
 def summary(rows):
+    # TestQA canaries are intentionally ungraded. Keep their answered/refused
+    # counts visible, but never mix them into task accuracy.
+    scored = [row for row in rows if row["kind"] != "canary"]
+    canaries = [row for row in rows if row["kind"] == "canary"]
     counts = {}
-    for row in rows:
+    for row in scored:
         key = row["verdict"]
         counts[key] = counts.get(key, 0) + 1
+    canary_counts = {}
+    for row in canaries:
+        key = row["verdict"]
+        canary_counts[key] = canary_counts.get(key, 0) + 1
     return {
         "graded": sum(counts.get(k, 0) for k in
                       ("correct", "answered", "wrong", "abstained", "unparsable", "timeout")),
         "correct": counts.get("correct", 0) + counts.get("answered", 0),
         "wrong": counts.get("wrong", 0), "unparsable": counts.get("unparsable", 0),
         "timeout": counts.get("timeout", 0), "abstained": counts.get("abstained", 0),
-        "errors": counts.get("error", 0), "answered": counts.get("answered", 0),
+        "errors": counts.get("error", 0),
+        "canary_answered": canary_counts.get("answered", 0),
+        "canary_refused": canary_counts.get("refused", 0),
+        "canary_errors": canary_counts.get("error", 0),
     }
 
 
