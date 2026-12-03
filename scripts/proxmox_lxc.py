@@ -162,7 +162,7 @@ def host_facts(root: str = "/", machine: str | None = None) -> dict:
 def plan(facts: dict, ctid: int, role: str = "agent", render_gid: int | None = None, video_gid: int | None = None,
          rocm: str | None = None, models: str | None = None, cpus: str | None = "auto", card_nodes: bool = False,
          port: int | None = None) -> dict:
-    """{pct: [[args…]], conf: [raw lines], container: [shell lines to run inside], env: {…}, warnings: [...]}"""
+    """Return pct/config/container instructions, env, warnings, host_paths to preflight, and apply blockers."""
     if role not in ROLES:
         raise ValueError(f"role: {' or '.join(ROLES)}")
     if not 100 <= int(ctid) <= 999999999:
