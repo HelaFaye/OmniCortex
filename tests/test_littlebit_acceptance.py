@@ -149,7 +149,9 @@ def test_large_distribution_drift_rejects_the_candidate():
 
 def test_testqa_lost_answer_confidence_bound_is_rejudged():
     data = reports()
-    data["testqa"]["knowledge"]["lost_ci"] = [0.08, 0.30]
+    data["testqa"]["knowledge"].update(
+        confident_mistakes=4, lost_rate=0.1, lost_ci=[0.08, 0.30]
+    )
     result = build(data)
     assert result["verdict"] == "reject"
     assert result["checks"]["testqa"]["status"] == "fail"
@@ -240,3 +242,25 @@ def test_cli_writes_json_and_markdown_report(tmp_path):
     assert report["verdict"] == "review"
     assert set(report["inputs"]) == {"fidelity", "testqa", "truth_probe"}
     assert (output / "littlebit-acceptance.md").is_file()
+
+
+
+def test_invalid_acceptance_thresholds_are_rejected():
+    thresholds = LB_THRESHOLDS()
+    thresholds["max_lost"] = float("nan")
+    with pytest.raises(LA.AcceptanceError, match="finite number"):
+        LA.build_report(reports(), thresholds)
+
+
+def test_testqa_summary_counts_must_be_consistent():
+    data = reports()
+    data["testqa"]["littlebit"]["summary"]["graded"] = 39
+    with pytest.raises(LA.AcceptanceError, match="graded count"):
+        build(data)
+
+
+def test_probe_artifact_hash_is_required():
+    data = reports()
+    data["truth_probe"]["probe"]["sha256"] = "not-a-sha"
+    with pytest.raises(LA.AcceptanceError, match="truth_probe.probe.sha256"):
+        build(data)
