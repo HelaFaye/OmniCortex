@@ -190,10 +190,11 @@ The draft LittleBit integration in [PR #13](https://github.com/HelaFaye/OmniCort
 uses the pinned SamsungLabs/LittleBit loader, whose upstream training and model
 construction paths call Transformers with `trust_remote_code=True`. This runs
 Python supplied by the model repository inside the training/evaluation process.
-The draft fidelity, paired TestQA and Truth Probe transfer CLIs have separate
-explicit `--trust-remote-code` opt-ins, and their Studio job forms expose
-those choices. Truth Probe transfer also requires operator assertions for
-probe/reference provenance and holdout disjointness.
+The draft next-token fidelity, paired TestQA and Truth Probe transfer CLIs
+have separate explicit `--trust-remote-code` opt-ins, and their Studio job
+forms expose those choices. Truth Probe transfer also requires operator
+assertions for probe/reference provenance and holdout disjointness because
+existing probe artifacts do not record the training-row fingerprint.
 However, the current `scripts/littlebit.py train` and `evaluate` wrappers do not
 enforce an equivalent default-deny gate, including their Studio job forms.
 

@@ -78,7 +78,7 @@ OmniCortex is a cross-platform LLM research/workbench project spanning model ana
 ## Upstream/dependency scope
 
 This project integrates llama.cpp, H-Neurons-derived methods, serving engines, model/tokenizer sources, and model formats. Track exact upstream refs; distinguish upstream capabilities from local adaptations.
-- For integrations that call third-party model loaders, treat `trust_remote_code=True` as code execution in the host process. Require an explicit default-deny operator opt-in at every execution entry point (CLI and Studio/job wrappers); a helper CLI's opt-in does not protect another wrapper that launches the same upstream code. A dedicated venv is not a sandbox. For the draft LittleBit integration, the fidelity CLI has an opt-in, but train/evaluate wrappers still need one (see `docs/SECURITY.md`).
+- For integrations that call third-party model loaders, treat `trust_remote_code=True` as code execution in the host process. Require an explicit default-deny operator opt-in at every execution entry point (CLI and Studio/job wrappers); a helper CLI's opt-in does not protect another wrapper that launches the same upstream code. A dedicated venv is not a sandbox. In draft LittleBit, the next-token fidelity, paired TestQA and Truth Probe transfer CLIs and Studio jobs have explicit opt-ins; `scripts/littlebit.py train/evaluate` and their Studio jobs still need equivalent opt-ins. Truth Probe transfer also requires operator assertions for probe/reference provenance and held-out data disjointness because existing probe artifacts do not store immutable weights or a training-row fingerprint (see `docs/SECURITY.md`).
 
 ## REA evidence-to-description evaluation
 
