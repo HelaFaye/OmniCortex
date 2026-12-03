@@ -121,8 +121,8 @@ def resolve_python(value: str | None) -> str:
 def probe_python(python: str, mode: str) -> dict[str, Any]:
     """Probe the selected environment without installing or changing packages."""
     modules = {
-        "train": ["torch", "transformers", "datasets", "deepspeed", "accelerate", "safetensors"],
-        "evaluate": ["torch", "transformers", "datasets", "lm_eval", "tqdm", "safetensors"],
+        "train": ["torch", "transformers", "datasets", "deepspeed", "accelerate", "safetensors", "sentencepiece", "tensorboardX"],
+        "evaluate": ["torch", "transformers", "datasets", "lm_eval", "tqdm", "safetensors", "accelerate", "sentencepiece"],
     }[mode]
     code = r"""
 import importlib.util, json, sys
@@ -499,6 +499,10 @@ def command_train(args: argparse.Namespace) -> int:
         return 0
 
     environment = check_environment(python, "train")
+    if environment.get("device_count", 0) < args.num_gpus:
+        raise LittleBitError(
+            f"--num-gpus={args.num_gpus} exceeds the {environment.get('device_count', 0)} visible CUDA/ROCm devices"
+        )
     print(f"LittleBit upstream: {upstream['commit']}")
     print(f"PyTorch: {environment.get('torch')} on {environment.get('device_count')} accelerator(s)")
     print("Starting upstream DeepSpeed training. Upstream output will be retained below.")
