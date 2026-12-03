@@ -64,7 +64,8 @@ Implementation changes:
   GPU, missing host `/dev/kfd`, or an AMD device known to be bound to a non-`amdgpu` driver.
 - Host coherency detection is tri-state. Known RK3588 identity is non-coherent; x86 is treated as coherent; an
   unidentified ARM/ACPI host remains unknown and cannot be marked VFIO-capable. This avoids treating an absent
-  device-tree compatible string as proof of coherency.
+  device-tree compatible string as proof of coherency. A DMI-only RK3588 identity also leaves the PCIe aperture
+  unknown; run `amd_vbios.py --window-mib 1024` for Device Tree mode or `--window-mib 768` for edk2 ACPI mode.
 - `amd-gfx906-mx` now matches ROCm gfx906 devices only; `amd-gfx906-arm` matches Vulkan only. A ROCm MI50 on
   AArch64 therefore selects the pinned mx/HIP profile rather than the Vulkan fallback.
 - `tests/test_proxmox.py` adds simulated cases for missing KFD, missing bind sources (and no partial `pct` apply),
@@ -86,7 +87,10 @@ Relevant commits on this PR branch:
 - ARM ROCm/Vulkan profile matching regression: `a786d8ecae4be90ed41f106f9281ffa8e901d595`; profile selectors
   `7c721dcb9cfd713ec50088d21787f0d41350d3a6` and `d727f7c276790d8a8e0c782e251033c268e1e39e`.
 - Proxmox usage guide: `f1e002e5770870f167cd4fffbbe7404ad29d2280`; AGENTS rule:
-  `7461a441a0db26eab85f3e55b43b7ce59f6c2767`.
+  `7461a441a0db26eab85f3e55b43b7ce59f6c2767`. DMI-only PCIe-aperture uncertainty:
+  `db0bb629d82a07cb3dbd3169beabe396337eec33`, regression
+  `02461ac73a4350407d4fd7e4e20cf6588a3fc0d8`, and firmware-mode guide
+  `eab0168c12da1445a7fd6c3aff8c652847f45395`.
 
 Validation boundary: all these Proxmox tests are fake-sysfs/fake-runtime tests. They prove planning, preflight and
 check behavior only. There is no physical Proxmox host, Orange Pi LXC, patched amdgpu/KFD, mounted ROCm runtime,
