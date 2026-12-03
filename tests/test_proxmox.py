@@ -150,6 +150,18 @@ def test_rocm_plan_requires_an_amd_gpu(tmp_path, monkeypatch):
     assert not calls
 
 
+def test_blocked_apply_cli_does_not_query_container_or_call_pct(tmp_path, monkeypatch, capsys):
+    root = mi50_board(tmp_path, kfd=False)
+    lookups, calls = [], []
+    monkeypatch.setattr(PX.shutil, "which", lambda _name: "/usr/bin/pct")
+    monkeypatch.setattr(PX, "_container_gid", lambda *args: lookups.append(args))
+    monkeypatch.setattr(PX.subprocess, "run", lambda *args, **kwargs: calls.append(args))
+    result = PX.main(["apply", "--ctid", "109", "--rocm", "/opt/rocm", "--yes", "--root", str(root)])
+    assert result == 2
+    assert not lookups and not calls
+    assert "no pct changes made" in capsys.readouterr().out
+
+
 def test_rocm_mount_resolves_symlink_and_apply_refuses_missing_source(tmp_path, monkeypatch):
     root = mi50_board(tmp_path / "host")
     real = tmp_path / "rocm-6.3.3"
