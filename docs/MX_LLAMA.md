@@ -71,7 +71,7 @@ to diagnose a missing device, BAR, KFD or kernel issue before attributing it to 
 Then, from the OmniCortex checkout, with the ROCm environment still sourced:
 
 ```bash
-cd "$HOME/OmniCortex"
+cd /path/to/OmniCortex
 bash scripts/build_llama_tools.sh --backend hip \
   --repo https://github.com/mxxm-t/mx-llama.cpp \
   --ref 557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08 \
