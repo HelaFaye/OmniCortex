@@ -61,7 +61,7 @@ Implementation changes:
   `HSA_USERPTR_FOR_PAGED_MEM=0` unless PCIe coherency is positively established.
 - The LXC check verifies the ROCm mount and HIP tool executables, warns about environment paths, runs `rocminfo`,
   and fails when it cannot find any GPU agent. When `--rocm` is requested, plan/apply also block a missing AMD
-  GPU, missing host `/dev/kfd`, or an AMD device that is unbound or bound to a non-`amdgpu` driver.
+  GPU, missing host `/dev/kfd` or AMD DRM render node, or an AMD device that is unbound or bound to a non-`amdgpu` driver.
 - Host coherency detection is tri-state. Known RK3588 identity is non-coherent; x86 is treated as coherent; an
   unidentified ARM/ACPI host remains unknown and cannot be marked VFIO-capable. This avoids treating an absent
   device-tree compatible string as proof of coherency. A DMI-only RK3588 identity also leaves the PCIe aperture
