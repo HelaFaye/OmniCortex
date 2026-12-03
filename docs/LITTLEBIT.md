@@ -186,7 +186,7 @@ Generation is greedy for repeatability. Reference and LittleBit models run seque
 are bound to model/config/weight fingerprints, tokenizer identity, task-set hash, upstream commit, runtime
 dtype/device and generation limits. Use --force to regenerate, or a new --cache-dir for a separate run.
 
-Code-execution tasks and image tasks are explicitly excluded. This tool never executes generated model code.
+All code task kinds (including executable-code tasks) and image tasks are explicitly excluded. This tool never executes generated model code.
 The report keeps confident mistakes separate from new abstentions, compares the same task IDs, includes
 per-subject counts and keeps ungraded canary answered/refused results outside accuracy. It records excluded
 task types. Choose a larger balanced bank and review the raw rows for a promotion decision.
