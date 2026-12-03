@@ -264,18 +264,34 @@ fact or a full H-Neuron/CETT comparison. Its report schema is preliminary and is
 scripts/accept_gate.py. Use a larger held-out set for promotion decisions; the bundled 30-question file is
 only a reproducible starter.
 
-## Boundaries and next qualification
+## LittleBit candidate-quality assessment and remaining qualification
 
 LittleBit checkpoints are Hugging Face/PyTorch artifacts. They are not GGUF quants and do not currently
 flow through **quantization_lab.py**, **quant_select.py**, or the GGUF-only measurements in
-[QUANT_FIDELITY.md](QUANT_FIDELITY.md). The first matched next-token distribution evaluator, paired TestQA retention analysis, and
-frozen reference-trained Truth Probe transfer are now implemented as preliminary measurements. They are
-not the full acceptance gate and have not yet been run on a real matched reference/LittleBit pair. Before
-promotion, run them with immutable base-model and dataset provenance, expand the held-out corpus, review
-lost-answer and per-stage AUROC changes, add H-Neuron/CETT drift measurement, and integrate the resulting
-evidence into a LittleBit-aware acceptance report. Serving through Studio, conversion to GGUF, and use on
-gfx906 remain unqualified.
+[QUANT_FIDELITY.md](QUANT_FIDELITY.md). The three preliminary measurements now have a read-only aggregator:
+**scripts/littlebit_acceptance.py** (also exposed in Studio as *Assess LittleBit quality evidence*).
 
-The first CI tests exercise the wrapper, checkpoint metadata validation, packed-key structure, and
-command construction with synthetic data. They do not run LittleBit training or establish numerical
-correctness on CUDA, ROCm, MI50, ARM, or any model family.
+Run it only after generating the matched next-token, TestQA and Truth Probe reports:
+
+    python scripts/littlebit_acceptance.py \
+      --fidelity runs/littlebit-fidelity/littlebit-fidelity.json \
+      --testqa runs/littlebit-testqa/littlebit-testqa.json \
+      --truth-transfer runs/littlebit-truth-transfer/littlebit-truth-transfer.json \
+      --preset strict --out runs/littlebit-acceptance
+
+It writes **littlebit-acceptance.json** and **littlebit-acceptance.md**. Before scoring, it requires all
+three reports to agree on the pinned upstream revision, fully hashed reference and LittleBit checkpoint
+contents, tokenizer, model architecture and quantization metadata. It also validates the probe and dataset
+fingerprints, checks metric consistency, and recalculates the three metric lanes against the selected
+default/strict limits. Missing hashes, mismatched inputs or incompatible schemas are rejected.
+
+This is a candidate-quality assessment, not the repository's deployment acceptance gate. It deliberately
+cannot return *accept* yet: the HF LittleBit path has no H-Neuron/CETT activity-drift and classifier-flip
+measurement, while base-weight identity and Truth Probe holdout disjointness remain label-matched or
+operator-asserted rather than cryptographically established. Passing the available numeric lanes therefore
+returns *review*; a metric failure returns *reject*. No report can establish GGUF conversion, serving,
+model-family breadth, CUDA/ROCm numerical correctness or target-hardware performance.
+
+The tests for this aggregator use synthetic reports. The first CI tests exercise the wrapper, checkpoint
+metadata validation, packed-key structure, input provenance and deterministic accounting. They do not run
+LittleBit training or establish numerical correctness on CUDA, ROCm, MI50, ARM, or any model family.
