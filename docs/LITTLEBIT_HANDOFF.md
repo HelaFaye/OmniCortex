@@ -1,0 +1,141 @@
+# LittleBit integration handoff
+
+Updated 2026-12-03. Current implementation branch: `feat/littlebit-integration`.
+Current PR tip and required checks: see the live [PR #13](https://github.com/HelaFaye/OmniCortex/pull/13). This handoff intentionally does not hard-code its own branch SHA, which would become stale whenever this file changes.
+Last fully green pre-provenance baseline: `bc5d46ec5591aee23fc8bbb51521b64d5eb54c18`, CI run [47044525601](https://github.com/HelaFaye/OmniCortex/actions/runs/47044525601). It predates the immutable model-revision, prepared-dataset provenance and candidate-assessment commits. The GitHub API currently returns no Actions run or commit status for the live PR head; do not treat the old green run as validation of the current branch.
+
+## Current state
+
+The integration provides a pinned upstream wrapper, training/evaluation/inspection Studio jobs,
+packed-safetensors validation, immutable input provenance, matched next-token fidelity, paired TestQA,
+frozen HF Truth Probe transfer, and a read-only three-lane candidate-quality assessment in Studio.
+The assessment rejects mismatched report provenance and remains review-only until HF H-Neuron/CETT and
+stronger base/probe provenance are available. The official upstream is SamsungLabs/LittleBit at commit
+8d119d30b64c25f8750f82cceeb7bd0044221b78.
+
+LittleBit is a Hugging Face/PyTorch checkpoint format, not GGUF. Its upstream source remains external
+(CC BY-NC 4.0) and is not vendored.
+
+## Reproducible training-input provenance
+
+The training wrapper now resolves Hub model IDs before starting upstream training:
+
+- `--model-revision` accepts a Hub branch, tag or commit (default `main`).
+- The wrapper resolves that name through Hugging Face Hub to a 40-character commit SHA, downloads that immutable snapshot, and passes its local snapshot path to the pinned upstream trainer.
+- A local model directory is accepted without `--model-revision`.
+- Every file in the selected model snapshot/local directory is SHA-256 hashed. The tree is hashed again after training; any input mutation prevents a provenance manifest from being written.
+- The wrapper imports the pinned upstream `utils.datautils.load_tokenizer` implementation to compute the same tokenizer-hash cache key that `prepare_dataset` uses.
+- After training, every file in the actual prepared tokenized dataset cache is hashed. If a pre-existing cache changes during training, manifest creation is refused.
+
+The manifest stores these records under `provenance.model_source` and
+`provenance.training_dataset`. This identifies the model bytes and tokenized training data actually
+consumed. The upstream `load_dataset` calls still use their pinned-code defaults for C4/Wikitext
+source revisions; do not describe the content hash as a source-revision pin. The content hash covers
+the exact prepared training cache, which is the data the trainer consumes.
+
+The new `--model-revision` field is also available in Studio's LittleBit training job. Model and
+dataset hashing reads the full files and can add I/O time for large checkpoints/datasets.
+
+## Before the first model comparison
+
+1. Check PR #13 CI on the exact current head and fix any failures before removing draft status.
+2. Prepare a local full-precision/reference Transformers checkpoint and a matching LittleBit checkpoint
+   from the same base model and tokenizer. Both must use safetensors. The evaluator intentionally does
+   not download model repositories or load pickle-based .bin weights.
+3. Review any model/tokenizer Python code. The pinned upstream trainer, quantized-model loader and
+   evaluator hard-code Transformers trust_remote_code=True. Both generic `littlebit.py train/evaluate`
+   commands and their Studio jobs now fail closed unless the operator explicitly opts in with
+   `--trust-remote-code`. This records consent; it does not sandbox upstream code. Use the flag only
+   after reviewing the exact local model/tokenizer code.
+4. Run the fixed starter corpus, then repeat with a larger task-representative corpus. Record the exact
+   model/config/weight/tokenizer hashes and text/token-ID hashes. A matching model-ID label is not proof of identical base weights or an immutable Hub revision.
+   If labels differ or are absent, independently verify the base weights and explicitly pass
+   --assume-same-base-model; the report records this as an operator assertion.
+
+Example:
+
+    python scripts/littlebit_fidelity.py \
+      --upstream ~/src/LittleBit \
+      --reference ~/models/qwen2.5-0.5b-instruct \
+      --littlebit runs/littlebit/qwen2.5-0.5b-littlebit2 \
+      --texts qa/littlebit-fidelity.txt \
+      --out runs/littlebit-fidelity \
+      --device auto --max-tokens 1024 \
+      --trust-remote-code
+
+The next-token report is littlebit-fidelity.json and littlebit-fidelity.md. It gives full-vocabulary forward KL
+(reference to LittleBit), top-1 agreement, and teacher-forced perplexity on exactly matching token IDs.
+The report uses a deliberately separate schema; it is not input to scripts/accept_gate.py.
+
+## TestQA knowledge comparison
+
+    python scripts/littlebit_testqa.py \
+      --upstream ~/src/LittleBit \
+      --reference ~/models/qwen2.5-0.5b-instruct \
+      --littlebit runs/littlebit/qwen2.5-0.5b-littlebit2 \
+      --tasks qa/bank --per-subject 5 --seed 0 \
+      --out runs/littlebit-testqa --trust-remote-code
+
+This uses the existing OmniCortex TestQA graders and caches each model's outputs separately. It only includes
+reasoning, factual QA, constraints and canary tasks. All code task kinds and image tasks are excluded, and no
+generated code is executed. Review the same task IDs, per-subject rows, confident mistakes, new abstentions
+and ungraded canary refusals together.
+
+## Truth Probe transfer
+
+A third preliminary transfer check is now implemented:
+
+    python scripts/littlebit_truth_transfer.py \
+      --upstream ~/src/LittleBit \
+      --reference ~/models/qwen2.5-0.5b-instruct \
+      --littlebit runs/littlebit/qwen2.5-0.5b-littlebit2 \
+      --probe runs/qwen2.5-0.5b.truth.npz \
+      --truth-data qa/littlebit-truth-heldout.jsonl \
+      --assume-holdout-disjoint \
+      --out runs/littlebit-truth-transfer \
+      --device auto --trust-remote-code
+
+Train the probe on qa/truth (or a larger separate training bank), never on qa/littlebit-truth-heldout.jsonl.
+The existing probe format does not record a training-row hash, so holdout disjointness is an operator
+assertion. The runner keeps the probe frozen, compares identical labelled rows on the reference and LittleBit
+HF layers, requires matching stage identities, and reports held-out AUROC per stage. It records the probe,
+models, weights, tokenizer and source-data hashes. A matching model ID remains a label match, not proof of
+identical weights. The bundled holdout has 30 labelled questions and is a reproducible starter, not a
+promotion-sized benchmark.
+
+## Remaining qualification
+
+- Expand next-token distribution measurements across enough fixed tokens and representative subjects.
+- Run scripts/littlebit_testqa.py on a fixed, balanced TestQA bank. It reuses the reference-correct / LittleBit-wrong / abstained accounting and keeps canaries separate. Expand coverage beyond the safe text-only reasoning/QA/constraints tasks; code-execution and image task support is intentionally excluded.
+- Add HF H-Neuron/CETT activity-drift and classifier-flag measurements. The frozen Truth Probe transfer lane is implemented, but it does not substitute for H-Neuron/CETT.
+- Combine the three available reports with the read-only candidate assessment:
+
+      python scripts/littlebit_acceptance.py \
+        --fidelity runs/littlebit-fidelity/littlebit-fidelity.json \
+        --testqa runs/littlebit-testqa/littlebit-testqa.json \
+        --truth-transfer runs/littlebit-truth-transfer/littlebit-truth-transfer.json \
+        --preset strict --out runs/littlebit-acceptance
+
+  The tool requires exact cross-report model/tokenizer/upstream hashes and re-evaluates the default/strict metric
+  thresholds. It intentionally returns *review*, never *accept*, until H-Neuron/CETT is measured; metadata
+  identity assertions and Truth Probe holdout disjointness also remain review items.
+- Investigate a reviewed upstream FP16/FP32 training adaptation. The pinned training script currently
+  hard-codes BF16 for the student, teacher, TrainingArguments and saved parameters; this blocks MI50/gfx906
+  training. Do not change that status without a real training run and numerical checks.
+- Evaluate supported model families from the upstream README separately; do not infer broad family support
+  from one Llama/Qwen smoke test.
+- Serving through Studio, GGUF conversion, remote/Proxmox dispatch and physical CUDA/ROCm/MI50 performance
+  remain separate, unqualified work.
+
+## What CI proves
+
+The wrapper and evaluator tests use synthetic data. They validate command construction, safe checkpoint
+metadata inspection, exact Hub revision resolution (through a mocked Hub response), full-tree content hashing,
+upstream tokenizer-cache-key discovery (through a mocked subprocess), numeric accounting, tokenizer/input
+bounds, and default-deny remote-code gates. They do not download a real base model, prepare C4/Wikitext, run
+LittleBit inference or training, verify a trained checkpoint, or establish model quality or hardware support.
+
+The last fully green PR #13 baseline before the training-provenance change was
+`bc5d46ec5591aee23fc8bbb51521b64d5eb54c18`, CI run
+[47044525601](https://github.com/HelaFaye/OmniCortex/actions/runs/47044525601) (pytest and llama.cpp
+integration). The provenance changes after that commit require their own exact-head CI run.

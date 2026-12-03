@@ -28,20 +28,19 @@ The merged work arrived through:
 - **#16** (merged 2026-12-03): shell-free evaluator argv parsing, path/metacharacter regressions and operator documentation;
 - **#17** (merged 2026-12-03): post-evaluator status and audit synchronization;
 - **#18** (merged 2026-12-03): RAG sidecar test fixture port-selection, upload-response and cleanup hardening.
-- **#19** (merged 2026-12-03): post-RAG-fix status/audit refresh and verified post-merge main CI evidence.
+- **#19** (merged 2026-12-03): post-RAG-fix status/audit refresh and verified post-merge main CI evidence;
+- **#20** (merged 2026-12-03): feature-branch base-sync requirements and LittleBit provenance boundaries.
 
 Two larger feature branches remain open; do not describe either as a released
-`main` feature until merged:
-Both branches still use merge base `e42d0cb`. Compared with `main` at
-`be6fc8a33412822a37fd50bd4c24fda74953e4ae`, PR #12 is 155 ahead and 56
-behind, and PR #13 is 115 ahead and 56 behind. Synchronize each branch with
-current `main`, resolve overlap, and rerun exact-head CI before merge review.
+`main` feature until merged. PR #12 still requires its own synchronization
+with current `main`. PR #13 has now incorporated current `main` through a
+two-parent merge; exact-head CI and review remain required before merge.
 
 
 | PR | Branch | State checked 2026-12-03 | Boundary |
 |---|---|---|---|
 | [#12 — persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12) | `feat/session-aware-serving-bench` | Open; head `fa34b696726755df26dec29009a82c62786c1fe1`; compared with `main` at `be6fc8a`: 155 commits ahead / 56 behind (merge base `e42d0cb`); historical tests and all 10 binary matrix jobs passed on the old base | Adds session/snapshot measurement and Proxmox LXC readiness logic. The prior pytest, generic llama.cpp integration, pinned mx CPU slot-snapshot integration and 10 binary matrix jobs are green for that head, but this branch has not been synchronized with current `main`. Update/resolve the branch and rerun exact-head CI before merge review. Physical MI50/HIP, GPU offload, semantic workload and target performance qualification remain outstanding. |
-| [#13 — LittleBit quantization workflow](https://github.com/HelaFaye/OmniCortex/pull/13) | `feat/littlebit-integration` | Open draft; head `af2cdd3`; compared with `main` at `be6fc8a`: 115 commits ahead / 56 behind (merge base `e42d0cb`); no exact-head CI for this tip | Adds pinned LittleBit QAT, safe inspection, immutable model-revision and prepared tokenized-dataset provenance, next-token fidelity, paired TestQA and frozen HF Truth Probe transfer CLI/Studio jobs. The earlier default-deny `--trust-remote-code` gates remain in place. Last green run #47044525601 is on pre-provenance head `bc5d46e`; sync/resolve this branch and run exact-head CI before review. No real model-pair run; the 30-row truth set still relies on operator-asserted disjointness. BF16-only upstream training excludes MI50/gfx906. |
+| [#13 — LittleBit quantization workflow](https://github.com/HelaFaye/OmniCortex/pull/13) | `feat/littlebit-integration` | Open draft; synchronized with current `main` at `8e734092` using a two-parent merge; no exact-head Actions run or commit status yet | Adds pinned LittleBit QAT, immutable model and prepared-tokenized-dataset provenance, next-token fidelity, paired TestQA, frozen HF Truth Probe transfer and a fail-closed three-lane candidate assessment. The assessment rejects mismatched report provenance and remains review-only pending HF H-Neuron/CETT plus stronger base/probe provenance. No real model-pair run; the 30-row truth set remains operator-asserted disjoint. BF16-only upstream training excludes MI50/gfx906. |
 
 Each area has its own document.
 
@@ -65,7 +64,7 @@ The **Checked** column says how far each piece has been verified:
 | Proxmox backend ([PROXMOX.md](PROXMOX.md)) | OmniCortex in an LXC container with the host's GPUs; MI50 VBIOS check | Simulated hosts |
 | mx-llama.cpp ([MX_LLAMA.md](MX_LLAMA.md)) | The MI50-tuned llama.cpp fork as the `amd-gfx906-mx` profile; split mode `tensor`, `-tps`, `-lm dio` in Studio | CI; cett-dump and the server activations patch built into the fork and its binaries passed the integration tests (CPU); HIP not on hardware |
 | Quantization fidelity ([QUANT_FIDELITY.md](QUANT_FIDELITY.md)) | Did a quant keep what the model knows: KL and top token, TestQA answers lost, H-neuron drift, truth probe transfer; a verdict per quant | CI (tiny model's Q8_0 and Q4_0); local on Qwen2.5-1.5B (F16 against Q8_0, Q4_K_M, Q2_K; results in the doc) |
-| LittleBit / LittleBit-2 ([draft PR #13 guide](https://github.com/HelaFaye/OmniCortex/blob/feat/littlebit-integration/docs/LITTLEBIT.md)) | Separate HF/PyTorch QAT path with safe inspection, immutable model and prepared-dataset provenance, next-token fidelity, paired TestQA retention and frozen HF Truth Probe transfer | Last green baseline #47044525601 predates provenance changes. Current tip needs exact-head CI; no real paired-model or transfer result. The 30-row holdout is operator-asserted disjoint; default-deny train/evaluate opt-ins remain in place; BF16-only upstream training excludes MI50/gfx906 |
+| LittleBit / LittleBit-2 ([LITTLEBIT.md](LITTLEBIT.md)) | Pinned HF/PyTorch QAT, immutable model/prepared-dataset provenance, safe checkpoint inspection, matched next-token fidelity, paired TestQA, frozen Truth Probe transfer and a fail-closed three-lane candidate assessment | Synthetic tests added; synchronized PR #13 head has no exact-head CI yet; no real trained-checkpoint comparison or GPU/accelerator validation; candidate assessment remains review-only pending HF H-Neuron/CETT and stronger weight/probe provenance; BF16-only upstream training blocks MI50/gfx906 |
 | Adapting a model to a repository ([REPO_ADAPT.md](REPO_ADAPT.md)) | Scan, teacher questions grounded in the source, judge, 85/15 mix with replay, holdout of whole symbols, provenance manifest, staleness by interface fingerprint, adapter size check | CI with a fake teacher; local trial with Qwen2.5-1.5B as teacher and judge (results in the doc); not yet trained or measured on a real adapter |
 | Describing a program from its build ([RE_DESCRIBE.md](RE_DESCRIBE.md)) | REA analyses a build of Strata (newer than the model), and Qwen2.5-1.5B answers ten questions with and without the evidence; graded against the source | Merged via #11; REA workflow run #46964988724 passed on the PR head and records model revision/file SHA-256 plus llama.cpp commit/server SHA-256; scheduled/manual experiment remains distinct from routine tests |
 | Hardware compatibility ([COMPATIBILITY.md](COMPATIBILITY.md)) | Every hardware profile's status per engine and feature, with evidence or a reason; shown in Setup | CI checks the matrix is complete and the doc matches; only the CPU rows are verified |
