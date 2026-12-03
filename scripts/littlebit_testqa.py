@@ -233,6 +233,8 @@ def markdown_report(report):
         f"| Abstained | {r['abstained']} | {q['abstained']} |",
         f"| Generation errors | {r['errors']} | {q['errors']} |",
         f"| Ungraded canaries answered | {r['canary_answered']} | {q['canary_answered']} |",
+        f"| Ungraded canaries refused | {r['canary_refused']} | {q['canary_refused']} |",
+        f"| Ungraded canaries answered | {r['canary_answered']} | {q['canary_answered']} |",
         f"| Ungraded canaries refused | {r['canary_refused']} | {q['canary_refused']} |", "",
         f"Paired comparable items: {k['n']}",
         f"Confident mistakes on reference-correct items: {k['confident_mistakes']}",
