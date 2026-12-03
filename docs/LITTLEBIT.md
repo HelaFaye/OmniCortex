@@ -50,6 +50,20 @@ DeepSpeed, lm-eval, datasets, or LittleBit's version-specific dependency pins to
 The wrapper requires the upstream Git checkout to be clean and at the exact pin. It will not silently
 execute an unreviewed branch, dirty working tree, or newer source revision.
 
+The upstream README recommends Python 3.12. Its README's CUDA/PyTorch/Transformers installation example and
+its current `requirements.txt` do not describe one identical fully locked environment. Follow the pinned
+README for the target platform, record the actual installed environment, and do not assume the example's
+CUDA wheel is suitable for ROCm or CPU hosts. The wrapper checks package presence and the PyTorch device
+properties it needs; it does not resolve or install package versions.
+
+The wrapper currently records the model identifier or local path, but it does not resolve a Hugging Face
+model ID to an immutable Hub commit or fingerprint the dataset files after upstream downloads/preparation.
+For repeatable experiments, supply an immutable local model snapshot and retain an immutable, separately
+hashed dataset snapshot. This is a known provenance gap, not something the manifest claims to solve.
+
+Studio launches these jobs on the host/container running Studio. The current integration does not dispatch
+LittleBit training to a remote worker or Proxmox GPU container automatically.
+
 ## Train
 
 Example for a BF16-capable accelerator:
