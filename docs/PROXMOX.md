@@ -111,7 +111,7 @@ python scripts/proxmox_lxc.py apply --ctid 101 --role agent --render-gid 993 \
 Replace `101`, `993`, and the source paths with the actual container, group ID and host directories. The ROCm
 source must exist as a directory on the Proxmox host; symlinks are resolved in the generated bind-mount source.
 `apply` rechecks all bind-mount directories before issuing any `pct` changes. When `--rocm` is requested, it
-also refuses to apply unless an AMD GPU is detected, `/dev/kfd` exists, and the AMD GPU is not known to be bound
+also refuses to apply unless an AMD GPU is detected, `/dev/kfd` and its DRM render node exist, and the AMD GPU is not known to be bound
 to a driver other than `amdgpu` (including an unbound device). The plan passes `/dev/kfd` only when it exists, plus the AMD render node, and
 mounts ROCm read-only at `/opt/rocm`.
 
