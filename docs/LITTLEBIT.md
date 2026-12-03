@@ -114,14 +114,59 @@ Inspection does not load tensors. **--hash-weights** reads all checkpoint shards
 time on multi-GiB models. Writing a manifest also hashes every model shard automatically. The effective
 bit target in the configuration is a requested target, not a measured model-quality or deployment guarantee.
 
+## Matched next-token distribution fidelity
+
+The first model-quality measurement is implemented in **scripts/littlebit_fidelity.py** and exposed in
+Studio as **Measure LittleBit distribution fidelity**. It compares a local full-precision Transformers
+checkpoint with a local LittleBit checkpoint on exactly the same token IDs.
+
+    python scripts/littlebit_fidelity.py \
+      --upstream ~/src/LittleBit \
+      --reference ~/models/qwen2.5-0.5b-instruct \
+      --littlebit runs/littlebit/qwen2.5-0.5b-littlebit2 \
+      --texts qa/littlebit-fidelity.txt \
+      --out runs/littlebit-fidelity \
+      --device auto --max-tokens 256 --max-sequence-length 256 \
+      --trust-remote-code
+
+The text file is UTF-8 with one fixed sample per line. The evaluator verifies the local checkpoint
+architectures and tokenizer vocabularies, and rejects a reference model without safetensors weights.
+It does not download models or datasets. Use local, reviewed, immutable snapshots for both models and
+retain the input file.
+
+The evaluator runs one model at a time. It writes the reference's float32, full-vocabulary log-probabilities
+to a temporary memory-mapped file, unloads the reference model, and then loads LittleBit. The temporary
+cache is approximately:
+
+    prediction_tokens * vocabulary_size * 4 bytes
+
+The default cap is 8 GiB; use --max-temp-gib to change it, or --temp-dir to select a filesystem with enough
+space. The default 256 prediction tokens are intentionally a small smoke/qualification sample, not a
+representative benchmark. Increase the token count and use a fixed, representative corpus for a promotion
+decision. Temporary log-probabilities are deleted after the report is written.
+
+The report includes full-vocabulary forward KL (reference to LittleBit), top-1 agreement, teacher-forced
+perplexity for both models, checkpoint/config/tokenizer hashes, text and token-ID hashes, runtime dtype and
+device, and a preliminary keeps/check/loses result using the existing next-token thresholds. Weight shards
+are SHA-256 hashed by default; --skip-weight-hash omits the potentially expensive full-file reads.
+
+**Remote model code is an explicit trust decision.** The pinned LittleBit loader itself hard-codes
+Transformers trust_remote_code=True. This evaluator therefore refuses to start unless
+--trust-remote-code is supplied. Review the model and tokenizer Python code before opting in; the
+environment is not a sandbox.
+
+This report uses its own preliminary schema and is deliberately not accepted by scripts/accept_gate.py.
+It measures only next-token distributions. It does not yet measure TestQA answer retention, H-Neuron/CETT
+drift, truth-probe AUROC transfer, serving performance, or GPU correctness.
+
 ## Boundaries and next qualification
 
 LittleBit checkpoints are Hugging Face/PyTorch artifacts. They are not GGUF quants and do not currently
 flow through **quantization_lab.py**, **quant_select.py**, or the GGUF-only measurements in
-[QUANT_FIDELITY.md](QUANT_FIDELITY.md). Before promotion, add matched reference-vs-LittleBit
-measurements using fixed tokenized corpora, next-token KL/top-token agreement, TestQA lost-answer
-analysis, H-Neuron/truth-probe transfer, and the existing acceptance gate. Serving through Studio,
-conversion to GGUF, and use on gfx906 remain unqualified.
+[QUANT_FIDELITY.md](QUANT_FIDELITY.md). The first matched next-token distribution evaluator is now in
+place, but it is not the full acceptance gate. Before promotion, add TestQA lost-answer analysis,
+H-Neuron/truth-probe transfer, and a LittleBit-aware acceptance report. Serving through Studio, conversion
+to GGUF, and use on gfx906 remain unqualified.
 
 The first CI tests exercise the wrapper, checkpoint metadata validation, packed-key structure, and
 command construction with synthetic data. They do not run LittleBit training or establish numerical
