@@ -88,6 +88,24 @@ def validate_upstream(upstream: str | os.PathLike[str]) -> dict[str, str]:
     }
 
 
+def _stream(argv: Sequence[str], *, cwd: Path | None = None) -> int:
+    """Run a long upstream task with inherited output so Studio can stream its log."""
+    try:
+        return subprocess.run(
+            [str(x) for x in argv],
+            cwd=str(cwd) if cwd else None,
+            check=False,
+        ).returncode
+    except OSError as exc:
+        raise LittleBitError(f"could not execute {argv[0]!r}: {exc}") from exc
+
+
+def _resolve_model_identifier(value: str) -> str:
+    """Resolve a local path before changing cwd; preserve Hub IDs unchanged."""
+    candidate = Path(value).expanduser()
+    return str(candidate.resolve()) if candidate.exists() else value
+
+
 def resolve_python(value: str | None) -> str:
     requested = value or sys.executable
     candidate = shutil.which(requested)
@@ -393,7 +411,8 @@ def build_train_command(args: argparse.Namespace, upstream: dict[str, str], pyth
     argv = [
         python, "-m", "deepspeed.launcher.runner", f"--num_gpus={args.num_gpus}",
         str(root / "main.py"),
-        "--model_id", args.model_id,
+        "--model_id", _resolve_model_identifier(args.model_id),
+        "--seed", str(args.seed),
         "--data_root", str(data_root),
         "--dataset", args.dataset,
         "--save_dir", str(save_dir),
@@ -422,7 +441,7 @@ def build_train_command(args: argparse.Namespace, upstream: dict[str, str], pyth
 
 def build_eval_command(args: argparse.Namespace, upstream: dict[str, str], python: str) -> list[str]:
     root = Path(upstream["path"])
-    argv = [python, str(root / "eval.py"), "--model_id", args.model_id]
+    argv = [python, str(root / "eval.py"), "--model_id", _resolve_model_identifier(args.model_id)]
     for flag, value in (
         ("--ppl_task", args.ppl_task),
         ("--zeroshot_task", args.zeroshot_task),
@@ -483,19 +502,16 @@ def command_train(args: argparse.Namespace) -> int:
     print(f"LittleBit upstream: {upstream['commit']}")
     print(f"PyTorch: {environment.get('torch')} on {environment.get('device_count')} accelerator(s)")
     print("Starting upstream DeepSpeed training. Upstream output will be retained below.")
-    result = _run(command, cwd=Path(upstream["path"]))
-    if result.stdout:
-        print(result.stdout, end="" if result.stdout.endswith("\n") else "\n")
-    if result.stderr:
-        print(result.stderr, file=sys.stderr, end="" if result.stderr.endswith("\n") else "\n")
-    if result.returncode != 0:
-        raise LittleBitError(f"upstream LittleBit training exited with status {result.returncode}")
+    returncode = _stream(command, cwd=Path(upstream["path"]))
+    if returncode != 0:
+        raise LittleBitError(f"upstream LittleBit training exited with status {returncode}")
 
     # main.py currently catches and logs save errors rather than returning failure.
     # Validate the expected artifact before treating a training process as successful.
     report = inspect_checkpoint(output, hash_weights=True)
     training = {
-        "model_id": args.model_id,
+        "model_id": _resolve_model_identifier(args.model_id),
+        "seed": args.seed,
         "dataset": args.dataset,
         "data_root": str(Path(args.data_root).expanduser().resolve()),
         "num_gpus": args.num_gpus,
@@ -538,13 +554,9 @@ def command_evaluate(args: argparse.Namespace) -> int:
     environment = check_environment(python, "evaluate")
     print(f"LittleBit upstream: {upstream['commit']}")
     print(f"PyTorch: {environment.get('torch')}")
-    result = _run(command, cwd=Path(upstream["path"]))
-    if result.stdout:
-        print(result.stdout, end="" if result.stdout.endswith("\n") else "\n")
-    if result.stderr:
-        print(result.stderr, file=sys.stderr, end="" if result.stderr.endswith("\n") else "\n")
-    if result.returncode != 0:
-        raise LittleBitError(f"upstream LittleBit evaluation exited with status {result.returncode}")
+    returncode = _stream(command, cwd=Path(upstream["path"]))
+    if returncode != 0:
+        raise LittleBitError(f"upstream LittleBit evaluation exited with status {returncode}")
     return 0
 
 
@@ -577,6 +589,7 @@ def _parser() -> argparse.ArgumentParser:
     train.add_argument("--f-name", default="littlebit-model", help="output subdirectory name")
     train.add_argument("--num-gpus", type=int, default=1)
     train.add_argument("--ds-config-path", help="DeepSpeed config; omit for the upstream single-GPU setup")
+    train.add_argument("--seed", type=int, default=42)
     train.add_argument("--num-train-epochs", type=float, default=3.0)
     train.add_argument("--per-device-train-batch-size", type=int, default=1)
     train.add_argument("--gradient-accumulation-steps", type=int, default=1)
