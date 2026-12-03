@@ -24,14 +24,14 @@ The merged work arrived through:
 - **#14** (merged 2026-12-03): repository audit, restricted SAGE checkpoint loading, malicious-pickle regression and security/status/roadmap documentation;
 - **#15** (merged 2026-12-03): post-audit main-baseline and audit-evidence synchronization.
 
-The two larger feature branches remain open. PR #16 is a focused evaluator-execution
-correction under review; do not describe any of these changes as released `main`
-features until merged:
+Two larger feature branches and one focused evaluator-execution correction remain open;
+do not describe any of these changes as released `main` features until merged:
 
 | PR | Branch | State checked 2026-12-03 | Boundary |
 |---|---|---|---|
 | [#12 — persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12) | `feat/session-aware-serving-bench` | Open; head `fa34b696726755df26dec29009a82c62786c1fe1`; test run #47033198294 passed; binary matrix #47033198089 passed all 10 target jobs | Adds session/snapshot measurement and Proxmox LXC readiness logic. Exact-head pytest, generic llama.cpp integration, pinned mx CPU slot-snapshot integration and all 10 binary matrix jobs passed. Physical MI50/HIP, GPU offload, semantic workload and target performance qualification remain outstanding. |
 | [#13 — LittleBit quantization workflow](https://github.com/HelaFaye/OmniCortex/pull/13) | `feat/littlebit-integration` | Open draft; current head `bc5d46ec5591aee23fc8bbb51521b64d5eb54c18`; exact-head run #47044525601 passed: 902 passed, 33 skipped; llama.cpp integration 17 passed, 2 skipped | Adds pinned LittleBit QAT, safe inspection, next-token fidelity, paired TestQA and frozen HF Truth Probe transfer CLI/Studio jobs. The stale Truth Probe status assertion on earlier head `d190040` was corrected in `920a308`. The code-bearing head adds default-deny `--trust-remote-code` opt-ins to generic train/evaluate CLIs and Studio forms, covered by the passing exact-head suite. Latest commit only corrects qualification wording. No real model-pair run; the 30-row truth set still relies on operator-asserted disjointness. BF16-only training excludes MI50/gfx906. |
+| [#16 — evaluator argv execution](https://github.com/HelaFaye/OmniCortex/pull/16) | `fix/argv-safe-evaluators` | Open; head `faa676a4fba5a01b2bc7bafa99213c440a9d66b1`; exact-head test run #47114105366 in progress | Replaces shell-based evaluator interpolation in the adaptive tuner, tuning worker and Scale Sweep Lab with argv parsing and `shell=False`; adds regression coverage for spaces and shell metacharacters. Evaluator programs remain trusted operator configuration. |
 
 Each area has its own document.
 
@@ -63,7 +63,7 @@ The **Checked** column says how far each piece has been verified:
 | Training guards ([RETRAINING.md](RETRAINING.md#guards-stay-close-to-the-base-stop-a-collapsing-run)) | `--kl-anchor` (KL to the base on replay rows, LoRA/QLoRA) and `--guard-every` (stops on collapsing diversity, rising abstention or empty replies, KL drift, NaN loss; exit 5) | CI on a tiny real model (LoRA); not on a real model at scale |
 | Acceptance gate ([ACCEPT_GATE.md](ACCEPT_GATE.md)) | One verdict (accept, review, reject) from the retrain gate, quantization fidelity and the adapter check; default and strict presets (truth probe within 0.02 AUROC) | CI; local on the Qwen2.5-1.5B fidelity report (results in the doc) |
 | Quick-start guides ([QUICKSTART.md](QUICKSTART.md)) | Six task-first paths, linked from Jobs and the help menu; each step opens its job filled in. The Docs tab adds a whole folder (a repository) | CI (every job link is checked against the job's fields) |
-| CI (`.github/workflows/tests.yml`, `binaries.yml`, `android.yml`, `re-describe.yml`) | CPU tests, llama.cpp integration, native binary matrix, Android APK/emulator self-test, and scheduled/dispatch REA evaluation | Main test run #46967892251 passed at `e42d0cb`; check each independent binary, Android and scheduled workflow at its own current head. Windows x86 remains best-effort |
+| CI (`.github/workflows/tests.yml`, `binaries.yml`, `android.yml`, `re-describe.yml`) | CPU tests, llama.cpp integration, native binary matrix, Android APK/emulator self-test, and scheduled/dispatch REA evaluation | Main push run [#47112583328](https://github.com/HelaFaye/OmniCortex/actions/runs/47112583328) passed on `c5a8951`: pytest 847 passed, 33 skipped, 7 warnings; llama.cpp integration 17 passed, 2 skipped. Check each independent binary, Android and scheduled workflow at its own current head. Windows x86 remains best-effort |
 | Kivy client ([MOBILE_CLIENTS.md](MOBILE_CLIENTS.md)) | Python/Kivy app for Studio | `clients/kivy`: pairing by link or QR code with certificate pinning, model choice, streamed chat, the risk strip, the truth probe, the emotion jewel, Fix This Mistake, the review lookup. CI against a fake Studio over TLS; the real app driven on a virtual display against a fake Studio; `/api/emotions` on a tiny real model. CI builds the Android APK. Not yet against a real Studio or on a phone |
 
 Companion repositories:
