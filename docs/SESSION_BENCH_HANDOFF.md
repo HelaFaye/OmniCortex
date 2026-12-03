@@ -36,7 +36,7 @@ Do not promote multi-slot serving based on aggregate throughput alone. Session i
 - Restart in exact mode verifies the previous committed turn's snapshot association, run identity, basename/path, byte count and SHA-256 before calling `POST /slots/{slot_id}?action=restore`; the response slot, filename, restored token count, byte count and restore timing are checked. Missing or corrupt snapshots fail closed.
 - Legacy `--resume` without `--snapshot-resume` remains available as an explicitly degraded transcript-replay mode (`mode=transcript_replay`, `degraded=true`). Snapshot mode is part of run identity and must be enabled consistently from the first run through every resume.
 - Fake-server tests now exercise save/restore, per-turn checkpoint metadata, exact resume, corruption rejection and inference-only batch timing. The CI lane now repeats clean pause/restart/resume for all scenarios and a sliced solo A/B/A comparison. The fake server stores synthetic JSON state; it does not prove real llama.cpp KV/checkpoint/draft serialization.
-- The pinned mx-llama.cpp source at [`557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`](https://github.com/mxxm-t/mx-llama.cpp/tree/557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08) has been built and exercised on its CPU backend. The detailed inspected CPU result remains the 469792 artifact: eight uninterrupted/resumed request comparisons, eight committed snapshots, six exact restores, zero restore failures and stable per-session slots. The latest CPU integration rerun passed 11 tests in CI run 46985205550, including strict switch and source/binary path regression coverage. The physical gfx906/HIP MI50 gate remains outstanding.
+- The pinned mx-llama.cpp source at [`557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`](https://github.com/mxxm-t/mx-llama.cpp/tree/557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08) has been built and exercised on its CPU backend. The detailed inspected CPU result remains the 469792 artifact: eight uninterrupted/resumed request comparisons, eight committed snapshots, six exact restores, zero restore failures and stable per-session slots. The latest CPU integration rerun passed 11 tests in CI run 46986553062, including strict switch and source/binary path regression coverage. The physical gfx906/HIP MI50 gate remains outstanding.
 - Snapshot save/restore timings and byte/token counts are retained separately. Concurrent-batch `wall_s` is the envelope of request inference monotonic start/end timestamps, not worker lifetime, so snapshot saves are excluded from inference throughput.
 - `--max-new-requests N` performs a clean pause; the summary records `slice.paused=true` and returns success only for a resumable incomplete run. Concurrent mode pauses after a complete cohort/batch.
 - Each server/model startup has a unique preload event (including failed starts) with model/server hashes, run identity and elapsed time. Each physical restore has a unique timed event with snapshot identity, bytes and tokens. Summary totals keep these events separate from scored inference and state the no-double-counting note.
@@ -196,13 +196,13 @@ Only mean and median request latency are currently reported. Additional percenti
 
 **Latest fully green PR #12 head before this documentation-only refresh:** `fdbf89962fc8b062fcc6a8504cc8983f2b107512`.
 
-The exact-head [CI run 46985205550](https://github.com/HelaFaye/OmniCortex/actions/runs/46985205550) passed all three jobs:
+The exact-head [CI run 46986553062](https://github.com/HelaFaye/OmniCortex/actions/runs/46986553062) passed all three jobs:
 - pytest: **879 passed, 34 skipped, 6 warnings**;
 - generic llama.cpp integration: **17 passed, 2 skipped**;
 - pinned mx-llama.cpp CPU snapshot integration: **11 passed**, including the strict GPU-switch and source/binary provenance regression tests.
 
-Artifacts uploaded: `mx-session-snapshot-46985205550` (865 bytes) and
-`session-bench-resume-46985205550-1` (62,697 bytes). The run is still CPU-only; it does not demonstrate HIP/GFX906
+Artifacts uploaded: `mx-session-snapshot-46986553062` (865 bytes) and
+`session-bench-resume-46986553062-1` (62,699 bytes). The run is still CPU-only; it does not demonstrate HIP/GFX906
 operation, GPU offload or MI50 performance. The semantic-assertion gate for `--require-semantic-checks` is now
 tested as part of the 879-test suite and requires nonempty coverage for both sessions.
 
@@ -306,6 +306,6 @@ Its latest code checks passed on head `704d6c4b9f37e10ff61586d5420d664a33a8c19b`
 
 ### PR #12 — still open
 
-PR #12's branch is `feat/session-aware-serving-bench`, latest fully green code head `9eda64b6b7a5af07eab51605071ad11275ab8f4c`, and remains open, non-draft and unmerged. Exact-head [CI run 46985205550](https://github.com/HelaFaye/OmniCortex/actions/runs/46985205550) passed pytest (879 passed, 34 skipped, 6 warnings), generic llama.cpp integration (17 passed, 2 skipped), and pinned mx CPU snapshot integration (11 passed). This includes strict GPU-mode parsing, source/binary path binding and the fail-closed per-session semantic assertion tests.
+PR #12's branch is `feat/session-aware-serving-bench` and remains open, non-draft and unmerged. The latest completed exact-head CI evidence is [run 46986553062](https://github.com/HelaFaye/OmniCortex/actions/runs/46986553062) on documentation head `fdbf89962fc8b062fcc6a8504cc8983f2b107512`: pytest (879 passed, 34 skipped, 6 warnings), generic llama.cpp integration (17 passed, 2 skipped), and pinned mx CPU snapshot integration (11 passed). The current handoff/roadmap reconciliation is documentation-only; physical MI50/HIP and target-workload gates remain mandatory.
 
 The CPU qualification is complete. The physical MI50/HIP save/restart/restore, actual GPU layer offload, semantic session-isolation and output-parity qualification remains mandatory. PR #12 must remain open until the separate MI50 gate and target-workload hardware performance review are completed.
