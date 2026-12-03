@@ -1,8 +1,8 @@
-import json, tempfile
+import json, shlex, tempfile
 from pathlib import Path
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
-from adaptive_tuner import AdaptiveTuner,parse_eval,wilson_interval
+from adaptive_tuner import AdaptiveTuner,LocalWorkerClient,parse_eval,wilson_interval
 
 def test_wilson():
  lo,hi=wilson_interval(50,100);assert 0<lo<.5<hi<1
@@ -47,3 +47,45 @@ def test_adaptive_resume_uses_next_interval():
   c2=C(); r2=AdaptiveTuner(state).run(client=c2,minimum=.0,maximum=1.0,initial_step=.25,autotune_resolution=.01,batch_size=3,margin_of_error=.0,max_batches=1)
   assert c2.scales
   assert all(next_lo <= x <= next_hi for x in c2.scales)
+
+
+def test_local_evaluator_keeps_dynamic_paths_as_literal_argv(tmp_path, monkeypatch):
+    marker = "adaptive-evaluator-shell-marker"
+    monkeypatch.chdir(tmp_path)
+    source = tmp_path / "source model.gguf"
+    source.write_bytes(b"GGUF")
+    profile = tmp_path / "profile with spaces.json"
+    profile.write_text("{}")
+    suppressor = tmp_path / "suppressor.py"
+    suppressor.write_text(
+        "import shutil, sys\na=sys.argv\n"
+        "shutil.copyfile(a[a.index('--gguf')+1], a[a.index('--out')+1])\n"
+    )
+    evaluator = tmp_path / "evaluator with spaces.py"
+    evaluator.write_text(
+        "import json, os, sys\n"
+        "open(os.environ['CAPTURE'], 'w').write(json.dumps(sys.argv[1:]))\n"
+        "print(json.dumps({'score': 0.9}))\n"
+    )
+    capture = tmp_path / "argv.json"
+    monkeypatch.setenv("CAPTURE", str(capture))
+    output_dir = tmp_path / f"candidates $(touch {marker})"
+    output_dir.mkdir(parents=True)
+    command = (
+        f"{shlex.quote(sys.executable)} {shlex.quote(str(evaluator))} "
+        "--model {model} --scale {scale} --profile {profile}"
+    )
+    client = LocalWorkerClient(
+        str(source), str(profile), str(suppressor), str(output_dir),
+        evaluator_cmd=command,
+    )
+
+    result = client.submit({"scale": 0.5, "timeout": 30})
+    assert result["status"] == "completed", result
+    model_path = result["model"]
+    assert result["score"] == 0.9
+    args = json.loads(capture.read_text())
+    assert args[args.index("--model") + 1] == model_path
+    assert args[args.index("--profile") + 1] == str(profile)
+    assert args[args.index("--scale") + 1] == "0.5"
+    assert not (tmp_path / marker).exists()

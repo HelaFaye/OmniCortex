@@ -1,5 +1,6 @@
 """Tuning worker results are signed, and the controller refuses anything else."""
 import json
+import shlex
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -108,3 +109,43 @@ def test_tampered_results_are_refused(worker, mode):
             c.wait("j", poll=0.05)
     finally:
         mitm.shutdown()
+
+
+def test_remote_evaluator_keeps_dynamic_paths_as_literal_argv(tmp_path, monkeypatch):
+    marker = "worker-evaluator-shell-marker"
+    monkeypatch.chdir(tmp_path)
+    source = tmp_path / "source model.gguf"
+    source.write_bytes(b"GGUF")
+    profile = tmp_path / "profile with spaces.json"
+    profile.write_text("{}")
+    suppressor = tmp_path / "suppressor.py"
+    suppressor.write_text("# unused by direct evaluator test\n")
+    evaluator = tmp_path / "remote evaluator.py"
+    evaluator.write_text(
+        "import json, os, sys\n"
+        "open(os.environ['CAPTURE'], 'w').write(json.dumps(sys.argv[1:]))\n"
+        "print(json.dumps({'score': 0.9}))\n"
+    )
+    capture = tmp_path / "remote-argv.json"
+    monkeypatch.setenv("CAPTURE", str(capture))
+    root = tmp_path / f"worker root $(touch {marker})"
+    command = (
+        f"{shlex.quote(sys.executable)} {shlex.quote(str(evaluator))} "
+        '--model "{model}" --scale "{scale}" --profile "{profile}"'
+    )
+    store = tuning_worker.Store(
+        root, source, profile, suppressor, evaluator=command, token=TOKEN
+    )
+    out = root / f"{source.stem}-{tuning_worker.scale_tag(0.5)}.gguf"
+    out.write_bytes(b"candidate")
+
+    try:
+        result = store._evaluate(out, 0.5, 30)
+        args = json.loads(capture.read_text())
+        assert result["score"] == 0.9
+        assert args[args.index("--model") + 1] == str(out)
+        assert args[args.index("--profile") + 1] == str(profile)
+        assert args[args.index("--scale") + 1] == "0.5"
+        assert not (tmp_path / marker).exists()
+    finally:
+        store.close()

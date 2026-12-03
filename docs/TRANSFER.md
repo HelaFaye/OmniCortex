@@ -125,8 +125,13 @@ python viz/adaptive_tuning_lab.py          # same thing with a GUI
 
 The worker records the SHA-256 of the source model, the profile and every
 candidate. Deletion is limited to generated `.gguf` files inside its root.
-The evaluator command comes only from the worker's own command line and is
-never accepted over the API. Every job record the worker returns is signed
+The evaluator template comes only from the worker's own command line and is
+never accepted over the API. It is parsed as an executable plus arguments:
+POSIX-style quoting groups static arguments, and `{model}`, `{scale}` and
+`{profile}` are expanded after tokenization. The worker uses `shell=False`;
+pipes, redirects, variable expansion and command substitution are not
+interpreted. Use a wrapper executable for multi-step evaluation. The evaluator
+program remains trusted operator configuration. Every job record the worker returns is signed
 with a key derived from the token and echoes a nonce the controller chose for
 that job, so the controller rejects a result that was altered, stripped of its
 signature or replayed from another job, even if a proxy terminates TLS in

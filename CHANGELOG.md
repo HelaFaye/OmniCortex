@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Changed (evaluator execution)
+
+- The adaptive tuner, tuning worker and Scale Sweep Lab now parse evaluator templates into argument vectors
+  and invoke them with `shell=False`. Existing quoted placeholders such as `--model "{model}"` remain
+  supported; model/profile paths are expanded after tokenization and remain one literal argument even when
+  they contain spaces or shell metacharacters. Shell operators are no longer interpreted; use an executable
+  wrapper for pipelines or other multi-step evaluation.
+
 ### Added (can a local model describe a program from its build?)
 
 - The `re-describe` CI job and `scripts/re_describe.py` ([docs/RE_DESCRIBE.md](docs/RE_DESCRIBE.md)). REA analyses a
