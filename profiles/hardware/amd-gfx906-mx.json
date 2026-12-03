@@ -11,7 +11,8 @@
   "vendor": "amd",
   "gfx_prefix": [
    "gfx906"
-  ]
+  ],
+  "backend_only": "rocm"
  },
  "purposes": {
   "general": {
