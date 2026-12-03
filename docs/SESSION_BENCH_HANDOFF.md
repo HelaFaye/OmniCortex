@@ -4,7 +4,8 @@
 **Repository:** [HelaFaye/OmniCortex](https://github.com/HelaFaye/OmniCortex)  
 **Working branch:** `feat/session-aware-serving-bench`  
 **Pull request:** [#12 — Add persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12)  
-**Latest fully green PR #12 evidence before gfx906/Proxmox integration:** `c310dbcb5194d4208024ae04e85b53da75ee555b`  
+**Latest fully green PR #12 evidence before gfx906/Proxmox integration:** `c310dbcb5194d4208024ae04e85b53da75ee555b`
+**Current branch head:** `0063538191d358ece69b02fb9443eecd5ad1ee09` (exact-head tests/binaries runs 47028871952 / 47028871962 queued; not yet validated).  
 **Strict GPU-switch regression commit:** `7ce21646eaa702af486046d2cc7fe536e975f316`  
 **Source/binary provenance guard:** `e79d8380e8aaa41a8702ec7d3dc14515f46c1634`  
 **Root AGENTS.md policy commit:** `f81a76330c87f345e10e710243fdaf8d5d947ce8`  
@@ -72,11 +73,16 @@ Implementation changes:
 
 Relevant commits on this PR branch:
 - Proxmox plan/runtime implementation: `e3ea5c013196dc6da5553a2a1ee56400d9be5105`; fail-closed ROCm
-  apply blockers: `59e9d5c5bde6d562393939a8f4719f0a253f42fe`, with no-AMD blocker
-  `965cd0dc098012ff5f57b242f7d7a19068e35d5f`.
+  apply blockers: `59e9d5c5bde6d562393939a8f4719f0a253f42fe`, no-AMD blocker
+  `965cd0dc098012ff5f57b242f7d7a19068e35d5f`, and corrected main-CLI render-GID lookup ordering
+  `9174c69087995f888463354910d2a83e30029478`.
 - Proxmox regression fixtures: `60704ffea1d1977e0cd0a75a2458006967c88287`, shell-fixture correction
-  `fe4a977bc78f8d55b5f2c2dfaeff2b5b802eb3dd`, and fail-closed apply coverage
-  `87d311534c9cd31b1d56426cb144208423d83d0e` / `948a34c48f3da8076f484ce6ddc0376068012cf2`.
+  `fe4a977bc78f8d55b5f2c2dfaeff2b5b802eb3dd`, fail-closed apply coverage
+  `87d311534c9cd31b1d56426cb144208423d83d0e` / `948a34c48f3da8076f484ce6ddc0376068012cf2`, and CLI
+  no-lookup/no-pct regression `0063538191d358ece69b02fb9443eecd5ad1ee09`. The plan API docstring is clarified in
+  `5de1cd21c0568f5df7b7c436cce2a5c479e64930`; latest Proxmox docs/status/handoff are in
+  `f2cdd2607fd7568989cde93098db8629cfd0cddc`, `681c63dcdad37a2a3798cc24b758dfdc817f7b8a`, and this
+  handoff commit.
 - ARM ROCm/Vulkan profile matching regression: `a786d8ecae4be90ed41f106f9281ffa8e901d595`; profile selectors
   `7c721dcb9cfd713ec50088d21787f0d41350d3a6` and `d727f7c276790d8a8e0c782e251033c268e1e39e`.
 - Proxmox usage guide: `f1e002e5770870f167cd4fffbbe7404ad29d2280`; AGENTS rule:
@@ -391,3 +397,9 @@ Its latest code checks passed on head `704d6c4b9f37e10ff61586d5420d664a33a8c19b`
 PR #12's branch is `feat/session-aware-serving-bench` and remains open, non-draft and unmerged. The latest completed exact-head CI evidence is [run 47003800221](https://github.com/HelaFaye/OmniCortex/actions/runs/47003800221) on documentation head `c310dbcb5194d4208024ae04e85b53da75ee555b`: pytest (879 passed, 34 skipped, 6 warnings), generic llama.cpp integration (17 passed, 2 skipped), and pinned mx CPU snapshot integration (11 passed). The current handoff/roadmap reconciliation is documentation-only; physical MI50/HIP and target-workload gates remain mandatory.
 
 The CPU qualification is complete. The physical MI50/HIP save/restart/restore, actual GPU layer offload, semantic session-isolation and output-parity qualification remains mandatory. PR #12 must remain open until the separate MI50 gate and target-workload hardware performance review are completed.
+
+The latest PR head after the Proxmox LXC preparation is `0063538191d358ece69b02fb9443eecd5ad1ee09`. Exact-head
+[tests run 47028871952](https://github.com/HelaFaye/OmniCortex/actions/runs/47028871952) and
+[binaries run 47028871962](https://github.com/HelaFaye/OmniCortex/actions/runs/47028871962) are queued, with no jobs
+assigned at handoff time. Earlier runs on superseded heads were cancelled by newer commits; they are not failures
+of the latest head. Recheck both current-head runs before treating this handoff's software changes as CI-validated.
