@@ -213,6 +213,8 @@ def _validate_provenance(reports: dict[str, dict[str, Any]]) -> dict[str, Any]:
 
     truth = reports["truth_probe"]
     probe_identity = _object(truth.get("probe_reference_identity"), "truth_probe.probe_reference_identity")
+    probe_info = _object(truth.get("probe"), "truth_probe.probe")
+    probe_sha256 = _sha(probe_info.get("sha256"), "truth_probe.probe.sha256")
     if probe_identity.get("status") not in (
         "probe-model-label-matches-reference-not-weight-verified", "operator-asserted"
     ):
@@ -240,6 +242,7 @@ def _validate_provenance(reports: dict[str, dict[str, Any]]) -> dict[str, Any]:
         "architecture": architecture,
         "base_model_identity": base_identity,
         "truth_probe_reference_identity": probe_identity,
+        "truth_probe_sha256": probe_sha256,
         "truth_probe_holdout_disjointness": truth["holdout_disjointness"],
         "truth_data": {
             "source_sha256": _sha(truth_data.get("source_sha256"), "truth_probe.truth_data.source_sha256"),
@@ -294,7 +297,7 @@ def _validate_metrics(reports: dict[str, dict[str, Any]], provenance: dict[str, 
         summary = _object(role_report.get("summary"), f"testqa.{role}.summary")
         summaries[role] = {
             key: _integer(summary.get(key, 0), f"testqa.{role}.summary.{key}")
-            for key in ("graded", "correct", "wrong", "abstained", "errors", "timeout",
+            for key in ("graded", "correct", "wrong", "unparsable", "abstained", "errors", "timeout",
                         "canary_answered", "canary_refused", "canary_errors")
         }
 
