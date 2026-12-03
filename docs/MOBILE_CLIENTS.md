@@ -1,6 +1,12 @@
-# Plan: phones and other cross-platform clients
+# Cross-platform clients
 
-This is a plan, not a feature yet. OmniCortex's own client will use Python and Kivy, not Flutter.
+OmniCortex has a working Studio web interface and a partially implemented native companion client in
+Python/Kivy. This document tracks client capabilities and remaining platform qualification; it does not
+claim that every mobile target is complete.
+
+The Kivy client already supports desktop use, paired-device authentication, streamed chat and the Studio
+review tools listed below. CI builds the Android APK, but it has not yet been installed on a physical phone
+or qualified against a real Studio deployment. iOS packaging and on-device inference remain planned work.
 
 It was prompted by [orailnoor/cross-platform-llm-client](https://github.com/orailnoor/cross-platform-llm-client) ("PrivateLM",
 MIT): a Flutter app for Android and iOS (web is cloud-only) that does two things:
