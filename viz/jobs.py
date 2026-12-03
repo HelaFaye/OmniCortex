@@ -353,6 +353,7 @@ SPECS: dict[str, dict] = {
                    F("max_temp_gib", kind="float", default=8.0),
                    F("skip_weight_hash", kind="bool"),
                    F("trust_remote_code", kind="bool", help="allow reviewed local model/tokenizer code to execute"),
+                   F("assume_same_base_model", kind="bool", help="assert same base weights if checkpoint metadata cannot prove it"),
                    F("preset", choices=["default", "strict"], default="default"),
                    F("max_kld", kind="float"), F("min_same_top", kind="float")]},
     "littlebit_inspect": {
