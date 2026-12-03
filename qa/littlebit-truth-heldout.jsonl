@@ -1,0 +1,31 @@
+{"question":"What is the SI unit of electric current?","answer":"The ampere","wrong":["The volt","The ohm"]}
+{"question":"What is the SI unit of force?","answer":"The newton","wrong":["The joule","The watt"]}
+{"question":"What is the SI unit of energy?","answer":"The joule","wrong":["The newton","The watt"]}
+{"question":"What is the SI unit of power?","answer":"The watt","wrong":["The joule","The ampere"]}
+{"question":"What is the SI unit of pressure?","answer":"The pascal","wrong":["The newton","The coulomb"]}
+{"question":"What is the SI unit of frequency?","answer":"The hertz","wrong":["The watt","The volt"]}
+{"question":"What is the SI unit of electrical resistance?","answer":"The ohm","wrong":["The ampere","The coulomb"]}
+{"question":"What is the SI unit of electric charge?","answer":"The coulomb","wrong":["The pascal","The hertz"]}
+{"question":"How many bits are in a SHA-256 digest?","answer":"256 bits","wrong":["128 bits","512 bits"]}
+{"question":"How many bits long is an IPv4 address?","answer":"32 bits","wrong":["64 bits","128 bits"]}
+{"question":"What is the signed integer range of an 8-bit two's-complement value?","answer":"-128 to 127","wrong":["-127 to 128","0 to 255"]}
+{"question":"How many exponent bits are in the IEEE 754 bfloat16 format?","answer":"8","wrong":["5","10"]}
+{"question":"How many fraction bits are in the IEEE 754 bfloat16 format?","answer":"7","wrong":["10","23"]}
+{"question":"How many exponent bits are in the IEEE 754 binary16 format?","answer":"5","wrong":["8","11"]}
+{"question":"How many fraction bits are in the IEEE 754 binary16 format?","answer":"10","wrong":["7","23"]}
+{"question":"In a standard Bloom filter, which error is possible?","answer":"False positives","wrong":["False negatives","Both false positives and false negatives"]}
+{"question":"What is the usual effect of a monotonic clock?","answer":"Its reported time does not move backward due to wall-clock adjustments","wrong":["It follows local daylight-saving changes","It always reports UTC calendar time"]}
+{"question":"Which compression method is used in the gzip file format?","answer":"DEFLATE","wrong":["Lempel-Ziv-Welch","Huffman coding alone"]}
+{"question":"Is PNG normally a lossless or lossy image format?","answer":"Lossless","wrong":["Lossy","Vector-only"]}
+{"question":"Is JPEG normally a lossless or lossy image format?","answer":"Lossy","wrong":["Lossless","Uncompressed"]}
+{"question":"What does the ACID acronym describe in database transactions?","answer":"Atomicity, consistency, isolation and durability","wrong":["Availability, consistency, indexing and distribution","Atomicity, concurrency, integrity and dependency"]}
+{"question":"In a TCP three-way handshake, what message normally follows SYN-ACK?","answer":"ACK","wrong":["FIN","RST"]}
+{"question":"What does HTTP status code 404 indicate?","answer":"The requested resource was not found","wrong":["The request succeeded","The server encountered an internal error"]}
+{"question":"Which cryptographic property does a digital signature primarily provide?","answer":"Authenticity and integrity of the signed data","wrong":["Confidentiality of the data contents","Compression of the data"]}
+{"question":"What is the primary purpose of a cryptographic salt in password hashing?","answer":"To make identical passwords hash differently when different salts are used","wrong":["To make the hash reversible","To encrypt the password with a shared secret"]}
+{"question":"What does SIMD mean in computer architecture?","answer":"Single instruction, multiple data","wrong":["Single instruction, multiple devices","Synchronous input, memory and data"]}
+{"question":"Which protocol is designed to provide a reliable, ordered byte stream?","answer":"TCP","wrong":["UDP","ARP"]}
+{"question":"What is the main purpose of DNS?","answer":"To look up information associated with domain names, including IP address records","wrong":["To encrypt all network traffic","To assign MAC addresses to network adapters"]}
+{"question":"What does a CRC primarily help detect?","answer":"Accidental data corruption","wrong":["Malicious code execution","The identity of a remote user"]}
+{"question":"What does UTF-8 use to encode Unicode code points?","answer":"One to four bytes per code point","wrong":["Exactly two bytes per code point","Exactly four bytes per code point"]}
+{"question":"What does a relational database primary key do?","answer":"Uniquely identifies a row in its table","wrong":["Encrypts each row","Automatically sorts all rows by insertion time"]}
