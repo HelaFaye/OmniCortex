@@ -474,7 +474,12 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 probe_ids = torch.tensor([sequences[0]], dtype=torch.long, device=device)
                 probe_logits = _model_logits(reference_model, probe_ids, torch)
             vocab_size = int(probe_logits.shape[-1])
+            reference_vocab = reference_config.get("vocab_size")
             quant_vocab = quant_config.get("vocab_size")
+            if reference_vocab is not None and vocab_size != int(reference_vocab):
+                raise FidelityError(
+                    f"reference logits vocab_size {vocab_size} differs from reference config {reference_vocab}"
+                )
             if quant_vocab is not None and vocab_size != int(quant_vocab):
                 raise FidelityError(
                     f"reference logits vocab_size {vocab_size} differs from LittleBit config {quant_vocab}"
