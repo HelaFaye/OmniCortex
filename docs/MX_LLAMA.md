@@ -21,16 +21,76 @@ python scripts/hw_profiles.py apply --id amd-gfx906-mx
 which runs:
 
 ```bash
-scripts/build_llama_tools.sh --backend hip --repo https://github.com/mxxm-t/mx-llama.cpp --dir ~/mx-llama.cpp \
-    --portable --cmake "-DAMDGPU_TARGETS=gfx906 -DGGML_HIP_GRAPHS=ON -DGGML_HIP_RCCL=OFF"
+scripts/build_llama_tools.sh --backend hip --repo https://github.com/mxxm-t/mx-llama.cpp \
+    --ref 557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08 --dir "$HOME/mx-llama.cpp-qualified" \
+    --portable --cmake "-DAMDGPU_TARGETS=gfx906 -DGGML_HIP_GRAPHS=ON -DGGML_HIP_RCCL=OFF" -j 2
 ```
 
-- **Its own directory:** the fork builds in `~/mx-llama.cpp`, next to any `~/llama.cpp`. `build_llama_tools.sh`
-  refuses to build a fork inside a clone of another repository, or the reverse.
-- **ROCm:** you need ROCm 6.x with gfx906 kernels. Official ROCm 7 images no longer ship rocBLAS kernels for gfx906.
-  On an ARM board, build ROCm from source as the mi50-arm guide does.
-- **Pinning a version:** add `--ref TAG_OR_COMMIT`. A profile can also set `llama.repo` and `llama.ref`
-  ([HARDWARE_PROFILES.md](HARDWARE_PROFILES.md)).
+- **Separate checkout:** the example uses `$HOME/mx-llama.cpp-qualified`, so it does not overwrite an existing
+  `~/mx-llama.cpp` or `~/llama.cpp`. `build_llama_tools.sh` refuses to build one repository inside a clone of
+  another repository, or the reverse.
+- **Pinned source:** the command uses mx commit
+  `557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`, the revision used by the session-snapshot CPU integration. Keep
+  this pin until a replacement has passed the same compatibility and hardware gates. A profile can also set
+  `llama.repo` and `llama.ref` ([HARDWARE_PROFILES.md](HARDWARE_PROFILES.md)).
+- **GPU target vs host architecture:** `gfx906` selects the MI50's GPU code objects; it does not require an ARM
+  host. A native x86_64 build produces x86_64 server/tool binaries, while a native AArch64 build produces
+  AArch64 binaries. For this Orange Pi test system, build natively on the board (or use a separately qualified
+  AArch64 cross-build); an x86_64 executable will not run on the Orange Pi. The same gfx906 GPU target can be
+  used from a supported x86_64 ROCm host.
+- **ROCm toolchain:** gfx906 needs a ROCm/rocBLAS installation that actually contains gfx906 kernels. The mx
+  documentation marks gfx906 deprecated in ROCm 7.x; do not assume a generic ROCm 7 installation contains the
+  required kernels. On AArch64, [mi50-arm](https://github.com/HelaFaye/mi50-arm) provides a native ROCm 6.3.3
+  source-build path, including the required ROCR/CLR AArch64 compatibility patches. Source
+  `~/mi50-arm/scripts/rocm-env.sh` on the Orange Pi before building; it also sets
+  `HSA_USERPTR_FOR_PAGED_MEM=0` for the RK3588 non-coherent PCIe host.
+- **Initial build flags:** keep HIP graphs enabled and RCCL disabled for the single-MI50 build. RCCL is for
+  collective/multi-GPU use and is not needed for this qualification. Do not set
+  `HSA_FORCE_FINE_GRAIN_PCIE=1` on the RK3588.
+
+### Orange Pi preflight and build
+
+Run these on the Orange Pi in the active `mi50-arm` and OmniCortex checkouts. The diagnostic is read-only:
+
+```bash
+cd "$HOME/mi50-arm"
+sudo ./scripts/check-mi50.sh
+. ./scripts/rocm-env.sh
+uname -m
+command -v hipcc
+hipcc --version
+hipconfig --version
+rocminfo | grep -E 'Name:.*gfx906|Marketing'
+```
+
+Expected host architecture is `aarch64`; the device agent should expose `gfx906`. If `hipcc` or `rocminfo`
+is missing, stop before building and resolve the ROCm prerequisite. Use
+[mi50-arm's hardware test plan](https://github.com/HelaFaye/mi50-arm/blob/claude/wonderful-mendel-d4h4r7/docs/HARDWARE-TESTS.md)
+to diagnose a missing device, BAR, KFD or kernel issue before attributing it to mx-llama.cpp.
+
+Then, from the OmniCortex checkout, with the ROCm environment still sourced:
+
+```bash
+cd "$HOME/OmniCortex"
+bash scripts/build_llama_tools.sh --backend hip \
+  --repo https://github.com/mxxm-t/mx-llama.cpp \
+  --ref 557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08 \
+  --dir "$HOME/mx-llama.cpp-qualified" \
+  --portable \
+  --cmake "-DAMDGPU_TARGETS=gfx906 -DGGML_HIP_GRAPHS=ON -DGGML_HIP_RCCL=OFF" -j 2
+```
+
+Before GPU execution, verify the source and host binary:
+
+```bash
+git -C "$HOME/mx-llama.cpp-qualified" rev-parse HEAD
+file "$HOME/mx-llama.cpp-qualified/build/bin/llama-server"
+"$HOME/mx-llama.cpp-qualified/build/bin/llama-server" --list-devices
+```
+
+The first command must print the pinned SHA; on the Orange Pi, `file` must identify an AArch64 ELF. Device
+enumeration must include the MI50 before a GPU-qualified run. Build success alone is not GPU validation.
+
 
 Point Studio at the build in `env.local.sh`:
 
