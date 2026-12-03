@@ -126,7 +126,7 @@ checkpoint with a local LittleBit checkpoint on exactly the same token IDs.
       --littlebit runs/littlebit/qwen2.5-0.5b-littlebit2 \
       --texts qa/littlebit-fidelity.txt \
       --out runs/littlebit-fidelity \
-      --device auto --max-tokens 256 --max-sequence-length 256 \
+      --device auto --max-tokens 1024 --max-sequence-length 256 \
       --trust-remote-code
 
 The text file is UTF-8 with one fixed sample per line. The evaluator verifies local checkpoint architectures, tokenizer vocabularies and tokenizer backend configuration,
@@ -162,9 +162,39 @@ Transformers trust_remote_code=True. This evaluator therefore refuses to start u
 environment is not a sandbox.
 
 This report uses its own preliminary schema and is deliberately not accepted by scripts/accept_gate.py.
-It measures only next-token distributions. It does not yet measure TestQA answer retention, H-Neuron/CETT
-drift, truth-probe AUROC transfer, serving performance, or GPU correctness.
+The next-token report measures only distributions. The paired TestQA report adds answer retention, but neither
+report measures H-Neuron/CETT drift, truth-probe AUROC transfer, serving performance, or GPU correctness.
 
+
+## Paired TestQA knowledge fidelity
+
+The next preliminary measurement is implemented in scripts/littlebit_testqa.py and exposed in Studio as
+Measure LittleBit TestQA retention. It loads the same local TestQA tasks for the reference and LittleBit
+models, formats prompts with the model's chat template when available, and uses OmniCortex's existing
+TestQA grading functions for reasoning, factual QA, instruction constraints and canaries.
+
+    python scripts/littlebit_testqa.py \
+      --upstream ~/src/LittleBit \
+      --reference ~/models/qwen2.5-0.5b-instruct \
+      --littlebit runs/littlebit/qwen2.5-0.5b-littlebit2 \
+      --tasks qa/bank \
+      --per-subject 5 --seed 0 \
+      --out runs/littlebit-testqa \
+      --trust-remote-code
+
+Generation is greedy for repeatability. Reference and LittleBit models run sequentially. Per-model answer caches
+are bound to model/config/weight fingerprints, tokenizer identity, task-set hash, upstream commit, runtime
+dtype/device and generation limits. Use --force to regenerate, or a new --cache-dir for a separate run.
+
+Code-execution tasks and image tasks are explicitly excluded. This tool never executes generated model code.
+The report keeps confident mistakes separate from new abstentions, compares the same task IDs, includes
+per-subject counts and keeps ungraded canary answered/refused results outside accuracy. It records excluded
+task types. Choose a larger balanced bank and review the raw rows for a promotion decision.
+
+This report has its own preliminary schema. It is not the full acceptance gate and does not claim H-Neuron/CETT
+drift, truth-probe AUROC transfer, vision performance, model serving performance or hardware qualification.
+A model-ID label match is not proof of the exact same base weights; the same base provenance assertion and
+remote-code trust requirements described above still apply.
 
 The current engineering handoff and qualification sequence are tracked in [LITTLEBIT_HANDOFF.md](LITTLEBIT_HANDOFF.md).
 
