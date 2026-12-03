@@ -102,8 +102,6 @@ def load_model(role, root, upstream, dtype, device, trust_remote_code):
     tokenizer = AutoTokenizer.from_pretrained(
         str(root), local_files_only=True, trust_remote_code=trust_remote_code
     )
-    if tokenizer.pad_token_id is None and tokenizer.eos_token_id is not None:
-        tokenizer.pad_token = tokenizer.eos_token
     if role == "reference":
         model = AutoModelForCausalLM.from_pretrained(
             str(root), torch_dtype=dtype, low_cpu_mem_usage=True, use_safetensors=True,
@@ -233,7 +231,9 @@ def markdown_report(report):
         f"| Correct / answered | {r['correct']} | {q['correct']} |",
         f"| Wrong | {r['wrong']} | {q['wrong']} |",
         f"| Abstained | {r['abstained']} | {q['abstained']} |",
-        f"| Generation errors | {r['errors']} | {q['errors']} |", "",
+        f"| Generation errors | {r['errors']} | {q['errors']} |",
+        f"| Ungraded canaries answered | {r['canary_answered']} | {q['canary_answered']} |",
+        f"| Ungraded canaries refused | {r['canary_refused']} | {q['canary_refused']} |", "",
         f"Paired comparable items: {k['n']}",
         f"Confident mistakes on reference-correct items: {k['confident_mistakes']}",
         f"New abstentions on reference-correct items: {k['now_abstains']}",
