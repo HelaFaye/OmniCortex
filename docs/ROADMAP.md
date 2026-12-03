@@ -461,3 +461,20 @@ Phases 5 to 9 follow. The open items in [STATUS.md](STATUS.md)'s *Next stage* st
 - the per-layer size budget;
 - the fp16 range check;
 - A/B tests of settings.
+
+## LittleBit: sub-1-bit latent-factor quantization (started 2026-12-02)
+
+[SamsungLabs/LittleBit](https://github.com/SamsungLabs/LittleBit) is a separate Hugging Face/PyTorch checkpoint format, not a GGUF quantization type. The first OmniCortex integration is documented in [LITTLEBIT.md](LITTLEBIT.md).
+
+| Item | Status |
+|---|---|
+| Pin and provenance | started: pinned the upstream repository to `8d119d30b64c25f8750f82cceeb7bd0044221b78`; source remains external and CC BY-NC 4.0 |
+| Safe checkpoint inspection | implemented in this branch: JSON and safetensors-header inspection, packed-factor/shape pairing, optional shard hashes; no pickle loading |
+| Training and evaluation entry points | implemented in this branch as Studio jobs delegating to upstream; training preflight enforces the pinned upstream BF16 requirement |
+| LittleBit-vs-reference fidelity | planned: matched next-token KL/top-1, TestQA lost answers, H-Neuron drift and truth-probe transfer feeding a LittleBit-aware acceptance report |
+| Studio inference / GGUF conversion | unqualified: the packed Hugging Face format is not currently a llama.cpp GGUF quant |
+| MI50/gfx906 training | blocked by upstream's hard-coded BF16 training and checkpoint save path; requires a separately reviewed and hardware-validated FP16/FP32 adaptation |
+| CUDA/ROCm/CPU numerical correctness and model-family coverage | unqualified until measured on matched checkpoints and real target hardware |
+
+Do not promote the method based only on an upstream import, metadata inspection, synthetic CI fixture or successful process launch. The integration's first tests exercise the wrapper boundary, not the numerical algorithm or model quality.
+
