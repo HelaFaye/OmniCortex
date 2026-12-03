@@ -33,7 +33,7 @@ On the Proxmox host:
 
 ```bash
 python scripts/proxmox_lxc.py host                       # GPUs, device nodes, coherency, fast cores
-python scripts/amd_vbios.py --window-mib 1024  # Device Tree mode; use 768 for edk2 ACPI mode
+python scripts/amd_vbios.py --window-mib 1024  # Device Tree mode; change to 768 for edk2 ACPI mode
 python scripts/proxmox_lxc.py plan --ctid 101 --role agent --models /srv/models --rocm /opt/rocm
 python scripts/proxmox_lxc.py apply --ctid 101 --role agent --models /srv/models --rocm /opt/rocm --yes
 ```
@@ -87,7 +87,7 @@ exists, the render node is present, and the BAR/VBIOS check is not a hard failur
 
 ```bash
 python scripts/proxmox_lxc.py host
-python scripts/amd_vbios.py
+python scripts/amd_vbios.py --window-mib 1024  # Device Tree mode; change to 768 for edk2 ACPI mode
 cd /path/to/mi50-arm
 sudo ./scripts/check-mi50.sh
 ```
@@ -112,7 +112,7 @@ Replace `101`, `993`, and the source paths with the actual container, group ID a
 source must exist as a directory on the Proxmox host; symlinks are resolved in the generated bind-mount source.
 `apply` rechecks all bind-mount directories before issuing any `pct` changes. When `--rocm` is requested, it
 also refuses to apply unless an AMD GPU is detected, `/dev/kfd` exists, and the AMD GPU is not known to be bound
-to a driver other than `amdgpu`. The plan passes `/dev/kfd` only when it exists, plus the AMD render node, and
+to a driver other than `amdgpu` (including an unbound device). The plan passes `/dev/kfd` only when it exists, plus the AMD render node, and
 mounts ROCm read-only at `/opt/rocm`.
 
 The generated environment includes `ROCM_PATH`, `HIP_PATH`, `HIP_PLATFORM`, `PATH`,
