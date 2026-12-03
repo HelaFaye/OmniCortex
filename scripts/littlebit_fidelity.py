@@ -357,7 +357,10 @@ def _model_logits(model, input_ids, torch):
         raise FidelityError(f"unexpected model logits shape {tuple(logits.shape)} for input {tuple(input_ids.shape)}")
     if logits.shape[1] < 2:
         raise FidelityError("model returned fewer than two token positions")
-    return torch.log_softmax(logits[:, :-1, :].float(), dim=-1)[0]
+    log_probs = torch.log_softmax(logits[:, :-1, :].float(), dim=-1)[0]
+    if not bool(torch.isfinite(log_probs).all().item()):
+        raise FidelityError("model produced NaN or infinite next-token log-probabilities")
+    return log_probs
 
 
 def _run_littlebit(model, sequences, ref_store, device, torch) -> dict[str, Any]:
@@ -600,7 +603,13 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         try:
             if upstream["path"] not in sys.path:
                 sys.path.insert(0, upstream["path"])
-            from quantization.hub import LittleBitModel
+            import quantization.hub as littlebit_hub
+            upstream_hub = Path(littlebit_hub.__file__).resolve()
+            if not upstream_hub.is_relative_to(Path(upstream["path"]).resolve()):
+                raise FidelityError(
+                    f"imported LittleBit loader from {upstream_hub}, not the pinned checkout at {upstream['path']}"
+                )
+            LittleBitModel = littlebit_hub.LittleBitModel
             littlebit_model = LittleBitModel.from_pretrained(
                 str(quant_root), torch_dtype=dtype, device=str(device), fold=True
             )
