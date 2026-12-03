@@ -254,10 +254,13 @@ only a reproducible starter.
 
 LittleBit checkpoints are Hugging Face/PyTorch artifacts. They are not GGUF quants and do not currently
 flow through **quantization_lab.py**, **quant_select.py**, or the GGUF-only measurements in
-[QUANT_FIDELITY.md](QUANT_FIDELITY.md). The first matched next-token distribution evaluator is now in
-place, but it is not the full acceptance gate. Before promotion, add TestQA lost-answer analysis,
-H-Neuron/truth-probe transfer, and a LittleBit-aware acceptance report. Serving through Studio, conversion
-to GGUF, and use on gfx906 remain unqualified.
+[QUANT_FIDELITY.md](QUANT_FIDELITY.md). The first matched next-token distribution evaluator, paired TestQA retention analysis, and
+frozen reference-trained Truth Probe transfer are now implemented as preliminary measurements. They are
+not the full acceptance gate and have not yet been run on a real matched reference/LittleBit pair. Before
+promotion, run them with immutable base-model and dataset provenance, expand the held-out corpus, review
+lost-answer and per-stage AUROC changes, add H-Neuron/CETT drift measurement, and integrate the resulting
+evidence into a LittleBit-aware acceptance report. Serving through Studio, conversion to GGUF, and use on
+gfx906 remain unqualified.
 
 The first CI tests exercise the wrapper, checkpoint metadata validation, packed-key structure, and
 command construction with synthetic data. They do not run LittleBit training or establish numerical
