@@ -76,7 +76,7 @@ into the container. The host retains amdgpu/KFD and its non-coherent PCIe kernel
 render nodes, and a read-only host ROCm mount. The plan now supplies the HIP/ROCm environment, resolves symlinked
 mount sources, and makes `apply` reject missing host directories before issuing any `pct` changes. A
 `--rocm` plan is blocked if no AMD GPU or host `/dev/kfd` is detected, or if the AMD GPU is known to be bound to
-a non-`amdgpu` driver or is unbound. DMI-only RK3588 detection also leaves the PCIe aperture unknown, requiring an explicit firmware-mode window for the BAR check. The container check verifies the ROCm tools and invokes `rocminfo` to require a visible GPU agent.
+a non-`amdgpu` driver, is unbound, or has no DRM render node. DMI-only RK3588 detection also leaves the PCIe aperture unknown, requiring an explicit firmware-mode window for the BAR check. The container check verifies the ROCm tools and invokes `rocminfo` to require a visible GPU agent.
 
 The host detector treats unidentified ARM/ACPI PCIe coherency as unknown, not as coherent, and therefore withholds
 VFIO eligibility. The hardware matcher now selects the gfx906 mx profile only for ROCm devices and the ARM fallback
