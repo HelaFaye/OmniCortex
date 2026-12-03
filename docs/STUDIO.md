@@ -16,6 +16,34 @@ apps share one library.
 Studio does not implement inference, tokenization or sampling; llama.cpp does
 that. Studio handles everything around it.
 
+## Browser-level UI CI
+
+The `Browser UI (Playwright)` job in `.github/workflows/tests.yml` launches a real
+headless Chromium browser against an isolated Studio instance. It uses the
+existing fake `llama-server` and temporary model/state directories, so the
+journey does not download model weights or require an accelerator.
+
+The smoke journey exercises model discovery and selection, sends a chat by
+pressing Enter, checks the streamed reply, creates a Docs collection, opens
+Jobs through the Tasks sidebar flyout, selects the LittleBit acceptance form,
+and verifies the mobile navigation at phone width. Uncaught browser JavaScript
+exceptions fail the test. The workflow uploads a screenshot as the
+`omnicortex-browser-ui` artifact, including on failure when a screenshot could
+be captured.
+
+Run it locally after installing Chromium:
+
+```bash
+python -m pip install -r browser_tests/requirements.txt pytest
+python -m playwright install chromium
+OC_UI_SCREENSHOT=ui-artifacts/studio-ui.png python -m pytest -q -ra browser_tests
+```
+
+This is a fast UI regression smoke test, not a replacement for the Python
+unit/API suite or the separate llama.cpp integration and hardware qualification
+tests. It verifies user-visible behavior against the fake inference backend;
+real model loading, GPU operation, and full deployment remain outside its scope.
+
 ## Built around what people do most
 
 People who run OmniCortex most often come to do these things, in roughly
