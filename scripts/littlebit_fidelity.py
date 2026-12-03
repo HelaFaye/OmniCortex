@@ -201,7 +201,9 @@ def check_base_model_identity(
     return {
         "reference_identity": reference_id,
         "littlebit_identity": quant_id,
-        "status": "matched-metadata" if matched else "operator-asserted",
+        # A matching identifier is only a matching label: it does not establish that
+        # a mutable Hub revision or two local snapshots contain identical base weights.
+        "status": "identity-labels-match-not-weight-verified" if matched else "operator-asserted",
     }
 
 
