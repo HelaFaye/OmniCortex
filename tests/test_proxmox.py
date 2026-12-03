@@ -245,6 +245,11 @@ def test_arm_profiles_win_on_arm():
     mi50 = [{"name": "MI50", "vendor": "amd", "backend": "vulkan", "gfx": "gfx906"}]
     assert HW.match(cat, mi50, "aarch64")[0]["profile"]["id"] == "amd-gfx906-arm"
     assert HW.match(cat, mi50, "x86_64")[0]["profile"]["id"] != "amd-gfx906-arm"
+    mi50_hip = [{"name": "MI50", "vendor": "amd", "backend": "rocm", "gfx": "gfx906"}]
+    hip_matches = HW.match(cat, mi50_hip, "aarch64")
+    assert "amd-gfx906-mx" in [x["profile"]["id"] for x in hip_matches]
+    mx_plan = HW.plan(HW.get("amd-gfx906-mx"))
+    assert "--backend-ops" in mx_plan["steps"][0]["cmd"]
     m10 = [{"name": "Tesla M10", "vendor": "nvidia", "backend": "cuda", "compute": 5.0}]
     assert HW.match(cat, m10, "aarch64")[0]["profile"]["id"] == "nvidia-maxwell-arm"
     assert HW.match(cat, m10, "x86_64")[0]["profile"]["id"] == "nvidia-legacy-sm50-70"
