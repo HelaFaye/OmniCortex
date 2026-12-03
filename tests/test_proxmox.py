@@ -139,6 +139,15 @@ def test_rocm_plan_blocks_gpu_bound_to_vfio(tmp_path, monkeypatch):
     assert PX.apply(pl, log=lambda _line: None) == 2
     assert not calls
 
+def test_rocm_plan_blocks_unbound_amd_gpu(tmp_path):
+    root = mi50_board(tmp_path)
+    dev = root / "sys/bus/pci/devices/0000:01:00.0"
+    (dev / "driver").unlink()
+    facts = PX.host_facts(str(root), machine="aarch64")
+    pl = PX.plan(facts, 110, render_gid=993, rocm="/opt/rocm")
+    assert any("unbound" in blocker for blocker in pl["blockers"])
+
+
 
 def test_rocm_plan_requires_an_amd_gpu(tmp_path, monkeypatch):
     facts = PX.host_facts(str(m10_server(tmp_path)), machine="x86_64")
