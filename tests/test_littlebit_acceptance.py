@@ -170,6 +170,9 @@ def test_truth_probe_drop_is_rejudged():
 def test_reference_checkpoint_hash_mismatch_is_rejected():
     data = reports()
     data["testqa"]["reference"]["weight_shards"][0]["sha256"] = digest("7")
+    assert LA._reference_fingerprint(data["testqa"], "testqa") != LA._reference_fingerprint(
+        data["fidelity"], "fidelity"
+    )
     with pytest.raises(LA.AcceptanceError, match="reference checkpoint content hashes differ"):
         build(data)
 
@@ -177,6 +180,9 @@ def test_reference_checkpoint_hash_mismatch_is_rejected():
 def test_littlebit_checkpoint_hash_mismatch_is_rejected():
     data = reports()
     data["truth_probe"]["littlebit"]["files"][-1]["sha256"] = digest("8")
+    assert LA._littlebit_fingerprint(data["truth_probe"], "truth_probe") != LA._littlebit_fingerprint(
+        data["fidelity"], "fidelity"
+    )
     with pytest.raises(LA.AcceptanceError, match="LittleBit checkpoint content hashes differ"):
         build(data)
 
