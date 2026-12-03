@@ -73,58 +73,75 @@ configure VFIO.
 
 ### LittleBit quantization — PR #13
 
-**Status: draft integration; wrapper and preliminary fidelity tooling implemented; real-model qualification outstanding.**
+**Status: draft integration; wrapper, next-token fidelity and paired TestQA
+components implemented; real-model and hardware qualification outstanding.**
 
 LittleBit is a separate Hugging Face/PyTorch QAT and checkpoint path, not a
-GGUF/llama.cpp quantizer. The integration pins SamsungLabs/LittleBit at
-`8d119d30b64c25f8750f82cceeb7bd0044221b78` (CC BY-NC 4.0). It provides
-training, upstream evaluation, safe packed-checkpoint inspection, a
-provenance manifest, Studio jobs and a sequential reference-vs-LittleBit
-next-token evaluator.
+GGUF/llama.cpp quantizer. The draft branch pins SamsungLabs/LittleBit at
+`8d119d30b64c25f8750f82cceeb7bd0044221b78` (CC BY-NC 4.0) and provides
+training, upstream evaluation, safe packed-checkpoint inspection, manifests,
+Studio jobs and preliminary paired measurements.
 
-The fidelity evaluator checks architecture dimensions, tokenizer identity,
-safetensors-only local weights and a base-model identity label. Where metadata
-cannot show matching IDs it requires an explicit operator assertion. A matching
-model ID is still only a label: it does not prove immutable identical base
-weights or Hub revisions. Promotion runs should use local immutable snapshots
-and record their model/config/weight/tokenizer hashes. The evaluator computes
-full-vocabulary forward KL, top-1 agreement and teacher-forced perplexity over
-matching token IDs; it writes a deliberately preliminary schema that is not
-accepted by `scripts/accept_gate.py`. The 32-line starter corpus and default
-1,024-token cap are smoke-scale inputs, not a representative benchmark.
+- **Next-token distribution fidelity:** local safetensors-only reference and
+  LittleBit checkpoints; architecture/tokenizer checks; full-vocabulary
+  forward KL, top-1 agreement and teacher-forced perplexity over identical
+  token IDs. Its output schema is preliminary and is not accepted by
+  `scripts/accept_gate.py`. The fixed 32-line corpus and 1,024-token cap are
+  smoke-scale.
+- **Paired TestQA retention:** `scripts/littlebit_testqa.py` and the Studio
+  `littlebit_testqa` job run local reference and LittleBit checkpoints through
+  the same TestQA graders. The current filter includes reasoning, factual QA,
+  constraints and canary items, excluding code-execution and image tasks.
+  Generation is greedy; canary answers/refusals are separate from scored
+  accuracy. Cache identity includes model/weight, tokenizer, task, upstream,
+  runtime, runner and TestQA grader hashes. The Markdown report now displays
+  canary totals separately.
 
-**Security gate:** the pinned upstream training and model-loading code uses
-Transformers `trust_remote_code=True`. The new fidelity evaluator requires
-explicit `--trust-remote-code`, but the current `scripts/littlebit.py train`
-and `evaluate` wrappers do not yet enforce an equivalent default-deny
-operator opt-in, including when launched from Studio. A dedicated venv is not
-a sandbox. Do not run those paths against unreviewed model/tokenizer code;
-before removing draft status, add and test the same explicit trust gate to the
-train/evaluate CLI and Studio jobs.
+The paired TestQA helper suite has six synthetic tests for task filtering,
+deterministic subject sampling, task fingerprints, canary accounting, greedy
+generation and schema separation. These tests do not execute a real model.
+No trained reference/LittleBit pair has been evaluated and no quality result
+is available. Neither preliminary report includes H-Neuron/CETT transfer,
+truth-probe AUROC transfer or a full acceptance verdict.
 
-The upstream training script hard-codes BF16 for training and parameter save.
-The wrapper refuses an accelerator that does not report BF16 support, so
-MI50/gfx906 training remains blocked pending a separately reviewed,
-numerically validated FP16/FP32 upstream adaptation. No trained-checkpoint
-comparison, TestQA, H-Neuron/CETT, truth-probe transfer, Studio serving,
-GGUF conversion, Proxmox dispatch or real CUDA/ROCm hardware qualification
-has been demonstrated.
+The base-model identity helper records metadata-label matches or an explicit
+operator assertion. A matching `_name_or_path` or `base_model.json` ID is
+not proof of identical weights or an immutable Hub revision. Use local
+immutable snapshots and retain base-model, weight, config, tokenizer and
+dataset hashes before treating comparisons as reproducible.
+
+**Security gate:** upstream LittleBit training and model construction enable
+Transformers `trust_remote_code=True`. The fidelity and TestQA CLIs require
+explicit `--trust-remote-code`, and their Studio jobs expose a consent field.
+However, `scripts/littlebit.py train` and `evaluate` still launch upstream
+commands without an equivalent default-deny opt-in in their CLI or Studio
+forms. A dedicated venv is not a sandbox. Add and test explicit opt-in for
+both train/evaluate paths before removing draft status.
+
+The upstream trainer hard-codes BF16 for student/teacher training and saved
+parameters. The wrapper refuses accelerators that do not report BF16, so
+MI50/gfx906 training remains blocked pending a separately reviewed and
+numerically validated FP16/FP32 adaptation. The LittleBit guide now documents
+paired TestQA but retains one stale sentence that still says to add TestQA
+analysis; correct it before promoting the docs.
 
 | Qualification item | Current status |
 |---|---|
 | Upstream pin, license and attribution | pinned; external, CC BY-NC 4.0 |
 | Training/evaluation/inspection wrapper and Studio jobs | implemented in draft PR #13; no training run claimed |
-| Checkpoint format and provenance | metadata/safetensors-header validation and SHA-256 manifest implemented; Hub model revision and dataset-content provenance still need immutable local snapshots/hashes |
-| Matched next-token fidelity tooling | implemented; synthetic metric tests; no real reference-vs-LittleBit result yet |
-| Base-model identity | metadata ID match or explicit operator assertion; neither substitutes for immutable base-weight identity |
-| Remote code trust | fidelity CLI has explicit opt-in; train/evaluate wrappers still need default-deny opt-in |
+| Checkpoint format and provenance | metadata/safetensors-header validation and SHA-256 manifest implemented; immutable model and dataset snapshots still required for reproducibility |
+| Next-token fidelity | evaluator implemented; synthetic tests; no real model comparison |
+| Paired TestQA retention | CLI, Studio job and six synthetic helper tests implemented; no real pair evaluated |
+| Base-model identity | metadata ID match or operator assertion; neither alone proves identical immutable base weights |
+| Remote code trust | fidelity/TestQA have explicit opt-in; train/evaluate wrappers still need default-deny opt-in |
 | MI50/gfx906 training | blocked by upstream BF16-only trainer |
-| TestQA / H-Neuron / truth transfer / acceptance | not implemented as a complete LittleBit acceptance report |
+| H-Neuron/CETT / truth-probe / full acceptance | not measured or integrated into a complete LittleBit acceptance report |
 | Serving / GGUF / physical GPU | unqualified |
 
 Do not infer numerical quality, model-family coverage or hardware support from
-wrapper tests, checkpoint metadata inspection, a process exit code or a
-synthetic distribution fixture.
+wrapper tests, synthetic metric fixtures, a process exit code or a smoke
+corpus. A real matched-checkpoint experiment and complete acceptance evidence
+are required before promotion.
 
 ## Phase 0: interface review and quick starts (2026-11-23)
 

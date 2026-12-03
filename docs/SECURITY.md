@@ -190,8 +190,9 @@ The draft LittleBit integration in [PR #13](https://github.com/HelaFaye/OmniCort
 uses the pinned SamsungLabs/LittleBit loader, whose upstream training and model
 construction paths call Transformers with `trust_remote_code=True`. This runs
 Python supplied by the model repository inside the training/evaluation process.
-The draft fidelity CLI has a separate explicit `--trust-remote-code` opt-in,
-but the current `scripts/littlebit.py train` and `evaluate` wrappers do not yet
+The draft fidelity and paired TestQA CLIs have separate explicit
+`--trust-remote-code` opt-ins, and their Studio job forms expose those choices.
+However, the current `scripts/littlebit.py train` and `evaluate` wrappers do not
 enforce an equivalent default-deny gate, including their Studio job forms.
 
 Until that is corrected, only run LittleBit train/evaluate with reviewed model
