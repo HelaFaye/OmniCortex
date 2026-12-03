@@ -5,11 +5,12 @@ Where OmniCortex stands, what has and hasn't been checked, and what comes next. 
 
 ## Where things stand
 
-The published baseline is `main` at `240452cb4c54098bfbdcebc21035394c5cd41451`. PR #11 merged into
+The published baseline is `main` at `7067a225172e1e29f6557329feb3572ca4b2bcb9`. PR #11 merged into
 `e42d0cb` on 2026-12-02; PR #14 added restricted SAGE checkpoint loading and
 its malicious-pickle regression; PR #15 refreshed the post-audit status; PR #16
 replaced shell-form evaluator interpolation with argv-based, `shell=False`
-execution. All four are part of `main`, not pending work.
+execution; PR #17 synchronized the post-merge handoff; PR #18 stabilized the
+RAG embedding sidecar test fixture. All are part of `main`, not pending work.
 
 The merged work arrived through:
 - **#3** (merged 2026-11-13): execution-permission, network-service, remote-transfer, tool-rule and tuning-worker hardening;
@@ -23,7 +24,9 @@ The merged work arrived through:
 - **#11** (merged 2026-12-02): consistent interface, MoE cache options, REA evaluation and its provenance-recording workflow;
 - **#14** (merged 2026-12-03): repository audit, restricted SAGE checkpoint loading, malicious-pickle regression and security/status/roadmap documentation;
 - **#15** (merged 2026-12-03): post-audit main-baseline and audit-evidence synchronization;
-- **#16** (merged 2026-12-03): shell-free evaluator argv parsing, path/metacharacter regressions and operator documentation.
+- **#16** (merged 2026-12-03): shell-free evaluator argv parsing, path/metacharacter regressions and operator documentation;
+- **#17** (merged 2026-12-03): post-evaluator status and audit synchronization;
+- **#18** (merged 2026-12-03): RAG sidecar test fixture port-selection, upload-response and cleanup hardening.
 
 Two larger feature branches remain open; do not describe either as a released
 `main` feature until merged:
@@ -63,7 +66,7 @@ The **Checked** column says how far each piece has been verified:
 | Training guards ([RETRAINING.md](RETRAINING.md#guards-stay-close-to-the-base-stop-a-collapsing-run)) | `--kl-anchor` (KL to the base on replay rows, LoRA/QLoRA) and `--guard-every` (stops on collapsing diversity, rising abstention or empty replies, KL drift, NaN loss; exit 5) | CI on a tiny real model (LoRA); not on a real model at scale |
 | Acceptance gate ([ACCEPT_GATE.md](ACCEPT_GATE.md)) | One verdict (accept, review, reject) from the retrain gate, quantization fidelity and the adapter check; default and strict presets (truth probe within 0.02 AUROC) | CI; local on the Qwen2.5-1.5B fidelity report (results in the doc) |
 | Quick-start guides ([QUICKSTART.md](QUICKSTART.md)) | Six task-first paths, linked from Jobs and the help menu; each step opens its job filled in. The Docs tab adds a whole folder (a repository) | CI (every job link is checked against the job's fields) |
-| CI (`.github/workflows/tests.yml`, `binaries.yml`, `android.yml`, `re-describe.yml`) | CPU tests, llama.cpp integration, native binary matrix, Android APK/emulator self-test, and scheduled/dispatch REA evaluation | Main push run [#47112583328](https://github.com/HelaFaye/OmniCortex/actions/runs/47112583328) passed on `c5a8951`: pytest 847 passed, 33 skipped, 7 warnings; llama.cpp integration 17 passed, 2 skipped. Check each independent binary, Android and scheduled workflow at its own current head. Windows x86 remains best-effort |
+| CI (`.github/workflows/tests.yml`, `binaries.yml`, `android.yml`, `re-describe.yml`) | CPU tests, llama.cpp integration, native binary matrix, Android APK/emulator self-test, and scheduled/dispatch REA evaluation | PR #18 exact-head run [#47118921822](https://github.com/HelaFaye/OmniCortex/actions/runs/47118921822) passed: pytest 855 passed, 33 skipped, 7 warnings; llama.cpp integration 17 passed, 2 skipped. Post-merge main run [#47120270205](https://github.com/HelaFaye/OmniCortex/actions/runs/47120270205) also passed: pytest 855 passed, 33 skipped, 7 warnings; llama.cpp integration 17 passed, 2 skipped. Main push #47116914678 had one intermittent RAG sidecar fixture failure; PR #18 hardens the test and the post-merge main run is green. Check each independent binary, Android and scheduled workflow at its own current head. Windows x86 remains best-effort |
 | Kivy client ([MOBILE_CLIENTS.md](MOBILE_CLIENTS.md)) | Python/Kivy app for Studio | `clients/kivy`: pairing by link or QR code with certificate pinning, model choice, streamed chat, the risk strip, the truth probe, the emotion jewel, Fix This Mistake, the review lookup. CI against a fake Studio over TLS; the real app driven on a virtual display against a fake Studio; `/api/emotions` on a tiny real model. CI builds the Android APK. Not yet against a real Studio or on a phone |
 
 Companion repositories:
@@ -199,12 +202,14 @@ alongside it.
 
 ## Repository audit follow-up — 2026-12-03
 
-Current `main` is `240452cb4c54098bfbdcebc21035394c5cd41451`, after PR #16 merged the evaluator argv safety correction.
+Current `main` is `7067a225172e1e29f6557329feb3572ca4b2bcb9`, after PR #18 merged the RAG sidecar test-fixture correction.
 The original audit scope and findings are in [audit/AUDIT_2026-12-02.md](audit/AUDIT_2026-12-02.md).
 
 - **PR #14 / checkpoint safety:** merged. All three SAGE checkpoint reads use the restricted loader; exact-head run [#47045458863](https://github.com/HelaFaye/OmniCortex/actions/runs/47045458863) passed 847 tests, 33 skipped, 7 warnings; llama.cpp integration passed 17, 2 skipped.
 - **PR #15 / documentation:** merged. It synchronizes the public status and audit handoff with PR #14's verified merge and CI evidence.
 - **PR #16 / evaluator execution:** merged. Exact-head run [#47115765986](https://github.com/HelaFaye/OmniCortex/actions/runs/47115765986) passed 855 tests, 33 skipped, 7 warnings; llama.cpp integration passed 17, 2 skipped. The three evaluator call sites parse templates before placeholder expansion and invoke argv with `shell=False`; evaluator executables remain trusted operator configuration, not a sandbox.
+- **PR #17 / documentation:** merged; it synchronized the post-PR16 main baseline and corrected PR #13's pre-provenance CI qualification.
+- **PR #18 / RAG test stability:** merged. Exact-head run [#47118921822](https://github.com/HelaFaye/OmniCortex/actions/runs/47118921822) and post-merge main run [#47120270205](https://github.com/HelaFaye/OmniCortex/actions/runs/47120270205) both passed 855 tests, 33 skipped, 7 warnings and llama.cpp integration 17 passed, 2 skipped. The RAG test now checks that the backend port and adjacent sidecar port are both bindable, asserts each upload's HTTP status, and waits for sidecar cleanup. This corrects the test fixture; no production RAG runtime code changed.
 - **PR #12:** remains open. Exact-head tests, pinned mx CPU slot-snapshot integration and all 10 binary-matrix target jobs passed. Physical Proxmox/MI50 host, VBIOS/BAR/coherency, container ROCm, gfx906 HIP/GPU offload, session isolation/parity and target A/B performance remain unqualified.
 - **PR #13:** remains a draft. The last green run [#47044525601](https://github.com/HelaFaye/OmniCortex/actions/runs/47044525601) passed 902 tests, 33 skipped, 6 warnings and llama.cpp integration 17 passed, 2 skipped on the pre-provenance baseline `bc5d46e`. The later immutable Hub model-revision and prepared-dataset provenance commits need exact-current-head CI; use the live PR checks. Real matched-model fidelity, paired TestQA and Truth Probe transfer results are still absent; the 30-row holdout's disjointness is operator-asserted. Upstream BF16-only training still blocks MI50/gfx906.
 - **Project license:** no root `LICENSE`, `COPYING` or `NOTICE` file is present. A maintainer rights review must determine the intended license scope and third-party notices; this audit does not choose a license.
