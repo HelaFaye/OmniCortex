@@ -107,6 +107,66 @@ def test_inspect_accepts_sharded_index_and_checks_shape_keys(tmp_path):
     assert littlebit.inspect_checkpoint(root)["packed_factor_tensor_count"] == 1
 
 
+def test_inspect_rejects_index_keys_missing_from_shard_header(tmp_path):
+    root = tmp_path / "bad-index"
+    root.mkdir()
+    (root / "littlebit_config.json").write_text(json.dumps({"eff_bit": 0.8}))
+    (root / "config.json").write_text(json.dumps({"model_type": "llama"}))
+    _write_safetensors(root / "model-00001-of-00001.safetensors", [
+        "model.layers.0.mlp.down_proj.U_shape",
+    ])
+    weight_map = {
+        "model.layers.0.mlp.down_proj.U_packed": "model-00001-of-00001.safetensors",
+        "model.layers.0.mlp.down_proj.U_shape": "model-00001-of-00001.safetensors",
+    }
+    (root / "model.safetensors.index.json").write_text(json.dumps({"weight_map": weight_map}))
+    with pytest.raises(littlebit.LittleBitError, match="keys absent"):
+        littlebit.inspect_checkpoint(root)
+
+
+def test_manifest_records_upstream_pin_and_weight_hashes(tmp_path):
+    root = _checkpoint(tmp_path)
+    inspection = littlebit.inspect_checkpoint(root, hash_weights=True)
+    manifest_path = littlebit.write_manifest(root, inspection, training={"seed": 42})
+    manifest = json.loads(manifest_path.read_text())
+    assert manifest["upstream"]["commit"] == littlebit.UPSTREAM_COMMIT
+    assert manifest["training"]["seed"] == 42
+    assert any(item.get("sha256") for item in manifest["files"] if item["path"] == "model.safetensors")
+
+
+def test_train_environment_refuses_accelerators_without_bf16(monkeypatch):
+    monkeypatch.setattr(littlebit, "probe_python", lambda *args: {
+        "modules": {name: True for name in ["torch", "transformers", "datasets", "deepspeed", "accelerate", "safetensors"]},
+        "cuda_available": True,
+        "bf16_supported": False,
+        "torch": "2.x",
+    })
+    with pytest.raises(littlebit.LittleBitError, match="hard-codes BF16"):
+        littlebit.check_environment(sys.executable, "train")
+
+
+def test_eval_command_targets_upstream_eval_script(tmp_path):
+    upstream_path = tmp_path / "upstream"
+    upstream_path.mkdir()
+    args = type("Args", (), {
+        "model_id": "runs/littlebit-checkpoint",
+        "ppl_task": "wikitext2,c4",
+        "zeroshot_task": "boolq,piqa",
+        "seqlen": 2048,
+        "batch_size": 2,
+        "num_fewshot": 0,
+        "limit": 10,
+        "use_accelerator": False,
+        "fp_eval": False,
+    })()
+    command = littlebit.build_eval_command(
+        args, {"path": str(upstream_path), "commit": littlebit.UPSTREAM_COMMIT}, sys.executable
+    )
+    assert command[1] == str(upstream_path / "eval.py")
+    assert command[command.index("--ppl_task") + 1] == "wikitext2,c4"
+    assert command[command.index("--batch_size") + 1] == "2"
+
+
 def test_validate_upstream_requires_exact_revision_and_clean_checkout(tmp_path, monkeypatch):
     root = tmp_path / "littlebit"
     (root / "quantization" / "modules").mkdir(parents=True)
