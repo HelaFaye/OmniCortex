@@ -111,9 +111,9 @@ python scripts/proxmox_lxc.py apply --ctid 101 --role agent --render-gid 993 \
 Replace `101`, `993`, and the source paths with the actual container, group ID and host directories. The ROCm
 source must exist as a directory on the Proxmox host; symlinks are resolved in the generated bind-mount source.
 `apply` rechecks all bind-mount directories before issuing any `pct` changes. When `--rocm` is requested, it
-also refuses to apply unless an AMD GPU is detected, `/dev/kfd` and its DRM render node exist, and the AMD GPU is not known to be bound
-to a driver other than `amdgpu` (including an unbound device). The plan passes `/dev/kfd` only when it exists, plus the AMD render node, and
-mounts ROCm read-only at `/opt/rocm`.
+also refuses to apply unless an AMD GPU is detected, `/dev/kfd` and its actual host `/dev/dri/renderD*` device node exist, and the AMD GPU is not known to be bound
+to a driver other than `amdgpu` (including an unbound device). A sysfs DRM entry alone is not enough: the host device node must exist for Proxmox to pass it.
+The plan passes `/dev/kfd` only when it exists, plus the verified AMD render node, and mounts ROCm read-only at `/opt/rocm`.
 
 The generated environment includes `ROCM_PATH`, `HIP_PATH`, `HIP_PLATFORM`, `PATH`,
 `LD_LIBRARY_PATH`, `CMAKE_PREFIX_PATH`, and `HSA_USERPTR_FOR_PAGED_MEM=0` for known or uncertain PCIe
@@ -121,7 +121,7 @@ coherency. Persist those exact values inside the CT (for example in `/etc/enviro
 session. On an ACPI-booted ARM host where both device-tree and DMI board identity are absent, the detector reports
 PCIe coherency as unknown and conservatively withholds any VFIO recommendation.
 
-Inside the CT, validate the mounted runtime before building:
+Inside the CT, validate the mounted runtime before building. The check fails when ROCm is configured but either `/dev/kfd` or a `/dev/dri/renderD*` node is absent; it then checks the mounted tools and confirms that `rocminfo` exposes a GPU agent:
 
 ```bash
 python scripts/proxmox_lxc.py check

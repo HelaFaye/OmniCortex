@@ -32,6 +32,7 @@ def mi50_board(root: Path, vbios="113-D1631711-100", bar=0, resize=False, kfd=Tr
         w(dev / "resource0_resize", "0000000000007f00")
     w(dev / "drm/card1/device/vbios_version", vbios)
     (dev / "drm/renderD128").mkdir(parents=True)
+    w(root / "dev/dri/renderD128", "")
     (root / "drv/amdgpu").mkdir(parents=True)
     os.symlink(root / "drv/amdgpu", dev / "driver")
     if kfd:
@@ -151,7 +152,9 @@ def test_rocm_plan_blocks_unbound_amd_gpu(tmp_path):
 def test_rocm_plan_blocks_missing_render_node(tmp_path):
     root = mi50_board(tmp_path)
     dev = root / "sys/bus/pci/devices/0000:01:00.0"
-    (dev / "drm/renderD128").rmdir()
+    # Keep the sysfs DRM entry but remove the actual host device node: this must fail closed.
+    (root / "dev/dri/renderD128").unlink()
+    assert (dev / "drm/renderD128").is_dir()
     facts = PX.host_facts(str(root), machine="aarch64")
     assert facts["kfd"]
     assert facts["gpus"][0]["driver"] == "amdgpu"
@@ -245,6 +248,17 @@ def test_proxmox_check_validates_mounted_rocm_and_gpu_agent(tmp_path):
     (empty_bin / "rocminfo").chmod(0o755)
     failed = PX.check(str(no_agent), env=env)
     assert any(row["level"] == "fail" and "no GPU agents" in row["text"] for row in failed)
+
+
+def test_proxmox_check_requires_render_node_when_rocm_is_configured(tmp_path):
+    root = mi50_board(tmp_path)
+    # Simulate the LXC seeing KFD but not the host's DRM render device.
+    (root / "dev/dri/renderD128").unlink()
+    result = PX.check(str(root), env={"ROCM_PATH": "/opt/rocm", "HIP_PATH": "/opt/rocm"})
+    assert any(
+        row["level"] == "fail" and "/dev/dri/renderD*" in row["text"]
+        for row in result
+    ), result
 
 
 def test_m10_server_plan(tmp_path):

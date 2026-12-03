@@ -84,10 +84,13 @@ def gpus(root: str = "/") -> list[dict]:
         g = {"pci": dev.name, "vendor": "amd" if vendor == "0x1002" else "nvidia", "device": devid,
              "driver": Path(os.readlink(dev / "driver")).name if (dev / "driver").is_symlink() else None,
              "render": [], "card": []}
+        dri_nodes = Path(root) / "dev/dri"
         for n in sorted((dev / "drm").glob("*")) if (dev / "drm").is_dir() else []:
-            if n.name.startswith("renderD"):
+            # Sysfs describes the DRM device, but Proxmox can only pass a real host /dev node.
+            # Do not treat a stale/missing udev node as usable GPU access.
+            if n.name.startswith("renderD") and (dri_nodes / n.name).exists():
                 g["render"].append(f"/dev/dri/{n.name}")
-            elif n.name.startswith("card"):
+            elif n.name.startswith("card") and (dri_nodes / n.name).exists():
                 g["card"].append(f"/dev/dri/{n.name}")
         if g["vendor"] == "amd":
             import amd_vbios
@@ -380,6 +383,8 @@ def check(root: str = "/", env: dict | None = None) -> list[dict]:
     if rocm_path:
         if not kfd.exists():
             r("fail", f"ROCm is configured at {rocm_path}, but /dev/kfd is missing: HIP cannot access the host GPU")
+        if not render:
+            r("fail", f"ROCm is configured at {rocm_path}, but no /dev/dri/renderD* node is available in the container")
         rocm = _rooted_path(root, rocm_path)
         if not rocm.is_dir():
             r("fail", f"ROCM_PATH={rocm_path} is not mounted as a directory in the container")
