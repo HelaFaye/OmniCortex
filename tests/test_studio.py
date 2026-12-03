@@ -32,6 +32,23 @@ def free_port():
     return port
 
 
+def free_port_with_adjacent_free():
+    """Choose a free backend port whose embedding sidecar port (+1) is also free."""
+    for _ in range(64):
+        port = free_port()
+        if port >= 65535:
+            continue
+        probe = socket.socket()
+        try:
+            probe.bind(("127.0.0.1", port + 1))
+        except OSError:
+            continue
+        finally:
+            probe.close()
+        return port
+    raise RuntimeError("could not find adjacent free backend/embedding ports")
+
+
 @pytest.fixture()
 def studio_srv(tmp_path):
     models = tmp_path / "models"
@@ -44,7 +61,7 @@ def studio_srv(tmp_path):
         "models_dirs": [str(models)], "server_bin": str(ROOT / "tests" / "fake_llama_server.py"),
         "settings_path": str(tmp_path / "studio.json"), "chats_dir": str(tmp_path / "chats"),
         "token": None, "stats": model_stats.StatsStore(tmp_path / "stats"), "min_graded": 20,
-        "min_subject": 5, "halluc_cost": 1.0, "cett": None, "idle_ttl": 0, "jit": True, "backend_port": free_port(), "tls": False,
+        "min_subject": 5, "halluc_cost": 1.0, "cett": None, "idle_ttl": 0, "jit": True, "backend_port": free_port_with_adjacent_free(), "tls": False,
         "jobs": studio.oc_jobs.JobRunner(tmp_path / "jobs", 1), "jobs_off": None,
         "rag": None, "rag_dir": str(tmp_path / "rag"), "rag_embed": None, "rag_embed_gguf": None,
         "devices": studio.oc_pairing.DeviceRegistry(tmp_path / "devices.json"),
@@ -380,8 +397,10 @@ def test_rag_collections_and_chat_citations(studio_srv):
 def test_rag_dense_with_embedding_sidecar(studio_srv, monkeypatch):
     monkeypatch.setitem(studio.STATE, "rag_embed_gguf", "/models/embed.gguf")   # the fake server ignores -m
     try:
-        _upload(studio_srv, "dense", "a.txt", "alpha bravo charlie")
-        _upload(studio_srv, "dense", "b.txt", "rocket booster landing")
+        code, result = _upload(studio_srv, "dense", "a.txt", "alpha bravo charlie")
+        assert code == 200, result
+        code, result = _upload(studio_srv, "dense", "b.txt", "rocket booster landing")
+        assert code == 200, result
         _, info = call(studio_srv, "/api/rag")
         assert info["embedder"] and info["collections"][0]["dense"]
         _, hits = call(studio_srv, "/api/rag/search", {"collection": "dense", "query": "booster landing", "k": 1})
@@ -389,7 +408,13 @@ def test_rag_dense_with_embedding_sidecar(studio_srv, monkeypatch):
     finally:
         p = studio.EMBED["proc"]
         if p is not None:
-            p.terminate()
+            if p.poll() is None:
+                p.terminate()
+            try:
+                p.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait(timeout=5)
             studio.EMBED["proc"] = None
 
 
