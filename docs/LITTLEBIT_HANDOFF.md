@@ -1,9 +1,8 @@
 # LittleBit integration handoff
 
 Updated 2026-12-03. Current implementation branch: `feat/littlebit-integration`.
-Current PR head: `89281f3091c195a1cbdc24247422816475d128cd` (provenance implementation and documentation).
-Pull request: https://github.com/HelaFaye/OmniCortex/pull/13
-Last fully green pre-provenance baseline: `bc5d46ec5591aee23fc8bbb51521b64d5eb54c18`, CI run [47044525601](https://github.com/HelaFaye/OmniCortex/actions/runs/47044525601). No workflow run has been returned for the current head.
+Current PR tip and required checks: see the live [PR #13](https://github.com/HelaFaye/OmniCortex/pull/13). This handoff intentionally does not hard-code its own branch SHA, which would become stale whenever this file changes.
+Last fully green pre-provenance baseline: `bc5d46ec5591aee23fc8bbb51521b64d5eb54c18`, CI run [47044525601](https://github.com/HelaFaye/OmniCortex/actions/runs/47044525601). That run predates the immutable model-revision and prepared-dataset provenance commits; use the live PR checks to determine whether the current tip is validated.
 
 ## Current state
 
