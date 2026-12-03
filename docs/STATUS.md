@@ -34,7 +34,7 @@ The merged work arrived through:
 - **#13** (merged 2026-12-03): pinned LittleBit QAT integration, model/dataset provenance, preliminary comparison tools, Studio jobs, and browser UI CI. This merges the implementation scaffolding only; model-pair and hardware qualification remain open.
 
 One larger feature branch remains open: PR #12. Its current head is
-`7a6e453ad84dd36e7a511c47da1f24162596256b`, which is 159 commits ahead and 140
+`7a6e453ad84dd36e7a511c47da1f24162596256b`, which is 159 commits ahead and 141
 behind `main` (merge base `8e73409264e62d55ba07276e09e89e44a1501ad1`); it must be
 synchronized and revalidated before merge review. PR #13 is merged; its exact-head
 CI passed, but real LittleBit model-pair and hardware qualification remain open.
@@ -42,7 +42,7 @@ CI passed, but real LittleBit model-pair and hardware qualification remain open.
 
 | PR | Branch | State checked 2026-12-03 | Boundary |
 |---|---|---|---|
-| [#12 — persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12) | `feat/session-aware-serving-bench` | Open; head `7a6e453ad84dd36e7a511c47da1f24162596256b`; 159 commits ahead / 140 behind `main` (merge base `8e734092`); old-base tests, pinned mx CPU slot-snapshot integration and all 10 binary matrix jobs passed | Adds session/snapshot measurement and Proxmox LXC readiness logic. Existing checks are green for the old base only; the branch must incorporate current `main`, resolve overlap and rerun exact-head CI before merge review. Physical MI50/HIP, GPU offload, semantic workload and target performance qualification remain outstanding. |
+| [#12 — persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12) | `feat/session-aware-serving-bench` | Open; head `7a6e453ad84dd36e7a511c47da1f24162596256b`; 159 commits ahead / 141 behind `main` (merge base `8e734092`); old-base tests, pinned mx CPU slot-snapshot integration and all 10 binary matrix jobs passed | Adds session/snapshot measurement and Proxmox LXC readiness logic. Existing checks are green for the old base only; the branch must incorporate current `main`, resolve overlap and rerun exact-head CI before merge review. Physical MI50/HIP, GPU offload, semantic workload and target performance qualification remain outstanding. |
 | [#13 — LittleBit quantization workflow](https://github.com/HelaFaye/OmniCortex/pull/13) | `feat/littlebit-integration` | Merged 2026-12-03; merge commit [`3f8e587`](https://github.com/HelaFaye/OmniCortex/commit/3f8e587f9800082478b67791807fb24aed174f05); exact PR-head run [#47218195430](https://github.com/HelaFaye/OmniCortex/actions/runs/47218195430) passed | Adds pinned LittleBit QAT, immutable model and prepared-tokenized-dataset provenance, next-token fidelity, paired TestQA, frozen HF Truth Probe transfer and a fail-closed three-lane candidate assessment. The assessment remains review-only pending HF H-Neuron/CETT plus stronger base/probe provenance. No real model-pair run; the 30-row truth set remains operator-asserted disjoint. BF16-only upstream training excludes MI50/gfx906. |
 
 Each area has its own document.

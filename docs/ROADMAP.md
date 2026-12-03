@@ -46,7 +46,7 @@ hardware validation remain outstanding. The latest branch and CI state is tracke
 **Branch synchronization gate (2026-12-03):** PR #13 merged at `3f8e587` after
 incorporating the then-current `main` and passing exact-head CI. PR #12 remains
 unsynchronized: its current head is `7a6e453ad84dd36e7a511c47da1f24162596256b`,
-159 commits ahead / 140 behind current `main` (merge base `8e73409264e62d55ba07276e09e89e44a1501ad1`).
+159 commits ahead / 141 behind current `main` (merge base `8e73409264e62d55ba07276e09e89e44a1501ad1`).
 Synchronize PR #12, resolve overlap, and require a fresh exact-head workflow before
 merge review.
 
@@ -55,7 +55,7 @@ merge review.
 **Status: implementation under review; branch synchronization and hardware
 qualification outstanding.**
 
-The branch is 159 commits ahead and 140 behind current `main` (merge base
+The branch is 159 commits ahead and 141 behind current `main` (merge base
 `8e734092`). Its earlier tests, mx CPU slot snapshot integration and binary
 matrix are green on the old base only. Synchronize/resolve the branch and rerun
 exact-head CI before merge review.
