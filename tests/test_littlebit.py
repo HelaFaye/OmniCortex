@@ -13,13 +13,16 @@ import littlebit  # noqa: E402
 
 
 def _write_safetensors(path: Path, keys: list[str]) -> None:
-    header = {
-        key: {"dtype": "I32" if key.endswith(("_packed", "_shape")) else "F32",
-              "shape": [1], "data_offsets": [0, 4]}
-        for key in keys
-    }
+    header = {}
+    for index, key in enumerate(keys):
+        header[key] = {
+            "dtype": "I32" if key.endswith(("_packed", "_shape")) else "F32",
+            "shape": [1],
+            "data_offsets": [index * 4, (index + 1) * 4],
+        }
     encoded = json.dumps(header, separators=(",", ":")).encode("utf-8")
-    path.write_bytes(struct.pack("<Q", len(encoded)) + encoded + b"\x00" * 4)
+    encoded += b" " * ((8 - len(encoded) % 8) % 8)
+    path.write_bytes(struct.pack("<Q", len(encoded)) + encoded + b"\x00" * (4 * len(keys)))
 
 
 def _checkpoint(tmp_path: Path, *, shape_key: bool = True) -> Path:
@@ -136,7 +139,7 @@ def test_manifest_records_upstream_pin_and_weight_hashes(tmp_path):
 
 def test_train_environment_refuses_accelerators_without_bf16(monkeypatch):
     monkeypatch.setattr(littlebit, "probe_python", lambda *args: {
-        "modules": {name: True for name in ["torch", "transformers", "datasets", "deepspeed", "accelerate", "safetensors"]},
+        "modules": {name: True for name in ["torch", "transformers", "datasets", "deepspeed", "accelerate", "safetensors", "sentencepiece", "tensorboardX"]},
         "cuda_available": True,
         "bf16_supported": False,
         "torch": "2.x",
@@ -218,6 +221,7 @@ def test_train_command_uses_deepspeed_launcher_and_explicit_littlebit2_flag(tmp_
         "f_name": "qwen-lb2",
         "ds_config_path": None,
         "num_gpus": 1,
+        "seed": 123,
         "model_id": "Qwen/Qwen2.5-0.5B",
         "dataset": "c4_wiki",
         "num_train_epochs": 1.0,
