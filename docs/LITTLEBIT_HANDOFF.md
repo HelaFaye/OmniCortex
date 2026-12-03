@@ -51,7 +51,7 @@ The report uses a deliberately separate schema; it is not input to scripts/accep
       --out runs/littlebit-testqa --trust-remote-code
 
 This uses the existing OmniCortex TestQA graders and caches each model's outputs separately. It only includes
-reasoning, factual QA, constraints and canary tasks. Code-execution and image tasks are excluded, and no
+reasoning, factual QA, constraints and canary tasks. All code task kinds and image tasks are excluded, and no
 generated code is executed. Review the same task IDs, per-subject rows, confident mistakes, new abstentions
 and ungraded canary refusals together.
 
