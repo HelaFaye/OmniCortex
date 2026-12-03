@@ -313,6 +313,7 @@ SPECS: dict[str, dict] = {
                    F("dataset", choices=["c4", "wikitext2", "c4_wiki"], default="c4_wiki"),
                    F("data_root", default="."), F("save_dir", req=True), F("f_name", default="littlebit-model"),
                    F("num_gpus", kind="int", default=1), F("ds_config_path"),
+                   F("seed", kind="int", default=42),
                    F("num_train_epochs", kind="float", default=3.0),
                    F("per_device_train_batch_size", kind="int", default=1),
                    F("gradient_accumulation_steps", kind="int", default=1),
