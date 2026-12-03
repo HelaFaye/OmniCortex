@@ -1,7 +1,9 @@
 # LittleBit integration handoff
 
-Updated 2026-12-03. Current implementation branch: `feat/littlebit-integration`. PR #13 remains draft.
+Updated 2026-12-03. Current implementation branch: `feat/littlebit-integration`.
+Current PR head: `89281f3091c195a1cbdc24247422816475d128cd` (provenance implementation and documentation).
 Pull request: https://github.com/HelaFaye/OmniCortex/pull/13
+Last fully green pre-provenance baseline: `bc5d46ec5591aee23fc8bbb51521b64d5eb54c18`, CI run [47044525601](https://github.com/HelaFaye/OmniCortex/actions/runs/47044525601). No workflow run has been returned for the current head.
 
 ## Current state
 
