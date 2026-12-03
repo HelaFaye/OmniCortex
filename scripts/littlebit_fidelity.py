@@ -393,7 +393,18 @@ def markdown_report(report: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def require_remote_code_opt_in(enabled: bool) -> None:
+    # The pinned LittleBit loader hard-codes trust_remote_code=True internally.
+    # Make that upstream behavior an explicit operator decision, not a hidden default.
+    if not enabled:
+        raise FidelityError(
+            "the pinned upstream LittleBit loader hard-codes Transformers trust_remote_code=True; "
+            "review the local model/tokenizer code and pass --trust-remote-code explicitly"
+        )
+
+
 def run(args: argparse.Namespace) -> dict[str, Any]:
+    require_remote_code_opt_in(args.trust_remote_code)
     upstream = littlebit.validate_upstream(args.upstream)
     reference_root = Path(args.reference).expanduser().resolve()
     quant_root = Path(args.littlebit).expanduser().resolve()
