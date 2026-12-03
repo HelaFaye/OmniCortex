@@ -310,6 +310,7 @@ SPECS: dict[str, dict] = {
         "title": "Train a LittleBit model", "group": "Retrain", "argv": [S / "littlebit.py", "train"],
         "help": "Launch upstream LittleBit training only after explicit model-code trust opt-in; verify packed checkpoint output and provenance (docs/LITTLEBIT.md).",
         "fields": [F("upstream", req=True), F("python"), F("model_id", req=True, help="Hugging Face model ID or local Transformers checkpoint"),
+                   F("model_revision", help="Hub branch, tag or commit; resolved to an immutable SHA before training (omit for local directories)"),
                    F("dataset", choices=["c4", "wikitext2", "c4_wiki"], default="c4_wiki"),
                    F("data_root", default=".", help="base directory for the tokenizer-hash dataset cache; upstream downloads/prepares on a cache miss"),
                    F("save_dir", req=True), F("f_name", default="littlebit-model"),
