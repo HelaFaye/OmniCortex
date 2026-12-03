@@ -5,7 +5,7 @@
 **Working branch:** `feat/session-aware-serving-bench`  
 **Pull request:** [#12 — Add persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12)  
 **Latest fully green PR #12 evidence before gfx906/Proxmox integration:** `c310dbcb5194d4208024ae04e85b53da75ee555b`
-**Current branch head:** `0063538191d358ece69b02fb9443eecd5ad1ee09` (exact-head tests/binaries runs 47028871952 / 47028871962 queued; not yet validated).  
+**Proxmox implementation/test head before this handoff-only refresh:** `0063538191d358ece69b02fb9443eecd5ad1ee09` (exact-head tests/binaries runs 47028871952 / 47028871962 were queued; the final handoff refresh adds only documentation).  
 **Strict GPU-switch regression commit:** `7ce21646eaa702af486046d2cc7fe536e975f316`  
 **Source/binary provenance guard:** `e79d8380e8aaa41a8702ec7d3dc14515f46c1634`  
 **Root AGENTS.md policy commit:** `f81a76330c87f345e10e710243fdaf8d5d947ce8`  
@@ -398,8 +398,8 @@ PR #12's branch is `feat/session-aware-serving-bench` and remains open, non-draf
 
 The CPU qualification is complete. The physical MI50/HIP save/restart/restore, actual GPU layer offload, semantic session-isolation and output-parity qualification remains mandatory. PR #12 must remain open until the separate MI50 gate and target-workload hardware performance review are completed.
 
-The latest PR head after the Proxmox LXC preparation is `0063538191d358ece69b02fb9443eecd5ad1ee09`. Exact-head
-[tests run 47028871952](https://github.com/HelaFaye/OmniCortex/actions/runs/47028871952) and
-[binaries run 47028871962](https://github.com/HelaFaye/OmniCortex/actions/runs/47028871962) are queued, with no jobs
-assigned at handoff time. Earlier runs on superseded heads were cancelled by newer commits; they are not failures
-of the latest head. Recheck both current-head runs before treating this handoff's software changes as CI-validated.
+The Proxmox implementation/test changes are on head `0063538191d358ece69b02fb9443eecd5ad1ee09`. This handoff
+was subsequently refreshed in a documentation-only commit. Earlier exact-head runs
+[47028871952](https://github.com/HelaFaye/OmniCortex/actions/runs/47028871952) and
+[47028871962](https://github.com/HelaFaye/OmniCortex/actions/runs/47028871962) were queued, not completed.
+The final branch tip's checks must be read from GitHub before treating the software changes as CI-validated.
