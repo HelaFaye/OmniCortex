@@ -33,7 +33,7 @@ On the Proxmox host:
 
 ```bash
 python scripts/proxmox_lxc.py host                       # GPUs, device nodes, coherency, fast cores
-python scripts/amd_vbios.py                              # MI50/MI60: what the VBIOS allows
+python scripts/amd_vbios.py --window-mib 1024  # Device Tree mode; use 768 for edk2 ACPI mode                              # MI50/MI60: what the VBIOS allows
 python scripts/proxmox_lxc.py plan --ctid 101 --role agent --models /srv/models --rocm /opt/rocm
 python scripts/proxmox_lxc.py apply --ctid 101 --role agent --models /srv/models --rocm /opt/rocm --yes
 ```
@@ -165,6 +165,10 @@ GPU execution, thermal behavior, or performance.
 
 That comparison was tested on x86, with AMD's original PCB. Some cards use a simplified PCB, with 240 TMUs and 60 ROPs
 instead of 256 and 64 (`amdgpu_top -d` shows which). The VBIOSes were not tested on it.
+
+Pass the actual firmware-mode PCIe window to `amd_vbios.py`: the RK3588 Device Tree mode uses the documented
+1 GiB window; edk2 ACPI mode has a 768 MiB 64-bit window. DMI can identify the Orange Pi board but does not prove
+which aperture is active, so DMI-only host detection leaves `pcie_window` unset rather than assuming 1 GiB.
 
 RK3588's PCIe 3.0 x4 controller has a 1 GiB 64-bit window (768 MiB in edk2-rk3588's ACPI mode, with at most 512 MiB
 for one BAR). The MI50's BAR0 has to be shrunk to 256 MiB before amdgpu binds, which needs resizable BAR. The GPU
