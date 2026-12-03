@@ -21,7 +21,8 @@
     "repo": "https://github.com/mxxm-t/mx-llama.cpp",
     "cmake": "-DAMDGPU_TARGETS=gfx906 -DGGML_HIP_GRAPHS=ON -DGGML_HIP_RCCL=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF",
     "toolkit": "ROCm 6.x with gfx906 kernels",
-    "ref": "557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08"
+    "ref": "557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08",
+    "backend_ops": true
    },
    "engine": {
     "load_mode": "dio",

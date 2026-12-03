@@ -84,6 +84,7 @@ exit 90
             "--dir",
             str(checkout),
             "--portable",
+            "--backend-ops",
             "--cmake",
             "-DAMDGPU_TARGETS=gfx906 -DGGML_HIP_GRAPHS=ON -DGGML_HIP_RCCL=OFF",
             "-j",
@@ -105,7 +106,9 @@ exit 90
         assert f"HIPCXX={expected}" in record
         assert f"HIP_PATH={rocm}" in record
         assert f"ROCM_PATH={rocm}" in record
-    configure = records[0]
+    configure, build_record = records
+    assert "-DLLAMA_BUILD_TESTS=ON" in configure
+    assert "--target" in build_record and "test-backend-ops" in build_record
     assert "-DGGML_HIP=ON" in configure
     assert "-DAMDGPU_TARGETS=gfx906" in configure
     assert "-DGGML_HIP_GRAPHS=ON" in configure

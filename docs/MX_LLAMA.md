@@ -18,12 +18,13 @@ python scripts/hw_profiles.py plan --id amd-gfx906-mx     # shows the command
 python scripts/hw_profiles.py apply --id amd-gfx906-mx
 ```
 
-which runs:
+For an isolated qualification checkout, use the equivalent command below. The built-in profile defaults to
+`~/mx-llama.cpp`; the explicit `--dir` here preserves any existing checkout:
 
 ```bash
 scripts/build_llama_tools.sh --backend hip --repo https://github.com/mxxm-t/mx-llama.cpp \
     --ref 557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08 --dir "$HOME/mx-llama.cpp-qualified" \
-    --portable --cmake "-DAMDGPU_TARGETS=gfx906 -DGGML_HIP_GRAPHS=ON -DGGML_HIP_RCCL=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF" -j 2
+    --portable --backend-ops --cmake "-DAMDGPU_TARGETS=gfx906 -DGGML_HIP_GRAPHS=ON -DGGML_HIP_RCCL=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF" -j 2
 ```
 
 - **Separate checkout:** the example uses `$HOME/mx-llama.cpp-qualified`, so it does not overwrite an existing
@@ -71,6 +72,17 @@ is missing, stop before building and resolve the ROCm prerequisite. Use
 [mi50-arm's hardware test plan](https://github.com/HelaFaye/mi50-arm/blob/claude/wonderful-mendel-d4h4r7/docs/HARDWARE-TESTS.md)
 to diagnose a missing device, BAR, KFD or kernel issue before attributing it to mx-llama.cpp.
 
+Before compiling the larger mx checkout, verify that HIP actually executes on the MI50:
+
+```bash
+hipcc --offload-arch=gfx906 "$HOME/mi50-arm/tests/hip-smoke.hip" -o /tmp/mi50-hip-smoke
+/tmp/mi50-hip-smoke
+```
+
+**Pass:** the device line identifies the MI50 as `gfx906`, followed by
+`PASS: 1048576 values round-tripped through the GPU`. Compile-only success is not sufficient. Stop and
+diagnose the kernel/coherency path if the executable faults, hangs, or reports a mismatch.
+
 Then, from the OmniCortex checkout, with the ROCm environment still sourced:
 
 ```bash
@@ -80,6 +92,7 @@ bash scripts/build_llama_tools.sh --backend hip \
   --ref 557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08 \
   --dir "$HOME/mx-llama.cpp-qualified" \
   --portable \
+  --backend-ops \
   --cmake "-DAMDGPU_TARGETS=gfx906 -DGGML_HIP_GRAPHS=ON -DGGML_HIP_RCCL=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF" -j 2
 ```
 
@@ -92,7 +105,15 @@ file "$HOME/mx-llama.cpp-qualified/build/bin/llama-server"
 ```
 
 The first command must print the pinned SHA; on the Orange Pi, `file` must identify an AArch64 ELF. Device
-enumeration must include the MI50 before a GPU-qualified run. Build success alone is not GPU validation.
+enumeration must include the MI50 before a GPU-qualified run. The build includes `test-backend-ops` through
+`--backend-ops`, so run the same GPU-vs-CPU checks used by `mi50-arm`:
+
+```bash
+LLAMA_BIN="$HOME/mx-llama.cpp-qualified/build/bin" "$HOME/mi50-arm/scripts/gpu-parity.sh" -b ROCm0
+```
+
+**Pass:** the selected ROCm backend matches CPU for every operation in the parity harness. Do not start model
+inference or accept benchmark results after any failed or missing GPU parity check.
 
 
 Point Studio at the build in `env.local.sh`:

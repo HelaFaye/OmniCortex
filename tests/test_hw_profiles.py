@@ -123,6 +123,7 @@ def test_fork_profiles_build_in_their_own_checkout(tmp_path, monkeypatch):
     assert cmd[cmd.index("--dir") + 1] == str(tmp_path / "mx-llama.cpp")
     assert cmd[cmd.index("--backend") + 1] == "hip" and "-DAMDGPU_TARGETS=gfx906" in cmd[cmd.index("--cmake") + 1]
     assert cmd[cmd.index("--ref") + 1] == "557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08"
+    assert "--backend-ops" in cmd
     cmake_flags = cmd[cmd.index("--cmake") + 1]
     assert "-DLLAMA_BUILD_UI=OFF" in cmake_flags and "-DLLAMA_USE_PREBUILT_UI=OFF" in cmake_flags
     assert "fork" in pl["steps"][0]["title"] and "trust" in pl["notes"][-1]

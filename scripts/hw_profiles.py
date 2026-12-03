@@ -67,6 +67,8 @@ def validate(p: dict) -> dict:
         ll = spec.get("llama") or {}
         if ll and ll.get("backend") not in BACKENDS:
             raise ProfileError(f"{name}: llama.backend must be one of {', '.join(BACKENDS)}")
+        if "backend_ops" in ll and not isinstance(ll["backend_ops"], bool):
+            raise ProfileError(f"{name}: llama.backend_ops must be true or false")
         if ll.get("cmake") and not re.fullmatch(r"(-D[A-Za-z0-9_]+=[\w.;:/+-]*\s*)*", ll["cmake"]):
             raise ProfileError(f"{name}: llama.cmake may only hold -DNAME=value flags")
         if ll.get("repo") and not REPO_RE.fullmatch(str(ll["repo"])):
@@ -202,6 +204,8 @@ def plan(p: dict, purpose: str | None = None, python: str | None = None, llama_d
     repo, fork = "", False
     if ll:
         cmd = ["bash", str(HERE / "build_llama_tools.sh"), "--backend", ll["backend"]]
+        if ll.get("backend_ops"):
+            cmd += ["--backend-ops"]
         repo = str(ll.get("repo") or "").removesuffix(".git")
         fork = bool(repo) and repo.lower() != UPSTREAM.lower()
         if fork:
