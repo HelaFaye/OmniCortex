@@ -1,13 +1,15 @@
 # Progress and plan
 
-Where OmniCortex stands, what has and hasn't been checked, and what comes next. Updated 2026-12-02. The longer plan, phase by phase, is
+Where OmniCortex stands, what has and hasn't been checked, and what comes next. Updated 2026-12-03. The longer plan, phase by phase, is
 [ROADMAP.md](ROADMAP.md).
 
 ## Where things stand
 
-The published baseline is `main` at `e42d0cb437d626a213116e7eae1f5199eb78d275`. PR #11 merged into this
-commit on 2026-12-02; its interface cleanup, MoE engine options and REA
-evaluation workflow are now part of `main`, not pending work.
+The published baseline is `main` at `3fb6ee9a98d4674ab1b411e70ae2a34540b8d1bc`. PR #11 merged into
+`e42d0cb` on 2026-12-02; PR #14 merged into the current baseline on
+2026-12-03, adding restricted SAGE checkpoint loading, a malicious-pickle
+regression and refreshed security/audit/project documentation. Both are part
+of `main`, not pending work.
 
 The merged work arrived through:
 - **#3** (merged 2026-11-13): execution-permission, network-service, remote-transfer, tool-rule and tuning-worker hardening;
@@ -18,12 +20,13 @@ The merged work arrived through:
 - **#8** (merged 2026-11-23): quick starts, Docs repository folders and repository adaptation;
 - **#9** (merged 2026-11-24): acceptance gate and training guards;
 - **#10** (merged 2026-11-25): hardware compatibility matrix;
-- **#11** (merged 2026-12-02): consistent interface, MoE cache options, REA evaluation and its provenance-recording workflow.
+- **#11** (merged 2026-12-02): consistent interface, MoE cache options, REA evaluation and its provenance-recording workflow;
+- **#14** (merged 2026-12-03): repository audit, restricted SAGE checkpoint loading, malicious-pickle regression and security/status/roadmap documentation.
 
 Two substantial changes remain on open pull requests and must not be described as
 released `main` features:
 
-| PR | Branch | State at this audit | Boundary |
+| PR | Branch | State checked 2026-12-03 | Boundary |
 |---|---|---|---|
 | [#12 — persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12) | `feat/session-aware-serving-bench` | Open; head `fa34b696726755df26dec29009a82c62786c1fe1`; test run #47033198294 passed; binary matrix #47033198089 passed all 10 target jobs | Adds session/snapshot measurement and Proxmox LXC readiness logic. Exact-head pytest, generic llama.cpp integration, pinned mx CPU slot-snapshot integration and all 10 binary matrix jobs passed. Physical MI50/HIP, GPU offload, semantic workload and target performance qualification remain outstanding. |
 | [#13 — LittleBit quantization workflow](https://github.com/HelaFaye/OmniCortex/pull/13) | `feat/littlebit-integration` | Open draft; current head `bc5d46ec5591aee23fc8bbb51521b64d5eb54c18`; exact-head run #47044525601 passed: 902 passed, 33 skipped; llama.cpp integration 17 passed, 2 skipped | Adds pinned LittleBit QAT, safe inspection, next-token fidelity, paired TestQA and frozen HF Truth Probe transfer CLI/Studio jobs. The stale Truth Probe status assertion on earlier head `d190040` was corrected in `920a308`. The code-bearing head adds default-deny `--trust-remote-code` opt-ins to generic train/evaluate CLIs and Studio forms, covered by the passing exact-head suite. Latest commit only corrects qualification wording. No real model-pair run; the 30-row truth set still relies on operator-asserted disjointness. BF16-only training excludes MI50/gfx906. |
