@@ -5,7 +5,7 @@
 **Working branch:** `feat/session-aware-serving-bench`  
 **Pull request:** [#12 — Add persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12)  
 **Latest fully green PR #12 evidence before gfx906/Proxmox integration:** `c310dbcb5194d4208024ae04e85b53da75ee555b`
-**Proxmox implementation/test head before this handoff-only refresh:** `0063538191d358ece69b02fb9443eecd5ad1ee09` (exact-head tests/binaries runs 47028871952 / 47028871962 were queued; the final handoff refresh adds only documentation).  
+**Initial fail-closed Proxmox implementation/test head:** `0063538191d358ece69b02fb9443eecd5ad1ee09`; subsequent DMI-only PCIe-aperture refinement is recorded below.  
 **Strict GPU-switch regression commit:** `7ce21646eaa702af486046d2cc7fe536e975f316`  
 **Source/binary provenance guard:** `e79d8380e8aaa41a8702ec7d3dc14515f46c1634`  
 **Root AGENTS.md policy commit:** `f81a76330c87f345e10e710243fdaf8d5d947ce8`  
