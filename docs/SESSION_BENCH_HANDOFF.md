@@ -409,3 +409,32 @@ was subsequently refreshed in a documentation-only commit. Earlier exact-head ru
 [47028871952](https://github.com/HelaFaye/OmniCortex/actions/runs/47028871952) and
 [47028871962](https://github.com/HelaFaye/OmniCortex/actions/runs/47028871962) were queued, not completed.
 The final branch tip's checks must be read from GitHub before treating the software changes as CI-validated.
+
+
+## Proxmox preflight review follow-up (2026-12-02)
+
+The current branch remains `feat/session-aware-serving-bench` in [PR #12](https://github.com/HelaFaye/OmniCortex/pull/12).
+Follow-up code commit: `9dda28399f198e7f91c79552cb4ef9432daedea8` (parent `12b1d66f250e0eef6ddce19e565e1ac3c74b6df8`).
+
+A focused review found a gap in the previously described DRM-node guard: `scripts/proxmox_lxc.py:gpus()` used
+sysfs `<PCI device>/drm/renderD*` entries to populate the paths passed into LXC, but did not check that the
+corresponding host `/dev/dri/renderD*` node existed. The follow-up now includes render/card nodes only when the
+host `/dev/dri` node exists. The `--rocm` plan therefore blocks a sysfs-present/device-node-absent MI50, and
+the in-container `check` explicitly fails when ROCm is configured but either `/dev/kfd` or a render node is absent.
+
+Regression coverage:
+- `tests/test_proxmox.py::test_rocm_plan_blocks_missing_render_node` keeps the sysfs entry while removing the actual
+  host device node and verifies the generated ROCm plan is blocked.
+- `tests/test_proxmox.py::test_proxmox_check_requires_render_node_when_rocm_is_configured` verifies the LXC check
+  fails when KFD is present but its render node is missing.
+- The normal MI50 fixture now models both sysfs and `/dev/dri/renderD128`.
+
+The Proxmox guide now states that sysfs alone is insufficient. Hardware state is unchanged: there has still been no
+physical Proxmox, Orange Pi, ROCm, patched amdgpu/KFD or MI50 execution in this session. Do not merge PR #12 or
+promote multi-slot serving on the strength of these simulated tests.
+
+At parent head `12b1d66`, tests run [47031000616](https://github.com/HelaFaye/OmniCortex/actions/runs/47031000616)
+and binary matrix run [47031000575](https://github.com/HelaFaye/OmniCortex/actions/runs/47031000575) were still
+running; the browser-extension, Windows ARM64 and macOS ARM64 jobs had passed, while Windows x64 was cancelled.
+The DRM-node fix is at `9dda28399f198e7f91c79552cb4ef9432daedea8`; inspect fresh workflows for this exact head
+before treating the new regression coverage as CI-passed.
