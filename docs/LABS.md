@@ -86,14 +86,20 @@ The GUI visualizes the H-Neuron activation/selection footprint by layer and the 
 
 ### Evaluation contract
 
-The optional evaluator command receives these environment variables and formatting fields:
+The optional evaluator is an **executable plus an argument template**, not a shell script. Its command line is
+parsed using POSIX-style quoting, then placeholders are expanded after parsing:
 
 - `OC_MODEL` / `{model}` — candidate GGUF path
 - `OC_SCALE` / `{scale}` — scale used
 - `OC_BASELINE` / `{baseline}` — baseline score if supplied
 - `OC_PROFILE` / `{profile}` — H-Neuron profile path
 
-It must print JSON containing either `score` in `[0,1]` or `correct` + `total`.
+Each placeholder becomes one literal argument, whether quoted or unquoted in the template. Paths with spaces and
+shell metacharacters therefore remain intact. No shell is started: pipes, redirection, globbing, variable
+expansion and command substitution are not interpreted. Put complex logic in a separate executable wrapper
+script. The evaluator configuration itself is trusted operator-supplied code.
+
+The evaluator must print JSON containing either `score` in `[0,1]` or `correct` + `total`.
 
 Examples:
 
