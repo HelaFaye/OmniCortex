@@ -376,7 +376,7 @@ SPECS: dict[str, dict] = {
     "littlebit_testqa": {
         "title": "Measure LittleBit TestQA retention", "group": "Benchmarks",
         "argv": [S / "littlebit_testqa.py"],
-        "help": "Compare local reference and LittleBit checkpoints through the existing TestQA graders. Reports lost answers, confident mistakes and abstentions; excludes code-exec and image tasks. Preliminary component, not the full acceptance gate.",
+        "help": "Compare local reference and LittleBit checkpoints through the existing TestQA graders. Reports lost answers, confident mistakes and abstentions; excludes all code and image tasks. Preliminary component, not the full acceptance gate.",
         "fields": [F("upstream", req=True), F("reference", req=True), F("littlebit", req=True),
                    F("tasks", flag="--tasks", req=True, multi=True, help="TestQA bank files or folders"),
                    F("subject", repeat=True, help="limit to a subject; repeat the flag"),
