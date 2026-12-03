@@ -142,13 +142,13 @@ def test_proxmox_check_validates_mounted_rocm_and_gpu_agent(tmp_path):
     w(root / "dev/dri/renderD128", "")
     bindir = root / "opt/rocm/bin"
     bindir.mkdir(parents=True)
-    for name, content in {
-        "hipcc": "#!/bin/sh\\necho HIP compiler\\n",
-        "hipconfig": "#!/bin/sh\\necho HIP config\\n",
-        "rocminfo": "#!/bin/sh\\nprintf '%s\\n' '*******' 'Agent 1' '  Name: gfx906' '  Device Type: GPU'\\n",
+    for name, lines in {
+        "hipcc": ["#!/bin/sh", "echo HIP compiler"],
+        "hipconfig": ["#!/bin/sh", "echo HIP config"],
+        "rocminfo": ["#!/bin/sh", "printf '%s\\n' '*******' 'Agent 1' '  Name: gfx906' '  Device Type: GPU'"],
     }.items():
         path = bindir / name
-        path.write_text(content)
+        path.write_text("\n".join(lines) + "\n")
         path.chmod(0o755)
     env = {
         "ROCM_PATH": "/opt/rocm",
@@ -170,9 +170,9 @@ def test_proxmox_check_validates_mounted_rocm_and_gpu_agent(tmp_path):
     empty_bin.mkdir(parents=True)
     for name in ("hipcc", "hipconfig"):
         exe = empty_bin / name
-        exe.write_text("#!/bin/sh\\nexit 0\\n")
+        exe.write_text("\n".join(["#!/bin/sh", "exit 0", ""]) )
         exe.chmod(0o755)
-    (empty_bin / "rocminfo").write_text("#!/bin/sh\\necho no-agents\\n")
+    (empty_bin / "rocminfo").write_text("\n".join(["#!/bin/sh", "echo no-agents", ""]))
     (empty_bin / "rocminfo").chmod(0o755)
     failed = PX.check(str(no_agent), env=env)
     assert any(row["level"] == "fail" and "no GPU agents" in row["text"] for row in failed)
