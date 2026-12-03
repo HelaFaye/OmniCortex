@@ -114,7 +114,8 @@ def test_rocm_plan_does_not_pass_absent_kfd_or_apply(tmp_path, monkeypatch):
     devices = [entry[4] for entry in pl["pct"] if entry[3].startswith("-dev")]
     assert "/dev/kfd,gid=993" not in devices
     assert any("/dev/kfd missing" in warning for warning in pl["warnings"])
-    assert any("HSA_USERPTR_FOR_PAGED_MEM" in warning or "coherency" in warning for warning in pl["warnings"])
+    assert pl["env"]["HSA_USERPTR_FOR_PAGED_MEM"] == "0"
+    assert any("cache-coherent" in warning for warning in pl["warnings"])
     assert pl["blockers"] and "host /dev/kfd is missing" in pl["blockers"][0]
     assert "BLOCKED: apply is refused" in PX.render(pl)
 
