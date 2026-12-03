@@ -172,6 +172,8 @@ def plan(facts: dict, ctid: int, role: str = "agent", render_gid: int | None = N
     blockers = []
     amd = [g for g in facts["gpus"] if g["vendor"] == "amd"]
     nv = [g for g in facts["gpus"] if g["vendor"] == "nvidia"]
+    if rocm and not amd:
+        blockers.append("ROCm requested, but no AMD GPU was detected on the Proxmox host.")
     n = 0
 
     def dev(path, gid=None):
