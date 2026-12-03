@@ -1,4 +1,5 @@
 """Fail-closed aggregation for the three preliminary LittleBit evaluation reports."""
+import copy
 import json
 import sys
 from pathlib import Path
@@ -58,8 +59,8 @@ def reports():
     fidelity = {
         "schema": LA.INPUT_SCHEMAS["fidelity"],
         "upstream": upstream(),
-        "reference": {**ref, "tokenizer_sha256": tokenizer},
-        "littlebit": {**lb, "tokenizer_sha256": tokenizer},
+        "reference": copy.deepcopy({**ref, "tokenizer_sha256": tokenizer}),
+        "littlebit": copy.deepcopy({**lb, "tokenizer_sha256": tokenizer}),
         "data": {"text_file_sha256": digest("1"), "token_ids_sha256": digest("2")},
         "metrics": {
             "prediction_tokens": 100,
@@ -76,14 +77,14 @@ def reports():
     testqa = {
         "schema": LA.INPUT_SCHEMAS["testqa"],
         "upstream": upstream(),
-        "reference": {**ref, "architecture": architecture, "base_model_identity": base_identity,
+        "reference": copy.deepcopy({**ref, "architecture": architecture, "base_model_identity": base_identity,
                       "summary": {"graded": 40, "correct": 40, "wrong": 0, "abstained": 0,
                                   "errors": 0, "timeout": 0, "canary_answered": 0,
-                                  "canary_refused": 0, "canary_errors": 0}},
-        "littlebit": {**lb, "quantization": quantization,
+                                  "canary_refused": 0, "canary_errors": 0}}),
+        "littlebit": copy.deepcopy({**lb, "quantization": quantization,
                       "summary": {"graded": 40, "correct": 40, "wrong": 0, "abstained": 0,
                                   "errors": 0, "timeout": 0, "canary_answered": 0,
-                                  "canary_refused": 0, "canary_errors": 0}},
+                                  "canary_refused": 0, "canary_errors": 0}}),
         "tasks": {"sha256": digest("3"), "count": 40, "tokenizer_sha256": tokenizer},
         "knowledge": {"n": 40, "lost_rate": 0.0, "lost_ci": [0.0, 0.087],
                       "confident_mistakes": 0, "now_abstains": 0, "gained": 0},
@@ -92,8 +93,8 @@ def reports():
     truth = {
         "schema": LA.INPUT_SCHEMAS["truth_probe"],
         "upstream": upstream(),
-        "reference": {**ref, "architecture": architecture},
-        "littlebit": {**lb, "quantization": quantization},
+        "reference": copy.deepcopy({**ref, "architecture": architecture}),
+        "littlebit": copy.deepcopy({**lb, "quantization": quantization}),
         "base_model_identity": base_identity,
         "probe_reference_identity": {
             "status": "probe-model-label-matches-reference-not-weight-verified",
