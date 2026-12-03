@@ -198,6 +198,49 @@ remote-code trust requirements described above still apply.
 
 The current engineering handoff and qualification sequence are tracked in [LITTLEBIT_HANDOFF.md](LITTLEBIT_HANDOFF.md).
 
+## Truth Probe transfer
+
+The third preliminary quality check is implemented in scripts/littlebit_truth_transfer.py and is exposed
+in Studio as Measure LittleBit Truth Probe transfer. It uses OmniCortex's existing HF Truth Probe feature
+extractor and Probe format. The probe is trained on the reference checkpoint and then kept frozen while the
+same held-out labelled answers are featurized by the reference and LittleBit checkpoints.
+
+The starter split is deliberately separate:
+
+- Probe training rows: build from qa/truth (or a larger training bank).
+- Transfer holdout: qa/littlebit-truth-heldout.jsonl. Do not include this file in probe training.
+
+Example training and transfer:
+
+    python scripts/truth_probe.py data --bank qa/truth --out runs/littlebit-truth-train.jsonl
+    python scripts/truth_probe.py train \
+      --hf ~/models/qwen2.5-0.5b-instruct \
+      --data runs/littlebit-truth-train.jsonl \
+      --out runs/qwen2.5-0.5b.truth.npz \
+      --device auto --dtype float32
+
+    python scripts/littlebit_truth_transfer.py \
+      --upstream ~/src/LittleBit \
+      --reference ~/models/qwen2.5-0.5b-instruct \
+      --littlebit runs/littlebit/qwen2.5-0.5b-littlebit2 \
+      --probe runs/qwen2.5-0.5b.truth.npz \
+      --truth-data qa/littlebit-truth-heldout.jsonl \
+      --assume-holdout-disjoint \
+      --out runs/littlebit-truth-transfer \
+      --device auto --trust-remote-code
+
+The probe file stores no training-row fingerprint. The runner therefore refuses unless the operator explicitly
+asserts that the supplied evaluation rows are disjoint from probe training. It also checks that the probe
+uses the HF backend, its stages match exactly in both models, and its model label identifies the reference;
+otherwise the operator must explicitly assert the probe/reference provenance. Model-ID equality is a label
+match, not proof of identical base weights. The report records all assertions, source file hashes, canonical
+row hash, probe hash, model/config/weight hashes, tokenizer hash, and per-stage held-out AUROC.
+
+This is a transfer measurement for the probe's learned representation, not a proof that the model knows a
+fact or a full H-Neuron/CETT comparison. Its report schema is preliminary and is not accepted by
+scripts/accept_gate.py. Use a larger held-out set for promotion decisions; the bundled 30-question file is
+only a reproducible starter.
+
 ## Boundaries and next qualification
 
 LittleBit checkpoints are Hugging Face/PyTorch artifacts. They are not GGUF quants and do not currently
