@@ -649,30 +649,30 @@ def _parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    if getattr(args, "num_gpus", 1) < 1:
-        raise LittleBitError("--num-gpus must be at least 1")
-    if getattr(args, "batch_size", 1) < 1:
-        raise LittleBitError("--batch-size must be at least 1")
-    if args.command == "train":
-        finite_positive = {
-            "--eff-bit": args.eff_bit,
-            "--kv-factor": args.kv_factor,
-            "--lr": args.lr,
-            "--l2l-loss-scale": args.l2l_loss_scale,
-            "--num-train-epochs": args.num_train_epochs,
-        }
-        for flag, value in finite_positive.items():
-            if not math.isfinite(value) or value <= 0:
-                raise LittleBitError(f"{flag} must be a finite positive number")
-        if args.per_device_train_batch_size < 1 or args.gradient_accumulation_steps < 1:
-            raise LittleBitError("training batch size and gradient accumulation steps must be positive")
-        if args.split_dim < 1 or args.min_split_dim < 1 or args.itq_n_iter < 1:
-            raise LittleBitError("split dimensions and ITQ iterations must be positive")
-        if not 0 <= args.warmup_ratio <= 1:
-            raise LittleBitError("--warmup-ratio must be between 0 and 1")
-    if args.command == "evaluate" and args.seqlen is not None and args.seqlen < 1:
-        raise LittleBitError("--seqlen must be positive")
     try:
+        if getattr(args, "num_gpus", 1) < 1:
+            raise LittleBitError("--num-gpus must be at least 1")
+        if getattr(args, "batch_size", 1) < 1:
+            raise LittleBitError("--batch-size must be at least 1")
+        if args.command == "train":
+            finite_positive = {
+                "--eff-bit": args.eff_bit,
+                "--kv-factor": args.kv_factor,
+                "--lr": args.lr,
+                "--l2l-loss-scale": args.l2l_loss_scale,
+                "--num-train-epochs": args.num_train_epochs,
+            }
+            for flag, value in finite_positive.items():
+                if not math.isfinite(value) or value <= 0:
+                    raise LittleBitError(f"{flag} must be a finite positive number")
+            if args.per_device_train_batch_size < 1 or args.gradient_accumulation_steps < 1:
+                raise LittleBitError("training batch size and gradient accumulation steps must be positive")
+            if args.split_dim < 1 or args.min_split_dim < 1 or args.itq_n_iter < 1:
+                raise LittleBitError("split dimensions and ITQ iterations must be positive")
+            if not 0 <= args.warmup_ratio <= 1:
+                raise LittleBitError("--warmup-ratio must be between 0 and 1")
+        if args.command == "evaluate" and args.seqlen is not None and args.seqlen < 1:
+            raise LittleBitError("--seqlen must be positive")
         return int(args.func(args))
     except LittleBitError as exc:
         print(f"littlebit: error: {exc}", file=sys.stderr)
