@@ -18,8 +18,9 @@ It does not vendor the upstream code or reinterpret LittleBit checkpoints as GGU
   never unpickles .pt files or loads model weights. It checks that packed factors have matching shape
   metadata and can optionally hash the large model shards.
 - **Provenance:** completed training writes **omnicortex-littlebit-manifest.json** beside the model.
-  The manifest records the exact upstream commit, quantization configuration, training inputs, and
-  checkpoint file sizes and SHA-256 hashes. It does not certify quality.
+  The manifest records the exact upstream commit, quantization configuration, immutable Hub model
+  revision (or local model tree hash), the full input-model content hash, the exact prepared tokenized
+  dataset-cache content hash, and checkpoint file sizes and SHA-256 hashes. It does not certify quality.
 
 ## Pinned upstream and license
 
@@ -68,10 +69,23 @@ the resulting process. Review the model and tokenizer code and dependencies firs
 snapshots after review, and do not expose secrets or broad host credentials to a training/evaluation job.
 A dedicated virtual environment limits dependency collisions but is not a sandbox.
 
-The wrapper currently records the model identifier or local path, but it does not resolve a Hugging Face
-model ID to an immutable Hub commit or fingerprint the dataset files after upstream downloads/preparation.
-For repeatable experiments, supply an immutable local model snapshot and retain an immutable, separately
-hashed dataset snapshot. This is a known provenance gap, not something the manifest claims to solve.
+The training wrapper now resolves a Hub model ID and requested branch/tag/commit (default:
+`main`) through Hugging Face Hub metadata, downloads the resolved 40-character commit snapshot,
+and passes that local snapshot path to upstream training. It hashes every file in that snapshot and
+re-hashes it after training; a changed input tree prevents manifest creation. Local model directories
+are fingerprinted the same way. Use `--model-revision` to select a branch, tag or commit explicitly.
+
+The wrapper also asks the pinned upstream tokenizer routine for the exact seven-character dataset-cache
+key used by `prepare_dataset`. After training it fingerprints every file in that prepared, tokenized
+cache (including the Arrow shards and metadata). If a pre-existing cache changes during training, the
+manifest is refused. The manifest records both content trees and their SHA-256 digests. The upstream
+dataset downloader still resolves its source datasets according to the pinned upstream code; the
+manifest's content hash identifies the exact tokenized training data actually consumed, rather than
+claiming an immutable upstream C4/Wikitext revision.
+
+These additions make the training inputs auditable and content-addressed. They do not prove that an
+arbitrary model repository's Python code is safe or that two different base snapshots have equivalent
+weights.
 
 Studio launches these jobs on the host/container running Studio. The current integration does not dispatch
 LittleBit training to a remote worker or Proxmox GPU container automatically.
