@@ -339,6 +339,9 @@ def run(args):
         "verdict": {"label": label, "reasons": reasons},
         "cache": {
             "directory": str(cache_dir),
+            "reference_cache_identity": ref_cache["cache_identity"],
+            "littlebit_cache_identity": lb_cache["cache_identity"],
+            "grader_sha256": LF.sha256_file(HERE / "testqa.py"),
             "reference_elapsed_seconds": ref_cache.get("elapsed_seconds"),
             "littlebit_elapsed_seconds": lb_cache.get("elapsed_seconds"),
         },
@@ -378,6 +381,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--preset", choices=list(QF.PRESETS), default="default")
     parser.add_argument("--max-lost", type=float)
     args = parser.parse_args(argv)
+    if args.max_tasks and args.per_subject:
+        parser.error("use either --max-tasks or --per-subject, not both")
     if args.max_tasks < 0 or args.per_subject < 0 or args.max_input_tokens < 2 or args.max_new_tokens < 1:
         parser.error("task limits must be nonnegative; max input tokens >= 2 and max new tokens >= 1")
     try:
