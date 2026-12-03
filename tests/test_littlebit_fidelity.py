@@ -65,6 +65,30 @@ def test_check_architecture_requires_the_same_model_family_and_dimensions():
         LF.check_architecture(ref, {**good, "model_type": "qwen2"})
 
 
+def test_base_model_identity_matches_metadata_when_available(tmp_path):
+    root = tmp_path / "littlebit"
+    root.mkdir()
+    reference = {"_name_or_path": "org/base-model"}
+    quant = {"_name_or_path": "other-name"}
+    (root / "base_model.json").write_text('{"model_id":"org/base-model"}')
+    result = LF.check_base_model_identity(reference, root, quant, assume_same=False)
+    assert result["status"] == "matched-metadata"
+    assert result["reference_identity"] == result["littlebit_identity"] == "org/base-model"
+
+
+def test_base_model_identity_requires_explicit_assertion_when_unknown_or_mismatched(tmp_path):
+    root = tmp_path / "littlebit"
+    root.mkdir()
+    with pytest.raises(LF.FidelityError, match="same base weights"):
+        LF.check_base_model_identity({"model_type": "llama"}, root, {}, assume_same=False)
+    result = LF.check_base_model_identity(
+        {"_name_or_path": "org/base-a"}, root, {"_name_or_path": "org/base-b"}, assume_same=True
+    )
+    assert result["status"] == "operator-asserted"
+    assert result["reference_identity"] == "org/base-a"
+    assert result["littlebit_identity"] == "org/base-b"
+
+
 def test_load_text_sequences_uses_a_stable_token_limit(tmp_path):
     class FakeTokenizer:
         def encode(self, text, **kwargs):
