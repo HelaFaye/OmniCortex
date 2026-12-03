@@ -22,7 +22,9 @@ LittleBit is a Hugging Face/PyTorch checkpoint format, not GGUF. Its upstream so
 3. Review any model/tokenizer Python code. The pinned upstream LittleBit loader hard-codes
    Transformers trust_remote_code=True; explicitly pass --trust-remote-code only after review.
 4. Run the fixed starter corpus, then repeat with a larger task-representative corpus. Record the exact
-   model/config/weight/tokenizer hashes and text/token-ID hashes.
+   model/config/weight/tokenizer hashes and text/token-ID hashes. A matching model-ID label is not proof of identical base weights or an immutable Hub revision.
+   If labels differ or are absent, independently verify the base weights and explicitly pass
+   --assume-same-base-model; the report records this as an operator assertion.
 
 Example:
 
