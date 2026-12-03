@@ -59,7 +59,8 @@ Implementation changes:
   `HIP_PLATFORM`, `PATH`, `LD_LIBRARY_PATH`, `CMAKE_PREFIX_PATH`, and sets
   `HSA_USERPTR_FOR_PAGED_MEM=0` unless PCIe coherency is positively established.
 - The LXC check verifies the ROCm mount and HIP tool executables, warns about environment paths, runs `rocminfo`,
-  and fails when it cannot find any GPU agent.
+  and fails when it cannot find any GPU agent. When `--rocm` is requested, plan/apply also block a missing AMD
+  GPU, missing host `/dev/kfd`, or an AMD device known to be bound to a non-`amdgpu` driver.
 - Host coherency detection is tri-state. Known RK3588 identity is non-coherent; x86 is treated as coherent; an
   unidentified ARM/ACPI host remains unknown and cannot be marked VFIO-capable. This avoids treating an absent
   device-tree compatible string as proof of coherency.
@@ -70,9 +71,12 @@ Implementation changes:
   `tests/test_proxmox.py` is part of the existing pytest suite; no separate workflow was added.
 
 Relevant commits on this PR branch:
-- Proxmox plan/runtime implementation: `e3ea5c013196dc6da5553a2a1ee56400d9be5105`.
-- Proxmox regression fixtures: `60704ffea1d1977e0cd0a75a2458006967c88287` and shell-fixture correction
-  `fe4a977bc78f8d55b5f2c2dfaeff2b5b802eb3dd`.
+- Proxmox plan/runtime implementation: `e3ea5c013196dc6da5553a2a1ee56400d9be5105`; fail-closed ROCm
+  apply blockers: `59e9d5c5bde6d562393939a8f4719f0a253f42fe`, with no-AMD blocker
+  `965cd0dc098012ff5f57b242f7d7a19068e35d5f`.
+- Proxmox regression fixtures: `60704ffea1d1977e0cd0a75a2458006967c88287`, shell-fixture correction
+  `fe4a977bc78f8d55b5f2c2dfaeff2b5b802eb3dd`, and fail-closed apply coverage
+  `87d311534c9cd31b1d56426cb144208423d83d0e` / `948a34c48f3da8076f484ce6ddc0376068012cf2`.
 - ARM ROCm/Vulkan profile matching regression: `a786d8ecae4be90ed41f106f9281ffa8e901d595`; profile selectors
   `7c721dcb9cfd713ec50088d21787f0d41350d3a6` and `d727f7c276790d8a8e0c782e251033c268e1e39e`.
 - Proxmox usage guide: `f1e002e5770870f167cd4fffbbe7404ad29d2280`; AGENTS rule:
