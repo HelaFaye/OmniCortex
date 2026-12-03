@@ -8,6 +8,12 @@
 - It derives the exact prepared dataset-cache key with the pinned upstream tokenizer routine, hashes the complete tokenized training cache, and rechecks model and pre-existing dataset trees after training before writing the checkpoint manifest.
 - Studio's LittleBit training job exposes `--model-revision`. These hashes identify the model and tokenized data actually consumed; they do not claim that the upstream C4/Wikitext source dataset revision itself was pinned.
 
+### Added (LittleBit candidate-quality assessment)
+
+- scripts/littlebit_acceptance.py and the Studio *Assess LittleBit quality evidence* job combine the matched next-token, paired TestQA and frozen Truth Probe reports.
+- The aggregator rejects mismatched schemas, upstream revisions, checkpoint/tokenizer hashes and incompatible model metadata, then re-evaluates the existing default/strict metric limits.
+- A passing numeric result remains **review**, not accept, until the HF LittleBit H-Neuron/CETT lane and stronger weight/probe provenance are established.
+
 
 ### Added (can a local model describe a program from its build?)
 
