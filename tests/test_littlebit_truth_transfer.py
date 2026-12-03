@@ -72,7 +72,7 @@ def test_scores_rejects_feature_stage_count_mismatch():
 
 def test_probe_reference_label_match_is_not_weight_verification():
     result = LT._origin_status(FakeProbe(), {"_name_or_path": "org/reference"}, False)
-    assert result["status"] == "probe-model-label-matches-not-weight-verified"
+    assert result["status"] == "probe-model-label-matches-reference-not-weight-verified"
 
 
 def test_probe_reference_requires_operator_assertion_when_labels_differ():
