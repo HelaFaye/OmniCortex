@@ -41,9 +41,22 @@ The setup the spec is written for:
 These are in-flight work, not capabilities already released on `main`. The
 latest branch and CI state is tracked in [STATUS.md](STATUS.md).
 
+**Branch synchronization gate (2026-12-03):** PR #12 and PR #13 both still
+descend from `e42d0cb`. Compared with `main` at `be6fc8a33412822a37fd50bd4c24fda74953e4ae`,
+PR #12 is 155 commits ahead / 56 behind; PR #13 is 115 ahead / 56 behind.
+Their historical green checks do not validate integration with the current
+mainline. Synchronize each branch, resolve overlap, and require a fresh
+exact-head workflow before merging either one.
+
 ### Persistent sessions and Proxmox / MI50 serving — PR #12
 
-**Status: implementation under review; hardware qualification outstanding.**
+**Status: implementation under review; branch synchronization and hardware
+qualification outstanding.**
+
+The branch is 155 commits ahead and 56 behind current `main` (merge base
+`e42d0cb`). Its earlier tests, mx CPU slot snapshot integration and binary
+matrix are green on the old base only. Synchronize/resolve the branch and rerun
+exact-head CI before merge review.
 
 The work adds a repeatable `solo`, `switch` and `concurrent` session harness,
 exact per-slot snapshot/restore checks, and a Proxmox LXC plan/check/apply
@@ -74,8 +87,13 @@ configure VFIO.
 ### LittleBit quantization — PR #13
 
 **Status: draft integration; wrapper, next-token fidelity, paired TestQA and
-frozen HF Truth Probe transfer components implemented; real-model and hardware
-qualification outstanding.**
+frozen HF Truth Probe transfer components implemented; branch synchronization,
+real-model and hardware qualification outstanding.**
+
+The branch is 115 commits ahead and 56 behind current `main` (merge base
+`e42d0cb`). Its last green workflow is on the pre-provenance head
+`bc5d46e`; the current `af2cdd3` tip has no exact-head CI result. Synchronize
+and rerun exact-head CI before review or merge.
 
 LittleBit is a separate Hugging Face/PyTorch QAT and checkpoint path, not a
 GGUF/llama.cpp quantizer. The draft branch pins SamsungLabs/LittleBit at
@@ -138,12 +156,12 @@ numerically validated FP16/FP32 adaptation.
 |---|---|
 | Upstream pin, license and attribution | pinned; external, CC BY-NC 4.0 |
 | Training/evaluation/inspection wrapper and Studio jobs | implemented in draft PR #13; no training run claimed |
-| Checkpoint format and provenance | metadata/safetensors-header validation and SHA-256 manifest implemented; immutable model and dataset snapshots still required |
+| Checkpoint format and provenance | metadata/safetensors-header validation and SHA-256 manifest implemented; Hub input-model revision resolves to an immutable commit and its local snapshot tree is hashed before/after training; the prepared tokenized-dataset cache is fingerprinted before/after, but the upstream raw dataset revision itself is not independently pinned |
 | Next-token fidelity | evaluator implemented; synthetic tests; no real model comparison |
 | Paired TestQA retention | CLI, Studio job and synthetic helper tests implemented; no real pair evaluated |
 | Frozen Truth Probe transfer | CLI, Studio job, seven synthetic helper tests and 30-row starter holdout; no real transfer result |
 | Probe/reference and holdout provenance | model identity labels and operator assertions; no immutable weight match or probe training-row fingerprint |
-| Remote code trust | five CLI operations and corresponding five Studio job forms have default-deny opt-ins; exact-head CI passed on code head `5008c7d` and current docs head `bc5d46e` |
+| Remote code trust | five CLI operations and corresponding five Studio job forms have default-deny opt-ins; CI passed on pre-provenance heads `5008c7d` and `bc5d46e`; current branch tip still needs synchronization and exact-head CI |
 | MI50/gfx906 training | blocked by upstream BF16-only trainer |
 | H-Neuron/CETT / full acceptance | not measured or integrated into a complete LittleBit acceptance report |
 | Serving / GGUF / physical GPU | unqualified |
