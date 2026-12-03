@@ -35,7 +35,7 @@ def truth_source_fingerprint(path: Path) -> dict[str, Any]:
     if path.is_file():
         files = [path]
     elif path.is_dir():
-        files = sorted(path.rglob("*.jsonl"))
+        files = sorted(path.glob("*.jsonl"))
     else:
         raise TruthTransferError(f"truth data path is neither a file nor a directory: {path}")
     if not files:
@@ -224,7 +224,8 @@ def markdown_report(report):
         "",
         f"- Upstream: {report['upstream']['commit']}",
         f"- Probe file SHA-256: {report['probe']['sha256']}",
-        f"- Truth-data SHA-256: {report['truth_data']['sha256']}",
+        f"- Truth-data source SHA-256: {report['truth_data']['source_sha256']}",
+        f"- Canonical truth rows SHA-256: {report['truth_data']['rows_sha256']}",
         f"- Tokenizer SHA-256: {report['tokenizer_sha256']}",
         f"- Device / dtype: {report['runtime']['device']} / {report['runtime']['dtype']}",
         "",
