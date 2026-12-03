@@ -72,7 +72,7 @@ def test_base_model_identity_matches_metadata_when_available(tmp_path):
     quant = {"_name_or_path": "other-name"}
     (root / "base_model.json").write_text('{"model_id":"org/base-model"}')
     result = LF.check_base_model_identity(reference, root, quant, assume_same=False)
-    assert result["status"] == "matched-metadata"
+    assert result["status"] == "identity-labels-match-not-weight-verified"
     assert result["reference_identity"] == result["littlebit_identity"] == "org/base-model"
 
 
