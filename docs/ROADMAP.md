@@ -73,19 +73,58 @@ configure VFIO.
 
 ### LittleBit quantization — PR #13
 
-**Status: draft integration; training and artifact qualification outstanding.**
+**Status: draft integration; wrapper and preliminary fidelity tooling implemented; real-model qualification outstanding.**
 
-LittleBit is a separate Hugging Face/PyTorch QAT path, not a GGUF/llama.cpp
-quantizer. The current upstream training path requires BF16 and the integration
-must fail closed when the accelerator does not report BF16 support; this
-blocks MI50/gfx906 training until a separately reviewed FP16/FP32 path exists.
-The initial integration does not provide Studio serving, GGUF conversion,
-quantization-fidelity reports or GPU correctness claims. Reproducible follow-up
-must pin immutable model revisions and identify dataset contents by hashes.
-The upstream dependency uses CC BY-NC 4.0; retain attribution and observe the
-non-commercial restriction. Its dedicated environment and
-`trust_remote_code=True` requirement mean model repository code must be
-reviewed; this is not a sandbox.
+LittleBit is a separate Hugging Face/PyTorch QAT and checkpoint path, not a
+GGUF/llama.cpp quantizer. The integration pins SamsungLabs/LittleBit at
+`8d119d30b64c25f8750f82cceeb7bd0044221b78` (CC BY-NC 4.0). It provides
+training, upstream evaluation, safe packed-checkpoint inspection, a
+provenance manifest, Studio jobs and a sequential reference-vs-LittleBit
+next-token evaluator.
+
+The fidelity evaluator checks architecture dimensions, tokenizer identity,
+safetensors-only local weights and a base-model identity label. Where metadata
+cannot show matching IDs it requires an explicit operator assertion. A matching
+model ID is still only a label: it does not prove immutable identical base
+weights or Hub revisions. Promotion runs should use local immutable snapshots
+and record their model/config/weight/tokenizer hashes. The evaluator computes
+full-vocabulary forward KL, top-1 agreement and teacher-forced perplexity over
+matching token IDs; it writes a deliberately preliminary schema that is not
+accepted by `scripts/accept_gate.py`. The 32-line starter corpus and default
+1,024-token cap are smoke-scale inputs, not a representative benchmark.
+
+**Security gate:** the pinned upstream training and model-loading code uses
+Transformers `trust_remote_code=True`. The new fidelity evaluator requires
+explicit `--trust-remote-code`, but the current `scripts/littlebit.py train`
+and `evaluate` wrappers do not yet enforce an equivalent default-deny
+operator opt-in, including when launched from Studio. A dedicated venv is not
+a sandbox. Do not run those paths against unreviewed model/tokenizer code;
+before removing draft status, add and test the same explicit trust gate to the
+train/evaluate CLI and Studio jobs.
+
+The upstream training script hard-codes BF16 for training and parameter save.
+The wrapper refuses an accelerator that does not report BF16 support, so
+MI50/gfx906 training remains blocked pending a separately reviewed,
+numerically validated FP16/FP32 upstream adaptation. No trained-checkpoint
+comparison, TestQA, H-Neuron/CETT, truth-probe transfer, Studio serving,
+GGUF conversion, Proxmox dispatch or real CUDA/ROCm hardware qualification
+has been demonstrated.
+
+| Qualification item | Current status |
+|---|---|
+| Upstream pin, license and attribution | pinned; external, CC BY-NC 4.0 |
+| Training/evaluation/inspection wrapper and Studio jobs | implemented in draft PR #13; no training run claimed |
+| Checkpoint format and provenance | metadata/safetensors-header validation and SHA-256 manifest implemented; Hub model revision and dataset-content provenance still need immutable local snapshots/hashes |
+| Matched next-token fidelity tooling | implemented; synthetic metric tests; no real reference-vs-LittleBit result yet |
+| Base-model identity | metadata ID match or explicit operator assertion; neither substitutes for immutable base-weight identity |
+| Remote code trust | fidelity CLI has explicit opt-in; train/evaluate wrappers still need default-deny opt-in |
+| MI50/gfx906 training | blocked by upstream BF16-only trainer |
+| TestQA / H-Neuron / truth transfer / acceptance | not implemented as a complete LittleBit acceptance report |
+| Serving / GGUF / physical GPU | unqualified |
+
+Do not infer numerical quality, model-family coverage or hardware support from
+wrapper tests, checkpoint metadata inspection, a process exit code or a
+synthetic distribution fixture.
 
 ## Phase 0: interface review and quick starts (2026-11-23)
 

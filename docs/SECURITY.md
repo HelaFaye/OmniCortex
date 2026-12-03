@@ -183,3 +183,21 @@ and independently trusts. It permits unrestricted pickle loading and can execute
 file. Do not set it in Studio, remote workers, automated jobs, CI, or shared service environments;
 do not use it to make a downloaded or third-party checkpoint load.
 Prefer tensor-only checkpoints or formats such as safetensors for exchange.
+
+## Pending LittleBit integration trust boundary
+
+The draft LittleBit integration in [PR #13](https://github.com/HelaFaye/OmniCortex/pull/13)
+uses the pinned SamsungLabs/LittleBit loader, whose upstream training and model
+construction paths call Transformers with `trust_remote_code=True`. This runs
+Python supplied by the model repository inside the training/evaluation process.
+The draft fidelity CLI has a separate explicit `--trust-remote-code` opt-in,
+but the current `scripts/littlebit.py train` and `evaluate` wrappers do not yet
+enforce an equivalent default-deny gate, including their Studio job forms.
+
+Until that is corrected, only run LittleBit train/evaluate with reviewed model
+and tokenizer code and a local immutable snapshot. A dedicated Python
+environment prevents package collisions; it is not a sandbox and does not
+contain arbitrary code execution. Do not expose secrets, credentials or broad
+host filesystem access to these jobs. Before promoting PR #13, add an explicit
+operator trust flag to both CLI wrappers and Studio jobs, default it to false,
+refuse execution without it, and add regression tests for both paths.
