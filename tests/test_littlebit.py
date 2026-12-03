@@ -250,6 +250,28 @@ def test_train_command_uses_deepspeed_launcher_and_explicit_littlebit2_flag(tmp_
     assert output == (tmp_path / "runs" / "qwen-lb2").resolve()
 
 
+def test_train_command_rejects_output_name_with_path_components(tmp_path):
+    upstream_path = tmp_path / "upstream"
+    upstream_path.mkdir()
+    args = type("Args", (), {
+        "save_dir": str(tmp_path / "runs"),
+        "data_root": str(tmp_path / "data"),
+        "f_name": "../escaped",
+        "ds_config_path": None,
+    })()
+    with pytest.raises(littlebit.LittleBitError, match="single directory name"):
+        littlebit.build_train_command(
+            args, {"path": str(upstream_path), "commit": littlebit.UPSTREAM_COMMIT}, sys.executable
+        )
+
+
+def test_model_identifier_resolves_existing_local_directory(tmp_path):
+    model = tmp_path / "local-model"
+    model.mkdir()
+    assert littlebit._resolve_model_identifier(str(model)) == str(model.resolve())
+    assert littlebit._resolve_model_identifier("org/model-name") == "org/model-name"
+
+
 def test_cli_help_does_not_import_optional_ml_stack():
     result = littlebit._run([sys.executable, str(ROOT / "scripts" / "littlebit.py"), "train", "--help"])
     assert result.returncode == 0
