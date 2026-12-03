@@ -449,7 +449,9 @@ def command_preflight(args: argparse.Namespace) -> int:
 
 
 def command_inspect(args: argparse.Namespace) -> int:
-    report = inspect_checkpoint(args.checkpoint, hash_weights=args.hash_weights)
+    # A written provenance manifest is expected to identify the model shards,
+    # not merely the small JSON files. Hash them when a manifest is requested.
+    report = inspect_checkpoint(args.checkpoint, hash_weights=(args.hash_weights or args.write_manifest))
     if args.write_manifest:
         path = write_manifest(args.checkpoint, report)
         report["manifest"] = str(path)
