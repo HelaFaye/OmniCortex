@@ -394,6 +394,17 @@ SPECS: dict[str, dict] = {
                    F("assume_probe_reference", kind="bool", help="assert this probe was trained on the supplied reference"),
                    F("assume_holdout_disjoint", kind="bool", help="assert truth rows were not used to train the probe"),
                    F("skip_weight_hash", kind="bool")]},
+    "littlebit_acceptance": {
+        "title": "Assess LittleBit quality evidence", "group": "Benchmarks",
+        "argv": [S / "littlebit_acceptance.py"],
+        "help": "Combine matched LittleBit distribution, TestQA and Truth Probe reports using the selected limits. This is a candidate-quality assessment only; it remains review until HF H-Neuron/CETT evidence is available.",
+        "fields": [F("fidelity", req=True, help="littlebit-fidelity.json"),
+                   F("testqa", req=True, help="littlebit-testqa.json"),
+                   F("truth_transfer", flag="--truth-transfer", req=True, help="littlebit-truth-transfer.json"),
+                   F("preset", choices=["default", "strict"], default="default"),
+                   F("max_kld", kind="float"), F("min_same_top", kind="float"),
+                   F("max_lost", kind="float"), F("max_auc_drop", kind="float"),
+                   F("out", default="runs/littlebit-acceptance")]},
     "littlebit_inspect": {
         "title": "Inspect a LittleBit checkpoint", "group": "Benchmarks",
         "argv": [S / "littlebit.py", "inspect"],
