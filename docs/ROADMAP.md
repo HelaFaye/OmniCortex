@@ -73,74 +73,80 @@ configure VFIO.
 
 ### LittleBit quantization — PR #13
 
-**Status: draft integration; wrapper, next-token fidelity and paired TestQA
-components implemented; real-model and hardware qualification outstanding.**
+**Status: draft integration; wrapper, next-token fidelity, paired TestQA and
+frozen HF Truth Probe transfer components implemented; real-model and hardware
+qualification outstanding.**
 
 LittleBit is a separate Hugging Face/PyTorch QAT and checkpoint path, not a
 GGUF/llama.cpp quantizer. The draft branch pins SamsungLabs/LittleBit at
 `8d119d30b64c25f8750f82cceeb7bd0044221b78` (CC BY-NC 4.0) and provides
 training, upstream evaluation, safe packed-checkpoint inspection, manifests,
-Studio jobs and preliminary paired measurements.
+and Studio jobs.
+
+Three preliminary comparison components are present:
 
 - **Next-token distribution fidelity:** local safetensors-only reference and
   LittleBit checkpoints; architecture/tokenizer checks; full-vocabulary
   forward KL, top-1 agreement and teacher-forced perplexity over identical
-  token IDs. Its output schema is preliminary and is not accepted by
-  `scripts/accept_gate.py`. The fixed 32-line corpus and 1,024-token cap are
-  smoke-scale.
+  token IDs. Its result schema is not accepted by `scripts/accept_gate.py`.
+  The fixed 32-line corpus and 1,024-token cap are smoke-scale.
 - **Paired TestQA retention:** `scripts/littlebit_testqa.py` and the Studio
-  `littlebit_testqa` job run local reference and LittleBit checkpoints through
-  the same TestQA graders. The current filter includes reasoning, factual QA,
-  constraints and canary items, excluding code-execution and image tasks.
-  Generation is greedy; canary answers/refusals are separate from scored
-  accuracy. Cache identity includes model/weight, tokenizer, task, upstream,
-  runtime, runner and TestQA grader hashes. The Markdown report now displays
-  canary totals separately.
+  `littlebit_testqa` job use existing graders for reasoning, QA, constraints
+  and canaries, excluding code-execution and images. Greedy decoding and
+  cache identities include model/weight, tokenizer, task, upstream, runtime,
+  runner and grader hashes. Canaries remain outside scored accuracy.
+- **Frozen HF Truth Probe transfer:** `scripts/littlebit_truth_transfer.py`
+  and Studio `littlebit_truth_transfer` use a reference-trained HF probe to
+  score both models on the same labelled held-out answers. The bundled
+  `qa/littlebit-truth-heldout.jsonl` contains 30 authored rows. The tool
+  records probe, truth-source, model, weight and tokenizer provenance and
+  reports per-stage held-out AUROC/drop. It uses the existing probe loader's
+  `allow_pickle=False` format.
 
-The paired TestQA helper suite has six synthetic tests for task filtering,
-deterministic subject sampling, task fingerprints, canary accounting, greedy
-generation and schema separation. These tests do not execute a real model.
-No trained reference/LittleBit pair has been evaluated and no quality result
-is available. Neither preliminary report includes H-Neuron/CETT transfer,
-truth-probe AUROC transfer or a full acceptance verdict.
+The Truth Probe tool requires explicit `--trust-remote-code`,
+`--assume-probe-reference` (if probe metadata cannot identify the reference)
+and `--assume-holdout-disjoint`. Existing Truth Probe files do not record
+their training-row fingerprint, so holdout disjointness is operator-asserted,
+not cryptographically proven. Model-ID labels likewise do not prove identical
+base weights or immutable Hub revisions. The 30-row bundled corpus is a
+smoke/starting set, not representative validation.
 
-The base-model identity helper records metadata-label matches or an explicit
-operator assertion. A matching `_name_or_path` or `base_model.json` ID is
-not proof of identical weights or an immutable Hub revision. Use local
-immutable snapshots and retain base-model, weight, config, tokenizer and
-dataset hashes before treating comparisons as reproducible.
+The paired TestQA and Truth Probe helper suites use synthetic data. No real
+reference/LittleBit model pair has been evaluated; no actual Truth Probe
+transfer report exists. Neither preliminary report is accepted by the full
+OmniCortex acceptance gate. They do not yet establish H-Neuron/CETT drift,
+truth-probe transfer quality on a real model, or broad model-family coverage.
 
 **Security gate:** upstream LittleBit training and model construction enable
-Transformers `trust_remote_code=True`. The fidelity and TestQA CLIs require
-explicit `--trust-remote-code`, and their Studio jobs expose a consent field.
-However, `scripts/littlebit.py train` and `evaluate` still launch upstream
-commands without an equivalent default-deny opt-in in their CLI or Studio
-forms. A dedicated venv is not a sandbox. Add and test explicit opt-in for
-both train/evaluate paths before removing draft status.
+Transformers `trust_remote_code=True`. The fidelity, TestQA and Truth Probe
+CLIs require explicit `--trust-remote-code`, and their Studio jobs expose
+those choices. However, `scripts/littlebit.py train` and `evaluate` still
+launch upstream commands without an equivalent default-deny opt-in in their
+CLI or Studio forms. A dedicated venv is not a sandbox. Add and test explicit
+opt-in for both train/evaluate paths before removing draft status.
 
 The upstream trainer hard-codes BF16 for student/teacher training and saved
 parameters. The wrapper refuses accelerators that do not report BF16, so
 MI50/gfx906 training remains blocked pending a separately reviewed and
-numerically validated FP16/FP32 adaptation. The LittleBit guide now documents
-paired TestQA but retains one stale sentence that still says to add TestQA
-analysis; correct it before promoting the docs.
+numerically validated FP16/FP32 adaptation.
 
 | Qualification item | Current status |
 |---|---|
 | Upstream pin, license and attribution | pinned; external, CC BY-NC 4.0 |
 | Training/evaluation/inspection wrapper and Studio jobs | implemented in draft PR #13; no training run claimed |
-| Checkpoint format and provenance | metadata/safetensors-header validation and SHA-256 manifest implemented; immutable model and dataset snapshots still required for reproducibility |
+| Checkpoint format and provenance | metadata/safetensors-header validation and SHA-256 manifest implemented; immutable model and dataset snapshots still required |
 | Next-token fidelity | evaluator implemented; synthetic tests; no real model comparison |
-| Paired TestQA retention | CLI, Studio job and six synthetic helper tests implemented; no real pair evaluated |
-| Base-model identity | metadata ID match or operator assertion; neither alone proves identical immutable base weights |
-| Remote code trust | fidelity/TestQA have explicit opt-in; train/evaluate wrappers still need default-deny opt-in |
+| Paired TestQA retention | CLI, Studio job and synthetic helper tests implemented; no real pair evaluated |
+| Frozen Truth Probe transfer | CLI, Studio job, seven synthetic helper tests and 30-row starter holdout; no real transfer result |
+| Probe/reference and holdout provenance | model identity labels and operator assertions; no immutable weight match or probe training-row fingerprint |
+| Remote code trust | fidelity/TestQA/Truth Probe have explicit opt-in; train/evaluate wrappers still need default-deny opt-in |
 | MI50/gfx906 training | blocked by upstream BF16-only trainer |
-| H-Neuron/CETT / truth-probe / full acceptance | not measured or integrated into a complete LittleBit acceptance report |
+| H-Neuron/CETT / full acceptance | not measured or integrated into a complete LittleBit acceptance report |
 | Serving / GGUF / physical GPU | unqualified |
 
 Do not infer numerical quality, model-family coverage or hardware support from
-wrapper tests, synthetic metric fixtures, a process exit code or a smoke
-corpus. A real matched-checkpoint experiment and complete acceptance evidence
+wrapper tests, synthetic fixtures, a process exit code or a small smoke
+corpus. Real matched-checkpoint experiments and complete acceptance evidence
 are required before promotion.
 
 ## Phase 0: interface review and quick starts (2026-11-23)
