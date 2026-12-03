@@ -55,6 +55,28 @@ reasoning, factual QA, constraints and canary tasks. All code task kinds and ima
 generated code is executed. Review the same task IDs, per-subject rows, confident mistakes, new abstentions
 and ungraded canary refusals together.
 
+## Truth Probe transfer
+
+A third preliminary transfer check is now implemented:
+
+    python scripts/littlebit_truth_transfer.py \
+      --upstream ~/src/LittleBit \
+      --reference ~/models/qwen2.5-0.5b-instruct \
+      --littlebit runs/littlebit/qwen2.5-0.5b-littlebit2 \
+      --probe runs/qwen2.5-0.5b.truth.npz \
+      --truth-data qa/littlebit-truth-heldout.jsonl \
+      --assume-holdout-disjoint \
+      --out runs/littlebit-truth-transfer \
+      --device auto --trust-remote-code
+
+Train the probe on qa/truth (or a larger separate training bank), never on qa/littlebit-truth-heldout.jsonl.
+The existing probe format does not record a training-row hash, so holdout disjointness is an operator
+assertion. The runner keeps the probe frozen, compares identical labelled rows on the reference and LittleBit
+HF layers, requires matching stage identities, and reports held-out AUROC per stage. It records the probe,
+models, weights, tokenizer and source-data hashes. A matching model ID remains a label match, not proof of
+identical weights. The bundled holdout has 30 labelled questions and is a reproducible starter, not a
+promotion-sized benchmark.
+
 ## Remaining qualification
 
 - Expand next-token distribution measurements across enough fixed tokens and representative subjects.
