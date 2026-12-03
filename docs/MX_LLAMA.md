@@ -23,7 +23,7 @@ which runs:
 ```bash
 scripts/build_llama_tools.sh --backend hip --repo https://github.com/mxxm-t/mx-llama.cpp \
     --ref 557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08 --dir "$HOME/mx-llama.cpp-qualified" \
-    --portable --cmake "-DAMDGPU_TARGETS=gfx906 -DGGML_HIP_GRAPHS=ON -DGGML_HIP_RCCL=OFF" -j 2
+    --portable --cmake "-DAMDGPU_TARGETS=gfx906 -DGGML_HIP_GRAPHS=ON -DGGML_HIP_RCCL=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF" -j 2
 ```
 
 - **Separate checkout:** the example uses `$HOME/mx-llama.cpp-qualified`, so it does not overwrite an existing
@@ -31,8 +31,8 @@ scripts/build_llama_tools.sh --backend hip --repo https://github.com/mxxm-t/mx-l
   another repository, or the reverse.
 - **Pinned source:** the command uses mx commit
   `557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`, the revision used by the session-snapshot CPU integration. Keep
-  this pin until a replacement has passed the same compatibility and hardware gates. A profile can also set
-  `llama.repo` and `llama.ref` ([HARDWARE_PROFILES.md](HARDWARE_PROFILES.md)).
+  this pin until a replacement has passed the same compatibility and hardware gates. The built-in
+  `amd-gfx906-mx` profile carries this same `llama.ref` ([HARDWARE_PROFILES.md](HARDWARE_PROFILES.md)).
 - **GPU target vs host architecture:** `gfx906` selects the MI50's GPU code objects; it does not require an ARM
   host. A native x86_64 build produces x86_64 server/tool binaries, while a native AArch64 build produces
   AArch64 binaries. For this Orange Pi test system, build natively on the board (or use a separately qualified
@@ -80,7 +80,7 @@ bash scripts/build_llama_tools.sh --backend hip \
   --ref 557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08 \
   --dir "$HOME/mx-llama.cpp-qualified" \
   --portable \
-  --cmake "-DAMDGPU_TARGETS=gfx906 -DGGML_HIP_GRAPHS=ON -DGGML_HIP_RCCL=OFF" -j 2
+  --cmake "-DAMDGPU_TARGETS=gfx906 -DGGML_HIP_GRAPHS=ON -DGGML_HIP_RCCL=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF" -j 2
 ```
 
 Before GPU execution, verify the source and host binary:
