@@ -1,6 +1,6 @@
 # Progress and plan
 
-Where OmniCortex stands, what has and hasn't been checked, and what comes next. Updated 2026-12-02. The longer plan, phase by phase, is
+Where OmniCortex stands, what has and hasn't been checked, and what comes next. Updated 2026-12-03. The longer plan, phase by phase, is
 [ROADMAP.md](ROADMAP.md).
 
 ## Where things stand
@@ -83,8 +83,13 @@ VFIO eligibility. The hardware matcher now selects the gfx906 mx profile only fo
 profile only for Vulkan devices. A follow-up review found that sysfs DRM entries had been mistaken for proof that the
 actual host `/dev/dri/renderD*` node existed. Commit `9dda28399f198e7f91c79552cb4ef9432daedea8` now filters host
 render/card nodes against `/dev/dri`, and the in-container ROCm check explicitly requires both KFD and a render node.
-Regression tests cover the sysfs-present/device-node-absent case, plus the missing render node inside LXC. These are
-simulated-host/runtime tests; they do not qualify a physical Proxmox node, Orange Pi or MI50. These are simulated-host/runtime tests; no physical
+Commit `c1290e4c3c2efe6b91b651288171a6bb874cd21a` clarified bound-driver diagnostics and corrected two regression
+expectations without weakening the blockers. Exact-head run `47031565243` exposed 888 passing tests and two failures
+in those diagnostic expectations (34 skipped, 6 warnings); the pinned mx CPU snapshot integration passed 11 tests.
+The replacement exact-head run `47032452974` has since passed the generic llama.cpp integration and pinned mx CPU
+snapshot jobs; full pytest was still running at the time of this status update. Binary matrix run `47032452937`
+was still in progress. These are simulated-host/hosted-CPU results; they do not qualify a physical Proxmox node,
+Orange Pi, ROCm runtime, or MI50. These are simulated-host/runtime tests; no physical
 Proxmox node, Orange Pi, or MI50 has been qualified in this session. The earlier exact-head tests run [47031000616](https://github.com/HelaFaye/OmniCortex/actions/runs/47031000616) and binary matrix run [47031000575](https://github.com/HelaFaye/OmniCortex/actions/runs/47031000575) were still in progress on parent head `12b1d66f250e0eef6ddce19e565e1ac3c74b6df8` when the next preflight correction was made; browser-extension, Windows ARM64 and macOS ARM64 jobs had passed, while one x64 Windows job was cancelled. The DRM-device-node correction is now on head `9dda28399f198e7f91c79552cb4ef9432daedea8`; its new exact-head CI must be checked before calling this fix validated.
 
 

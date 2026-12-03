@@ -438,3 +438,45 @@ and binary matrix run [47031000575](https://github.com/HelaFaye/OmniCortex/actio
 running; the browser-extension, Windows ARM64 and macOS ARM64 jobs had passed, while Windows x64 was cancelled.
 The DRM-node fix is at `9dda28399f198e7f91c79552cb4ef9432daedea8`; inspect fresh workflows for this exact head
 before treating the new regression coverage as CI-passed.
+
+
+## Proxmox regression and exact-head CI follow-up (2026-12-03)
+
+The current branch is `feat/session-aware-serving-bench` in [PR #12](https://github.com/HelaFaye/OmniCortex/pull/12).
+The latest code commit at this handoff refresh is `c1290e4c3c2efe6b91b651288171a6bb874cd21a`; the preceding
+Proxmox host/container DRM-node correction is `9dda28399f198e7f91c79552cb4ef9432daedea8`.
+
+### Regression analysis and correction
+
+Exact-head tests run [47031565243](https://github.com/HelaFaye/OmniCortex/actions/runs/47031565243) on
+`797742aa18936d0c3c477178b770316eecaffe61` reported 888 passed, two failed, 34 skipped and six warnings.
+The two failures were expectations for diagnostic wording:
+- The non-coherent RK3588 warning said `cache-coherent`; a test searched for `coherency`. The test now verifies
+  the actual warning and explicitly asserts `HSA_USERPTR_FOR_PAGED_MEM=0`.
+- The VFIO blocker did detect the non-`amdgpu` binding, but its message said the AMD GPU "is vfio-pci".
+  The source now reports "bound to vfio-pci" and continues to report an unbound GPU as "unbound".
+
+No blocker was removed or relaxed. The correction is in `c1290e4`.
+
+### Exact-head validation
+
+For `c1290e4c3c2efe6b91b651288171a6bb874cd21a`:
+- [Run 47032452974](https://github.com/HelaFaye/OmniCortex/actions/runs/47032452974): pinned mx CPU snapshot integration **11 passed**; generic llama.cpp integration passed; full pytest was still in progress when this note was prepared.
+- [Run 47032452937](https://github.com/HelaFaye/OmniCortex/actions/runs/47032452937): binary matrix in progress. Browser extension, Windows ARM64 and macOS x64 jobs had passed at the last inspection.
+
+The pinned mx report from run 47032452974 records source commit
+`557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`, x86_64 CPU server SHA-256
+`1b88fc7b6d6946e0cc407ebf8a2c28a223895000703c011f4d3b8ae451d45af0`, generated model SHA-256
+`adf392234e26903221cc0253d7fe83cd06efbc75a903d00fa16cb1916230ff0f`, workload SHA-256
+`1b17ec20a9bda841aed19b4a14c6aee64e8b0b32ad485a9bf15562a0510724d3`, eight committed snapshots, six restores,
+zero restore failures and token-ID parity. This remains CPU-only evidence (`--ngl 0`), not GPU qualification.
+
+### Hardware acceptance remains blocked on physical execution
+
+No Proxmox host, Orange Pi, mounted ROCm runtime, patched amdgpu/KFD kernel or MI50 was accessible in this
+software-validation session. Keep PR #12 open and multi-slot serving opt-in. After current CI is green, the
+next physical operator should follow `docs/PROXMOX.md` in order: host inventory and firmware-mode VBIOS/BAR
+window; reviewed LXC plan and apply; in-container KFD/render-node access and `rocminfo` gfx906 agent; MI50 HIP
+smoke; pinned mx HIP build with `--backend-ops`; device enumeration and `gpu-parity.sh -b ROCm0`; GPU-qualified
+snapshot/semantic isolation; then matched solo-A1 / two-slot-B / solo-A2 workload trials. Keep the raw model,
+runtime, binary and thermal/memory provenance with the qualification report.
