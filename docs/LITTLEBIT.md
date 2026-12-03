@@ -91,8 +91,8 @@ Actual accelerator correctness and performance still require target-hardware val
       --write-manifest --json
 
 Inspection does not load tensors. **--hash-weights** reads all checkpoint shards and can take substantial
-time on multi-GiB models. The effective bit target in the configuration is a requested target, not a
-measured model-quality or deployment guarantee.
+time on multi-GiB models. Writing a manifest also hashes every model shard automatically. The effective
+bit target in the configuration is a requested target, not a measured model-quality or deployment guarantee.
 
 ## Boundaries and next qualification
 
