@@ -2,13 +2,15 @@
 
 Updated 2026-12-03. Current implementation branch: `feat/littlebit-integration`.
 Current PR tip and required checks: see the live [PR #13](https://github.com/HelaFaye/OmniCortex/pull/13). This handoff intentionally does not hard-code its own branch SHA, which would become stale whenever this file changes.
-Last fully green pre-provenance baseline: `bc5d46ec5591aee23fc8bbb51521b64d5eb54c18`, CI run [47044525601](https://github.com/HelaFaye/OmniCortex/actions/runs/47044525601). That run predates the immutable model-revision and prepared-dataset provenance commits; use the live PR checks to determine whether the current tip is validated.
+Last fully green pre-provenance baseline: `bc5d46ec5591aee23fc8bbb51521b64d5eb54c18`, CI run [47044525601](https://github.com/HelaFaye/OmniCortex/actions/runs/47044525601). It predates the immutable model-revision, prepared-dataset provenance and candidate-assessment commits. The GitHub API currently returns no Actions run or commit status for the live PR head; do not treat the old green run as validation of the current branch.
 
 ## Current state
 
-The initial integration provides a pinned upstream wrapper, training/evaluation/inspection Studio jobs,
-packed-safetensors validation, checkpoint provenance, and a preliminary matched next-token distribution
-evaluator. The official upstream is SamsungLabs/LittleBit at commit
+The integration provides a pinned upstream wrapper, training/evaluation/inspection Studio jobs,
+packed-safetensors validation, immutable input provenance, matched next-token fidelity, paired TestQA,
+frozen HF Truth Probe transfer, and a read-only three-lane candidate-quality assessment in Studio.
+The assessment rejects mismatched report provenance and remains review-only until HF H-Neuron/CETT and
+stronger base/probe provenance are available. The official upstream is SamsungLabs/LittleBit at commit
 8d119d30b64c25f8750f82cceeb7bd0044221b78.
 
 LittleBit is a Hugging Face/PyTorch checkpoint format, not GGUF. Its upstream source remains external
