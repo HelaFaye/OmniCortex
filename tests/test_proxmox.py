@@ -148,6 +148,18 @@ def test_rocm_plan_blocks_unbound_amd_gpu(tmp_path):
     assert any("unbound" in blocker for blocker in pl["blockers"])
 
 
+def test_rocm_plan_blocks_missing_render_node(tmp_path):
+    root = mi50_board(tmp_path)
+    dev = root / "sys/bus/pci/devices/0000:01:00.0"
+    (dev / "drm/renderD128").rmdir()
+    facts = PX.host_facts(str(root), machine="aarch64")
+    assert facts["kfd"]
+    assert facts["gpus"][0]["driver"] == "amdgpu"
+    assert facts["gpus"][0]["render"] == []
+    pl = PX.plan(facts, 111, render_gid=993, rocm="/opt/rocm")
+    assert any("no amdgpu DRM render node" in blocker for blocker in pl["blockers"])
+
+
 
 def test_rocm_plan_requires_an_amd_gpu(tmp_path, monkeypatch):
     facts = PX.host_facts(str(m10_server(tmp_path)), machine="x86_64")
