@@ -95,7 +95,10 @@ def test_inspect_accepts_sharded_index_and_checks_shape_keys(tmp_path):
     root.mkdir()
     (root / "littlebit_config.json").write_text(json.dumps({"eff_bit": 0.8}))
     (root / "config.json").write_text(json.dumps({"model_type": "qwen2"}))
-    _write_safetensors(root / "model-00001-of-00001.safetensors", [])
+    _write_safetensors(root / "model-00001-of-00001.safetensors", [
+        "model.layers.0.mlp.down_proj.V_packed",
+        "model.layers.0.mlp.down_proj.V_shape",
+    ])
     weight_map = {
         "model.layers.0.mlp.down_proj.V_packed": "model-00001-of-00001.safetensors",
         "model.layers.0.mlp.down_proj.V_shape": "model-00001-of-00001.safetensors",
