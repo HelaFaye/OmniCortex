@@ -485,6 +485,18 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 probe_ids = torch.tensor([sequences[0]], dtype=torch.long, device=device)
                 probe_logits = _model_logits(reference_model, probe_ids, torch)
             vocab_size = int(probe_logits.shape[-1])
+            actual_cache_bytes = prediction_tokens * vocab_size * 4
+            actual_cache_gib = actual_cache_bytes / (1024 ** 3)
+            if actual_cache_gib > args.max_temp_gib:
+                raise FidelityError(
+                    f"actual reference log-probability cache needs {actual_cache_gib:.3f} GiB, "
+                    f"above --max-temp-gib {args.max_temp_gib:.3f}"
+                )
+            if actual_cache_bytes > int(shutil.disk_usage(temp_root).free * 0.9):
+                raise FidelityError(
+                    f"not enough free space in {temp_root} for the actual vocabulary cache "
+                    f"({actual_cache_gib:.3f} GiB required)"
+                )
             reference_vocab = reference_config.get("vocab_size")
             quant_vocab = quant_config.get("vocab_size")
             if reference_vocab is not None and vocab_size != int(reference_vocab):
