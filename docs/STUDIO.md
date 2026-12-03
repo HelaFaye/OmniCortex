@@ -72,7 +72,7 @@ How the pages get people there:
 | Remote access | LM Link (proprietary) | `--host` + token + TLS, device pairing with per-device tokens, and **linked hosts**: another machine's models served from this Studio |
 | Chat with your documents (RAG) | yes | yes; BM25 with no model, or hybrid with any embedding GGUF / endpoint; replies cite passages |
 | MCP client: chat can call tools from MCP servers | yes | yes; stdio or streamable HTTP, `mcp.json` in the same format; each call asks first unless auto-approved |
-| **Jobs page**: TestQA, deficit datasets, fine-tuning, merge/GGUF, SWE-bench, LiveBench, CLIP_benchmark, and optional LittleBit preflight/train/evaluate/inspect jobs | no | yes, at `/jobs`; LittleBit uses its own pinned Hugging Face/PyTorch checkout ([LITTLEBIT.md](LITTLEBIT.md)) |
+| **Jobs page**: TestQA, deficit datasets, fine-tuning, merge/GGUF, SWE-bench, LiveBench, CLIP_benchmark, and LittleBit preflight/train/evaluate/inspect/distribution-fidelity jobs | no | yes, at `/jobs`; LittleBit uses its own pinned Hugging Face/PyTorch checkout ([LITTLEBIT.md](LITTLEBIT.md)) |
 
 The transfer system also ships an MCP *server* (see [TRANSFER.md](TRANSFER.md)).
 
