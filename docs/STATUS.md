@@ -37,7 +37,7 @@ The **Checked** column says how far each piece has been verified:
 | cett-dump `--by-weight` ([DORY.md](DORY.md#activations-from-the-gguf-cett-dump-and-the-loops)) | Activations for models whose graph doesn't name the MLP output; separates a looped model's passes | CI, identical to name matching; not on Dory |
 | Truth probes ([TRUTH_PROBE.md](TRUTH_PROBE.md)) | "Knows but says otherwise", Hugging Face or GGUF, Studio `/api/truth` | CI; local on Qwen2.5 0.5B and 1.5B (results in the doc) |
 | Faster activation capture ([PIPELINE.md](PIPELINE.md)) | `device`, `stream` and `auto` capture modes | CI on the CPU; GPU modes not on hardware |
-| Proxmox backend ([PROXMOX.md](PROXMOX.md)) | OmniCortex in an LXC container with the host's GPUs; MI50 VBIOS check | Simulated hosts |
+| Proxmox backend ([PROXMOX.md](PROXMOX.md)) | Host-owned AMD KFD/amdgpu, read-only ROCm LXC mount, device-node and runtime checks, ACPI-safe coherency detection, MI50/VBIOS gating | Simulated RK3588/MI50 and x86/M10 hosts; hardware remains untested |
 | mx-llama.cpp ([MX_LLAMA.md](MX_LLAMA.md)) | The MI50-tuned llama.cpp fork as the `amd-gfx906-mx` profile; split mode `tensor`, `-tps`, `-lm dio` in Studio | CI; cett-dump and the server activations patch built into the fork and its binaries passed the integration tests (CPU); HIP not on hardware |
 | Quantization fidelity ([QUANT_FIDELITY.md](QUANT_FIDELITY.md)) | Did a quant keep what the model knows: KL and top token, TestQA answers lost, H-neuron drift, truth probe transfer; a verdict per quant | CI (tiny model's Q8_0 and Q4_0); local on Qwen2.5-1.5B (F16 against Q8_0, Q4_K_M, Q2_K; results in the doc) |
 | Adapting a model to a repository ([REPO_ADAPT.md](REPO_ADAPT.md)) | Scan, teacher questions grounded in the source, judge, 85/15 mix with replay, holdout of whole symbols, provenance manifest, staleness by interface fingerprint, adapter size check | CI with a fake teacher; local trial with Qwen2.5-1.5B as teacher and judge (results in the doc); not yet trained or measured on a real adapter |
@@ -68,6 +68,20 @@ The following build-preparation changes add an Orange Pi host preflight and pinn
 (or the ROCm prefix fallback) while preserving the HIP/ROCm environment through configuration and compilation.
 The physical Orange Pi preflight, ROCm runtime, and MI50/HIP checks have not been run from this session; CI is
 not a substitute for those gates.
+
+### Proxmox LXC qualification (2026-12-02)
+
+The Proxmox path now prepares a container for the same pinned gfx906 mx serving stack without moving the GPU driver
+into the container. The host retains amdgpu/KFD and its non-coherent PCIe kernel fixes; LXC receives `/dev/kfd`, AMD
+render nodes, and a read-only host ROCm mount. The plan now supplies the HIP/ROCm environment, resolves symlinked
+mount sources, and makes `apply` reject missing host directories before issuing any `pct` changes. The container
+check verifies the ROCm tools and invokes `rocminfo` to require a visible GPU agent.
+
+The host detector treats unidentified ARM/ACPI PCIe coherency as unknown, not as coherent, and therefore withholds
+VFIO eligibility. The hardware matcher now selects the gfx906 mx profile only for ROCm devices and the ARM fallback
+profile only for Vulkan devices. Regression cases cover absent KFD, missing bind sources, ACPI identity ambiguity,
+ROCm environment propagation, and GPU-agent detection. These are simulated-host/runtime tests; no physical
+Proxmox node, Orange Pi, or MI50 has been qualified in this session. Exact-head CI for the current PR head is pending.
 
 
 Companion repositories:
