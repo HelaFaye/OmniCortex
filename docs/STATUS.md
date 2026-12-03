@@ -76,13 +76,13 @@ into the container. The host retains amdgpu/KFD and its non-coherent PCIe kernel
 render nodes, and a read-only host ROCm mount. The plan now supplies the HIP/ROCm environment, resolves symlinked
 mount sources, and makes `apply` reject missing host directories before issuing any `pct` changes. A
 `--rocm` plan is blocked if no AMD GPU or host `/dev/kfd` is detected, or if the AMD GPU is known to be bound to
-a non-`amdgpu` driver. The container check verifies the ROCm tools and invokes `rocminfo` to require a visible GPU agent.
+a non-`amdgpu` driver or is unbound. DMI-only RK3588 detection also leaves the PCIe aperture unknown, requiring an explicit firmware-mode window for the BAR check. The container check verifies the ROCm tools and invokes `rocminfo` to require a visible GPU agent.
 
 The host detector treats unidentified ARM/ACPI PCIe coherency as unknown, not as coherent, and therefore withholds
 VFIO eligibility. The hardware matcher now selects the gfx906 mx profile only for ROCm devices and the ARM fallback
 profile only for Vulkan devices. Regression cases cover absent KFD, missing bind sources, ACPI identity ambiguity,
 ROCm environment propagation, and GPU-agent detection. These are simulated-host/runtime tests; no physical
-Proxmox node, Orange Pi, or MI50 has been qualified in this session. Exact-head CI for the current PR head is pending.
+Proxmox node, Orange Pi, or MI50 has been qualified in this session. Exact-head tests run 47030259088 is queued and binaries run 47030259125 is pending for head `3be2b0b450d670152bae89690d3ce4a8620cbc41`.
 
 
 Companion repositories:
