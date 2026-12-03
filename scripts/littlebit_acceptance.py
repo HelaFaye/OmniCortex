@@ -179,8 +179,17 @@ def _validate_provenance(reports: dict[str, dict[str, Any]]) -> dict[str, Any]:
                 f"{label} uses LittleBit commit {upstream.get('commit')!r}; expected {littlebit.UPSTREAM_COMMIT}"
             )
 
-    reference_ids = {label: _reference_fingerprint(report, label) for label, report in reports.items()}
-    littlebit_ids = {label: _littlebit_fingerprint(report, label) for label, report in reports.items()}
+    # Compare every report with the fidelity report explicitly. The reference
+    # and LittleBit fingerprints include the path, byte length and SHA-256 for
+    # each shard; comparing only top-level labels or checkpoint paths would
+    # allow a stale/mismatched report to pass this gate.
+    reference_id = _reference_fingerprint(reports["fidelity"], "fidelity")
+    littlebit_id = _littlebit_fingerprint(reports["fidelity"], "fidelity")
+    for label in ("testqa", "truth_probe"):
+        if _reference_fingerprint(reports[label], label) != reference_id:
+            raise AcceptanceError(f"reference checkpoint content hashes differ between fidelity and {label} reports")
+        if _littlebit_fingerprint(reports[label], label) != littlebit_id:
+            raise AcceptanceError(f"LittleBit checkpoint content hashes differ between fidelity and {label} reports")
     tokenizer_ids = {}
     for label, report in reports.items():
         if label == "fidelity":
@@ -218,8 +227,6 @@ def _validate_provenance(reports: dict[str, dict[str, Any]]) -> dict[str, Any]:
                 raise AcceptanceError(f"{what} differs between {first_label} and {label} reports")
         return first
 
-    reference_id = require_same(reference_ids, "reference checkpoint content hashes")
-    littlebit_id = require_same(littlebit_ids, "LittleBit checkpoint content hashes")
     tokenizer_id = require_same(tokenizer_ids, "tokenizer SHA-256")
     base_identity = require_same(base_ids, "base-model identity assertion")
     architecture = require_same(architectures, "reference architecture")
