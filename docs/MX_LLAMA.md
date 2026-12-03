@@ -47,6 +47,9 @@ scripts/build_llama_tools.sh --backend hip --repo https://github.com/mxxm-t/mx-l
 - **Initial build flags:** keep HIP graphs enabled and RCCL disabled for the single-MI50 build. RCCL is for
   collective/multi-GPU use and is not needed for this qualification. Do not set
   `HSA_FORCE_FINE_GRAIN_PCIE=1` on the RK3588.
+- **HIP compiler selection:** the shared builder uses `hipconfig -l/clang` when available, otherwise
+  `$ROCM_PATH/llvm/bin/clang`, unless `HIPCXX` is explicitly set. It exports `HIPCXX`, `HIP_PATH`,
+  `ROCM_PATH`, and the ROCm executable/library paths throughout CMake configuration and compilation.
 
 ### Orange Pi preflight and build
 
