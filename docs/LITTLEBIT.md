@@ -129,8 +129,10 @@ checkpoint with a local LittleBit checkpoint on exactly the same token IDs.
       --device auto --max-tokens 256 --max-sequence-length 256 \
       --trust-remote-code
 
-The text file is UTF-8 with one fixed sample per line. The evaluator verifies the local checkpoint
-architectures and tokenizer vocabularies, and rejects a reference model without safetensors weights.
+The text file is UTF-8 with one fixed sample per line. The evaluator verifies local checkpoint architectures, tokenizer vocabularies and tokenizer backend configuration,
+and rejects a reference model without safetensors weights. It also checks base-model identity metadata; when
+that cannot establish the same source weights, the operator must explicitly pass --assume-same-base-model after
+verifying both checkpoints came from the same base.
 It does not download models or datasets. Use local, reviewed, immutable snapshots for both models and
 retain the input file.
 
