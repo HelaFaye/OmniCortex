@@ -105,10 +105,18 @@ promotion-sized benchmark.
 
 - Expand next-token distribution measurements across enough fixed tokens and representative subjects.
 - Run scripts/littlebit_testqa.py on a fixed, balanced TestQA bank. It reuses the reference-correct / LittleBit-wrong / abstained accounting and keeps canaries separate. Expand coverage beyond the safe text-only reasoning/QA/constraints tasks; code-execution and image task support is intentionally excluded.
-- Add H-Neuron/CETT and truth-probe transfer measurements where the PyTorch instrumentation path supports
-  the model architecture. Do not reuse GGUF-only activation results as if they came from a Transformers model.
-- Combine the evidence in a LittleBit-aware acceptance report and require the needed measurements before
-  giving an acceptance verdict.
+- Add HF H-Neuron/CETT activity-drift and classifier-flag measurements. The frozen Truth Probe transfer lane is implemented, but it does not substitute for H-Neuron/CETT.
+- Combine the three available reports with the read-only candidate assessment:
+
+      python scripts/littlebit_acceptance.py \
+        --fidelity runs/littlebit-fidelity/littlebit-fidelity.json \
+        --testqa runs/littlebit-testqa/littlebit-testqa.json \
+        --truth-transfer runs/littlebit-truth-transfer/littlebit-truth-transfer.json \
+        --preset strict --out runs/littlebit-acceptance
+
+  The tool requires exact cross-report model/tokenizer/upstream hashes and re-evaluates the default/strict metric
+  thresholds. It intentionally returns *review*, never *accept*, until H-Neuron/CETT is measured; metadata
+  identity assertions and Truth Probe holdout disjointness also remain review items.
 - Investigate a reviewed upstream FP16/FP32 training adaptation. The pinned training script currently
   hard-codes BF16 for the student, teacher, TrainingArguments and saved parameters; this blocks MI50/gfx906
   training. Do not change that status without a real training run and numerical checks.
