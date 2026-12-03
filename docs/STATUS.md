@@ -5,12 +5,13 @@ Where OmniCortex stands, what has and hasn't been checked, and what comes next. 
 
 ## Where things stand
 
-The published baseline is `main` at `7067a225172e1e29f6557329feb3572ca4b2bcb9`. PR #11 merged into
+The published baseline is `main` at `be6fc8a33412822a37fd50bd4c24fda74953e4ae`. PR #11 merged into
 `e42d0cb` on 2026-12-02; PR #14 added restricted SAGE checkpoint loading and
 its malicious-pickle regression; PR #15 refreshed the post-audit status; PR #16
 replaced shell-form evaluator interpolation with argv-based, `shell=False`
 execution; PR #17 synchronized the post-merge handoff; PR #18 stabilized the
-RAG embedding sidecar test fixture. All are part of `main`, not pending work.
+RAG embedding sidecar test fixture; PR #19 refreshed status and audit evidence.
+All are part of `main`, not pending work.
 
 The merged work arrived through:
 - **#3** (merged 2026-11-13): execution-permission, network-service, remote-transfer, tool-rule and tuning-worker hardening;
