@@ -27,6 +27,7 @@ The merged work arrived through:
 - **#16** (merged 2026-12-03): shell-free evaluator argv parsing, path/metacharacter regressions and operator documentation;
 - **#17** (merged 2026-12-03): post-evaluator status and audit synchronization;
 - **#18** (merged 2026-12-03): RAG sidecar test fixture port-selection, upload-response and cleanup hardening.
+- **#19** (merged 2026-12-03): post-RAG-fix status/audit refresh and verified post-merge main CI evidence.
 
 Two larger feature branches remain open; do not describe either as a released
 `main` feature until merged:
