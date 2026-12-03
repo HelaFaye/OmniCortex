@@ -101,9 +101,13 @@ def _stream(argv: Sequence[str], *, cwd: Path | None = None) -> int:
 
 
 def _resolve_model_identifier(value: str) -> str:
-    """Resolve a local path before changing cwd; preserve Hub IDs unchanged."""
+    """Resolve a local model directory before changing cwd; preserve Hub IDs unchanged."""
     candidate = Path(value).expanduser()
-    return str(candidate.resolve()) if candidate.exists() else value
+    if not candidate.exists():
+        return value
+    if not candidate.is_dir():
+        raise LittleBitError(f"local model path is not a directory: {candidate}")
+    return str(candidate.resolve())
 
 
 def resolve_python(value: str | None) -> str:
@@ -402,11 +406,18 @@ def build_train_command(args: argparse.Namespace, upstream: dict[str, str], pyth
     root = Path(upstream["path"])
     save_dir = Path(args.save_dir).expanduser().resolve()
     data_root = Path(args.data_root).expanduser().resolve()
-    output = save_dir / (args.f_name or "littlebit-model")
+    output_name = args.f_name or "littlebit-model"
+    if output_name in (".", "..") or Path(output_name).name != output_name or "/" in output_name or "\\" in output_name:
+        raise LittleBitError("--f-name must be a single directory name, not a path")
+    output = save_dir / output_name
     ds_config = Path(args.ds_config_path).expanduser().resolve() if args.ds_config_path else None
 
-    if output.exists() and (not output.is_dir() or any(output.iterdir())):
-        raise LittleBitError(f"refusing to overwrite non-empty training output: {output}")
+    if save_dir.exists() and not save_dir.is_dir():
+        raise LittleBitError(f"--save-dir is not a directory: {save_dir}")
+    if ds_config is not None and not ds_config.is_file():
+        raise LittleBitError(f"DeepSpeed config file does not exist: {ds_config}")
+    if output.is_symlink() or (output.exists() and (not output.is_dir() or any(output.iterdir()))):
+        raise LittleBitError(f"refusing to overwrite non-empty or symlinked training output: {output}")
 
     argv = [
         python, "-m", "deepspeed.launcher.runner", f"--num_gpus={args.num_gpus}",
@@ -642,6 +653,25 @@ def main(argv: Sequence[str] | None = None) -> int:
         raise LittleBitError("--num-gpus must be at least 1")
     if getattr(args, "batch_size", 1) < 1:
         raise LittleBitError("--batch-size must be at least 1")
+    if args.command == "train":
+        finite_positive = {
+            "--eff-bit": args.eff_bit,
+            "--kv-factor": args.kv_factor,
+            "--lr": args.lr,
+            "--l2l-loss-scale": args.l2l_loss_scale,
+            "--num-train-epochs": args.num_train_epochs,
+        }
+        for flag, value in finite_positive.items():
+            if not math.isfinite(value) or value <= 0:
+                raise LittleBitError(f"{flag} must be a finite positive number")
+        if args.per_device_train_batch_size < 1 or args.gradient_accumulation_steps < 1:
+            raise LittleBitError("training batch size and gradient accumulation steps must be positive")
+        if args.split_dim < 1 or args.min_split_dim < 1 or args.itq_n_iter < 1:
+            raise LittleBitError("split dimensions and ITQ iterations must be positive")
+        if not 0 <= args.warmup_ratio <= 1:
+            raise LittleBitError("--warmup-ratio must be between 0 and 1")
+    if args.command == "evaluate" and args.seqlen is not None and args.seqlen < 1:
+        raise LittleBitError("--seqlen must be positive")
     try:
         return int(args.func(args))
     except LittleBitError as exc:
