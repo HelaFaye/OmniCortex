@@ -194,6 +194,167 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def fingerprint_directory(directory: str | os.PathLike[str]) -> dict[str, Any]:
+    """Hash every file in a model snapshot or prepared dataset tree.
+
+    File symlinks (as used by Hugging Face snapshot caches) are hashed by
+    their content. Symlinked directories and broken links are refused.
+    """
+    root = Path(directory).expanduser().resolve()
+    if not root.is_dir():
+        raise LittleBitError(f"provenance directory does not exist: {root}")
+    entries: list[dict[str, Any]] = []
+    total_bytes = 0
+    for path in sorted(root.rglob("*")):
+        relative = path.relative_to(root)
+        if ".git" in relative.parts:
+            continue
+        if path.is_symlink() and path.is_dir():
+            raise LittleBitError(f"refusing to fingerprint symlinked directory: {path}")
+        if path.is_symlink() and not path.is_file():
+            raise LittleBitError(f"broken or unsupported symlink in provenance directory: {path}")
+        if not path.is_file():
+            continue
+        size = path.stat().st_size
+        entries.append({
+            "path": relative.as_posix(),
+            "size_bytes": size,
+            "sha256": _sha256(path),
+            "symlink": path.is_symlink(),
+        })
+        total_bytes += size
+    if not entries:
+        raise LittleBitError(f"provenance directory contains no regular files: {root}")
+    canonical = json.dumps(entries, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return {
+        "path": str(root),
+        "file_count": len(entries),
+        "total_bytes": total_bytes,
+        "tree_sha256": hashlib.sha256(canonical).hexdigest(),
+        "files": entries,
+    }
+
+
+def _json_command_result(result: subprocess.CompletedProcess[str], description: str) -> dict[str, Any]:
+    if result.returncode != 0:
+        detail = result.stderr.strip() or result.stdout.strip()
+        raise LittleBitError(f"{description} failed: {detail[-2000:]}")
+    for line in reversed(result.stdout.splitlines()):
+        try:
+            value = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(value, dict):
+            return value
+    raise LittleBitError(f"{description} returned no JSON object: {result.stdout[-1000:]}")
+
+
+def resolve_training_model_source(
+    python: str,
+    model_id: str,
+    model_revision: str | None,
+    upstream_path: str | os.PathLike[str],
+) -> dict[str, Any]:
+    """Resolve a Hub model ID to an immutable snapshot and hash the exact files."""
+    candidate = Path(model_id).expanduser()
+    if candidate.exists():
+        if not candidate.is_dir():
+            raise LittleBitError(f"local model path is not a directory: {candidate}")
+        if model_revision:
+            raise LittleBitError("--model-revision applies to Hugging Face model IDs, not local directories")
+        root = candidate.resolve()
+        if not (root / "config.json").is_file():
+            raise LittleBitError(f"local model directory is missing config.json: {root}")
+        content = fingerprint_directory(root)
+        return {
+            "source": "local-directory",
+            "requested_identifier": model_id,
+            "path": str(root),
+            "resolved_revision": None,
+            "content": content,
+        }
+
+    requested_revision = model_revision or "main"
+    code = r'''
+import json, re, sys
+from huggingface_hub import HfApi, snapshot_download
+repo_id, requested_revision = sys.argv[1], sys.argv[2]
+info = HfApi().model_info(repo_id, revision=requested_revision)
+revision = getattr(info, "sha", None)
+if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
+    raise RuntimeError("Hugging Face Hub did not return an immutable 40-character commit SHA")
+snapshot = snapshot_download(repo_id=repo_id, revision=revision)
+print(json.dumps({"repository": repo_id, "requested_revision": requested_revision,
+                  "resolved_revision": revision, "snapshot_path": snapshot}))
+'''
+    result = _run(
+        [python, "-c", code, model_id, requested_revision],
+        cwd=Path(upstream_path),
+    )
+    resolved = _json_command_result(result, "Hugging Face model revision resolution")
+    snapshot = Path(str(resolved.get("snapshot_path", ""))).expanduser().resolve()
+    if not snapshot.is_dir() or not (snapshot / "config.json").is_file():
+        raise LittleBitError("Hugging Face snapshot download did not produce a model directory with config.json")
+    revision = resolved.get("resolved_revision")
+    if not isinstance(revision, str) or len(revision) != 40:
+        raise LittleBitError("Hugging Face model revision was not resolved to an immutable commit SHA")
+    return {
+        "source": "huggingface-hub",
+        "repository": model_id,
+        "requested_revision": requested_revision,
+        "resolved_revision": revision,
+        "path": str(snapshot),
+        "content": fingerprint_directory(snapshot),
+    }
+
+
+def resolve_training_dataset_cache(
+    python: str,
+    upstream_path: str | os.PathLike[str],
+    model_path: str | os.PathLike[str],
+    data_root: str | os.PathLike[str],
+    dataset_name: str,
+) -> dict[str, Any]:
+    """Ask the pinned upstream tokenizer code for its exact dataset-cache key."""
+    code = r'''
+import hashlib, json, re, sys
+from pathlib import Path
+from transformers import AutoTokenizer
+from utils.datautils import load_tokenizer
+model_path, data_root, dataset_name = sys.argv[1:4]
+tokenizer = load_tokenizer(model_path)
+try:
+    if tokenizer.is_fast:
+        hash_tokenizer = AutoTokenizer.from_pretrained(
+            tokenizer.name_or_path, use_fast=False, trust_remote_code=True
+        )
+        text = hash_tokenizer.__repr__()
+    else:
+        text = tokenizer.__repr__()
+except Exception:
+    text = tokenizer.__repr__()
+    text = re.sub(r"TokenizerFast", "Tokenizer", text)
+    text = re.sub(r"use_fast=True", "use_fast=False", text)
+hash_key = re.sub(r"name_or_path=[^,]+,?\s*", "", text)
+cache_key = hashlib.sha256(hash_key.encode()).hexdigest()[:7]
+cache_path = Path(data_root) / dataset_name / cache_key
+print(json.dumps({"cache_path": str(cache_path.resolve()), "tokenizer_cache_key": cache_key,
+                  "tokenizer_hash_input_sha256": hashlib.sha256(hash_key.encode()).hexdigest()}))
+'''
+    result = _run(
+        [python, "-c", code, str(Path(model_path).resolve()),
+         str(Path(data_root).expanduser().resolve()), dataset_name],
+        cwd=Path(upstream_path),
+    )
+    info = _json_command_result(result, "LittleBit training dataset-cache resolution")
+    cache_path = Path(str(info.get("cache_path", ""))).resolve()
+    expected_parent = (Path(data_root).expanduser().resolve() / dataset_name).resolve()
+    if expected_parent not in cache_path.parents:
+        raise LittleBitError("upstream dataset-cache resolver returned a path outside --data-root")
+    info["cache_path"] = str(cache_path)
+    return info
+
+
 def _safetensors_keys(path: Path) -> list[str]:
     """Read the JSON header only; never deserialize tensor payloads."""
     with path.open("rb") as stream:
@@ -368,6 +529,7 @@ def write_manifest(
     inspection: dict[str, Any],
     *,
     training: dict[str, Any] | None = None,
+    provenance: dict[str, Any] | None = None,
 ) -> Path:
     root = Path(checkpoint).expanduser().resolve()
     manifest_path = root / MANIFEST_NAME
@@ -385,6 +547,7 @@ def write_manifest(
         "packed_factor_tensor_count": inspection["packed_factor_tensor_count"],
         "files": inspection["files"],
         "training": training or {},
+        "provenance": provenance or {},
         "notes": [
             "This manifest records checkpoint provenance and file hashes; it does not certify model quality.",
             "The LittleBit upstream revision is pinned by OmniCortex and must be reviewed before updating.",
@@ -518,7 +681,8 @@ def command_train(args: argparse.Namespace) -> int:
     python = resolve_python(args.python)
     command, output = build_train_command(args, upstream, python)
     if args.dry_run:
-        print(json.dumps({"argv": command, "cwd": upstream["path"], "output": str(output)}, indent=2))
+        print(json.dumps({"argv": command, "cwd": upstream["path"], "output": str(output),
+                          "model_revision": args.model_revision or "main (resolved at launch)"}, indent=2))
         return 0
 
     environment = check_environment(python, "train")
@@ -526,8 +690,28 @@ def command_train(args: argparse.Namespace) -> int:
         raise LittleBitError(
             f"--num-gpus={args.num_gpus} exceeds the {environment.get('device_count', 0)} visible CUDA/ROCm devices"
         )
+
+    model_source = resolve_training_model_source(
+        python, args.model_id, args.model_revision, upstream["path"]
+    )
+    model_path = Path(model_source["path"])
+    model_before = model_source["content"]
+    command[command.index("--model_id") + 1] = str(model_path)
+
+    dataset_cache = resolve_training_dataset_cache(
+        python, upstream["path"], model_path, args.data_root, args.dataset
+    )
+    dataset_cache_path = Path(dataset_cache["cache_path"])
+    dataset_before = (
+        fingerprint_directory(dataset_cache_path) if dataset_cache_path.is_dir() else None
+    )
+
     print(f"LittleBit upstream: {upstream['commit']}")
     print(f"PyTorch: {environment.get('torch')} on {environment.get('device_count')} accelerator(s)")
+    if model_source["source"] == "huggingface-hub":
+        print(f"Resolved model revision: {model_source['repository']}@{model_source['resolved_revision']}")
+    print(f"Input model content SHA-256: {model_before['tree_sha256']}")
+    print(f"Training dataset cache: {dataset_cache_path}")
     print("Model-code execution: explicitly acknowledged with --trust-remote-code")
     print("Starting upstream DeepSpeed training. Upstream output will be retained below.")
     returncode = _stream(command, cwd=Path(upstream["path"]))
@@ -535,10 +719,22 @@ def command_train(args: argparse.Namespace) -> int:
         raise LittleBitError(f"upstream LittleBit training exited with status {returncode}")
 
     # main.py currently catches and logs save errors rather than returning failure.
-    # Validate the expected artifact before treating a training process as successful.
+    # Validate the expected artifact and the exact input trees before writing provenance.
     report = inspect_checkpoint(output, hash_weights=True)
+    model_after = fingerprint_directory(model_path)
+    if model_after["tree_sha256"] != model_before["tree_sha256"]:
+        raise LittleBitError("input model snapshot changed during training; refusing to write a reproducibility manifest")
+    if not dataset_cache_path.is_dir():
+        raise LittleBitError(
+            f"upstream training completed without the expected tokenized dataset cache: {dataset_cache_path}"
+        )
+    dataset_after = fingerprint_directory(dataset_cache_path)
+    if dataset_before and dataset_before["tree_sha256"] != dataset_after["tree_sha256"]:
+        raise LittleBitError("prepared dataset cache changed during training; refusing to write a reproducibility manifest")
+
     training = {
-        "model_id": _resolve_model_identifier(args.model_id),
+        "model_id": args.model_id,
+        "model_revision_requested": args.model_revision,
         "seed": args.seed,
         "dataset": args.dataset,
         "data_root": str(Path(args.data_root).expanduser().resolve()),
@@ -563,8 +759,18 @@ def command_train(args: argparse.Namespace) -> int:
         "upstream_training_precision": "bfloat16 (hard-coded by upstream main.py)",
         "trust_remote_code_opt_in": bool(args.trust_remote_code),
     }
-    manifest_path = write_manifest(output, report, training=training)
+    provenance = {
+        "model_source": model_source,
+        "training_dataset": {
+            **dataset_cache,
+            "content": dataset_after,
+            "content_before_sha256": dataset_before["tree_sha256"] if dataset_before else None,
+        },
+    }
+    manifest_path = write_manifest(output, report, training=training, provenance=provenance)
     print(f"Validated LittleBit checkpoint: {output}")
+    print(f"Input model tree SHA-256: {model_before['tree_sha256']}")
+    print(f"Prepared dataset tree SHA-256: {dataset_after['tree_sha256']}")
     print(f"Provenance manifest: {manifest_path}")
     return 0
 
@@ -614,6 +820,7 @@ def _parser() -> argparse.ArgumentParser:
     train.add_argument("--upstream", required=True, help="clean LittleBit Git checkout at the pinned commit")
     train.add_argument("--python", help="Python executable for the dedicated upstream environment")
     train.add_argument("--model-id", required=True, help="Hugging Face model ID or local Transformers checkpoint")
+    train.add_argument("--model-revision", help="Hub branch, tag or commit; resolved to an immutable commit SHA before training (omit for local model directories)")
     train.add_argument("--dataset", choices=["c4", "wikitext2", "c4_wiki"], default="c4_wiki")
     train.add_argument("--data-root", default=".")
     train.add_argument("--save-dir", required=True, help="parent directory for the LittleBit output")
