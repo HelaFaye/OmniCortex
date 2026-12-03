@@ -36,9 +36,60 @@ The setup the spec is written for:
 - bitsandbytes doesn't run on gfx906, so QLoRA isn't available there. `finetune.py` already refuses QLoRA on ROCm
   and says so.
 
+## Active qualification gates (2026-12-02)
+
+These are in-flight work, not capabilities already released on `main`. The
+latest branch and CI state is tracked in [STATUS.md](STATUS.md).
+
+### Persistent sessions and Proxmox / MI50 serving — PR #12
+
+**Status: implementation under review; hardware qualification outstanding.**
+
+The work adds a repeatable `solo`, `switch` and `concurrent` session harness,
+exact per-slot snapshot/restore checks, and a Proxmox LXC plan/check/apply
+path. Keep multi-slot serving opt-in. The merge/promotion gate is:
+
+1. Current-head CI must pass, including the pytest Proxmox guards, generic
+   llama.cpp integration and pinned mx CPU slot snapshot integration.
+2. On the actual target, verify host GPU binding, device nodes, VBIOS/BAR
+   aperture and PCIe coherency; review the generated LXC plan before applying.
+3. Inside the container, verify `/dev/kfd`, a real `/dev/dri/renderD*`,
+   ROCm toolchain visibility and `rocminfo` reporting gfx906.
+4. Build the exact pinned mx-llama.cpp revision for gfx906 with backend-ops
+   enabled; record source commit, binary hash, HIP versions and host state.
+5. Pass the GPU-qualified snapshot/restart/restore and greedy token-ID parity
+   checks with actual GPU layer offload. Then run an instruction-tuned
+   multi-session workload with assertions for each session.
+6. Compare matched solo-A1 / two-slot-B / solo-A2 trials. Review per-session
+   latency/fairness, first-turn regression, memory headroom, snapshot restore
+   and preload costs separately from inference throughput.
+
+The fake host/container tests prove planning and guard behavior only. The
+pinned mx CPU integration proves CPU slot serialization and continuation
+parity only. Neither proves HIP/gfx906 operation or MI50 performance. The
+Proxmox `apply` action is an explicit host-side operation; Studio's job only
+prints a plan and does not install drivers, change firmware, resize BARs or
+configure VFIO.
+
+### LittleBit quantization — PR #13
+
+**Status: draft integration; training and artifact qualification outstanding.**
+
+LittleBit is a separate Hugging Face/PyTorch QAT path, not a GGUF/llama.cpp
+quantizer. The current upstream training path requires BF16 and the integration
+must fail closed when the accelerator does not report BF16 support; this
+blocks MI50/gfx906 training until a separately reviewed FP16/FP32 path exists.
+The initial integration does not provide Studio serving, GGUF conversion,
+quantization-fidelity reports or GPU correctness claims. Reproducible follow-up
+must pin immutable model revisions and identify dataset contents by hashes.
+The upstream dependency uses CC BY-NC 4.0; retain attribution and observe the
+non-commercial restriction. Its dedicated environment and
+`trust_remote_code=True` requirement mean model repository code must be
+reviewed; this is not a sandbox.
+
 ## Phase 0: interface review and quick starts (2026-11-23)
 
-**Status: done in this pull request.**
+**Status: done; merged via PR #11 on 2026-12-02.**
 
 **What was reviewed:**
 - the sidebar (Chat; Models; Docs; Tools; Tasks; Studio; Connect; Add-ons; System; Setup; Settings);

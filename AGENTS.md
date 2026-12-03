@@ -48,6 +48,7 @@ Applies to forks and to copied/vendored code, submodules, patches, generated cod
 - Contribute generally useful fixes to the owning upstream project when appropriate. Record issues/PRs/commits and local backports; avoid unexplained private divergence.
 
 ## 7. Provenance, safety, terminal and Git discipline
+- Treat every externally sourced PyTorch `.pt`/`.pth` checkpoint as untrusted pickle data. Load through `scripts/safe_load.py::torch_load` (`weights_only=True`); do not add direct unrestricted `torch.load` calls. Keep `OC_TRUST_PICKLE=1` out of services, CI and shared environments; it is only for a locally created, independently trusted file.
 - Retain provenance for technical claims: source/path/commit, datasheet revision/page, firmware/model hash, tool version, setup, reproducible command, units, and uncertainty.
 - Separate raw observations from interpretation. Preserve negative results and contradictions; resolve or label them unresolved.
 - Do not commit credentials, private keys, proprietary firmware/BIOS, copyrighted ROMs/assets, private device data, or excluded generated files. Prefer synthetic fixtures and documented local inputs.
@@ -78,9 +79,9 @@ OmniCortex is a cross-platform LLM research/workbench project spanning model ana
 
 This project integrates llama.cpp, H-Neurons-derived methods, serving engines, model/tokenizer sources, and model formats. Track exact upstream refs; distinguish upstream capabilities from local adaptations.
 
-## Branch-specific work focus: REA evidence-to-description evaluation
+## REA evidence-to-description evaluation
 
-This branch develops a controlled evaluation of whether a local model can describe a previously unseen program from static reverse-engineering evidence. Keep this experiment distinct from OmniCortex's general model-serving, H-Neuron, and single-request optimization work.
+The REA workflow is a controlled evaluation of whether a local model can describe a previously unseen program from static reverse-engineering evidence. Keep this experiment distinct from OmniCortex's general model-serving, H-Neuron, and single-request optimization work whenever working on this experiment.
 
 - Read docs/RE_DESCRIBE.md, scripts/re_describe.py, qa/re/strata-host.jsonl, tests/test_re_describe.py, and the re-describe workflow before changing the experiment.
 - Preserve the novelty control: the pinned target must be demonstrably newer than the model release date, and every question must be asked both with and without the REA evidence. Reject target/model date inconsistencies rather than weakening the check.

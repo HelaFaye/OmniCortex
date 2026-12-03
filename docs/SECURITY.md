@@ -166,3 +166,20 @@ public issue.
 OmniCortex does not execute custom Python code from a model repository by default. Hugging Face loaders are configured with `trust_remote_code=False`, and the CLI tools that support custom architectures require the explicit `--trust-remote-code` option. Studio exposes the same choice as an unchecked opt-in. The legacy `--no_trust_remote_code` flag remains accepted as an explicit deny for existing command lines.
 
 Enabling this option executes code supplied by the model repository in the OmniCortex process. Use it only for a repository you have reviewed and trust.
+
+## PyTorch checkpoint files
+
+PyTorch `.pt` and `.pth` files use pickle-based serialization. Loading a checkpoint from an
+untrusted source with the unrestricted loader can execute Python code in the OmniCortex process.
+Treat downloaded, shared, user-uploaded and model-generated checkpoint files as untrusted.
+
+Use `scripts/safe_load.py::torch_load` for checkpoint reads. It requests PyTorch's
+`weights_only=True` restricted loader and rejects files that require arbitrary Python objects.
+SAGE's protected-direction and edit-checkpoint paths use this helper. Do not add direct
+`torch.load(..., weights_only=False)` calls for files that may come from outside the process.
+
+`OC_TRUST_PICKLE=1` is an explicit compatibility escape hatch for a file the operator created
+and independently trusts. It permits unrestricted pickle loading and can execute code from that
+file. Do not set it in Studio, remote workers, automated jobs, CI, or shared service environments;
+do not use it to make a downloaded or third-party checkpoint load.
+Prefer tensor-only checkpoints or formats such as safetensors for exchange.
