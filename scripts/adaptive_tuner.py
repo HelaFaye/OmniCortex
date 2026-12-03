@@ -14,7 +14,6 @@ import argparse
 import json
 import math
 import os
-from evaluator_command import format_evaluator_argv
 import subprocess
 import time
 import urllib.error
@@ -23,6 +22,8 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from evaluator_command import format_evaluator_argv
 
 
 def wilson_interval(correct:int,total:int,z:float=1.96):
