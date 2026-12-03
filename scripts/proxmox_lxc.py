@@ -167,7 +167,7 @@ def plan(facts: dict, ctid: int, role: str = "agent", render_gid: int | None = N
         raise ValueError(f"role: {' or '.join(ROLES)}")
     if not 100 <= int(ctid) <= 999999999:
         raise ValueError("ctid: a Proxmox container id (100 or more)")
-    warn, pct, conf, inside, env = [], [], [], [], []
+    warn, pct, conf, inside, env = [], [], [], [], {}
     host_paths = []
     blockers = []
     amd = [g for g in facts["gpus"] if g["vendor"] == "amd"]
