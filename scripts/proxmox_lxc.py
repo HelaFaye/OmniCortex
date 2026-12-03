@@ -477,9 +477,10 @@ def main(argv=None) -> int:
             print("  GPU sharing: LXC container (no IOMMU groups: turn on the IOMMU for VFIO)")
         return 0
     rg = a.render_gid
-    if a.cmd == "apply" and a.yes and rg is None and any(g["vendor"] == "amd" for g in facts["gpus"]):
-        rg = _container_gid(a.ctid, "render")
     pl = plan(facts, a.ctid, a.role, rg, a.video_gid, a.rocm, a.models, a.cpus, a.card_nodes, a.port)
+    if a.cmd == "apply" and a.yes and rg is None and any(g["vendor"] == "amd" for g in facts["gpus"]) and not pl["blockers"]:
+        rg = _container_gid(a.ctid, "render")
+        pl = plan(facts, a.ctid, a.role, rg, a.video_gid, a.rocm, a.models, a.cpus, a.card_nodes, a.port)
     if a.json:
         print(json.dumps(pl, indent=1))
     else:
@@ -488,7 +489,7 @@ def main(argv=None) -> int:
         if not a.yes:
             print("\n(dry run: add --yes to run the pct commands)")
             return 0
-        if any(g["vendor"] == "amd" for g in facts["gpus"]) and rg is None:
+        if any(g["vendor"] == "amd" for g in facts["gpus"]) and rg is None and not pl["blockers"]:
             raise SystemExit("could not read the container's render group id; pass --render-gid")
         return apply(pl)
     return 0
