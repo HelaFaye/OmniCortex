@@ -106,13 +106,37 @@ def test_acpi_arm_host_does_not_assume_pcie_coherency(tmp_path):
     assert detected["coherent_pcie"] is False
 
 
-def test_rocm_plan_does_not_pass_absent_kfd(tmp_path):
+def test_rocm_plan_does_not_pass_absent_kfd_or_apply(tmp_path, monkeypatch):
     f = PX.host_facts(str(mi50_board(tmp_path, kfd=False)), machine="aarch64")
     pl = PX.plan(f, 104, render_gid=993, rocm="/opt/rocm")
     devices = [entry[4] for entry in pl["pct"] if entry[3].startswith("-dev")]
     assert "/dev/kfd,gid=993" not in devices
     assert any("/dev/kfd missing" in warning for warning in pl["warnings"])
     assert any("HSA_USERPTR_FOR_PAGED_MEM" in warning or "coherency" in warning for warning in pl["warnings"])
+    assert pl["blockers"] and "host /dev/kfd is missing" in pl["blockers"][0]
+    assert "BLOCKED: apply is refused" in PX.render(pl)
+
+    calls, messages = [], []
+    monkeypatch.setattr(PX.shutil, "which", lambda _name: "/usr/bin/pct")
+    monkeypatch.setattr(PX.subprocess, "run", lambda *args, **kwargs: calls.append(args))
+    assert PX.apply(pl, log=messages.append) == 2
+    assert not calls and any("no pct changes made" in line for line in messages)
+
+
+def test_rocm_plan_blocks_gpu_bound_to_vfio(tmp_path, monkeypatch):
+    root = mi50_board(tmp_path)
+    dev = root / "sys/bus/pci/devices/0000:01:00.0"
+    (dev / "driver").unlink()
+    (root / "drv/vfio-pci").mkdir(parents=True)
+    os.symlink(root / "drv/vfio-pci", dev / "driver")
+    f = PX.host_facts(str(root), machine="aarch64")
+    pl = PX.plan(f, 107, render_gid=993, rocm="/opt/rocm")
+    assert any("bound to vfio-pci" in blocker for blocker in pl["blockers"])
+    calls = []
+    monkeypatch.setattr(PX.shutil, "which", lambda _name: "/usr/bin/pct")
+    monkeypatch.setattr(PX.subprocess, "run", lambda *args, **kwargs: calls.append(args))
+    assert PX.apply(pl, log=lambda _line: None) == 2
+    assert not calls
 
 
 def test_rocm_mount_resolves_symlink_and_apply_refuses_missing_source(tmp_path, monkeypatch):
