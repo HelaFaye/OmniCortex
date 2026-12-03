@@ -167,8 +167,9 @@ def plan(facts: dict, ctid: int, role: str = "agent", render_gid: int | None = N
         raise ValueError(f"role: {' or '.join(ROLES)}")
     if not 100 <= int(ctid) <= 999999999:
         raise ValueError("ctid: a Proxmox container id (100 or more)")
-    warn, pct, conf, inside, env = [], [], [], [], {}
+    warn, pct, conf, inside, env = [], [], [], [], []
     host_paths = []
+    blockers = []
     amd = [g for g in facts["gpus"] if g["vendor"] == "amd"]
     nv = [g for g in facts["gpus"] if g["vendor"] == "nvidia"]
     n = 0
@@ -195,13 +196,18 @@ def plan(facts: dict, ctid: int, role: str = "agent", render_gid: int | None = N
             warn.append("render group id inside the container unknown: run `pct exec "
                         f"{ctid} -- getent group render` and pass --render-gid (apply looks it up itself)")
         if any(g["driver"] not in (None, "amdgpu") for g in amd):
-            warn.append("an AMD GPU is bound to " + ", ".join(sorted({g['driver'] for g in amd if g['driver']}))
+            bound = ", ".join(sorted({g['driver'] for g in amd if g['driver']}))
+            warn.append("an AMD GPU is bound to " + bound
                         + ": amdgpu must bind on the host (no vfio-pci.ids=, no amdgpu blacklist)")
+            if rocm:
+                blockers.append("ROCm requested, but an AMD GPU is bound to " + bound + "; bind the host GPU to amdgpu first.")
         if facts["kfd"]:
             dev("/dev/kfd", render_gid)
         else:
             warn.append("/dev/kfd missing: ROCm (HIP) will not work in this container; Vulkan may still work. "
                         "Build the host kernel with HSA_AMD=y and verify KFD before enabling HIP.")
+            if rocm:
+                blockers.append("ROCm requested, but host /dev/kfd is missing; fix the host kernel/KFD before applying this HIP container plan.")
         for g in amd:
             for r in g["render"]:
                 dev(r, render_gid)
@@ -270,7 +276,7 @@ def plan(facts: dict, ctid: int, role: str = "agent", render_gid: int | None = N
         warn.append("this host could also pass the GPU to a VM (VFIO); the container shares it with the host "
                     "instead, which is simpler and has no overhead")
     return {"ctid": int(ctid), "role": role, "port": port, "pct": pct, "conf": conf, "container": inside,
-            "env": env, "warnings": warn, "host_paths": host_paths}
+            "env": env, "warnings": warn, "host_paths": host_paths, "blockers": blockers}
 
 
 def render(pl: dict) -> str:
@@ -283,6 +289,8 @@ def render(pl: dict) -> str:
         lines += [f"{k}={v}" for k, v in pl["env"].items()]
     lines += ["", "## inside the container"] + pl["container"]
     lines += ["", "## then, inside the container", "python scripts/proxmox_lxc.py check"]
+    if pl.get("blockers"):
+        lines += ["", "## BLOCKED: apply is refused"] + [f"- {w}" for w in pl["blockers"]]
     if pl["warnings"]:
         lines += ["", "## notes"] + [f"- {w}" for w in pl["warnings"]]
     return "\n".join(lines)
@@ -297,6 +305,11 @@ def _container_gid(ctid: int, group: str) -> int | None:
 def apply(pl: dict, log=print) -> int:
     if not shutil.which("pct"):
         raise SystemExit("pct not found: run apply on the Proxmox host")
+    if pl.get("blockers"):
+        for blocker in pl["blockers"]:
+            log(f"ERROR: {blocker}")
+        log("ERROR: no pct changes made")
+        return 2
     for source in pl.get("host_paths", []):
         if not Path(source).is_dir():
             log(f"ERROR: host bind-mount source {source} is not an existing directory; no pct changes made")
