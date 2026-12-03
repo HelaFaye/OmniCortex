@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Paired local TestQA evaluation for a reference Transformers model and LittleBit.
 
-Uses OmniCortex's existing TestQA prompts and graders. Code-execution and image
+Uses OmniCortex's existing TestQA prompts and graders. All code task kinds and image
 tasks are excluded. This is a knowledge-fidelity component, not the full gate.
 """
 from __future__ import annotations
@@ -232,8 +232,6 @@ def markdown_report(report):
         f"| Wrong | {r['wrong']} | {q['wrong']} |",
         f"| Abstained | {r['abstained']} | {q['abstained']} |",
         f"| Generation errors | {r['errors']} | {q['errors']} |",
-        f"| Ungraded canaries answered | {r['canary_answered']} | {q['canary_answered']} |",
-        f"| Ungraded canaries refused | {r['canary_refused']} | {q['canary_refused']} |",
         f"| Ungraded canaries answered | {r['canary_answered']} | {q['canary_answered']} |",
         f"| Ungraded canaries refused | {r['canary_refused']} | {q['canary_refused']} |", "",
         f"Paired comparable items: {k['n']}",
