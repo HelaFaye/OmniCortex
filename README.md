@@ -33,6 +33,8 @@ name. For an existing install:
 
 Prebuilt binaries for Windows, macOS and Linux (x64, x86, ARM64, ARM): [docs/BINARIES.md](docs/BINARIES.md).
 
+**Initial release:** `v0.1.0` (pre-alpha). See the [release notes](docs/releases/v0.1.0.md) for included packages, CI qualification, and known limitations.
+
 Progress, what has been checked on real hardware, and the plan: [docs/STATUS.md](docs/STATUS.md).
 
 ## What's in the box
