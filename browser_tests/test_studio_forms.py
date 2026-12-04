@@ -72,21 +72,62 @@ def _exercise_reversible_controls(container) -> int:
             assert click_point, f"checkbox {control.get_attribute('id')} has no visible label text"
 
             # Click the associated visible label text, not the tiny native checkbox hitbox.
+            target_id = control.get_attribute("id") or ""
             control.evaluate("""el => {
-                window.__jobsUiTarget = el.id;
-                window.__jobsUiEvents = [];
+                if (window.__checkboxTraceInstalled) return;
+                window.__checkboxTraceInstalled = true;
+                window.__checkboxTrace = [];
+                for (const type of ["click", "input", "change"]) {
+                    document.addEventListener(type, event => {
+                        const path = event.composedPath().slice(0, 5).map(node => ({
+                            tag: node.tagName || node.nodeName,
+                            id: node.id || "",
+                            className: String(node.className || ""),
+                            text: (node.textContent || "").trim().slice(0, 40),
+                            checked: node instanceof HTMLInputElement ? node.checked : null
+                        }));
+                        window.__checkboxTrace.push({
+                            type, targetId: event.target.id || "",
+                            targetTag: event.target.tagName,
+                            defaultPrevented: event.defaultPrevented, path
+                        });
+                    }, true);
+                }
             }""")
             label.click(position=click_point)
-            if original:
-                expect(control).not_to_be_checked()
-            else:
-                expect(control).to_be_checked()
+            if control.is_checked() == original:
+                diagnostic = label.evaluate("""(label, data) => {
+                    const input = label.querySelector('input[type=checkbox]');
+                    const range = document.createRange();
+                    const text = [...label.childNodes].find(n =>
+                        n.nodeType === Node.TEXT_NODE && n.textContent.trim()
+                    );
+                    if (text) range.selectNodeContents(text);
+                    const textRect = range.getBoundingClientRect();
+                    const labelRect = label.getBoundingClientRect();
+                    const point = {x: labelRect.left + data.clickPoint.x,
+                                   y: labelRect.top + data.clickPoint.y};
+                    return {
+                        id: data.id, label: label.outerHTML,
+                        inputId: input?.id || null, checked: input?.checked ?? null,
+                        inputLabels: input ? [...input.labels].map(x => x.outerHTML) : [],
+                        labelRect: {x: labelRect.x, y: labelRect.y, width: labelRect.width, height: labelRect.height},
+                        textRect: {x: textRect.x, y: textRect.y, width: textRect.width, height: textRect.height},
+                        clickPoint: point,
+                        hitTest: document.elementsFromPoint(point.x, point.y).slice(0, 6).map(node => ({
+                            tag: node.tagName, id: node.id, className: String(node.className || ""),
+                            html: node.outerHTML?.slice(0, 220) || ""
+                        })),
+                        events: window.__checkboxTrace || []
+                    };
+                }""", {"id": target_id, "clickPoint": click_point})
+                raise AssertionError(f"checkbox {target_id} did not toggle through label click: {diagnostic}")
             label.click(position=click_point)
             if original:
                 expect(control).to_be_checked()
             else:
                 expect(control).not_to_be_checked()
-            count += 1
+
         elif kind in {"text", "search", "url", "email", "number", "tel"}:
             original = control.input_value()
             probe = "e2e"
