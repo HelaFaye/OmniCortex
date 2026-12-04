@@ -33,6 +33,7 @@ The merged work arrived through:
 - **#20** (merged 2026-12-03): feature-branch base-sync requirements and LittleBit provenance boundaries;
 - **#13** (merged 2026-12-03): pinned LittleBit QAT integration, model/dataset provenance, preliminary comparison tools, Studio jobs, and browser UI CI. This merges the implementation scaffolding only; model-pair and hardware qualification remain open.
 - **#12** (merged 2026-12-04): persistent-session and batched-decode benchmark, exact slot snapshots and bounded resume, pinned mx CPU integration, Proxmox LXC readiness checks, and a real-browser Studio journey. The merge does not qualify physical MI50/HIP or target-workload performance.
+- **#26** (merged 2026-12-04 at `eb5246f`): cross-client UI regression expansion, browser Jobs-form interaction coverage, expanded Kivy and Godot journeys, and PR-aware Android workflow cancellation. Exact PR-head tests and Android runs passed; post-merge main tests passed. The first post-merge Android emulator build hit Maven Central HTTP 429 rate limiting before the emulator self-test, and the main APK job was still running at this status snapshot.
 
 PR #12 merged into `main` on 2026-12-04 at [`d2bb584`](https://github.com/HelaFaye/OmniCortex/commit/d2bb584df721cd8181a5390dbe40047e5fe8c8e0). The merge commit has
 parents `0bf0ef11f9e3b2d1fef5d1a3638ef7422e9f317d` (previous `main`) and
@@ -328,10 +329,16 @@ The original audit scope and findings are in [audit/AUDIT_2026-12-02.md](audit/A
 
 ## Cross-client UI regression expansion — 2026-12-04
 
-Main remains at `50b6cfac0bb34229803904aeb24eb325d1436944`; PR #24 merged at
-that commit and post-merge main workflow
-[#47268550779](https://github.com/HelaFaye/OmniCortex/actions/runs/47268550779)
-passed pytest, Browser UI, llama.cpp and pinned mx CPU snapshot integration.
+Main now includes PR #26 at merge commit
+[`eb5246f`](https://github.com/HelaFaye/OmniCortex/commit/eb5246fde304bed6f2d1fd2eb832c9b14c19515c).
+Its exact PR-head test [#47437704234](https://github.com/HelaFaye/OmniCortex/actions/runs/47437704234)
+and Android [#47437704295](https://github.com/HelaFaye/OmniCortex/actions/runs/47437704295)
+both passed. Post-merge main tests [#47440872385](https://github.com/HelaFaye/OmniCortex/actions/runs/47440872385)
+passed pytest (**993 passed, 34 skipped, 7 warnings**), Browser UI, Godot native UI,
+Kivy desktop UI, generic llama.cpp integration, and pinned mx CPU snapshot integration.
+Post-merge Android run [#47440872625](https://github.com/HelaFaye/OmniCortex/actions/runs/47440872625)
+hit repeated Maven Central HTTP 429 responses while Gradle resolved dependencies in its emulator build;
+the Android self-test did not start. The separate multi-ABI APK job was still running at this status snapshot.
 
 PR [#26](https://github.com/HelaFaye/OmniCortex/pull/26) on
 `test/cross-client-ui-e2e` adds inventory-driven browser navigation, a
@@ -372,7 +379,9 @@ marker before pointer interaction. This revision retests the explicit checkbox
 label path after hydration rather than masking it with scripted state changes.
 The Godot fake-Studio app journey has passed 52 checks with zero failures on
 commit `1b2e971`; the synthetic 3D smoke passed 20 checks with zero failures.
-The latest Browser/pytest/Android qualification is pending on the current head.
+Cross-client CI has passed on the exact PR head and post-merge main tests. The post-merge Android
+emulator build still needs a clean retry after the Maven Central 429 failure; until then,
+the exact main Android workflow is not a release-qualified pass.
 Remaining work includes Godot TLS pairing/owner-device permission paths,
 rendered-pixel/hardware-GPU qualification, additional browser page-action
 journeys, physical Android qualification and real deployment testing. No
