@@ -140,12 +140,14 @@ on 2026-12-04 at [`d2bb584`](https://github.com/HelaFaye/OmniCortex/commit/d2bb5
   solo-A1 / two-slot-B / solo-A2 performance trials. Keep multi-slot serving
   opt-in until those gates pass.
 
-Open follow-up [PR #24](https://github.com/HelaFaye/OmniCortex/pull/24) now
-updates the mobile More control and its browser regression test. Latest head:
-`252032b4d70714f081f65154345c13017ebf48e2`. The workflow is active and
-listens to `pull_request`, but GitHub has recorded no run or combined status
-for this head, including after a close/reopen retry. Do not treat the new path
-as validated until exact-head Playwright/full-test CI passes.
+Open follow-up [PR #24](https://github.com/HelaFaye/OmniCortex/pull/24) updates
+the mobile More control and its browser regression test. The UI implementation
+is commit `252032b4d70714f081f65154345c13017ebf48e2`; the PR also refreshes the
+status, benchmark handoff and audit records and remains based on current
+`main` `ec7a3d5`. The workflow is active and listens to `pull_request`, but
+GitHub has recorded no run or combined status for the branch, including after
+a close/reopen retry. Do not treat the new path as validated until exact-head
+Playwright/full-test CI passes.
 ### Proxmox LXC qualification (2026-12-02)
 
 The Proxmox path now prepares a container for the same pinned gfx906 mx serving stack without moving the GPU driver
