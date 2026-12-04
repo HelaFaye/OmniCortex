@@ -41,9 +41,11 @@ publishes.
   is unavailable. It attaches the packages, the debug APK, `BUILD_PROVENANCE.txt`, and `SHA256SUMS` to the
   release. The provenance file records the OmniCortex commit, resolved immutable llama.cpp commit, Android CI run,
   and release-build run.
-- **By hand**, from Actions → binaries → Run workflow. You can pin a llama.cpp tag or commit there. With no
-  input, CI resolves the latest `b*` release tag to an immutable commit SHA before the build. The tag-triggered
-  release bundle records that resolved commit in `BUILD_PROVENANCE.txt`.
+- **By hand**, from Actions → binaries → Run workflow. The default is the reviewed upstream llama.cpp
+  `b13001` tag, verified to resolve to `fb8774a79f7138415cb6d48d5fc85c632bfcdc0f`. An operator may explicitly
+  override it with a reviewed tag or commit. CI resolves the selected ref to a commit SHA and verifies that every
+  platform build used that exact commit; the tag-triggered release records both the ref and commit in
+  `BUILD_PROVENANCE.txt`.
 - **Pull requests** that change the build scripts, `llama-tools/` or `remote/` run it too, so a broken
   build shows up before release.
 
