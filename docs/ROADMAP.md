@@ -556,9 +556,13 @@ Electron apps, .NET assemblies and websites. Its native decompilation goes throu
 
 ## More automated tests in CI
 
-Asked for on 2026-11-25. The first new job is `re-describe` (REA, above). Every GPU cell in [COMPATIBILITY.md](COMPATIBILITY.md) is unverified until a test runs it,
-so this is planned as its own phase: widen what CI runs (the binaries it already builds, the Studio pages in a
-browser, the Android client), and add hardware runners where available. Status: planned.
+Asked for on 2026-11-25. This is now **in progress** rather than wholly planned:
+- Browser CI drives a real Chromium session through onboarding, Help, chat, Docs collection creation, Jobs, desktop flyouts and the mobile More menu; a second inventory-driven test clicks every desktop rail and grouped-flyout destination.
+- Android CI builds the Kivy APK and runs the real app in an x86_64 emulator against a deterministic fake Studio. The Android workflow now runs on pull requests touching the client, its self-test or workflow.
+- Godot CI downloads checksum-verified Godot 4.7.2, imports the project, and runs a headless UI test over all seven top-level tabs and both grouped tab sets, including reversible controls.
+- The coverage matrix and explicit limitations are maintained in [UI_E2E.md](UI_E2E.md).
+
+Still planned: browser interaction coverage for each page's forms and actions; Godot fake-Studio workflows and rendered 3D interaction tests; desktop Kivy window automation; Firefox/WebKit; and physical Android/device/hardware qualification. Hosted CI and headless tests do not establish GPU, 3D rendering, physical-device or real-deployment behavior.
 
 ## Order, as the audit recommends
 
