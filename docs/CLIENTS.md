@@ -73,7 +73,7 @@ reply's *open in 3D* switches to the 3D tab. The 3D tab:
 `OC_SHOTS=<folder>` makes the client screenshot every tab and quit, which
 is how the docs' images are made.
 
-Needs Godot 4.7 or newer (the standard build; .NET is not needed).
+Needs Godot 4.7 or newer (the standard build; .NET is not needed). The headless UI smoke test is in `plugins/godot-client/client/tests/ui_smoke.gd`; it visits all top-level and grouped tabs and exercises reversible controls. It does not yet test live API workflows or rendered 3D interactions; see [UI_E2E.md](UI_E2E.md).
 
 ## The terminal client
 
