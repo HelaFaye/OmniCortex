@@ -112,7 +112,8 @@ def _exercise_reversible_controls(container, page) -> int:
                 const form = document.querySelector("#form");
                 for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "input", "change"]) {
                     document.addEventListener(type, event => {
-                        const hit = document.elementFromPoint(event.clientX, event.clientY);
+                        const hasPoint = Number.isFinite(event.clientX) && Number.isFinite(event.clientY);
+                        const hit = hasPoint ? document.elementFromPoint(event.clientX, event.clientY) : null;
                         window.__ocCheckboxEvents.push({
                             type,
                             target: event.target.id || event.target.tagName,
