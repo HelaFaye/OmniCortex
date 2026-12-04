@@ -38,8 +38,7 @@ jobs:
         run: |
           ref="$WANT"
           if [ -z "$ref" ]; then
-            ref=$(git ls-remote --tags --refs --sort=-v:refname https://github.com/ggml-org/llama.cpp 'refs/tags/b[0-9]*' \\
-                  | head -1 | sed 's#.*refs/tags/##')
+            ref=$(git ls-remote --tags --refs --sort=-v:refname https://github.com/ggml-org/llama.cpp 'refs/tags/b[0-9]*' | head -1 | sed 's#.*refs/tags/##')
           fi
           test -n "$ref"
           tmp="$RUNNER_TEMP/llama-ref"
@@ -180,11 +179,52 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: {path: dist, merge-multiple: true}
-      - name: checksums
-        run: cd dist && sha256sum omnicortex-* > SHA256SUMS && cat SHA256SUMS
-      - name: attach to the release
-        env: {GH_TOKEN: "${{ github.token }}"}
+      - name: Download the Android APK from the matching successful main build
+        id: android
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes "Binaries: see docs/BINARIES.md"
-          gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --clobber dist/*
+          android_run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=100" --jq '.workflow_runs[] | select(.status == "completed" and .conclusion == "success") | .id' | head -1)
+          test -n "$android_run" || { echo "No successful Android build for $GITHUB_SHA"; exit 1; }
+          mkdir -p dist/android
+          gh run download "$android_run" --repo "$GITHUB_REPOSITORY" --name omnicortex-android-apk --dir dist/android
+          apk_count=$(find dist/android -type f -name '*.apk' | wc -l)
+          test "$apk_count" -eq 1 || { find dist/android -type f -print; echo "Expected exactly one APK"; exit 1; }
+          apk=$(find dist/android -type f -name '*.apk' -print -quit)
+          mv "$apk" dist/
+          rm -rf dist/android
+          echo "run_id=$android_run" >> "$GITHUB_OUTPUT"
+      - name: Record build provenance and checksums
+        env:
+          LLAMA_REQUESTED_REF: ${{ needs.resolve-llama.outputs.ref }}
+          LLAMA_COMMIT: ${{ needs.resolve-llama.outputs.sha }}
+          ANDROID_RUN_ID: ${{ steps.android.outputs.run_id }}
+        run: |
+          cat > dist/BUILD_PROVENANCE.txt <<EOF
+          OmniCortex tag: $GITHUB_REF_NAME
+          OmniCortex commit: $GITHUB_SHA
+          llama.cpp requested ref: $LLAMA_REQUESTED_REF
+          llama.cpp commit: $LLAMA_COMMIT
+          Android workflow run: $ANDROID_RUN_ID
+          Binary workflow run: $GITHUB_RUN_ID
+          EOF
+          cd dist
+          sha256sum omnicortex-* BUILD_PROVENANCE.txt > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Attach release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          title="OmniCortex $tag"
+          notes_file="docs/BINARIES.md"
+          prerelease=()
+          if [ -f "docs/releases/$tag.md" ]; then
+            notes_file="docs/releases/$tag.md"
+          fi
+          if [ "$tag" = "v0.1.0" ]; then
+            title="OmniCortex v0.1.0 — Pre-alpha"
+            prerelease=(--prerelease)
+          fi
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$tag" -R "$GITHUB_REPOSITORY" --title "$title" --notes-file "$notes_file" "${prerelease[@]}"
+          gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber dist/*
