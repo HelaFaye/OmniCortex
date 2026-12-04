@@ -18,7 +18,7 @@
 - Post-merge main [test run #47239109214](https://github.com/HelaFaye/OmniCortex/actions/runs/47239109214) passed all four jobs: pytest **978 passed, 34 skipped, 7 warnings**; Browser UI/Playwright **1 passed**; generic llama.cpp integration **17 passed, 2 optional Docker checks skipped**; pinned mx CPU slot-snapshot integration **11 passed**.
 - PR #25 merged on 2026-12-04 at [`6850603`](https://github.com/HelaFaye/OmniCortex/commit/68506031cbddec04c45827a81b71408a0fdb2be8). Exact-head run [#47242951451](https://github.com/HelaFaye/OmniCortex/actions/runs/47242951451) passed pytest **993 passed, 34 skipped, 7 warnings**, Browser UI/Playwright and generic llama.cpp integration; the pinned-mx CPU job was skipped by its branch condition. Its planner input validation is on `main`; physical Proxmox/MI50 remains unqualified.
 - The pinned mx job had a cache miss for its exact build key and performed a **fresh CPU build** from `mxxm-t/mx-llama.cpp@557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`, then ran live save/restart/restore integration. Artifact [`mx-session-snapshot-47239109214`](https://github.com/HelaFaye/OmniCortex/actions/runs/47239109214/artifacts/15790561581) records server SHA-256 `1b88fc7b6d6946e0cc407ebf8a2c28a223895000703c011f4d3b8ae451d45af0`, model SHA-256 `adf392234e26903221cc0253d7fe83cd06efbc75a903d00fa16cb1916230ff0f`, workload SHA-256 `1b17ec20a9bda841aed19b4a14c6aee64e8b0b32ad485a9bf15562a0510724d3`, eight committed snapshots, six restores, zero restore failures, 8/8 uninterrupted/resumed token-ID parity and stable `amber → 0` / `cobalt → 1` slots. The run used x86_64 CPU with `server_ngl=0`; it is not gfx906/HIP/GPU qualification.
-- Completed binary matrix [#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996) passed **10/10 target jobs**, including Linux ARMv7 under QEMU. Later PR matrix [#47237360555](https://github.com/HelaFaye/OmniCortex/actions/runs/47237360555) was still running at the last inspection; no failure was reported.
+- Completed binary matrix [#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996) passed **10/10 target jobs**, including Linux ARMv7 under QEMU. Later PR matrix [#47237360555](https://github.com/HelaFaye/OmniCortex/actions/runs/47237360555) completed successfully with **10/10 target jobs passed**.
 - The merged browser journey dismisses first-run onboarding through visible desktop/mobile controls, tests the Help menu, chat, Docs collection creation, desktop Tasks flyout and mobile layout. Post-merge browser artifact is `omnicortex-browser-ui` (artifact ID `15790126479`).
 - Open [PR #24](https://github.com/HelaFaye/OmniCortex/pull/24), branch
 `test/mobile-nav-more-ui`, covers the phone-sized More → Jobs path and
@@ -28,8 +28,7 @@ focus return, and outside-click dismissal. Its browser journey tests Space,
 Escape, pointer reopening and Jobs navigation. Old exact-head run
 [#47242735843](https://github.com/HelaFaye/OmniCortex/actions/runs/47242735843)
 passed pytest **978/34/7**, Browser UI and llama.cpp integration. It is synchronized with current `main` after PR #25 merged at `6850603`.
-Combined-head workflow [#47244778886](https://github.com/HelaFaye/OmniCortex/actions/runs/47244778886)
-is running and must pass before merging.
+Require a fresh, green exact-head workflow on the combined tree before merging.
 - No physical Proxmox/Orange Pi/MI50, VBIOS/BAR/coherency, container ROCm, gfx906 HIP/backend parity, GPU offload, target semantic isolation, VRAM headroom or matched A/B hardware performance has been established.
 
 ### Orange Pi / gfx906 build preparation
@@ -521,12 +520,10 @@ The completed binary matrix
 [#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996)
 passed all 10 targets, including Linux ARMv7/QEMU. The later PR matrix
 [#47237360555](https://github.com/HelaFaye/OmniCortex/actions/runs/47237360555)
-was still in progress at last check; no failure was reported.
+completed successfully with **10/10 target jobs passed**.
 
 Open PR #24's old head passed exact-head run #47242735843: pytest 978/34/7,
-Browser UI and llama.cpp integration all passed. The branch is synchronized with merged main commit `6850603`; combined-head
-workflow [#47244778886](https://github.com/HelaFaye/OmniCortex/actions/runs/47244778886)
-is in progress and must pass before merge.
+Browser UI and llama.cpp integration all passed. The branch is synchronized with merged main commit `6850603`; a fresh, green exact-head workflow on the combined tree is required before merge.
 
 The PR merge does not qualify physical Proxmox/Orange Pi/MI50 hardware,
 VBIOS/BAR/coherency, mounted ROCm runtime, gfx906 HIP backend parity,
