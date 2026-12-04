@@ -54,8 +54,8 @@ mobile layout. Open PR [#24](https://github.com/HelaFaye/OmniCortex/pull/24)
 extends the phone-sized More flow with a semantic button, expanded/control
 state, keyboard activation, Escape and outside-click dismissal; its Playwright
 journey exercises both keyboard and pointer paths through Jobs. GitHub Actions
-has not registered a run for its latest head, even after a PR reopen event.
-Keep it unqualified until exact-head browser/full-test CI runs. Physical
+has not registered a run for this PR branch, including after a PR reopen
+event. Keep the change unqualified until exact-head browser/full-test CI runs. Physical
 MI50/HIP and target-workload qualification remain outstanding.
 
 
@@ -63,7 +63,7 @@ MI50/HIP and target-workload qualification remain outstanding.
 |---|---|---|---|
 | [#12 — persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12) | `feat/session-aware-serving-bench` | **Merged** 2026-12-04 at [`d2bb584`](https://github.com/HelaFaye/OmniCortex/commit/d2bb584df721cd8181a5390dbe40047e5fe8c8e0); post-merge main run [#47239109214](https://github.com/HelaFaye/OmniCortex/actions/runs/47239109214) passed all four jobs; binary matrix [#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996) passed 10/10 targets | Persistent sessions, exact snapshots/resume, pinned mx CPU integration, Proxmox LXC readiness and browser UI journey are on `main`. CPU/hosted CI does not qualify physical MI50/HIP, GPU offload, target semantic isolation/parity, VRAM headroom or hardware performance. Keep multi-slot serving opt-in pending those gates. |
 | [#13 — LittleBit quantization workflow](https://github.com/HelaFaye/OmniCortex/pull/13) | `feat/littlebit-integration` | Merged 2026-12-03; merge commit [`3f8e587`](https://github.com/HelaFaye/OmniCortex/commit/3f8e587f9800082478b67791807fb24aed174f05); exact PR-head run [#47218195430](https://github.com/HelaFaye/OmniCortex/actions/runs/47218195430) passed | Adds pinned LittleBit QAT, immutable model and prepared-tokenized-dataset provenance, next-token fidelity, paired TestQA, frozen HF Truth Probe transfer and a fail-closed three-lane candidate assessment. The assessment remains review-only pending HF H-Neuron/CETT plus stronger base/probe provenance. No real model-pair run; the 30-row truth set remains operator-asserted disjoint. BF16-only upstream training excludes MI50/gfx906. |
-| [#24 — accessible mobile More navigation](https://github.com/HelaFaye/OmniCortex/pull/24) | `test/mobile-nav-more-ui` | Open; latest head [`252032b`](https://github.com/HelaFaye/OmniCortex/commit/252032b4d70714f081f65154345c13017ebf48e2); based on current `main` `ec7a3d5`; six commits ahead / zero behind; two files changed (40 additions, 7 deletions); no Actions run/check | Updates `viz/ui_links.py` so More is a real button with `aria-controls`/`aria-expanded`, Space/Enter activation, Escape focus return and outside-click dismissal. Playwright now checks keyboard open/close and pointer navigation to Jobs. Keep open until exact-head Playwright/full-test CI passes. |
+| [#24 — accessible mobile More navigation](https://github.com/HelaFaye/OmniCortex/pull/24) | `test/mobile-nav-more-ui` | Open; mobile UI implementation commit [`252032b`](https://github.com/HelaFaye/OmniCortex/commit/252032b4d70714f081f65154345c13017ebf48e2); based on current `main` `ec7a3d5`; also refreshes the status, benchmark handoff and audit records; no Actions run/check | Updates `viz/ui_links.py` so More is a real button with `aria-controls`/`aria-expanded`, Space/Enter activation, Escape focus return and outside-click dismissal. Playwright checks keyboard open/close and pointer navigation to Jobs. Keep open until exact-head Playwright/full-test CI passes. |
 
 Each area has its own document.
 
