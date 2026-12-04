@@ -50,15 +50,12 @@ inputs match the earlier completed matrix.
 
 The merged browser journey removes the first-run onboarding obstruction and
 tests the Help menu, chat, Docs collection creation, desktop Tasks flyout and
-mobile layout. Open PR [#24](https://github.com/HelaFaye/OmniCortex/pull/24)
-extends the phone-sized More flow with a semantic button, expanded/control
-state, keyboard activation, Escape and outside-click dismissal; its Playwright
-journey exercises both keyboard and pointer paths through Jobs. The old PR head's exact-head workflow [#47242735843](https://github.com/HelaFaye/OmniCortex/actions/runs/47242735843)
-passed pytest (**978 passed, 34 skipped, 7 warnings**), Browser UI and llama.cpp
-integration; the optional pinned-mx job was skipped by its branch condition.
-The branch has been synchronized with merged `main` commit `6850603`.
-A fresh, green exact-head workflow is required on the synchronized branch
-before merge.
+mobile layout. PR [#24](https://github.com/HelaFaye/OmniCortex/pull/24)
+merged on 2026-12-04 at [`50b6cfa`](https://github.com/HelaFaye/OmniCortex/commit/50b6cfac0bb34229803904aeb24eb325d1436944).
+Its exact-head workflow [#47246075695](https://github.com/HelaFaye/OmniCortex/actions/runs/47246075695)
+passed pytest (993 passed, 34 skipped, 7 warnings), Browser UI and llama.cpp
+integration. Post-merge main workflow [#47268550779](https://github.com/HelaFaye/OmniCortex/actions/runs/47268550779)
+passed all four jobs, including the pinned mx CPU snapshot integration.
 Physical MI50/HIP and target-workload qualification remain outstanding.
 
 
@@ -67,7 +64,7 @@ Physical MI50/HIP and target-workload qualification remain outstanding.
 | [#12 — persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12) | `feat/session-aware-serving-bench` | **Merged** 2026-12-04 at [`d2bb584`](https://github.com/HelaFaye/OmniCortex/commit/d2bb584df721cd8181a5390dbe40047e5fe8c8e0); post-merge main run [#47239109214](https://github.com/HelaFaye/OmniCortex/actions/runs/47239109214) passed all four jobs; binary matrix [#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996) passed 10/10 targets | Persistent sessions, exact snapshots/resume, pinned mx CPU integration, Proxmox LXC readiness and browser UI journey are on `main`. CPU/hosted CI does not qualify physical MI50/HIP, GPU offload, target semantic isolation/parity, VRAM headroom or hardware performance. Keep multi-slot serving opt-in pending those gates. |
 | [#13 — LittleBit quantization workflow](https://github.com/HelaFaye/OmniCortex/pull/13) | `feat/littlebit-integration` | Merged 2026-12-03; merge commit [`3f8e587`](https://github.com/HelaFaye/OmniCortex/commit/3f8e587f9800082478b67791807fb24aed174f05); exact PR-head run [#47218195430](https://github.com/HelaFaye/OmniCortex/actions/runs/47218195430) passed | Adds pinned LittleBit QAT, immutable model and prepared-tokenized-dataset provenance, next-token fidelity, paired TestQA, frozen HF Truth Probe transfer and a fail-closed three-lane candidate assessment. The assessment remains review-only pending HF H-Neuron/CETT plus stronger base/probe provenance. No real model-pair run; the 30-row truth set remains operator-asserted disjoint. BF16-only upstream training excludes MI50/gfx906. |
 | [#25 — Proxmox LXC planner input validation](https://github.com/HelaFaye/OmniCortex/pull/25) | `fix/proxmox-input-validation` | **Merged** 2026-12-04 at [`6850603`](https://github.com/HelaFaye/OmniCortex/commit/68506031cbddec04c45827a81b71408a0fdb2be8); exact-head run [#47242951451](https://github.com/HelaFaye/OmniCortex/actions/runs/47242951451) passed | Rejects multiline/malformed CPU sets, invalid TCP ports and GIDs, and comma/control-bearing Proxmox mount sources; regression tests passed in the 993-test suite. Simulated tests only; physical Proxmox/MI50 remains unqualified. |
-| [#24 — accessible mobile More navigation](https://github.com/HelaFaye/OmniCortex/pull/24) | `test/mobile-nav-more-ui` | Open; old head [`3dee7e2`](https://github.com/HelaFaye/OmniCortex/commit/3dee7e235b9a58561ed47045b00d2583249cfc33) passed run [#47242735843](https://github.com/HelaFaye/OmniCortex/actions/runs/47242735843); synchronized with `main` at `6850603`; fresh exact-head CI on the synchronized branch is required before merge | More is a native keyboard-operable button with expanded-state semantics, Escape focus return and outside-click dismissal; Playwright covers keyboard and pointer navigation to Jobs. Keep open until the synchronized-head workflow passes. |
+| [#24 — accessible mobile More navigation](https://github.com/HelaFaye/OmniCortex/pull/24) | `test/mobile-nav-more-ui` | **Merged** 2026-12-04 at [`50b6cfa`](https://github.com/HelaFaye/OmniCortex/commit/50b6cfac0bb34229803904aeb24eb325d1436944); exact-head run [#47246075695](https://github.com/HelaFaye/OmniCortex/actions/runs/47246075695) and post-merge main run [#47268550779](https://github.com/HelaFaye/OmniCortex/actions/runs/47268550779) passed | More is a native keyboard-operable button with expanded-state semantics, Escape focus return and outside-click dismissal; Playwright covers keyboard and pointer navigation to Jobs. |
 
 Each area has its own document.
 
@@ -327,3 +324,25 @@ The original audit scope and findings are in [audit/AUDIT_2026-12-02.md](audit/A
 - **Project license:** no root `LICENSE`, `COPYING` or `NOTICE` file is present. A maintainer rights review must determine the intended license scope and third-party notices; this audit does not choose a license.
 - **Hardware qualification:** MI50/gfx906, Orange Pi/Proxmox, Tesla M10/Maxwell-on-ARM, ROCm/HIP, CUDA and Vulkan rows remain unverified without dated physical evidence.
 
+
+
+## Cross-client UI regression expansion — 2026-12-04
+
+Main is at `50b6cfac0bb34229803904aeb24eb325d1436944`; post-merge workflow
+[#47268550779](https://github.com/HelaFaye/OmniCortex/actions/runs/47268550779)
+completed successfully across pytest, Browser UI, llama.cpp and pinned mx CPU
+snapshot jobs. PR #24 is merged.
+
+The follow-on branch is `test/cross-client-ui-e2e`. Its current work adds:
+- an inventory-driven Playwright test that clicks all discoverable desktop rail
+  destinations and grouped flyout links;
+- a Godot 4.7.2 headless UI job and script that traverse every top-level and
+  grouped tab and exercise reversible controls;
+- pull-request triggers for the Android APK build and emulator self-test;
+- [UI_E2E.md](UI_E2E.md), updated client docs and roadmap coverage boundaries.
+
+This branch has not yet completed CI. In particular, the Godot harness and new
+navigation test must be checked on the exact branch head before merge. Android
+emulator coverage already exists; the workflow change makes it run on relevant
+pull requests. Remaining work is live fake-Studio Godot interaction, per-page
+browser forms/actions, desktop Kivy UI automation, and physical-device testing.
