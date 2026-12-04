@@ -105,6 +105,27 @@ def test_jobs_wizard_exercises_every_job_kind_and_field(studio_srv: str) -> None
         page.on("response", track_schema_response)
         try:
             page.goto(studio_srv + "/jobs", wait_until="domcontentloaded")
+            page.evaluate("""() => {
+                window.__jobsUiEvents = [];
+                const record = (event, phase) => {
+                    const el = event.target;
+                    if (!(el instanceof HTMLInputElement) || el.type !== "checkbox") return;
+                    const item = {type: event.type, phase, id: el.id, checked: el.checked,
+                                  connected: el.isConnected, defaultPrevented: event.defaultPrevented};
+                    window.__jobsUiEvents.push(item);
+                    if (event.type === "click") {
+                        queueMicrotask(() => window.__jobsUiEvents.push({
+                            ...item, type: "click-end", checked: el.isConnected ? el.checked : null,
+                            connected: el.isConnected, replacement: document.getElementById(el.id) !== el,
+                            defaultPrevented: event.defaultPrevented
+                        }));
+                    }
+                };
+                for (const type of ["click", "input", "change"]) {
+                    document.addEventListener(type, e => record(e, "capture"), true);
+                    document.addEventListener(type, e => record(e, "bubble"), false);
+                }
+            }""")
             _dismiss_onboarding(page)
             kind_picker = page.locator("#kind")
             expect(kind_picker).to_be_visible(timeout=15_000)
@@ -145,7 +166,16 @@ def test_jobs_wizard_exercises_every_job_kind_and_field(studio_srv: str) -> None
 
                 expect(page.locator("#form")).to_be_visible()
                 page.wait_for_timeout(50)  # allow the async profile/default callbacks to finish
-                exercised_fields += _exercise_reversible_controls(page.locator("#form"))
+                try:
+                    exercised_fields += _exercise_reversible_controls(page.locator("#form"))
+                except Exception as error:
+                    diagnostic = page.evaluate("""() => ({
+                        events: window.__jobsUiEvents || [],
+                        html: document.querySelector('#f_analyze')?.parentElement?.outerHTML || null,
+                        formConnected: !!document.querySelector('#form'),
+                        checkboxCount: document.querySelectorAll('#form input[type=checkbox]').length
+                    })""")
+                    raise AssertionError(f"Jobs form interaction failed for {kind}: {diagnostic}") from error
 
                 advanced = page.locator("#allopts")
                 has_options = not advanced.evaluate("(el) => el.hidden")
