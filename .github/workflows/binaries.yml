@@ -58,8 +58,37 @@ jobs:
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "label=$ref" >> "$GITHUB_OUTPUT"
 
-  native:
+  main-ci-gate:
+    name: Verify exact-commit main CI before release builds
     needs: resolve-llama
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      tests_run_id: ${{ steps.verify.outputs.tests_run_id }}
+      android_run_id: ${{ steps.verify.outputs.android_run_id }}
+    steps:
+      - name: Require successful main tests and Android workflows for the tag commit
+        id: verify
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tests_run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=100" --jq '[.workflow_runs[] | select(.status == "completed" and .conclusion == "success") | .id] | first // empty')
+          test -n "$tests_run" || { echo "No successful main test workflow for $GITHUB_SHA"; exit 1; }
+          android_run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=100" --jq '[.workflow_runs[] | select(.status == "completed" and .conclusion == "success") | .id] | first // empty')
+          test -n "$android_run" || { echo "No successful main Android workflow for $GITHUB_SHA"; exit 1; }
+          echo "main tests run: $tests_run"
+          echo "main Android run: $android_run"
+          echo "tests_run_id=$tests_run" >> "$GITHUB_OUTPUT"
+          echo "android_run_id=$android_run" >> "$GITHUB_OUTPUT"
+      - name: No tagged-release gate for pull-request and manual preflight builds
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: echo "Non-tag build; exact-main release gate is not applicable."
+
+  native:
+    needs: [resolve-llama, main-ci-gate]
     env:
       LLAMA_REF: ${{ needs.resolve-llama.outputs.ref }}
       LLAMA_EXPECTED_SHA: ${{ needs.resolve-llama.outputs.sha }}
@@ -103,7 +132,7 @@ jobs:
   # failure here does not fail the run.
   container:
     name: ${{ matrix.target }}
-    needs: resolve-llama
+    needs: [resolve-llama, main-ci-gate]
     runs-on: ubuntu-24.04
     env:
       LLAMA_REF: ${{ needs.resolve-llama.outputs.ref }}
@@ -141,7 +170,7 @@ jobs:
 
   windows:
     name: ${{ matrix.target }}
-    needs: resolve-llama
+    needs: [resolve-llama, main-ci-gate]
     runs-on: ${{ matrix.os }}
     env:
       LLAMA_REF: ${{ needs.resolve-llama.outputs.ref }}
@@ -177,6 +206,7 @@ jobs:
 
   extension:
     name: browser extension
+    needs: main-ci-gate
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -191,7 +221,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [resolve-llama, native, container, windows, extension]
+    needs: [resolve-llama, main-ci-gate, native, container, windows, extension]
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -200,35 +230,26 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: {path: dist, merge-multiple: true}
-      - name: Require successful main test workflow for the exact tagged commit
-        id: tests
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tests_run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=100" --jq '.workflow_runs[] | select(.status == "completed" and .conclusion == "success") | .id' | head -1)
-          test -n "$tests_run" || { echo "No successful main test workflow for $GITHUB_SHA"; exit 1; }
-          echo "run_id=$tests_run" >> "$GITHUB_OUTPUT"
       - name: Download the Android APK from the matching successful main build
-        id: android
         env:
           GH_TOKEN: ${{ github.token }}
+          ANDROID_RUN_ID: ${{ needs.main-ci-gate.outputs.android_run_id }}
         run: |
-          android_run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=100" --jq '.workflow_runs[] | select(.status == "completed" and .conclusion == "success") | .id' | head -1)
-          test -n "$android_run" || { echo "No successful Android build for $GITHUB_SHA"; exit 1; }
+          android_run="$ANDROID_RUN_ID"
+          test -n "$android_run" || { echo "Missing validated main Android workflow run ID"; exit 1; }
           mkdir -p dist/android
           gh run download "$android_run" --repo "$GITHUB_REPOSITORY" --name omnicortex-android-apk --dir dist/android
           apk_count=$(find dist/android -type f -name '*.apk' | wc -l)
           test "$apk_count" -ge 1 || { find dist/android -type f -print; echo "No APK was found"; exit 1; }
           find dist/android -type f -name '*.apk' -exec mv {} dist/ \;
           rm -rf dist/android
-          echo "run_id=$android_run" >> "$GITHUB_OUTPUT"
       - name: Record build provenance and checksums
         env:
           LLAMA_REQUESTED_REF: ${{ needs.resolve-llama.outputs.ref }}
           LLAMA_PIN_LABEL: ${{ needs.resolve-llama.outputs.label }}
           LLAMA_COMMIT: ${{ needs.resolve-llama.outputs.sha }}
-          ANDROID_RUN_ID: ${{ steps.android.outputs.run_id }}
-          TESTS_RUN_ID: ${{ steps.tests.outputs.run_id }}
+          ANDROID_RUN_ID: ${{ needs.main-ci-gate.outputs.android_run_id }}
+          TESTS_RUN_ID: ${{ needs.main-ci-gate.outputs.tests_run_id }}
         run: |
           cat > dist/BUILD_PROVENANCE.txt <<EOF
           OmniCortex tag: $GITHUB_REF_NAME
