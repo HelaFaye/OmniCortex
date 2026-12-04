@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -82,10 +83,26 @@ def _exercise_reversible_controls(container) -> int:
 def test_jobs_wizard_exercises_every_job_kind_and_field(studio_srv: str) -> None:
     """Open every advertised job kind and exercise its generated form and extra options."""
     errors: list[str] = []
+    profile_ready: set[str] = set()
+    options_ready: set[str] = set()
+
+    def track_schema_response(response) -> None:
+        parsed = urlparse(response.url)
+        query = parse_qs(parsed.query)
+        if parsed.path == "/api/profiles":
+            scope = query.get("scope", [""])[0]
+            if scope.startswith("job:") and response.ok:
+                profile_ready.add(scope[4:])
+        elif parsed.path == "/api/jobs/options":
+            kind_value = query.get("kind", [""])[0]
+            if kind_value and response.ok:
+                options_ready.add(kind_value)
+
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         page.on("pageerror", lambda error: errors.append(str(error)))
+        page.on("response", track_schema_response)
         try:
             page.goto(studio_srv + "/jobs", wait_until="domcontentloaded")
             _dismiss_onboarding(page)
@@ -103,9 +120,31 @@ def test_jobs_wizard_exercises_every_job_kind_and_field(studio_srv: str) -> None
             exercised_fields = 0
             advanced_forms = 0
             for kind in kinds:
-                kind_picker.select_option(value=kind)
+                if kind_picker.input_value() != kind:
+                    kind_picker.select_option(value=kind)
+
+                # openKind() loads saved profiles and each job's --help schema asynchronously.
+                # Wait for both before touching controls so the saved-profile response cannot
+                # re-render the form midway through a pointer interaction.
+                def profile_predicate(response):
+                    parsed = urlparse(response.url)
+                    return parsed.path == "/api/profiles" and parse_qs(parsed.query).get("scope") == [f"job:{kind}"]
+
+                def options_predicate(response):
+                    parsed = urlparse(response.url)
+                    return parsed.path == "/api/jobs/options" and parse_qs(parsed.query).get("kind") == [kind]
+
+                if kind not in profile_ready:
+                    with page.expect_response(profile_predicate, timeout=15_000) as profile_response:
+                        page.wait_for_timeout(20)
+                    assert profile_response.value.ok, f"profile lookup failed for {kind}"
+                if kind not in options_ready:
+                    with page.expect_response(options_predicate, timeout=15_000) as options_response:
+                        page.wait_for_timeout(20)
+                    assert options_response.value.ok, f"option schema lookup failed for {kind}"
+
                 expect(page.locator("#form")).to_be_visible()
-                page.wait_for_timeout(75)  # allow the async --help/extra-options response to render
+                page.wait_for_timeout(50)  # allow the async profile/default callbacks to finish
                 exercised_fields += _exercise_reversible_controls(page.locator("#form"))
 
                 advanced = page.locator("#allopts")
