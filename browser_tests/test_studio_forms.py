@@ -170,13 +170,15 @@ def _exercise_reversible_controls(container, page) -> int:
                 events:window.__ocCheckboxEvents||[],
                 mutations:window.__ocCheckboxMutations||[]
             })""")
-            if not label_toggled or not input_toggled or restored != original:
+            if (not label_toggled or not label_action["hit"]["isLabelForControl"]
+                    or not input_toggled or restored != original):
                 page.screenshot(path="ui-artifacts/jobs-checkbox-pointer-failure.png", full_page=True)
                 raise AssertionError(
                     f"checkbox {control_id} pointer paths failed: original={original}, "
                     f"after_label={after_label}, after_input={after_input}, restored={restored}, "
                     f"label_action={label_action}, input_action={input_action}, "
-                    f"restore_action={restore_action}, layout={layout}, events={diagnostic}"
+                    f"restore_action={restore_action}, label_control={label_action['hit']['isLabelForControl']}, "
+                    f"layout={layout}, events={diagnostic}"
                 )
             count += 1
         elif kind in {"text", "search", "url", "email", "number", "tel"}:

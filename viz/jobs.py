@@ -1523,7 +1523,7 @@ button.pri{background:var(--acc);color:var(--accfg);border-color:var(--acc)}
 .job:hover{background:var(--code)}.st{font-size:11px;padding:0 .4rem;border-radius:4px;border:1px solid var(--line)}
 .st.running{color:var(--acc)}.st.done{color:var(--ok)}.st.failed,.st.lost{color:var(--no)}
 .tip{display:inline-block;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;border:1px solid var(--line);font:600 10px ui-sans-serif,system-ui;color:var(--mut);margin-left:.3rem;cursor:help;vertical-align:1px}
-.boolfield{display:flex;align-items:center;gap:.3rem;margin:.45rem 0 .1rem}.boolfield input[type=checkbox]{width:auto;margin:0;flex:0 0 auto}.boolfield label{display:inline;margin:0;cursor:pointer}
+.boolfield{display:flex;align-items:center;gap:.3rem;margin:.45rem 0 .1rem}.boolfield label{display:inline-flex;align-items:center;gap:.3rem;margin:0;cursor:pointer}.boolfield input[type=checkbox]{width:auto;margin:0;flex:0 0 auto}
 .fhelp{font-size:11.5px;color:var(--mut);margin:.1rem 0 0}
 pre{background:var(--code);padding:.6rem;border-radius:6px;max-height:60vh;overflow:auto;font:12px ui-monospace,monospace;white-space:pre-wrap;word-break:break-all;margin:.5rem 0 0}
 </style>
@@ -1594,7 +1594,7 @@ function renderForm(prefill){const k=$('#kind').value, s=specs[k]; prefill=prefi
  $('#form').innerHTML=s.fields.map(f=>{const id='f_'+f.name, lab=esc(f.name.replace(/_/g,' '))+(f.required?' *':'');
   const sg=suggest(f);
   const d=f.name in prefill?prefill[f.name]:Array.isArray(f.default)?f.default.join(' '):(f.default??sg??'');
-  if(f.kind==='bool')return `<div class="boolfield"><input type="checkbox" id="${id}" ${[true,'1','true','on'].includes(prefill[f.name])?'checked':''}><label for="${id}">${lab}</label>${tip(f.help)}</div>`;
+  if(f.kind==='bool')return `<div class="boolfield"><label><input type="checkbox" id="${id}" ${[true,'1','true','on'].includes(prefill[f.name])?'checked':''}>${lab}</label>${tip(f.help)}</div>`;
   const inp=f.choices?`<select id="${id}">${f.choices.map(c=>`<option ${c===d?'selected':''}>${esc(c)}</option>`).join('')}</select>`
    :`<input id="${id}" value="${esc(Array.isArray(d)?d.join(' '):d)}" placeholder="${esc(ph(f.help))}" title="${esc(f.help||'')}"${pickFor(f)}${sugAttr(f)}>`
     +(sugList(f).length?`<datalist id="dl-f-${f.name}">${sugList(f).slice(0,200).map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`:'');
@@ -1632,7 +1632,7 @@ async function loadExtra(k, pre){ const seq=++extraSeq; let opts=OPTS[k];
   if($('#kind').value!==k||seq!==extraSeq) return;           // a newer form replaced this one meanwhile
   $('#allopts').hidden=!opts.length; $('#nopts').textContent=opts.length?`(${opts.length} more)`:'';
   $('#extra').innerHTML=opts.map((o,i)=>{ const id='x_'+i, nm=esc(o.flag.replace(/^--/,'').replace(/[-_]/g,' ')), v=pre[o.flag];
-    if(!o.takes_value) return `<div class="boolfield"><input type="checkbox" id="${id}" data-flag="${esc(o.flag)}" data-neg="${o.boolean_optional?1:0}" ${v===true||v==='true'?'checked':''}><label for="${id}">${nm}</label>${tip(o.help)}</div>`;
+    if(!o.takes_value) return `<div class="boolfield"><label><input type="checkbox" id="${id}" data-flag="${esc(o.flag)}" data-neg="${o.boolean_optional?1:0}" ${v===true||v==='true'?'checked':''}>${nm}</label>${tip(o.help)}</div>`;
     const ctl=o.choices?`<select id="${id}" data-flag="${esc(o.flag)}"><option value="">(script default)</option>${o.choices.map(c=>`<option ${c===v?'selected':''}>${esc(c)}</option>`).join('')}</select>`
       :`<input id="${id}" data-flag="${esc(o.flag)}" value="${esc(v??'')}" placeholder="${esc(o.metavar?o.metavar.toLowerCase():'')}" title="${esc(o.help)}">`;
     return `<label for="${id}">${nm}${o.multi?' <span class="note">(space-separated)</span>':''}${tip(o.help)}</label>${ctl}`; }).join('');
