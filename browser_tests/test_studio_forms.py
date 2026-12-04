@@ -56,9 +56,15 @@ def _exercise_reversible_controls(container) -> int:
         elif kind == "checkbox":
             original = control.is_checked()
             control.click()
-            expect(control).to_be_checked(not original)
+            if original:
+                expect(control).not_to_be_checked()
+            else:
+                expect(control).to_be_checked()
             control.click()
-            expect(control).to_be_checked(original)
+            if original:
+                expect(control).to_be_checked()
+            else:
+                expect(control).not_to_be_checked()
             count += 1
         elif kind in {"text", "search", "url", "email", "number", "tel"}:
             original = control.input_value()
@@ -160,20 +166,30 @@ def test_settings_connector_dialog_all_auth_modes_are_reversible(studio_srv: str
                     expect(page.locator("#cnauthhdr")).to_be_hidden()
 
             # Switch transport modes through the actual radio inputs.
-            page.locator('input[name="cnkind"][value="cmd"]').check()
+            cmd_radio = page.locator('input[name="cnkind"][value="cmd"]')
+            page.locator(".seg label").filter(has=cmd_radio).click()
+            expect(cmd_radio).to_be_checked()
             expect(page.locator("#cncmdbox")).to_be_visible()
             expect(page.locator("#cnurlbox")).to_be_hidden()
             page.locator("#cncmd").fill("python")
-            page.locator('input[name="cnkind"][value="url"]').check()
+            url_radio = page.locator('input[name="cnkind"][value="url"]')
+            page.locator(".seg label").filter(has=url_radio).click()
+            expect(url_radio).to_be_checked()
             expect(page.locator("#cnurlbox")).to_be_visible()
             expect(page.locator("#cncmdbox")).to_be_hidden()
 
             auto = page.locator("#cnauto")
             original = auto.is_checked()
             auto.click()
-            expect(auto).to_be_checked(not original)
+            if original:
+                expect(auto).not_to_be_checked()
+            else:
+                expect(auto).to_be_checked()
             auto.click()
-            expect(auto).to_be_checked(original)
+            if original:
+                expect(auto).to_be_checked()
+            else:
+                expect(auto).not_to_be_checked()
 
             # Cancel is a real dialog action. No connector is added or persisted.
             dialog.get_by_role("button", name="Cancel").click()
