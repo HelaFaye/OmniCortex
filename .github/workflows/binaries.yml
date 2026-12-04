@@ -30,6 +30,7 @@ jobs:
     outputs:
       ref: ${{ steps.pin.outputs.ref }}
       sha: ${{ steps.pin.outputs.sha }}
+      label: ${{ steps.pin.outputs.label }}
     steps:
       - name: Resolve selected llama.cpp ref to a commit SHA
         id: pin
