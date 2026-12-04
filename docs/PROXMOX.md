@@ -45,6 +45,15 @@ python scripts/proxmox_lxc.py apply --ctid 101 --role agent --models /srv/models
 - the environment the container needs;
 - the commands to run inside it.
 
+A custom `--cpus` value must be a comma-separated list of CPU IDs and inclusive ranges
+(for example, `--cpus 4-7` or `--cpus 0-3,6`). Malformed, descending or multiline values are rejected
+before any host configuration is written. Custom `--port` values must be TCP ports 1–65535.
+The `--render-gid` and `--video-gid` values must be non-negative Linux group IDs.
+
+The `--rocm` and `--models` source paths are resolved before planning and must not contain commas,
+because Proxmox's mountpoint argument uses commas to separate mount options. A rejected path leaves the
+host unchanged.
+
 `apply --yes` runs the `pct` commands and adds the cpuset line. It looks up the container's `render` group id itself
 (`pct exec <id> -- getent group render`). Device passthrough needs `root@pam`.
 
