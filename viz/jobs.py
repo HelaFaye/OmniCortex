@@ -1602,7 +1602,11 @@ function renderForm(prefill){const k=$('#kind').value, s=specs[k]; prefill=prefi
   +`<datalist id="dl-ggufs">${(DEF.ggufs||[]).map(p=>`<option value="${esc(p)}">`).join('')}</datalist>`;
  $('#form').querySelectorAll('input[title],select').forEach(el=>{ el.onfocus=()=>{ const h=el.title||''; if(h.length>38){ let n=el.parentNode.querySelector('.fhelp[data-for="'+el.id+'"]');
    if(!n){ n=document.createElement('div'); n.className='fhelp'; n.dataset.for=el.id; (el.closest('span')||el).after(n); } n.textContent=h; } };
-   el.onblur=()=>{ const n=el.parentNode.querySelector('.fhelp[data-for="'+el.id+'"]'); if(n) n.remove(); }; });
+   // Defer help-row removal until after the pointer click that caused blur.
+   // Removing it during mousedown shifts the next control before mouseup, so
+   // clicks on an adjacent checkbox label can land on the form instead.
+   el.onblur=()=>{ const n=el.parentNode.querySelector('.fhelp[data-for="'+el.id+'"]');
+     if(n) setTimeout(()=>{ if(n.isConnected&&document.activeElement!==el) n.remove(); },250); }; });
  loadExtra(k, prefill.__extra||{}); }
 // A job kind opened: its form, and its profiles; the saved default fills the form unless a link already did.
 function openKind(prefill){ prefill=prefill||{}; const k=$('#kind').value; renderForm(prefill);
