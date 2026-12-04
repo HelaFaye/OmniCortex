@@ -3,8 +3,8 @@
 # browser extension packages (docs/BROWSER_EXTENSION.md).
 # docs/BINARIES.md lists what each package holds and how to use it.
 #
-# Runs on tags v*, by hand (Actions -> binaries -> Run workflow, optionally pinning a llama.cpp ref), and on
-# pull requests that touch what it builds. A tag also attaches every package to the GitHub release.
+# Runs on tags v*, by hand (Actions -> binaries -> Run workflow, optionally overriding the qualified llama.cpp
+# pin), and on pull requests that touch what it builds. A tag also attaches every package to the GitHub release.
 name: binaries
 on:
   push:
@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       llama_ref:
-        description: "llama.cpp tag or commit (empty: latest)"
+        description: "llama.cpp tag or commit override (empty: qualified b13001 pin)"
         required: false
         default: ""
 permissions:
