@@ -64,10 +64,7 @@ func _run() -> void:
 	var selected_job_kind := _select_metadata(app.ui.jobkind, "ui_probe")
 	_check(selected_job_kind and app._sel(app.ui.jobkind) == "ui_probe",
 		"Jobs kind selector activates the fake job")
-	var controls_ready := await _wait_for(func():
-		return app.ui.jobform.get_node_or_null("f_enabled") != null
-			and app.ui.jobform.get_node_or_null("f_mode") != null
-			and app.ui.jobform.get_node_or_null("f_prompt") != null, 60)
+	var controls_ready := await _wait_for(func(): return app.ui.jobform.get_node_or_null("f_enabled") != null and app.ui.jobform.get_node_or_null("f_mode") != null and app.ui.jobform.get_node_or_null("f_prompt") != null, 60)
 	var enabled = app.ui.jobform.get_node_or_null("f_enabled") as CheckBox
 	var mode = app.ui.jobform.get_node_or_null("f_mode") as OptionButton
 	var prompt = app.ui.jobform.get_node_or_null("f_prompt") as LineEdit
