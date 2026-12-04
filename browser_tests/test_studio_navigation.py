@@ -1,6 +1,7 @@
 """Inventory-driven Playwright coverage for Studio's navigation rail."""
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -19,7 +20,8 @@ def _dismiss_onboarding_prompt(page) -> None:
 
 
 def _screenshot_path(tmp_path: Path) -> Path:
-    path = tmp_path / "studio-navigation.png"
+    configured = os.environ.get("OC_UI_SCREENSHOT")
+    path = Path(configured).with_name("studio-navigation.png") if configured else tmp_path / "studio-navigation.png"
     path.parent.mkdir(parents=True, exist_ok=True)
     return path
 
