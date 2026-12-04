@@ -82,8 +82,16 @@ def cached(fn):
 
 
 @cached
-def make_tiny_llama(out: Path, layers: int = 4, hidden: int = 64, ff: int = 128, seed: int = 0) -> Path:
-    """Random Llama + tokenizer saved in HF format at out/hf. Returns that path."""
+def make_tiny_llama(out: Path, layers: int = 4, hidden: int = 64, ff: int = 128, seed: int = 0,
+                    context_length: int = 512) -> Path:
+    """Random Llama + tokenizer saved in HF format at out/hf. Returns that path.
+
+    context_length controls the model's advertised RoPE/training context. Keep the
+    default small for ordinary unit tests; server integration tests can request
+    a larger value when multiple slots divide the server's total context.
+    """
+    if isinstance(context_length, bool) or not isinstance(context_length, int) or context_length < 128:
+        raise ValueError("context_length must be an integer of at least 128")
     import sentencepiece as spm
     import torch
     from transformers import LlamaConfig, LlamaForCausalLM
@@ -97,7 +105,7 @@ def make_tiny_llama(out: Path, layers: int = 4, hidden: int = 64, ff: int = 128,
     torch.manual_seed(seed)
     cfg = LlamaConfig(vocab_size=sp.get_piece_size(), hidden_size=hidden, intermediate_size=ff,
                       num_hidden_layers=layers, num_attention_heads=4, num_key_value_heads=2,
-                      max_position_embeddings=512, bos_token_id=1, eos_token_id=2, tie_word_embeddings=False)
+                      max_position_embeddings=context_length, bos_token_id=1, eos_token_id=2, tie_word_embeddings=False)
     hf = out / "hf"
     LlamaForCausalLM(cfg).save_pretrained(hf, safe_serialization=True)
     tok.save_pretrained(hf)

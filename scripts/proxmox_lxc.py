@@ -84,10 +84,13 @@ def gpus(root: str = "/") -> list[dict]:
         g = {"pci": dev.name, "vendor": "amd" if vendor == "0x1002" else "nvidia", "device": devid,
              "driver": Path(os.readlink(dev / "driver")).name if (dev / "driver").is_symlink() else None,
              "render": [], "card": []}
+        dri_nodes = Path(root) / "dev/dri"
         for n in sorted((dev / "drm").glob("*")) if (dev / "drm").is_dir() else []:
-            if n.name.startswith("renderD"):
+            # Sysfs describes the DRM device, but Proxmox can only pass a real host /dev node.
+            # Do not treat a stale/missing udev node as usable GPU access.
+            if n.name.startswith("renderD") and (dri_nodes / n.name).exists():
                 g["render"].append(f"/dev/dri/{n.name}")
-            elif n.name.startswith("card"):
+            elif n.name.startswith("card") and (dri_nodes / n.name).exists():
                 g["card"].append(f"/dev/dri/{n.name}")
         if g["vendor"] == "amd":
             import amd_vbios
@@ -104,18 +107,50 @@ def nvidia_nodes(root: str = "/") -> list[str]:
     return [f"/dev/{n}" for n in names if re.fullmatch(r"nvidia(\d+|ctl|-uvm|-uvm-tools)", n)]
 
 
+def _device_tree_compatibles(root: str = "/") -> list[str]:
+    return _read(Path(root) / "proc/device-tree/compatible").replace("\x00", " ").split()
+
+
+def _dmi_identity(root: str = "/") -> str:
+    base = Path(root) / "sys/class/dmi/id"
+    return " ".join(_read(base / name) for name in
+                    ("product_name", "board_name", "board_vendor", "sys_vendor", "product_version")).lower()
+
+
+def host_coherent_hint(root: str = "/", machine: str | None = None) -> bool | None:
+    """PCIe coherency: False for known non-coherent boards, True for x86, None when ARM identity is unknown.
+
+    Proxmox VE on RK3588 may boot using ACPI and expose no device-tree compatible string. Use DMI identity when
+    available; otherwise do not infer coherency merely from the absence of a known device-tree compatible.
+    """
+    compat = _device_tree_compatibles(root)
+    identity = _dmi_identity(root)
+    if any(c in NONCOHERENT for c in compat) or "rk3588" in identity or "orange pi 5 plus" in identity:
+        return False
+    arch = (machine or platform.machine()).lower()
+    if arch in {"x86_64", "amd64", "i386", "i486", "i586", "i686"}:
+        return True
+    return None
+
+
 def host_facts(root: str = "/", machine: str | None = None) -> dict:
-    compat = _read(Path(root) / "proc/device-tree/compatible").replace("\x00", " ").split()
-    board = next((c for c in compat if c in NONCOHERENT), None)
+    arch = machine or platform.machine()
+    compat = _device_tree_compatibles(root)
+    identity = _dmi_identity(root)
+    known_board = next((c for c in compat if c in NONCOHERENT), None)
+    if known_board is None and ("rk3588" in identity or "orange pi 5 plus" in identity):
+        known_board = "rockchip,rk3588"
+    board = known_board or (compat[0] if compat else identity or None)
+    coherent = host_coherent_hint(root, arch)
     gs = gpus(root)
     nv_ver = _read(Path(root) / "proc/driver/nvidia/version")
     m = re.search(r"(\d{3}\.\d+(\.\d+)?)", nv_ver)
     return {
-        "machine": machine or platform.machine(),
-        "board": board or (compat[0] if compat else None),
-        "coherent_pcie": board is None,
-        "pcie_window": NONCOHERENT.get(board) if board else None,
-        "vfio_possible": board is None and any((Path(root) / "sys/kernel/iommu_groups").glob("*")),
+        "machine": arch,
+        "board": board,
+        "coherent_pcie": coherent,
+        "pcie_window": NONCOHERENT.get(known_board) if known_board in compat else None,
+        "vfio_possible": coherent is True and any((Path(root) / "sys/kernel/iommu_groups").glob("*")),
         "proxmox": (Path(root) / "usr/sbin/pct").exists() or (Path(root) / "etc/pve").is_dir(),
         "big_cores": big_cores(root),
         "gpus": gs,
@@ -130,14 +165,18 @@ def host_facts(root: str = "/", machine: str | None = None) -> dict:
 def plan(facts: dict, ctid: int, role: str = "agent", render_gid: int | None = None, video_gid: int | None = None,
          rocm: str | None = None, models: str | None = None, cpus: str | None = "auto", card_nodes: bool = False,
          port: int | None = None) -> dict:
-    """{pct: [[args…]], conf: [raw lines], container: [shell lines to run inside], env: {…}, warnings: [...]}"""
+    """Return pct/config/container instructions, env, warnings, host_paths to preflight, and apply blockers."""
     if role not in ROLES:
         raise ValueError(f"role: {' or '.join(ROLES)}")
     if not 100 <= int(ctid) <= 999999999:
         raise ValueError("ctid: a Proxmox container id (100 or more)")
     warn, pct, conf, inside, env = [], [], [], [], {}
+    host_paths = []
+    blockers = []
     amd = [g for g in facts["gpus"] if g["vendor"] == "amd"]
     nv = [g for g in facts["gpus"] if g["vendor"] == "nvidia"]
+    if rocm and not amd:
+        blockers.append("ROCm requested, but no AMD GPU was detected on the Proxmox host.")
     n = 0
 
     def dev(path, gid=None):
@@ -148,32 +187,64 @@ def plan(facts: dict, ctid: int, role: str = "agent", render_gid: int | None = N
 
     if not facts["gpus"]:
         warn.append("no AMD or NVIDIA GPU found on this host: the container will run on the CPU")
-    if not facts["coherent_pcie"]:
+    coherent = facts.get("coherent_pcie")
+    if coherent is False:
         warn.append(f"{facts['board']}: PCIe is not cache-coherent, so a VM cannot be given the GPU (VFIO refuses); "
                     "this container route is the only one. The host kernel's GPU driver must carry the "
                     "non-coherent fixes (mi50-arm for AMD, m10-arm for NVIDIA Maxwell).")
+    elif coherent is None:
+        warn.append("PCIe coherency could not be established from this host's firmware/board identity. Treat it as "
+                    "non-coherent: use LXC, not VFIO, until coherency is positively verified. ROCm's "
+                    "HSA_USERPTR_FOR_PAGED_MEM=0 will be set when mounted.")
     if amd:
         if render_gid is None:
             warn.append("render group id inside the container unknown: run `pct exec "
                         f"{ctid} -- getent group render` and pass --render-gid (apply looks it up itself)")
-        if any(g["driver"] not in (None, "amdgpu") for g in amd):
-            warn.append("an AMD GPU is bound to " + ", ".join(sorted({g['driver'] for g in amd if g['driver']}))
+        if any(g["driver"] != "amdgpu" for g in amd):
+            bindings = sorted({g["driver"] or "unbound" for g in amd if g["driver"] != "amdgpu"})
+            binding_text = ", ".join(
+                "unbound" if driver == "unbound" else f"bound to {driver}"
+                for driver in bindings
+            )
+            warn.append("an AMD GPU is " + binding_text
                         + ": amdgpu must bind on the host (no vfio-pci.ids=, no amdgpu blacklist)")
-        if facts["kfd"] or rocm:
+            if rocm:
+                blockers.append(
+                    "ROCm requested, but an AMD GPU is " + binding_text
+                    + "; bind the host GPU to amdgpu first."
+                )
+        if facts["kfd"]:
             dev("/dev/kfd", render_gid)
         else:
-            warn.append("/dev/kfd missing: ROCm (HIP) will not work; Vulkan still can. Build the host kernel with "
-                        "HSA_AMD=y")
+            warn.append("/dev/kfd missing: ROCm (HIP) will not work in this container; Vulkan may still work. "
+                        "Build the host kernel with HSA_AMD=y and verify KFD before enabling HIP.")
+            if rocm:
+                blockers.append("ROCm requested, but host /dev/kfd is missing; fix the host kernel/KFD before applying this HIP container plan.")
         for g in amd:
+            if not g["render"] and rocm:
+                blockers.append(f"ROCm requested, but AMD GPU {g['pci']} has no amdgpu DRM render node; verify the host driver binding.")
             for r in g["render"]:
                 dev(r, render_gid)
             if card_nodes:
                 for c in g["card"]:
                     dev(c, video_gid)
         if rocm:
-            pct.append(["pct", "set", str(ctid), "-mp0", f"{rocm},mp=/opt/rocm,ro=1"])
-            env.update({"ROCM_PATH": "/opt/rocm", "HIP_PLATFORM": "amd"})
-            if not facts["coherent_pcie"]:
+            source = Path(rocm).expanduser().resolve()
+            source_text = str(source)
+            host_paths.append(source_text)
+            if not source.is_dir():
+                warn.append(f"ROCm bind-mount source {source_text} is not an existing directory on the Proxmox host; "
+                            "apply will refuse until it exists. Symlinks are resolved for Proxmox's bind-mount rule.")
+            pct.append(["pct", "set", str(ctid), "-mp0", f"{source_text},mp=/opt/rocm,ro=1"])
+            env.update({
+                "ROCM_PATH": "/opt/rocm",
+                "HIP_PATH": "/opt/rocm",
+                "HIP_PLATFORM": "amd",
+                "PATH": "/opt/rocm/bin:/opt/rocm/llvm/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                "LD_LIBRARY_PATH": "/opt/rocm/lib",
+                "CMAKE_PREFIX_PATH": "/opt/rocm",
+            })
+            if coherent is not True:
                 env["HSA_USERPTR_FOR_PAGED_MEM"] = "0"
         inside.append("apt-get install -y mesa-vulkan-drivers vulkan-tools   # Vulkan: the first backend to try")
     if nv:
@@ -195,7 +266,13 @@ def plan(facts: dict, ctid: int, role: str = "agent", render_gid: int | None = N
             warn.append("Tesla M10: four GPUs on one card; llama.cpp splits a model across them with "
                         "--split-mode layer. Maxwell needs CUDA 12.9 at most (profile nvidia-legacy-sm50-70).")
     if models:
-        pct.append(["pct", "set", str(ctid), "-mp1", f"{models},mp=/models"])
+        source = Path(models).expanduser().resolve()
+        source_text = str(source)
+        host_paths.append(source_text)
+        if not source.is_dir():
+            warn.append(f"models bind-mount source {source_text} is not an existing directory on the Proxmox host; "
+                        "apply will refuse until it exists. Symlinks are resolved for Proxmox's bind-mount rule.")
+        pct.append(["pct", "set", str(ctid), "-mp1", f"{source_text},mp=/models"])
     cpus = facts.get("big_cores") if cpus == "auto" else cpus
     if cpus:
         conf.append(f"lxc.cgroup2.cpuset.cpus: {cpus}")
@@ -213,7 +290,7 @@ def plan(facts: dict, ctid: int, role: str = "agent", render_gid: int | None = N
         warn.append("this host could also pass the GPU to a VM (VFIO); the container shares it with the host "
                     "instead, which is simpler and has no overhead")
     return {"ctid": int(ctid), "role": role, "port": port, "pct": pct, "conf": conf, "container": inside,
-            "env": env, "warnings": warn}
+            "env": env, "warnings": warn, "host_paths": host_paths, "blockers": blockers}
 
 
 def render(pl: dict) -> str:
@@ -226,6 +303,8 @@ def render(pl: dict) -> str:
         lines += [f"{k}={v}" for k, v in pl["env"].items()]
     lines += ["", "## inside the container"] + pl["container"]
     lines += ["", "## then, inside the container", "python scripts/proxmox_lxc.py check"]
+    if pl.get("blockers"):
+        lines += ["", "## BLOCKED: apply is refused"] + [f"- {w}" for w in pl["blockers"]]
     if pl["warnings"]:
         lines += ["", "## notes"] + [f"- {w}" for w in pl["warnings"]]
     return "\n".join(lines)
@@ -240,6 +319,15 @@ def _container_gid(ctid: int, group: str) -> int | None:
 def apply(pl: dict, log=print) -> int:
     if not shutil.which("pct"):
         raise SystemExit("pct not found: run apply on the Proxmox host")
+    if pl.get("blockers"):
+        for blocker in pl["blockers"]:
+            log(f"ERROR: {blocker}")
+        log("ERROR: no pct changes made")
+        return 2
+    for source in pl.get("host_paths", []):
+        if not Path(source).is_dir():
+            log(f"ERROR: host bind-mount source {source} is not an existing directory; no pct changes made")
+            return 2
     for c in pl["pct"]:
         log("$ " + " ".join(shlex.quote(x) for x in c))
         r = subprocess.run(c)
@@ -257,8 +345,25 @@ def apply(pl: dict, log=print) -> int:
 
 # ================================================================ inside the container
 
+def _rooted_path(root: str, path: str) -> Path:
+    p = Path(path)
+    if str(Path(root)) == "/":
+        return p
+    return Path(root) / str(p).lstrip("/")
+
+
+def _rocminfo_gpu_targets(output: str) -> list[str]:
+    targets = []
+    for block in re.split(r"\n\*{5,}\s*\n", output):
+        if re.search(r"Device Type:\s+GPU", block):
+            m = re.search(r"\bName:\s+(gfx[0-9a-f]+)", block)
+            if m:
+                targets.append(m.group(1))
+    return targets
+
+
 def check(root: str = "/", env: dict | None = None) -> list[dict]:
-    """PASS / WARN / FAIL lines for OmniCortex's GPU access inside a container."""
+    """PASS / WARN / FAIL lines for device access and the mounted ROCm runtime inside an LXC container."""
     env = os.environ if env is None else env
     out = []
 
@@ -277,10 +382,49 @@ def check(root: str = "/", env: dict | None = None) -> list[dict]:
         else:
             r("fail", f"{p} exists but this user cannot open it: check the gid= of its devN entry against "
                       "`getent group render` here (mode=0666 is the blunt fallback)")
-    if kfd.exists() and render:
-        if env.get("HSA_USERPTR_FOR_PAGED_MEM") != "0" and not host_coherent_hint(root):
-            r("warn", "HSA_USERPTR_FOR_PAGED_MEM is not 0: on a host with non-coherent PCIe, ROCm needs it "
-                      "(set it in /etc/environment)")
+    coherent = host_coherent_hint(root)
+    if kfd.exists() and render and env.get("HSA_USERPTR_FOR_PAGED_MEM") != "0" and coherent is not True:
+        r("warn", "HSA_USERPTR_FOR_PAGED_MEM is not 0: on a known or possible non-coherent host ROCm needs it "
+                  "(set it in /etc/environment)")
+    rocm_path = env.get("ROCM_PATH") or env.get("HIP_PATH")
+    if rocm_path:
+        if not kfd.exists():
+            r("fail", f"ROCm is configured at {rocm_path}, but /dev/kfd is missing: HIP cannot access the host GPU")
+        if not render:
+            r("fail", f"ROCm is configured at {rocm_path}, but no /dev/dri/renderD* node is available in the container")
+        rocm = _rooted_path(root, rocm_path)
+        if not rocm.is_dir():
+            r("fail", f"ROCM_PATH={rocm_path} is not mounted as a directory in the container")
+        else:
+            bin_dir = rocm / "bin"
+            tools = {name: bin_dir / name for name in ("rocminfo", "hipconfig", "hipcc")}
+            missing = [name for name, path in tools.items() if not path.is_file() or not os.access(path, os.X_OK)]
+            if missing:
+                r("fail", "ROCm mount is missing executable tool(s): " + ", ".join(missing))
+            else:
+                for key, wanted in (("PATH", (f"{rocm_path}/bin", f"{rocm_path}/llvm/bin")),
+                                    ("LD_LIBRARY_PATH", (f"{rocm_path}/lib",)),
+                                    ("CMAKE_PREFIX_PATH", (rocm_path,))):
+                    entries = env.get(key, "").split(":")
+                    absent = [entry for entry in wanted if entry not in entries]
+                    if absent:
+                        r("warn", f"{key} does not include " + ", ".join(absent) + "; HIP tools or shared libraries may not load")
+                try:
+                    result = subprocess.run([str(tools["rocminfo"])], capture_output=True, text=True, timeout=30,
+                                            env={**os.environ, **env})
+                except (OSError, subprocess.SubprocessError) as exc:
+                    r("fail", f"rocminfo could not run inside the container: {exc}")
+                else:
+                    if result.returncode:
+                        r("fail", f"rocminfo failed with exit {result.returncode}: {(result.stderr or result.stdout).strip()[:300]}")
+                    else:
+                        targets = _rocminfo_gpu_targets(result.stdout)
+                        if targets:
+                            r("pass", "ROCm GPU agents visible: " + ", ".join(targets))
+                        else:
+                            r("fail", "rocminfo ran but exposed no GPU agents; check KFD, host amdgpu, firmware and device access")
+    elif kfd.exists():
+        r("warn", "/dev/kfd is passed through but ROCM_PATH/HIP_PATH is not set; AMD Vulkan can still work, but HIP is not configured")
     if nv and not any(p.name == "nvidia-uvm" for p in nv):
         r("fail", "/dev/nvidia-uvm missing: CUDA cannot start. On the host: nvidia-modprobe -u -c=0, then pass it")
     if nv and not shutil.which("nvidia-smi"):
@@ -288,10 +432,8 @@ def check(root: str = "/", env: dict | None = None) -> list[dict]:
     return out
 
 
-def host_coherent_hint(root: str = "/") -> bool:
-    """A container sees the host's device tree; a non-coherent board's compatible string is there too."""
-    compat = _read(Path(root) / "proc/device-tree/compatible").replace("\x00", " ").split()
-    return not any(c in NONCOHERENT for c in compat)
+# host_coherent_hint() is shared by host_facts() and check(); its tri-state result avoids assuming an
+# ACPI-booted ARM board is coherent simply because /proc/device-tree is absent.
 
 
 # ================================================================ CLI
@@ -333,7 +475,8 @@ def main(argv=None) -> int:
         if a.json:
             print(json.dumps(facts, indent=1))
             return 0
-        print(f"{facts['machine']}  board {facts['board'] or '?'}  PCIe {'coherent' if facts['coherent_pcie'] else 'NOT coherent'}"
+        pcie = {True: "coherent", False: "NOT coherent", None: "unknown (conservative)"}[facts["coherent_pcie"]]
+        print(f"{facts['machine']}  board {facts['board'] or '?'}  PCIe {pcie}"
               f"  Proxmox {'yes' if facts['proxmox'] else 'no'}  fast cores {facts['big_cores'] or '-'}")
         for g in facts["gpus"]:
             print(f"  {g['pci']} {g['vendor']} {g.get('model') or g['device']} driver={g['driver']} "
@@ -342,15 +485,16 @@ def main(argv=None) -> int:
             print(f"  NVIDIA driver {facts['nvidia_driver']}; nodes {' '.join(facts['nvidia_nodes'])}")
         if facts["vfio_possible"]:
             print("  GPU sharing: an LXC container (this backend), or a VM with VFIO")
-        elif not facts["coherent_pcie"]:
-            print("  GPU sharing: LXC container only (non-coherent PCIe: VFIO is refused)")
+        elif facts["coherent_pcie"] is not True:
+            print("  GPU sharing: LXC container only until PCIe coherency is positively verified")
         else:
             print("  GPU sharing: LXC container (no IOMMU groups: turn on the IOMMU for VFIO)")
         return 0
     rg = a.render_gid
-    if a.cmd == "apply" and a.yes and rg is None and any(g["vendor"] == "amd" for g in facts["gpus"]):
-        rg = _container_gid(a.ctid, "render")
     pl = plan(facts, a.ctid, a.role, rg, a.video_gid, a.rocm, a.models, a.cpus, a.card_nodes, a.port)
+    if a.cmd == "apply" and a.yes and rg is None and any(g["vendor"] == "amd" for g in facts["gpus"]) and not pl["blockers"]:
+        rg = _container_gid(a.ctid, "render")
+        pl = plan(facts, a.ctid, a.role, rg, a.video_gid, a.rocm, a.models, a.cpus, a.card_nodes, a.port)
     if a.json:
         print(json.dumps(pl, indent=1))
     else:
@@ -359,7 +503,7 @@ def main(argv=None) -> int:
         if not a.yes:
             print("\n(dry run: add --yes to run the pct commands)")
             return 0
-        if any(g["vendor"] == "amd" for g in facts["gpus"]) and rg is None:
+        if any(g["vendor"] == "amd" for g in facts["gpus"]) and rg is None and not pl["blockers"]:
             raise SystemExit("could not read the container's render group id; pass --render-gid")
         return apply(pl)
     return 0

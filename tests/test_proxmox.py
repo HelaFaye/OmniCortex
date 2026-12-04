@@ -32,6 +32,7 @@ def mi50_board(root: Path, vbios="113-D1631711-100", bar=0, resize=False, kfd=Tr
         w(dev / "resource0_resize", "0000000000007f00")
     w(dev / "drm/card1/device/vbios_version", vbios)
     (dev / "drm/renderD128").mkdir(parents=True)
+    w(root / "dev/dri/renderD128", "")
     (root / "drv/amdgpu").mkdir(parents=True)
     os.symlink(root / "drv/amdgpu", dev / "driver")
     if kfd:
@@ -73,6 +74,10 @@ def test_rk3588_mi50_plan(tmp_path):
     assert ["pct", "set", "101", "-mp1", "/srv/models,mp=/models"] in pl["pct"]
     assert pl["conf"] == ["lxc.cgroup2.cpuset.cpus: 4-7"]
     assert pl["env"]["HSA_USERPTR_FOR_PAGED_MEM"] == "0"
+    assert pl["env"]["ROCM_PATH"] == pl["env"]["HIP_PATH"] == "/opt/rocm"
+    assert "/opt/rocm/bin" in pl["env"]["PATH"] and "/opt/rocm/llvm/bin" in pl["env"]["PATH"]
+    assert pl["env"]["LD_LIBRARY_PATH"] == "/opt/rocm/lib"
+    assert pl["env"]["CMAKE_PREFIX_PATH"] == "/opt/rocm"
     assert any("VFIO" in x for x in pl["warnings"])
     assert pl["port"] == 47871 and any("omnicortex-remote.sh serve" in x for x in pl["container"])
     text = PX.render(pl)
@@ -81,6 +86,180 @@ def test_rk3588_mi50_plan(tmp_path):
     assert any("getent group render" in x for x in PX.plan(f, 101)["warnings"])
     with pytest.raises(ValueError):
         PX.plan(f, 5)
+
+
+def test_acpi_arm_host_does_not_assume_pcie_coherency(tmp_path):
+    root = mi50_board(tmp_path)
+    (root / "proc/device-tree/compatible").unlink()
+    (root / "sys/kernel/iommu_groups/0").mkdir(parents=True)
+    f = PX.host_facts(str(root), machine="aarch64")
+    assert f["coherent_pcie"] is None
+    assert not f["vfio_possible"]
+    pl = PX.plan(f, 103, render_gid=993, rocm="/opt/rocm")
+    assert pl["env"]["HSA_USERPTR_FOR_PAGED_MEM"] == "0"
+    assert any("coherency could not be established" in x for x in pl["warnings"])
+
+    dmi = mi50_board(tmp_path / "dmi")
+    (dmi / "proc/device-tree/compatible").unlink()
+    w(dmi / "sys/class/dmi/id/product_name", "Orange Pi 5 Plus")
+    detected = PX.host_facts(str(dmi), machine="aarch64")
+    assert detected["board"] == "rockchip,rk3588"
+    assert detected["coherent_pcie"] is False
+    assert detected["pcie_window"] is None  # DMI identifies the board, not its DT-vs-ACPI PCIe aperture
+
+
+def test_rocm_plan_does_not_pass_absent_kfd_or_apply(tmp_path, monkeypatch):
+    f = PX.host_facts(str(mi50_board(tmp_path, kfd=False)), machine="aarch64")
+    pl = PX.plan(f, 104, render_gid=993, rocm="/opt/rocm")
+    devices = [entry[4] for entry in pl["pct"] if entry[3].startswith("-dev")]
+    assert "/dev/kfd,gid=993" not in devices
+    assert any("/dev/kfd missing" in warning for warning in pl["warnings"])
+    assert pl["env"]["HSA_USERPTR_FOR_PAGED_MEM"] == "0"
+    assert any("cache-coherent" in warning for warning in pl["warnings"])
+    assert pl["blockers"] and "host /dev/kfd is missing" in pl["blockers"][0]
+    assert "BLOCKED: apply is refused" in PX.render(pl)
+
+    calls, messages = [], []
+    monkeypatch.setattr(PX.shutil, "which", lambda _name: "/usr/bin/pct")
+    monkeypatch.setattr(PX.subprocess, "run", lambda *args, **kwargs: calls.append(args))
+    assert PX.apply(pl, log=messages.append) == 2
+    assert not calls and any("no pct changes made" in line for line in messages)
+
+
+def test_rocm_plan_blocks_gpu_bound_to_vfio(tmp_path, monkeypatch):
+    root = mi50_board(tmp_path)
+    dev = root / "sys/bus/pci/devices/0000:01:00.0"
+    (dev / "driver").unlink()
+    (root / "drv/vfio-pci").mkdir(parents=True)
+    os.symlink(root / "drv/vfio-pci", dev / "driver")
+    f = PX.host_facts(str(root), machine="aarch64")
+    pl = PX.plan(f, 107, render_gid=993, rocm="/opt/rocm")
+    assert any("bound to vfio-pci" in blocker for blocker in pl["blockers"])
+    calls = []
+    monkeypatch.setattr(PX.shutil, "which", lambda _name: "/usr/bin/pct")
+    monkeypatch.setattr(PX.subprocess, "run", lambda *args, **kwargs: calls.append(args))
+    assert PX.apply(pl, log=lambda _line: None) == 2
+    assert not calls
+
+def test_rocm_plan_blocks_unbound_amd_gpu(tmp_path):
+    root = mi50_board(tmp_path)
+    dev = root / "sys/bus/pci/devices/0000:01:00.0"
+    (dev / "driver").unlink()
+    facts = PX.host_facts(str(root), machine="aarch64")
+    pl = PX.plan(facts, 110, render_gid=993, rocm="/opt/rocm")
+    assert any("unbound" in blocker for blocker in pl["blockers"])
+
+
+def test_rocm_plan_blocks_missing_render_node(tmp_path):
+    root = mi50_board(tmp_path)
+    dev = root / "sys/bus/pci/devices/0000:01:00.0"
+    # Keep the sysfs DRM entry but remove the actual host device node: this must fail closed.
+    (root / "dev/dri/renderD128").unlink()
+    assert (dev / "drm/renderD128").is_dir()
+    facts = PX.host_facts(str(root), machine="aarch64")
+    assert facts["kfd"]
+    assert facts["gpus"][0]["driver"] == "amdgpu"
+    assert facts["gpus"][0]["render"] == []
+    pl = PX.plan(facts, 111, render_gid=993, rocm="/opt/rocm")
+    assert any("no amdgpu DRM render node" in blocker for blocker in pl["blockers"])
+
+
+
+def test_rocm_plan_requires_an_amd_gpu(tmp_path, monkeypatch):
+    facts = PX.host_facts(str(m10_server(tmp_path)), machine="x86_64")
+    pl = PX.plan(facts, 108, rocm="/opt/rocm")
+    assert any("no AMD GPU was detected" in blocker for blocker in pl["blockers"])
+    calls = []
+    monkeypatch.setattr(PX.shutil, "which", lambda _name: "/usr/bin/pct")
+    monkeypatch.setattr(PX.subprocess, "run", lambda *args, **kwargs: calls.append(args))
+    assert PX.apply(pl, log=lambda _line: None) == 2
+    assert not calls
+
+
+def test_blocked_apply_cli_does_not_query_container_or_call_pct(tmp_path, monkeypatch, capsys):
+    root = mi50_board(tmp_path, kfd=False)
+    lookups, calls = [], []
+    monkeypatch.setattr(PX.shutil, "which", lambda _name: "/usr/bin/pct")
+    monkeypatch.setattr(PX, "_container_gid", lambda *args: lookups.append(args))
+    monkeypatch.setattr(PX.subprocess, "run", lambda *args, **kwargs: calls.append(args))
+    result = PX.main(["apply", "--ctid", "109", "--rocm", "/opt/rocm", "--yes", "--root", str(root)])
+    assert result == 2
+    assert not lookups and not calls
+    assert "no pct changes made" in capsys.readouterr().out
+
+
+def test_rocm_mount_resolves_symlink_and_apply_refuses_missing_source(tmp_path, monkeypatch):
+    root = mi50_board(tmp_path / "host")
+    real = tmp_path / "rocm-6.3.3"
+    real.mkdir()
+    alias = tmp_path / "rocm"
+    alias.symlink_to(real, target_is_directory=True)
+    f = PX.host_facts(str(root), machine="aarch64")
+    pl = PX.plan(f, 105, render_gid=993, rocm=str(alias))
+    mp = next(entry for entry in pl["pct"] if entry[3] == "-mp0")
+    assert mp[4] == f"{real.resolve()},mp=/opt/rocm,ro=1"
+    assert str(real.resolve()) in pl["host_paths"]
+
+    missing = PX.plan(f, 106, render_gid=993, rocm=str(tmp_path / "missing-rocm"))
+    calls = []
+    monkeypatch.setattr(PX.shutil, "which", lambda _name: "/usr/bin/pct")
+    monkeypatch.setattr(PX.subprocess, "run", lambda *args, **kwargs: calls.append(args) or None)
+    messages = []
+    assert PX.apply(missing, log=messages.append) == 2
+    assert not calls
+    assert any("no pct changes made" in message for message in messages)
+
+
+def test_proxmox_check_validates_mounted_rocm_and_gpu_agent(tmp_path):
+    root = mi50_board(tmp_path)
+    w(root / "dev/dri/renderD128", "")
+    bindir = root / "opt/rocm/bin"
+    bindir.mkdir(parents=True)
+    for name, lines in {
+        "hipcc": ["#!/bin/sh", "echo HIP compiler"],
+        "hipconfig": ["#!/bin/sh", "echo HIP config"],
+        "rocminfo": ["#!/bin/sh", "printf '%s\\n' '*******' 'Agent 1' '  Name: gfx906' '  Device Type: GPU'"],
+    }.items():
+        path = bindir / name
+        path.write_text("\n".join(lines) + "\n")
+        path.chmod(0o755)
+    env = {
+        "ROCM_PATH": "/opt/rocm",
+        "HIP_PATH": "/opt/rocm",
+        "HIP_PLATFORM": "amd",
+        "HSA_USERPTR_FOR_PAGED_MEM": "0",
+        "PATH": "/opt/rocm/bin:/opt/rocm/llvm/bin:/usr/bin:/bin",
+        "LD_LIBRARY_PATH": "/opt/rocm/lib",
+        "CMAKE_PREFIX_PATH": "/opt/rocm",
+    }
+    result = PX.check(str(root), env=env)
+    assert not any(row["level"] == "fail" for row in result), result
+    assert any(row["level"] == "pass" and "gfx906" in row["text"] for row in result)
+
+    no_agent = root / "no-agent"
+    mi50_board(no_agent)
+    w(no_agent / "dev/dri/renderD128", "")
+    empty_bin = no_agent / "opt/rocm/bin"
+    empty_bin.mkdir(parents=True)
+    for name in ("hipcc", "hipconfig"):
+        exe = empty_bin / name
+        exe.write_text("\n".join(["#!/bin/sh", "exit 0", ""]) )
+        exe.chmod(0o755)
+    (empty_bin / "rocminfo").write_text("\n".join(["#!/bin/sh", "echo no-agents", ""]))
+    (empty_bin / "rocminfo").chmod(0o755)
+    failed = PX.check(str(no_agent), env=env)
+    assert any(row["level"] == "fail" and "no GPU agents" in row["text"] for row in failed)
+
+
+def test_proxmox_check_requires_render_node_when_rocm_is_configured(tmp_path):
+    root = mi50_board(tmp_path)
+    # Simulate the LXC seeing KFD but not the host's DRM render device.
+    (root / "dev/dri/renderD128").unlink()
+    result = PX.check(str(root), env={"ROCM_PATH": "/opt/rocm", "HIP_PATH": "/opt/rocm"})
+    assert any(
+        row["level"] == "fail" and "/dev/dri/renderD*" in row["text"]
+        for row in result
+    ), result
 
 
 def test_m10_server_plan(tmp_path):
@@ -150,6 +329,11 @@ def test_arm_profiles_win_on_arm():
     mi50 = [{"name": "MI50", "vendor": "amd", "backend": "vulkan", "gfx": "gfx906"}]
     assert HW.match(cat, mi50, "aarch64")[0]["profile"]["id"] == "amd-gfx906-arm"
     assert HW.match(cat, mi50, "x86_64")[0]["profile"]["id"] != "amd-gfx906-arm"
+    mi50_hip = [{"name": "MI50", "vendor": "amd", "backend": "rocm", "gfx": "gfx906"}]
+    hip_matches = HW.match(cat, mi50_hip, "aarch64")
+    assert "amd-gfx906-mx" in [x["profile"]["id"] for x in hip_matches]
+    mx_plan = HW.plan(HW.get("amd-gfx906-mx"))
+    assert "--backend-ops" in mx_plan["steps"][0]["cmd"]
     m10 = [{"name": "Tesla M10", "vendor": "nvidia", "backend": "cuda", "compute": 5.0}]
     assert HW.match(cat, m10, "aarch64")[0]["profile"]["id"] == "nvidia-maxwell-arm"
     assert HW.match(cat, m10, "x86_64")[0]["profile"]["id"] == "nvidia-legacy-sm50-70"

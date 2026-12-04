@@ -27,8 +27,18 @@ def _screenshot_path(tmp_path: Path) -> Path:
     return path
 
 
+
+
+def _dismiss_onboarding_prompt(page) -> None:
+    """Dismiss the optional first-run prompt through its visible control."""
+    prompt = page.locator('.ns-tour[role="dialog"]').filter(has_text="New here?")
+    expect(prompt).to_be_visible(timeout=5_000)
+    prompt.get_by_role("button", name="Not now").click()
+    expect(prompt).to_have_count(0)
+
+
 def test_studio_real_browser_user_journey(studio_srv: str, tmp_path: Path) -> None:
-    """Chat, create a Docs collection, use the Tasks flyout, and verify mobile nav."""
+    """Exercise onboarding/help, chat, Docs, Tasks navigation, and mobile nav."""
     errors: list[str] = []
     screenshot = _screenshot_path(tmp_path)
 
@@ -40,6 +50,17 @@ def test_studio_real_browser_user_journey(studio_srv: str, tmp_path: Path) -> No
         try:
             page.goto(studio_srv, wait_until="domcontentloaded")
             expect(page.locator("#ns-rail")).to_be_visible(timeout=15_000)
+            _dismiss_onboarding_prompt(page)
+
+            # The help control opens and closes its menu without navigating away.
+            help_button = page.get_by_role("button", name="Tour and help")
+            expect(help_button).to_be_visible()
+            help_button.click()
+            help_menu = page.locator("#ns-help-menu")
+            expect(help_menu).to_be_visible()
+            expect(help_menu.get_by_role("link", name="Getting started")).to_be_visible()
+            help_button.click()
+            expect(help_menu).to_be_hidden()
 
             # A real user picks a discovered model and submits a chat via Enter.
             expect(page.locator(f'#modelPick option[value="{CODER}"]')).to_have_count(1, timeout=15_000)
@@ -78,6 +99,8 @@ def test_studio_real_browser_user_journey(studio_srv: str, tmp_path: Path) -> No
             page.goto(studio_srv, wait_until="domcontentloaded")
             expect(page.locator("#ns-rail")).to_be_hidden(timeout=10_000)
             expect(page.locator("#ns-bar")).to_be_visible(timeout=10_000)
+            # A new document offers the session-local prompt again; dismiss it on mobile too.
+            _dismiss_onboarding_prompt(page)
 
             assert not errors, "uncaught browser JavaScript errors: " + "; ".join(errors)
             page.screenshot(path=str(screenshot), full_page=True)

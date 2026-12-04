@@ -10,6 +10,7 @@
 #   scripts/build_llama_tools.sh --server-activations  # llama-server streams /activations
 #   scripts/build_llama_tools.sh --cmake "-DGGML_AVX=OFF"  # extra CMake flags (CI: 32-bit targets)
 #   scripts/build_llama_tools.sh --rpc                 # also rpc-server, for layer streaming across computers
+#   scripts/build_llama_tools.sh --backend-ops         # also build test-backend-ops for GPU/CPU parity checks
 #   scripts/build_llama_tools.sh --repo URL --ref SHA  # a fork, e.g. one with a model llama.cpp has not merged yet
 #   scripts/build_llama_tools.sh --repo https://github.com/mxxm-t/mx-llama.cpp --dir ~/mx-llama.cpp --backend hip \
 #       --cmake "-DAMDGPU_TARGETS=gfx906 -DGGML_HIP_GRAPHS=ON -DGGML_HIP_RCCL=OFF"   # MI50-tuned (docs/MX_LLAMA.md)
@@ -22,7 +23,7 @@
 # Prints the env exports for env.local.sh at the end.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DIR="${HOME}/llama.cpp"; REPO_SET=0; BACKEND="cpu"; REF=""; REPO="https://github.com/ggml-org/llama.cpp"; NATIVE=ON; ACTS=0; RPC=0; CUDA_ARCH=""; EXTRA=""; JOBS="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)"
+DIR="${HOME}/llama.cpp"; REPO_SET=0; BACKEND="cpu"; REF=""; REPO="https://github.com/ggml-org/llama.cpp"; NATIVE=ON; ACTS=0; RPC=0; BACKEND_OPS=0; CUDA_ARCH=""; EXTRA=""; JOBS="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --dir) DIR="$2"; shift 2 ;;
@@ -33,6 +34,7 @@ while [[ $# -gt 0 ]]; do
     --portable) NATIVE=OFF; shift ;;
     --server-activations) ACTS=1; shift ;;
     --rpc) RPC=1; shift ;;
+    --backend-ops) BACKEND_OPS=1; shift ;;
     --cuda-arch) CUDA_ARCH="$2"; shift 2 ;;
     --cmake) EXTRA="$2"; shift 2 ;;
     -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
@@ -72,11 +74,36 @@ case "$BACKEND" in
     fi
     echo "CUDA ${CUDA_MAJOR:-?}, architectures: ${CUDA_ARCH:-llama.cpp default}" ;;
   metal) FLAGS=(-DGGML_METAL=ON) ;;
-  hip|rocm) FLAGS=(-DGGML_HIP=ON) ;;
+  hip|rocm)
+    FLAGS=(-DGGML_HIP=ON)
+    : "${ROCM_PATH:=${HIP_PATH:-/opt/rocm}}"
+    HIP_PATH="${HIP_PATH:-$ROCM_PATH}"
+    if [[ -z "${HIPCXX:-}" ]]; then
+      if command -v hipconfig >/dev/null 2>&1; then
+        HIPCXX="$(hipconfig -l)/clang"
+      else
+        HIPCXX="$ROCM_PATH/llvm/bin/clang"
+      fi
+    fi
+    if [[ ! -x "$HIPCXX" ]]; then
+      echo "HIP compiler not executable: $HIPCXX" >&2
+      echo "Source the ROCm environment (for example mi50-arm/scripts/rocm-env.sh) or set HIPCXX." >&2
+      exit 1
+    fi
+    PATH="$ROCM_PATH/bin:$ROCM_PATH/llvm/bin:$PATH"
+    LD_LIBRARY_PATH="$ROCM_PATH/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    export ROCM_PATH HIP_PATH HIPCXX PATH LD_LIBRARY_PATH
+    echo "HIP compiler: $HIPCXX"
+    echo "HIP path: $HIP_PATH"
+    ;;
   *) echo "backend must be cpu, vulkan, cuda, metal or hip" >&2; exit 1 ;;
 esac
 TARGETS=(llama-cett-dump llama-server llama-quantize llama-eval-callback llama-perplexity)
 if [[ "$RPC" == 1 ]]; then FLAGS+=(-DGGML_RPC=ON); TARGETS+=(rpc-server); fi
+if [[ "$BACKEND_OPS" == 1 ]]; then
+  FLAGS+=(-DLLAMA_BUILD_TESTS=ON)
+  TARGETS+=(test-backend-ops)
+fi
 if [[ ! -d "$DIR/.git" ]]; then
   # Shallow: the history is ~1 GB and nothing here needs it (--ref fetches a pinned commit).
   git clone --depth 1 "$REPO" "$DIR"

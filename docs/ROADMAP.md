@@ -43,29 +43,36 @@ The LittleBit integration scaffolding has merged; model-quality evidence and tar
 hardware validation remain outstanding. The latest branch and CI state is tracked in
 [STATUS.md](STATUS.md).
 
-**Branch synchronization gate (2026-12-03):** PR #13 merged at `3f8e587` after
-incorporating the then-current `main` and passing exact-head CI. PR #12 remains
-unsynchronized: its current head is `7a6e453ad84dd36e7a511c47da1f24162596256b`,
-159 commits ahead / 141 behind current `main` (merge base `8e73409264e62d55ba07276e09e89e44a1501ad1`).
-Synchronize PR #12, resolve overlap, and require a fresh exact-head workflow before
-merge review.
+**Branch synchronization gate (updated 2026-12-03):** PR #13 is merged at
+`3f8e587`. PR #12 is synchronized with current `main` via two-parent merge commit
+[`429e418`](https://github.com/HelaFaye/OmniCortex/commit/429e4189a64b447c60e550a2f186fe334ef3782e).
+At this refresh it is 164 commits ahead / 0 behind, with current `main` as its merge
+base. Parent-head tests [#47229040016](https://github.com/HelaFaye/OmniCortex/actions/runs/47229040016)
+passed all four jobs, and binary matrix [#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996)
+passed all 10 target jobs. The latest Playwright code commit `fd9e140` adds onboarding/help-menu
+interactions; no workflow run is yet recorded for that code commit.
 
 ### Persistent sessions and Proxmox / MI50 serving — PR #12
 
-**Status: implementation under review; branch synchronization and hardware
-qualification outstanding.**
+**Status: implementation under review; synchronized with current `main`; exact-head
+software CI passed; physical hardware qualification remains outstanding.**
 
-The branch is 159 commits ahead and 141 behind current `main` (merge base
-`8e734092`). Its earlier tests, mx CPU slot snapshot integration and binary
-matrix are green on the old base only. Synchronize/resolve the branch and rerun
-exact-head CI before merge review.
+The branch is 164 commits ahead and 0 behind current `main` (merge base
+`0bf0ef11`). Parent-head run [#47229040016](https://github.com/HelaFaye/OmniCortex/actions/runs/47229040016)
+passed pytest (978 passed, 34 skipped, 7 warnings), Browser UI (1 passed), generic
+llama.cpp integration (17 passed, 2 optional Docker checks skipped), and pinned mx
+CPU snapshot integration (11 passed). Binary run [#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996)
+passed all 10 target jobs. The latest Playwright code commit `fd9e140` adds onboarding/help-menu
+interactions; those follow-up assertions have no recorded exact-head workflow yet.
+Hosted CI does not replace the physical MI50/HIP and target-workload gates below.
 
 The work adds a repeatable `solo`, `switch` and `concurrent` session harness,
 exact per-slot snapshot/restore checks, and a Proxmox LXC plan/check/apply
 path. Keep multi-slot serving opt-in. The merge/promotion gate is:
 
-1. Current-head CI must pass, including the pytest Proxmox guards, generic
-   llama.cpp integration and pinned mx CPU slot snapshot integration.
+1. Keep exact-head CI green after subsequent code changes. The synchronized
+   head has passed pytest (including Proxmox guards), browser UI, generic
+   llama.cpp integration and the pinned mx CPU slot snapshot integration.
 2. On the actual target, verify host GPU binding, device nodes, VBIOS/BAR
    aperture and PCIe coherency; review the generated LXC plan before applying.
 3. Inside the container, verify `/dev/kfd`, a real `/dev/dri/renderD*`,
@@ -260,10 +267,11 @@ report.
 
 ## Phase 3A: qualify and optimize gfx906 inference
 
-**Status: planned.** This is an inference-and-systems workstream alongside Phase 3's training work. It uses the existing
-`amd-gfx906-mx` profile and `mxxm-t/mx-llama.cpp`; it does not replace that engine or assume that another
-gfx906 engine's kernels are drop-in compatible. Hardware results must be collected on the actual MI50 host before
-a setting or performance claim is promoted.
+**Status: partial, hardware gates pending.** This is an inference-and-systems workstream alongside Phase 3's training work. It uses the pinned
+`amd-gfx906-mx` profile and `mxxm-t/mx-llama.cpp`; it does not replace that engine or assume another gfx906
+engine's kernels are drop-in compatible. The ROCm build, backend-op parity executable, and Proxmox LXC deployment
+path are now wired and covered by simulated/CPU tests. Physical MI50 results are still required before a setting
+or performance claim is promoted.
 
 **Why this is separate from training:** the current profile builds a gfx906-targeted HIP engine and enables
 `GGML_HIP_GRAPHS`, but [STATUS.md](STATUS.md) records the GPU path as untested on hardware. The existing
@@ -273,13 +281,14 @@ a trustworthy baseline before attempting more kernel or transport changes.
 
 | Item | Status |
 |---|---|
-| **Pin the inference stack:** record the mx-llama.cpp commit, OmniCortex integration patches, ROCm/hipcc/clang, rocBLAS and driver versions, CMake options, model/tokenizer hashes, and effective server configuration for every run | planned; the profile can already accept a `llama.ref`, but the built-in gfx906 profile does not pin a tested ref |
-| **Hardware qualification:** inventory each card, VRAM, PCIe topology, peer capabilities, host RAM/cgroup limits, CPU affinity, clocks, power, temperatures and available RAS/ECC counters; reuse `hostcheck.py`, `vram_budget.py` and the hardware-profile code rather than creating a second inventory system | partial; host and VRAM checks exist, but the actual gfx906 runtime and topology are not qualified |
+| **Pin the inference stack:** record the mx-llama.cpp commit, OmniCortex integration patches, ROCm/hipcc/clang, rocBLAS and driver versions, CMake options, model/tokenizer hashes, and effective server configuration for every run | partial; built-in profile pins mx commit `557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08` and fixed CMake flags, but host ROCm/driver and model-run provenance remain uncollected |
+| **Hardware qualification:** inventory each card, VRAM, PCIe topology, peer capabilities, host RAM/cgroup limits, CPU affinity, clocks, power, temperatures and available RAS/ECC counters; reuse `hostcheck.py`, `vram_budget.py` and the hardware-profile code rather than creating a second inventory system | partial; host/VRAM checks and a simulated RK3588 Proxmox LXC plan exist, but actual gfx906 runtime, topology, GTT coherency and thermal behavior are not qualified |
+| **Proxmox LXC deployment:** pass host-owned KFD/render devices into an unprivileged arm64 container, mount ROCm read-only, preserve non-coherent PCIe settings, and verify the runtime before the pinned mx build | partial; simulated RK3588/MI50 plans require actual host `/dev/dri/renderD*` nodes rather than sysfs entries alone, the container check requires KFD plus a render node and a visible ROCm agent, and binding diagnostics identify VFIO vs unbound states; real Proxmox/MI50 operation remains untested |
 | **Frozen benchmark corpus:** freeze distinct prose, code-generation, code-edit and long-prompt inputs; store token IDs, rendered prompt/template identity, model and tokenizer revisions, source attribution, and SHA-256 manifests | planned |
 | **Persistent-server measurement:** warm the same resident engine with distinct inference requests; measure prefill and decode separately at fixed prompt/output sizes; verify zero cross-request prefix/KV reuse or report actual reuse; retain per-request raw records | partial; `engine_optimizer.py` already warms and repeats requests, but uses generated filler and is a tuning tool, not a frozen comparison protocol |
 | **Session retention and batched decode:** measure per-session state retention independently from prefix reuse, then concurrent decode across independent sessions; record prompt work avoided, first-token latency, per-session and aggregate throughput, slot memory and evictions | planned; the UI exposes `parallel`, but the current optimizer hardcodes one slot and disables request prompt caching |
 | **A/B/A comparison and result schema:** run baseline, candidate, then baseline again with the same frozen inputs and effective settings; retain medians, dispersion, token counts, request wall time, startup time and all raw records | planned |
-| **GPU correctness gate:** run the fork's backend-operation tests on the actual GPU, compare representative operations with CPU references, and compare deterministic token streams before accepting performance-only changes | partial; `docs/MX_LLAMA.md` describes the required checks, but real gfx906 execution is unverified |
+| **GPU correctness gate:** run the fork's backend-operation tests on the actual GPU, compare representative operations with CPU references, and compare deterministic token streams before accepting performance-only changes | partial; profile/build helper now optionally builds `test-backend-ops` and `docs/MX_LLAMA.md` documents the HIP smoke and ROCm-vs-CPU parity sequence; no physical gfx906 execution is verified |
 | **HIP graph qualification:** test the exact HIP runtime's capture, replay, update, pinned-host input refresh, event dependencies and any peer-copy nodes used by the engine; compare graph-enabled and disabled paths for output correctness and end-to-end benefit | partial; `GGML_HIP_GRAPHS=ON` is already in the profile, but its actual behavior and benefit on the target host have not been measured |
 | **rocBLAS prefill tuning experiment:** only if profiling shows rocBLAS-backed GEMMs are material, enumerate candidates by exact shape and token bucket, validate numerical output, and generate a tuning table guarded by gfx906 and the full rocBLAS version | planned; no tuning result or static table is to be assumed portable |
 | **MoE and host-I/O diagnosis:** record expert-cache hits/misses, CPU fallback work, page faults, I/O wait, thread placement and stall durations; compare thread counts against the actual cpuset; evaluate random-access advice only for measured random-read paths | partial; the engine options and MoE-cache tuner exist, but the complete MI50-side diagnosis is not integrated |
@@ -418,7 +427,7 @@ pinning and qualifying the actual engine revision rather than reimplementing tho
 
 ## Phase 6: serving
 
-**Status: planned.**
+**Status: in progress; persistent-session qualification is opt-in pending pinned-engine and hardware gates.**
 
 | Item | Status |
 |---|---|
@@ -426,6 +435,10 @@ pinning and qualifying the actual engine revision rather than reimplementing tho
 | **Post-quant Platt scaling:** recalibrate confidence after quantizing, on the holdout | planned |
 | **Prompt-lookup speculative decoding:** drafts copied from the prompt, for edits and code | partial (`engine_optimize --spec` tries draft-free speculative decoding) |
 | **Prefix-KV pinning:** keep the system prompt and tool definitions cached across requests | planned |
+| **Persistent-session and concurrent-decode qualification:** | partial (fixed-workload `solo`/`switch`/`concurrent`, strict A/B/A, slot telemetry and pooled reporting are implemented; exact-head [CI run 47003800221](https://github.com/HelaFaye/OmniCortex/actions/runs/47003800221) passed 879 pytest tests (34 skipped, 6 warnings), generic integration (17 passed, 2 skipped), and pinned mx CPU snapshot integration (11 passed); GPU-mode qualification is fail-closed for switch parsing, checkout/binary provenance, device and offload evidence; semantic mode requires assertions for both sessions; physical HIP/MI50 and target-workload performance remain hardware gates) |
+| **Precise slot-snapshot resume:** | partial (real pinned mx CPU integration passed at `557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`: eight committed snapshots, six exact restores, zero failures, distinct stable session slots and 8/8 greedy token-ID parity; gfx906/HIP still unverified) |
+| **Repeated-resume CI qualification:** | partial (bounded slices complete `solo`, `switch` and `concurrent`; exact-head [run 47003800221](https://github.com/HelaFaye/OmniCortex/actions/runs/47003800221) passed 879 tests, 34 skipped, 6 warnings, generic integration (17 passed, 2 skipped), and pinned mx CPU process-restart/restore integration (11 passed); both report artifacts uploaded; MI50 qualification remains) |
+| **Preload ledger and weighted reporting:** | partial (run-scoped event identity and manifest integrity; pooled token/time rates, complete-batch aggregate throughput, raw-sample means/medians, weighted/unweighted restore time and failed-start accounting; the previously inspected synthetic artifact for run 469792 passed A/B/A and pooled four complete concurrent batches; run 469865 uploaded a fresh synthetic report artifact (`session-bench-resume-47003800221-1`, 62,688 bytes); target hardware performance and MI50 memory headroom remain unmeasured) |
 | **Pareto per-layer suppression solver:** the per-layer H-neuron suppression scale that trades hallucination against accuracy best, jointly with [STATUS.md](STATUS.md)'s per-layer size budget | planned |
 | **MoE router-gate probing:** which experts the router picks for each subject, and whether the router's confidence predicts errors | partial (the MoE expert sweep exists) |
 | **MCP loop and thrash detector:** spot an agent calling the same tool with the same arguments, or undoing its own edits; warn, then stop | planned |

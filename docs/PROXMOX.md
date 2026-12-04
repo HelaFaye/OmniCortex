@@ -6,8 +6,9 @@ container can run either the remote agent (Studio elsewhere uses this machine) o
 The harness supports legacy and current hardware alike. The examples below are an AMD Instinct MI50 and an NVIDIA
 Tesla M10 on an RK3588 board, the hardest case. The same steps work for any AMD or NVIDIA GPU on any Proxmox host.
 
-> **Status:** the plans are tested against simulated hosts, not on real hardware. The MI50 and M10 guides it
-> builds on (mi50-arm and m10-arm) are themselves untested on their cards.
+> **Status:** the LXC plan is covered by simulated RK3588/MI50 and x86/M10 tests, including ROCm mount
+> and `rocminfo` checks. It has **not** been exercised on a physical Proxmox node or MI50. The upstream
+> `mi50-arm` host kernel/ROCm procedure also remains hardware-unqualified.
 
 ## Why a container and not a VM
 
@@ -32,7 +33,7 @@ On the Proxmox host:
 
 ```bash
 python scripts/proxmox_lxc.py host                       # GPUs, device nodes, coherency, fast cores
-python scripts/amd_vbios.py                              # MI50/MI60: what the VBIOS allows
+python scripts/amd_vbios.py --window-mib 1024  # Device Tree mode; change to 768 for edk2 ACPI mode
 python scripts/proxmox_lxc.py plan --ctid 101 --role agent --models /srv/models --rocm /opt/rocm
 python scripts/proxmox_lxc.py apply --ctid 101 --role agent --models /srv/models --rocm /opt/rocm --yes
 ```
@@ -69,10 +70,86 @@ Then start the remote agent and pair it from Studio (Remote), or start Studio it
 
 - **amdgpu must bind on the host.** Don't set `vfio-pci.ids=`, and don't blacklist amdgpu. `plan` warns when an AMD
   GPU is bound to another driver.
-- **ROCm on a non-coherent host** needs `HSA_USERPTR_FOR_PAGED_MEM=0`. The plan sets it, and `check` warns when it is
-  missing.
+- **ROCm on a non-coherent or unidentified ARM host** needs `HSA_USERPTR_FOR_PAGED_MEM=0`. The plan sets it
+  unless PCIe coherency is positively established; `check` warns when it is missing. When `--rocm` is supplied,
+  `check` also verifies the mount, `rocminfo`/HIP tool executables, environment paths, and that `rocminfo`
+  exposes at least one GPU agent.
 - **Vulkan first.** llama.cpp's Vulkan backend runs on Mesa and needs no ROCm. The hardware profile
   `amd-gfx906-arm` uses it for inference on ARM hosts.
+### MI50 with the pinned mx-llama.cpp HIP backend
+
+For the gfx906 serving path, keep three layers distinct: the Proxmox host owns the kernel driver and KFD, the LXC
+container receives the device nodes and a read-only ROCm user-space mount, and OmniCortex builds its pinned mx
+fork inside that container. Do not install a second kernel driver or bind-mount host kernel modules into the CT.
+
+On the Proxmox host, first run the read-only host diagnostics. Confirm the MI50 binds to `amdgpu`, `/dev/kfd`
+exists, the render node is present, and the BAR/VBIOS check is not a hard failure:
+
+```bash
+python scripts/proxmox_lxc.py host
+python scripts/amd_vbios.py --window-mib 1024  # Device Tree mode; change to 768 for edk2 ACPI mode
+cd /path/to/mi50-arm
+sudo ./scripts/check-mi50.sh
+```
+
+The host must already have a working, gfx906-capable ROCm installation. If it does not, build the host-native
+AArch64 ROCm stack using the instructions in [mi50-arm](https://github.com/HelaFaye/mi50-arm); do not start that
+large source build from inside the container. For the Orange Pi/RK3588, preserve the non-coherent PCIe kernel/GTT
+fixes and the required `HSA_USERPTR_FOR_PAGED_MEM=0` setting. Do not enable VFIO or bind the card to `vfio-pci`.
+
+Create an arm64 Debian/Ubuntu LXC container first. Obtain the render GID from **inside that container**, then print
+and review the plan before applying it:
+
+```bash
+pct exec 101 -- getent group render
+python scripts/proxmox_lxc.py plan --ctid 101 --role agent --render-gid 993 \
+  --models /srv/models --rocm /opt/rocm
+python scripts/proxmox_lxc.py apply --ctid 101 --role agent --render-gid 993 \
+  --models /srv/models --rocm /opt/rocm --yes
+```
+
+Replace `101`, `993`, and the source paths with the actual container, group ID and host directories. The ROCm
+source must exist as a directory on the Proxmox host; symlinks are resolved in the generated bind-mount source.
+`apply` rechecks all bind-mount directories before issuing any `pct` changes. When `--rocm` is requested, it
+also refuses to apply unless an AMD GPU is detected, `/dev/kfd` and its actual host `/dev/dri/renderD*` device node exist, and the AMD GPU is not known to be bound
+to a driver other than `amdgpu` (including an unbound device). A sysfs DRM entry alone is not enough: the host device node must exist for Proxmox to pass it.
+The plan passes `/dev/kfd` only when it exists, plus the verified AMD render node, and mounts ROCm read-only at `/opt/rocm`.
+
+The generated environment includes `ROCM_PATH`, `HIP_PATH`, `HIP_PLATFORM`, `PATH`,
+`LD_LIBRARY_PATH`, `CMAKE_PREFIX_PATH`, and `HSA_USERPTR_FOR_PAGED_MEM=0` for known or uncertain PCIe
+coherency. Persist those exact values inside the CT (for example in `/etc/environment`) and start a new login
+session. On an ACPI-booted ARM host where both device-tree and DMI board identity are absent, the detector reports
+PCIe coherency as unknown and conservatively withholds any VFIO recommendation.
+
+Inside the CT, validate the mounted runtime before building. The check fails when ROCm is configured but either `/dev/kfd` or a `/dev/dri/renderD*` node is absent; it then checks the mounted tools and confirms that `rocminfo` exposes a GPU agent:
+
+```bash
+python scripts/proxmox_lxc.py check
+hipconfig --version
+hipcc --version
+rocminfo | grep -E -i -C 2 'MI50|gfx906'
+python scripts/hw_profiles.py match
+```
+
+When ROCm is available, the hardware matcher selects `amd-gfx906-mx` for its ROCm device; the ARM Vulkan
+fallback profile is restricted to Vulkan devices. Before the full mx build, run the MI50 HIP smoke test from a
+checkout of mi50-arm. Then build the pinned mx revision and its backend-operation parity executable:
+
+```bash
+git clone --branch claude/wonderful-mendel-d4h4r7 https://github.com/HelaFaye/mi50-arm.git "$HOME/mi50-arm"
+hipcc --offload-arch=gfx906 "$HOME/mi50-arm/tests/hip-smoke.hip" -o /tmp/mi50-hip-smoke
+/tmp/mi50-hip-smoke
+```
+
+The smoke test must execute and report the MI50/gfx906 device and its GPU round-trip PASS; compilation alone is not
+enough. Then follow [MX_LLAMA.md](MX_LLAMA.md) for the exact pinned mx build, server device enumeration, and
+`gpu-parity.sh -b ROCm0` comparison against CPU. Do not start model inference or benchmark runs until the HIP
+smoke and backend-operation parity both pass. The later pinned session-snapshot test must be run with
+`OC_MX_EXPECT_GPU=1` and must verify actual nonzero layer offload, restore parity, and session isolation.
+
+This is the documented deployment path, not evidence that this hardware stack has passed on a physical board. The
+current software tests model the host and container filesystem; they do not model PCIe coherency, GTT visibility,
+GPU execution, thermal behavior, or performance.
 
 ### VBIOS and the BAR
 
@@ -88,6 +165,10 @@ Then start the remote agent and pair it from Studio (Remote), or start Studio it
 
 That comparison was tested on x86, with AMD's original PCB. Some cards use a simplified PCB, with 240 TMUs and 60 ROPs
 instead of 256 and 64 (`amdgpu_top -d` shows which). The VBIOSes were not tested on it.
+
+Pass the actual firmware-mode PCIe window to `amd_vbios.py`: the RK3588 Device Tree mode uses the documented
+1 GiB window; edk2 ACPI mode has a 768 MiB 64-bit window. DMI can identify the Orange Pi board but does not prove
+which aperture is active, so DMI-only host detection leaves `pcie_window` unset rather than assuming 1 GiB.
 
 RK3588's PCIe 3.0 x4 controller has a 1 GiB 64-bit window (768 MiB in edk2-rk3588's ACPI mode, with at most 512 MiB
 for one BAR). The MI50's BAR0 has to be shrunk to 256 MiB before amdgpu binds, which needs resizable BAR. The GPU

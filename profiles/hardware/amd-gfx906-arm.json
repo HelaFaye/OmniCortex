@@ -15,7 +15,8 @@
   "machine": [
    "aarch64",
    "arm64"
-  ]
+  ],
+  "backend_only": "vulkan"
  },
  "purposes": {
   "inference": {
