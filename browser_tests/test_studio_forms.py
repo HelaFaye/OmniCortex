@@ -56,16 +56,30 @@ def _exercise_reversible_controls(container) -> int:
             count += 1
         elif kind == "checkbox":
             original = control.is_checked()
-            if original:
-                control.uncheck()
-                expect(control).not_to_be_checked()
-                control.check()
-                expect(control).to_be_checked()
-            else:
-                control.check()
-                expect(control).to_be_checked()
-                control.uncheck()
-                expect(control).not_to_be_checked()
+            label = control.locator("xpath=..")
+            click_point = label.evaluate("""label => {
+                const text = [...label.childNodes].find(node =>
+                    node.nodeType === Node.TEXT_NODE && node.textContent.trim()
+                );
+                if (!text) return null;
+                const range = document.createRange();
+                range.selectNodeContents(text);
+                const box = range.getBoundingClientRect();
+                const outer = label.getBoundingClientRect();
+                return {x: box.left + box.width / 2 - outer.left,
+                        y: box.top + box.height / 2 - outer.top};
+            }""")
+            assert click_point, f"checkbox {control.get_attribute('id')} has no visible label text"
+
+            # Click the associated visible label text, not the tiny native checkbox hitbox.
+            control.evaluate("""el => {
+                window.__jobsUiTarget = el.id;
+                window.__jobsUiEvents = [];
+            }""")
+            label.click(position=click_point)
+            expect(control).to_be_checked(not original)
+            label.click(position=click_point)
+            expect(control).to_be_checked(original)
             count += 1
         elif kind in {"text", "search", "url", "email", "number", "tel"}:
             original = control.input_value()
@@ -109,7 +123,8 @@ def test_jobs_wizard_exercises_every_job_kind_and_field(studio_srv: str) -> None
                 window.__jobsUiEvents = [];
                 const record = (event, phase) => {
                     const el = event.target;
-                    if (!(el instanceof HTMLInputElement) || el.type !== "checkbox") return;
+                    if (!(el instanceof HTMLInputElement) || el.type !== "checkbox" ||
+                        el.id !== window.__jobsUiTarget) return;
                     const item = {type: event.type, phase, id: el.id, checked: el.checked,
                                   connected: el.isConnected, defaultPrevented: event.defaultPrevented};
                     window.__jobsUiEvents.push(item);
@@ -169,12 +184,29 @@ def test_jobs_wizard_exercises_every_job_kind_and_field(studio_srv: str) -> None
                 try:
                     exercised_fields += _exercise_reversible_controls(page.locator("#form"))
                 except Exception as error:
-                    diagnostic = page.evaluate("""() => ({
-                        events: window.__jobsUiEvents || [],
-                        html: document.querySelector('#f_analyze')?.parentElement?.outerHTML || null,
-                        formConnected: !!document.querySelector('#form'),
-                        checkboxCount: document.querySelectorAll('#form input[type=checkbox]').length
-                    })""")
+                    diagnostic = page.evaluate("""() => {
+                        const el = document.querySelector('#f_analyze');
+                        if (!el) return {events: window.__jobsUiEvents || [], missing: true};
+                        const rect = el.getBoundingClientRect();
+                        const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+                        return {
+                            events: window.__jobsUiEvents || [],
+                            html: el.parentElement?.outerHTML || null,
+                            connected: el.isConnected,
+                            checked: el.checked,
+                            rect: {x: rect.x, y: rect.y, width: rect.width, height: rect.height},
+                            hitTest: document.elementsFromPoint(x, y).slice(0, 6).map(node => ({
+                                tag: node.tagName, id: node.id, className: String(node.className || ''),
+                                pointerEvents: getComputedStyle(node).pointerEvents,
+                                zIndex: getComputedStyle(node).zIndex
+                            })),
+                            style: {display: getComputedStyle(el).display,
+                                    visibility: getComputedStyle(el).visibility,
+                                    pointerEvents: getComputedStyle(el).pointerEvents},
+                            formConnected: !!document.querySelector('#form'),
+                            checkboxCount: document.querySelectorAll('#form input[type=checkbox]').length
+                        };
+                    }""")
                     raise AssertionError(f"Jobs form interaction failed for {kind}: {diagnostic}") from error
 
                 advanced = page.locator("#allopts")
