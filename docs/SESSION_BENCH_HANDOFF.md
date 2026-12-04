@@ -27,9 +27,9 @@ improves the underlying control. `viz/ui_links.py` uses a real button with
 focus return, and outside-click dismissal. Its browser journey tests Space,
 Escape, pointer reopening and Jobs navigation. Old exact-head run
 [#47242735843](https://github.com/HelaFaye/OmniCortex/actions/runs/47242735843)
-passed pytest **978/34/7**, Browser UI and llama.cpp integration. It is now
-being synchronized with current `main` after PR #25 merged at `6850603`;
-require fresh exact-head CI on the combined branch before merging.
+passed pytest **978/34/7**, Browser UI and llama.cpp integration. It is synchronized with current `main` after PR #25 merged at `6850603`.
+Combined-head workflow [#47244778886](https://github.com/HelaFaye/OmniCortex/actions/runs/47244778886)
+is running and must pass before merging.
 - No physical Proxmox/Orange Pi/MI50, VBIOS/BAR/coherency, container ROCm, gfx906 HIP/backend parity, GPU offload, target semantic isolation, VRAM headroom or matched A/B hardware performance has been established.
 
 ### Orange Pi / gfx906 build preparation
@@ -524,9 +524,9 @@ passed all 10 targets, including Linux ARMv7/QEMU. The later PR matrix
 was still in progress at last check; no failure was reported.
 
 Open PR #24's old head passed exact-head run #47242735843: pytest 978/34/7,
-Browser UI and llama.cpp integration all passed. The branch is being
-synchronized with merged main commit `6850603`; the combined branch still
-requires a fresh exact-head workflow before merge.
+Browser UI and llama.cpp integration all passed. The branch is synchronized with merged main commit `6850603`; combined-head
+workflow [#47244778886](https://github.com/HelaFaye/OmniCortex/actions/runs/47244778886)
+is in progress and must pass before merge.
 
 The PR merge does not qualify physical Proxmox/Orange Pi/MI50 hardware,
 VBIOS/BAR/coherency, mounted ROCm runtime, gfx906 HIP backend parity,

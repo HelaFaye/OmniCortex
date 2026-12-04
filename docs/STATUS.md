@@ -56,8 +56,9 @@ state, keyboard activation, Escape and outside-click dismissal; its Playwright
 journey exercises both keyboard and pointer paths through Jobs. The old PR head's exact-head workflow [#47242735843](https://github.com/HelaFaye/OmniCortex/actions/runs/47242735843)
 passed pytest (**978 passed, 34 skipped, 7 warnings**), Browser UI and llama.cpp
 integration; the optional pinned-mx job was skipped by its branch condition.
-The branch is being synchronized with the merged Proxmox planner changes on
-`main`; rerun the full workflow on the synchronized head before merging.
+The branch has been synchronized with merged `main` commit `6850603`.
+Synchronized-head workflow [#47244778886](https://github.com/HelaFaye/OmniCortex/actions/runs/47244778886)
+is running; keep the PR open until that exact-head run completes successfully.
 Physical MI50/HIP and target-workload qualification remain outstanding.
 
 
@@ -66,7 +67,7 @@ Physical MI50/HIP and target-workload qualification remain outstanding.
 | [#12 — persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12) | `feat/session-aware-serving-bench` | **Merged** 2026-12-04 at [`d2bb584`](https://github.com/HelaFaye/OmniCortex/commit/d2bb584df721cd8181a5390dbe40047e5fe8c8e0); post-merge main run [#47239109214](https://github.com/HelaFaye/OmniCortex/actions/runs/47239109214) passed all four jobs; binary matrix [#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996) passed 10/10 targets | Persistent sessions, exact snapshots/resume, pinned mx CPU integration, Proxmox LXC readiness and browser UI journey are on `main`. CPU/hosted CI does not qualify physical MI50/HIP, GPU offload, target semantic isolation/parity, VRAM headroom or hardware performance. Keep multi-slot serving opt-in pending those gates. |
 | [#13 — LittleBit quantization workflow](https://github.com/HelaFaye/OmniCortex/pull/13) | `feat/littlebit-integration` | Merged 2026-12-03; merge commit [`3f8e587`](https://github.com/HelaFaye/OmniCortex/commit/3f8e587f9800082478b67791807fb24aed174f05); exact PR-head run [#47218195430](https://github.com/HelaFaye/OmniCortex/actions/runs/47218195430) passed | Adds pinned LittleBit QAT, immutable model and prepared-tokenized-dataset provenance, next-token fidelity, paired TestQA, frozen HF Truth Probe transfer and a fail-closed three-lane candidate assessment. The assessment remains review-only pending HF H-Neuron/CETT plus stronger base/probe provenance. No real model-pair run; the 30-row truth set remains operator-asserted disjoint. BF16-only upstream training excludes MI50/gfx906. |
 | [#25 — Proxmox LXC planner input validation](https://github.com/HelaFaye/OmniCortex/pull/25) | `fix/proxmox-input-validation` | **Merged** 2026-12-04 at [`6850603`](https://github.com/HelaFaye/OmniCortex/commit/68506031cbddec04c45827a81b71408a0fdb2be8); exact-head run [#47242951451](https://github.com/HelaFaye/OmniCortex/actions/runs/47242951451) passed | Rejects multiline/malformed CPU sets, invalid TCP ports and GIDs, and comma/control-bearing Proxmox mount sources; regression tests passed in the 993-test suite. Simulated tests only; physical Proxmox/MI50 remains unqualified. |
-| [#24 — accessible mobile More navigation](https://github.com/HelaFaye/OmniCortex/pull/24) | `test/mobile-nav-more-ui` | Open; old head [`3dee7e2`](https://github.com/HelaFaye/OmniCortex/commit/3dee7e235b9a58561ed47045b00d2583249cfc33) passed run [#47242735843](https://github.com/HelaFaye/OmniCortex/actions/runs/47242735843); branch synchronization with `main` `6850603` requires fresh exact-head CI | More is a native keyboard-operable button with expanded-state semantics, Escape focus return and outside-click dismissal; Playwright covers keyboard and pointer navigation to Jobs. Keep open until the synchronized-head workflow passes. |
+| [#24 — accessible mobile More navigation](https://github.com/HelaFaye/OmniCortex/pull/24) | `test/mobile-nav-more-ui` | Open; old head [`3dee7e2`](https://github.com/HelaFaye/OmniCortex/commit/3dee7e235b9a58561ed47045b00d2583249cfc33) passed run [#47242735843](https://github.com/HelaFaye/OmniCortex/actions/runs/47242735843); synchronized with `main` at `6850603`; exact-head run [#47244778886](https://github.com/HelaFaye/OmniCortex/actions/runs/47244778886) is in progress | More is a native keyboard-operable button with expanded-state semantics, Escape focus return and outside-click dismissal; Playwright covers keyboard and pointer navigation to Jobs. Keep open until the synchronized-head workflow passes. |
 
 Each area has its own document.
 
@@ -148,9 +149,9 @@ the mobile More control and browser regression test. Its old head
 `3dee7e235b9a58561ed47045b00d2583249cfc33` passed exact-head run
 [#47242735843](https://github.com/HelaFaye/OmniCortex/actions/runs/47242735843):
 pytest **978 passed, 34 skipped, 7 warnings**, Browser UI and llama.cpp
-integration passed. The branch is being synchronized with current `main`
-after PR #25 merged at `6850603`; rerun exact-head CI on the combined branch
-before merge.
+integration passed. The branch is synchronized with current `main` after PR #25 merged at
+`6850603`; combined-head workflow [#47244778886](https://github.com/HelaFaye/OmniCortex/actions/runs/47244778886)
+is in progress.
 ### Proxmox LXC qualification (2026-12-02)
 
 The Proxmox path now prepares a container for the same pinned gfx906 mx serving stack without moving the GPU driver
