@@ -56,16 +56,51 @@ def _exercise_reversible_controls(container) -> int:
             count += 1
         elif kind == "checkbox":
             original = control.is_checked()
-            # Activate the actual native checkbox with a real pointer click.
-            # The associated label is present, but Chromium currently does not
-            # forward the label click for concept_edit's analyze field.
+            control_id = control.get_attribute("id") or ""
+            control.evaluate("""el => {
+                const form = el.closest("form");
+                window.__ocCheckboxEvents = [];
+                window.__ocCheckboxMutations = [];
+                for (const type of ["click", "input", "change"]) {
+                    for (const capture of [true, false]) {
+                        document.addEventListener(type, event => {
+                            const target = event.target;
+                            window.__ocCheckboxEvents.push({
+                                phase: capture ? "capture" : "bubble", type,
+                                id: target.id || "", tag: target.tagName,
+                                checked: target instanceof HTMLInputElement ? target.checked : null,
+                                defaultPrevented: event.defaultPrevented, trusted: event.isTrusted
+                            });
+                        }, capture);
+                    }
+                }
+                if (form) new MutationObserver(records => {
+                    for (const record of records) {
+                        window.__ocCheckboxMutations.push({
+                            target: record.target.id || record.target.className || record.target.tagName,
+                            removed: [...record.removedNodes].map(n => n.id || n.tagName),
+                            added: [...record.addedNodes].map(n => n.id || n.tagName)
+                        });
+                    }
+                }).observe(form, {childList:true, subtree:true});
+            }""")
             control.scroll_into_view_if_needed()
             control.click()
-            if original:
-                expect(control).not_to_be_checked()
-            else:
-                expect(control).to_be_checked()
+            immediate = control.is_checked()
+            page.wait_for_timeout(300)
+            settled = control.is_checked()
+            diagnostic = control.evaluate("""el => ({
+                id:el.id, checked:el.checked, connected:el.isConnected,
+                events:window.__ocCheckboxEvents||[],
+                mutations:window.__ocCheckboxMutations||[]
+            })""")
+            expected = not original
+            if immediate != expected or settled != expected:
+                raise AssertionError(
+                    f"checkbox {control_id} expected={expected}, immediate={immediate}, settled={settled}: {diagnostic}"
+                )
             control.click()
+            page.wait_for_timeout(100)
             if original:
                 expect(control).to_be_checked()
             else:
