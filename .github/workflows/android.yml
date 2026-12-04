@@ -3,7 +3,9 @@ name: android
 # Builds the Kivy client's APK (clients/kivy/buildozer.spec) when the client changes, or on demand.
 on:
   push:
-    paths: ["clients/kivy/**", "tests/android/**", ".github/workflows/android.yml"]
+    paths: ["clients/kivy/**", "tests/android/**", "tests/test_kivy_client.py", ".github/workflows/android.yml"]
+  pull_request:
+    paths: ["clients/kivy/**", "tests/android/**", "tests/test_kivy_client.py", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 permissions:
