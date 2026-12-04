@@ -31,25 +31,32 @@ jobs:
       ref: ${{ steps.pin.outputs.ref }}
       sha: ${{ steps.pin.outputs.sha }}
     steps:
-      - name: Resolve requested ref (or latest b-tag) to a commit SHA
+      - name: Resolve selected llama.cpp ref to a commit SHA
         id: pin
         env:
           WANT: ${{ github.event.inputs.llama_ref }}
+          PINNED_LLAMA_REF: fb8774a79f7138415cb6d48d5fc85c632bfcdc0f
+          PINNED_LLAMA_TAG: b13001
         run: |
-          ref="$WANT"
-          if [ -z "$ref" ]; then
-            ref=$(git ls-remote --tags --refs --sort=-v:refname https://github.com/ggml-org/llama.cpp 'refs/tags/b[0-9]*' | head -1 | sed 's#.*refs/tags/##')
-          fi
-          test -n "$ref"
+          # The default pin was qualified by the exact-head main integration run.
+          # Update this immutable SHA and its upstream tag together in a reviewed release-preparation change.
+          ref="${WANT:-$PINNED_LLAMA_REF}"
           tmp="$RUNNER_TEMP/llama-ref"
           git init "$tmp"
           git -C "$tmp" remote add origin https://github.com/ggml-org/llama.cpp
           git -C "$tmp" fetch --depth 1 origin "$ref"
           sha=$(git -C "$tmp" rev-parse 'FETCH_HEAD^{commit}')
-          echo "requested ref: $ref"
+          if [ -z "$WANT" ] && [ "$sha" != "$PINNED_LLAMA_REF" ]; then
+            echo "Default llama.cpp pin resolved unexpectedly: $sha" >&2
+            exit 1
+          fi
+          label="$WANT"
+          if [ -z "$label" ]; then label="$PINNED_LLAMA_TAG"; fi
+          echo "requested ref: ${WANT:-$PINNED_LLAMA_TAG}"
           echo "resolved commit: $sha"
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "label=$label" >> "$GITHUB_OUTPUT"
 
   native:
     needs: resolve-llama
@@ -204,6 +211,7 @@ jobs:
       - name: Record build provenance and checksums
         env:
           LLAMA_REQUESTED_REF: ${{ needs.resolve-llama.outputs.ref }}
+          LLAMA_PIN_LABEL: ${{ needs.resolve-llama.outputs.label }}
           LLAMA_COMMIT: ${{ needs.resolve-llama.outputs.sha }}
           ANDROID_RUN_ID: ${{ steps.android.outputs.run_id }}
           TESTS_RUN_ID: ${{ steps.tests.outputs.run_id }}
@@ -212,6 +220,7 @@ jobs:
           OmniCortex tag: $GITHUB_REF_NAME
           OmniCortex commit: $GITHUB_SHA
           llama.cpp requested ref: $LLAMA_REQUESTED_REF
+          llama.cpp pin label: $LLAMA_PIN_LABEL
           llama.cpp commit: $LLAMA_COMMIT
           Main tests workflow run: $TESTS_RUN_ID
           Android workflow run: $ANDROID_RUN_ID
