@@ -45,22 +45,29 @@ Docker checks skipped**; pinned mx CPU snapshot integration **11 passed**.
 The completed binary matrix [#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996)
 passed **10/10 target jobs**, including Linux ARMv7 under QEMU. A later matrix
 [#47237360555](https://github.com/HelaFaye/OmniCortex/actions/runs/47237360555)
-was still running at the last inspection; no failure had been reported. Its
-binary-build inputs were unchanged after the completed 10/10 matrix.
+completed successfully with **10/10 target jobs passed**. Its binary-build
+inputs match the earlier completed matrix.
 
 The merged browser journey removes the first-run onboarding obstruction and
 tests the Help menu, chat, Docs collection creation, desktop Tasks flyout and
-mobile layout. Open test-only PR [#24](https://github.com/HelaFaye/OmniCortex/pull/24)
-adds an actual mobile More → Jobs click-through; no Actions run was visible for
-its latest head at the last check. Physical MI50/HIP and target-workload
-qualification remain outstanding.
+mobile layout. Open PR [#24](https://github.com/HelaFaye/OmniCortex/pull/24)
+extends the phone-sized More flow with a semantic button, expanded/control
+state, keyboard activation, Escape and outside-click dismissal; its Playwright
+journey exercises both keyboard and pointer paths through Jobs. The old PR head's exact-head workflow [#47242735843](https://github.com/HelaFaye/OmniCortex/actions/runs/47242735843)
+passed pytest (**978 passed, 34 skipped, 7 warnings**), Browser UI and llama.cpp
+integration; the optional pinned-mx job was skipped by its branch condition.
+The branch has been synchronized with merged `main` commit `6850603`.
+A fresh, green exact-head workflow is required on the synchronized branch
+before merge.
+Physical MI50/HIP and target-workload qualification remain outstanding.
 
 
 | PR | Branch | State checked 2026-12-04 | Boundary |
 |---|---|---|---|
 | [#12 — persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12) | `feat/session-aware-serving-bench` | **Merged** 2026-12-04 at [`d2bb584`](https://github.com/HelaFaye/OmniCortex/commit/d2bb584df721cd8181a5390dbe40047e5fe8c8e0); post-merge main run [#47239109214](https://github.com/HelaFaye/OmniCortex/actions/runs/47239109214) passed all four jobs; binary matrix [#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996) passed 10/10 targets | Persistent sessions, exact snapshots/resume, pinned mx CPU integration, Proxmox LXC readiness and browser UI journey are on `main`. CPU/hosted CI does not qualify physical MI50/HIP, GPU offload, target semantic isolation/parity, VRAM headroom or hardware performance. Keep multi-slot serving opt-in pending those gates. |
 | [#13 — LittleBit quantization workflow](https://github.com/HelaFaye/OmniCortex/pull/13) | `feat/littlebit-integration` | Merged 2026-12-03; merge commit [`3f8e587`](https://github.com/HelaFaye/OmniCortex/commit/3f8e587f9800082478b67791807fb24aed174f05); exact PR-head run [#47218195430](https://github.com/HelaFaye/OmniCortex/actions/runs/47218195430) passed | Adds pinned LittleBit QAT, immutable model and prepared-tokenized-dataset provenance, next-token fidelity, paired TestQA, frozen HF Truth Probe transfer and a fail-closed three-lane candidate assessment. The assessment remains review-only pending HF H-Neuron/CETT plus stronger base/probe provenance. No real model-pair run; the 30-row truth set remains operator-asserted disjoint. BF16-only upstream training excludes MI50/gfx906. |
-| [#24 — mobile More navigation in browser CI](https://github.com/HelaFaye/OmniCortex/pull/24) | `test/mobile-nav-more-ui` | Open; latest test implementation commit [`6f4be2e`](https://github.com/HelaFaye/OmniCortex/commit/6f4be2ee77530c979f54a4d0b4c1627a49d6e14b); branch base is `f31eda5` before subsequent documentation-only updates on `main`; no Actions run visible | Test-only Playwright extension: verify More starts collapsed, open it, tap grouped Jobs, and verify Jobs loads with mobile navigation still visible. Synchronize with current `main` and require exact-head Playwright/full-test CI before merging. |
+| [#25 — Proxmox LXC planner input validation](https://github.com/HelaFaye/OmniCortex/pull/25) | `fix/proxmox-input-validation` | **Merged** 2026-12-04 at [`6850603`](https://github.com/HelaFaye/OmniCortex/commit/68506031cbddec04c45827a81b71408a0fdb2be8); exact-head run [#47242951451](https://github.com/HelaFaye/OmniCortex/actions/runs/47242951451) passed | Rejects multiline/malformed CPU sets, invalid TCP ports and GIDs, and comma/control-bearing Proxmox mount sources; regression tests passed in the 993-test suite. Simulated tests only; physical Proxmox/MI50 remains unqualified. |
+| [#24 — accessible mobile More navigation](https://github.com/HelaFaye/OmniCortex/pull/24) | `test/mobile-nav-more-ui` | Open; old head [`3dee7e2`](https://github.com/HelaFaye/OmniCortex/commit/3dee7e235b9a58561ed47045b00d2583249cfc33) passed run [#47242735843](https://github.com/HelaFaye/OmniCortex/actions/runs/47242735843); synchronized with `main` at `6850603`; fresh exact-head CI on the synchronized branch is required before merge | More is a native keyboard-operable button with expanded-state semantics, Escape focus return and outside-click dismissal; Playwright covers keyboard and pointer navigation to Jobs. Keep open until the synchronized-head workflow passes. |
 
 Each area has its own document.
 
@@ -81,7 +88,7 @@ The **Checked** column says how far each piece has been verified:
 | cett-dump `--by-weight` ([DORY.md](DORY.md#activations-from-the-gguf-cett-dump-and-the-loops)) | Activations for models whose graph doesn't name the MLP output; separates a looped model's passes | CI, identical to name matching; not on Dory |
 | Truth probes ([TRUTH_PROBE.md](TRUTH_PROBE.md)) | "Knows but says otherwise", Hugging Face or GGUF, Studio `/api/truth` | CI; local on Qwen2.5 0.5B and 1.5B (results in the doc) |
 | Faster activation capture ([PIPELINE.md](PIPELINE.md)) | `device`, `stream` and `auto` capture modes | CI on the CPU; GPU modes not on hardware |
-| Proxmox backend ([PROXMOX.md](PROXMOX.md)) | Host-owned AMD KFD/amdgpu, read-only ROCm LXC mount, device-node and runtime checks, ACPI-safe coherency detection, MI50/VBIOS gating; planner input validation follow-up in [PR #25](https://github.com/HelaFaye/OmniCortex/pull/25) | Simulated RK3588/MI50 and x86/M10 hosts; new planner regressions await exact-head CI; physical hardware remains untested |
+| Proxmox backend ([PROXMOX.md](PROXMOX.md)) | Host-owned AMD KFD/amdgpu, read-only ROCm LXC mount, device-node and runtime checks, ACPI-safe coherency detection, MI50/VBIOS gating; planner input validation merged via [PR #25](https://github.com/HelaFaye/OmniCortex/pull/25) | Exact-head run [#47242951451](https://github.com/HelaFaye/OmniCortex/actions/runs/47242951451) passed pytest **993/34/7**, Browser UI and llama.cpp integration; physical Proxmox/MI50 remains untested |
 | mx-llama.cpp ([MX_LLAMA.md](MX_LLAMA.md)) | The MI50-tuned llama.cpp fork as the `amd-gfx906-mx` profile; split mode `tensor`, `-tps`, `-lm dio` in Studio | CI; cett-dump and the server activations patch built into the fork and its binaries passed the integration tests (CPU); HIP not on hardware |
 | Quantization fidelity ([QUANT_FIDELITY.md](QUANT_FIDELITY.md)) | Did a quant keep what the model knows: KL and top token, TestQA answers lost, H-neuron drift, truth probe transfer; a verdict per quant | CI (tiny model's Q8_0 and Q4_0); local on Qwen2.5-1.5B (F16 against Q8_0, Q4_K_M, Q2_K; results in the doc) |
 | LittleBit / LittleBit-2 ([LITTLEBIT.md](LITTLEBIT.md)) | Pinned HF/PyTorch QAT, immutable model/prepared-dataset provenance, safe checkpoint inspection, matched next-token fidelity, paired TestQA, frozen Truth Probe transfer and a fail-closed three-lane candidate assessment | Merged via PR #13; exact-head CI passed (pytest 934 passed / 33 skipped / 7 warnings, Playwright 1 passed, llama.cpp 17 passed / 2 optional skips). No real trained-checkpoint comparison or GPU/accelerator validation; candidate assessment remains review-only pending HF H-Neuron/CETT and stronger weight/probe provenance; BF16-only upstream training blocks MI50/gfx906 |
@@ -126,7 +133,7 @@ on 2026-12-04 at [`d2bb584`](https://github.com/HelaFaye/OmniCortex/commit/d2bb5
   [#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996)
   passed **10/10 target jobs**, including Linux ARMv7/QEMU. The later PR matrix
   [#47237360555](https://github.com/HelaFaye/OmniCortex/actions/runs/47237360555)
-  was still in progress at last inspection; no failure was reported.
+  completed successfully with **10/10 target jobs passed**.
 - The merged browser journey dismisses first-run onboarding through visible
   desktop/mobile controls, tests the Help menu, chat, Docs collection creation,
   desktop Tasks flyout and mobile layout. The post-merge browser artifact is
@@ -137,11 +144,13 @@ on 2026-12-04 at [`d2bb584`](https://github.com/HelaFaye/OmniCortex/commit/d2bb5
   solo-A1 / two-slot-B / solo-A2 performance trials. Keep multi-slot serving
   opt-in until those gates pass.
 
-Open follow-up [PR #24](https://github.com/HelaFaye/OmniCortex/pull/24) adds
-a mobile More → Jobs click-through. Its latest head is
-`6f4be2ee77530c979f54a4d0b4c1627a49d6e14b`; no Actions run or combined check
-was visible at the last inspection. Do not treat the new path as validated
-until exact-head Playwright/full-test CI passes.
+Open follow-up [PR #24](https://github.com/HelaFaye/OmniCortex/pull/24) updates
+the mobile More control and browser regression test. Its old head
+`3dee7e235b9a58561ed47045b00d2583249cfc33` passed exact-head run
+[#47242735843](https://github.com/HelaFaye/OmniCortex/actions/runs/47242735843):
+pytest **978 passed, 34 skipped, 7 warnings**, Browser UI and llama.cpp
+integration passed. The branch is synchronized with current `main` after PR #25 merged at
+`6850603`; merge only after green exact-head CI on the combined branch.
 ### Proxmox LXC qualification (2026-12-02)
 
 The Proxmox path now prepares a container for the same pinned gfx906 mx serving stack without moving the GPU driver
@@ -153,11 +162,14 @@ a non-`amdgpu` driver, is unbound, or has no DRM render node. DMI-only RK3588 de
 
 The host detector treats unidentified ARM/ACPI PCIe coherency as unknown, not as coherent, and therefore withholds
 VFIO eligibility. The hardware matcher now selects the gfx906 mx profile only for ROCm devices and the ARM fallback
-profile only for Vulkan devices. Open [PR #25](https://github.com/HelaFaye/OmniCortex/pull/25) hardens the
-planner inputs: CPU-set strings cannot inject extra LXC config lines, ports and device GIDs are range-checked,
-and Proxmox mount-source commas/control characters are rejected. Regression tests have been added but the
-exact-head CI run is still pending. A follow-up review found that sysfs DRM entries had been mistaken for proof
-that the actual host `/dev/dri/renderD*` node existed. Commit `9dda28399f198e7f91c79552cb4ef9432daedea8` now filters host
+profile only for Vulkan devices. PR #25 merged this planner hardening at
+[`6850603`](https://github.com/HelaFaye/OmniCortex/commit/68506031cbddec04c45827a81b71408a0fdb2be8).
+Its exact-head run [#47242951451](https://github.com/HelaFaye/OmniCortex/actions/runs/47242951451)
+passed **993 pytest tests** (34 skipped, 7 warnings), Browser UI and llama.cpp
+integration. The added guards reject malformed/multiline CPU sets, invalid
+ports/GIDs, and mount-source commas/control characters. This is simulated
+software evidence only. A follow-up review found that sysfs DRM entries had
+been mistaken for proof that the actual host `/dev/dri/renderD*` node existed. Commit `9dda28399f198e7f91c79552cb4ef9432daedea8` now filters host
 render/card nodes against `/dev/dri`, and the in-container ROCm check explicitly requires both KFD and a render node.
 Commit `c1290e4c3c2efe6b91b651288171a6bb874cd21a` clarified bound-driver diagnostics and corrected two regression
 expectations without weakening the blockers. Exact-head run `47031565243` exposed 888 passing tests and two failures
