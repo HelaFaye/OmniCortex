@@ -342,7 +342,7 @@ def test_arm_profiles_win_on_arm():
 
 
 @pytest.mark.parametrize("cpus", [
-    "0\\nlxc.mount.entry: /etc/passwd /mnt/passwd none bind,ro 0 0",
+    "0\nlxc.mount.entry: /etc/passwd /mnt/passwd none bind,ro 0 0",
     "0-3,",
     "3,,4",
     "7-4",
