@@ -102,6 +102,19 @@ def test_studio_real_browser_user_journey(studio_srv: str, tmp_path: Path) -> No
             # A new document offers the session-local prompt again; dismiss it on mobile too.
             _dismiss_onboarding_prompt(page)
 
+            # Open More and navigate through its grouped Tasks link as a phone user.
+            more_button = page.locator('#ns-bar [data-more]')
+            expect(more_button).to_be_visible()
+            more_button.click()
+            mobile_menu = page.locator("#ns-more")
+            expect(mobile_menu).to_be_visible()
+            mobile_jobs = mobile_menu.get_by_role("link", name="Jobs")
+            expect(mobile_jobs).to_be_visible()
+            mobile_jobs.click()
+            page.wait_for_url("**/jobs", timeout=15_000)
+            expect(page.locator("header h1")).to_have_text("Jobs")
+            expect(page.locator("#ns-bar")).to_be_visible()
+
             assert not errors, "uncaught browser JavaScript errors: " + "; ".join(errors)
             page.screenshot(path=str(screenshot), full_page=True)
         except Exception:
