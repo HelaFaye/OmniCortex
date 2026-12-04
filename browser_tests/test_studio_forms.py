@@ -56,15 +56,16 @@ def _exercise_reversible_controls(container) -> int:
             count += 1
         elif kind == "checkbox":
             original = control.is_checked()
-            label = control.locator("xpath=..")
-            # Click the full visible label row (rather than the 13px native input).
+            control_id = control.get_attribute("id") or ""
+            label = container.locator(f'label[for="{control_id}"]')
+            expect(label).to_have_count(1)
             label.scroll_into_view_if_needed()
             label.click()
             if original:
                 expect(control).not_to_be_checked()
             else:
                 expect(control).to_be_checked()
-            label.click()
+            control.click()
             if original:
                 expect(control).to_be_checked()
             else:

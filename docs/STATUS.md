@@ -357,13 +357,18 @@ The current interaction-coverage increment adds:
   the informational Lab empty state, and build a deterministic synthetic 3D
   trace under Xvfb/Mesa software OpenGL to exercise actual MultiMesh layer
   filtering, risk/emotion seeking, playback, gizmo axis/Frame/Projection/Sway
-  buttons, wheel zoom and screenshot file output;
+  buttons, wheel zoom and screenshot file output; the Godot app journey also
+  connects to a disposable fake Studio and exercises the actual HTTPRequest
+  transport, model selection, chat/check, fake job submission, project draft/
+  approval, Settings save and page-data refreshes;
 - an updated UI test matrix distinguishing exercised controls from remaining
   network, 3D rendering, physical-device and untested page-action boundaries.
 
-The new Jobs checkbox label-row interaction, its state restoration, the full
-browser suite, and the synthetic Godot 3D smoke test are awaiting exact-head CI;
-coverage is not considered verified until those checks pass. Remaining work
+The explicit-label Jobs checkbox interaction, its state restoration, the full
+browser suite, and the Godot fake-Studio app journey are awaiting exact-head
+CI; coverage is not considered verified until those checks pass. The Godot
+synthetic 3D smoke test already passed 20 checks with 0 failures on the prior
+exact head. Remaining work
 includes Godot fake-Studio workflows, rendered-pixel/GPU qualification,
 additional browser page-action journeys, physical Android qualification and
 real deployment testing. No hosted emulator or headless test qualifies

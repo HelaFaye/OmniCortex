@@ -239,6 +239,30 @@ jobs:
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: xvfb-run -a godot --rendering-method gl_compatibility --path plugins/godot-client/client --script res://tests/3d_smoke.gd
+      - name: Run Godot app against disposable fake Studio
+        env:
+          HOME: ${{ runner.temp }}/godot-ui-home
+          XDG_DATA_HOME: ${{ runner.temp }}/godot-ui-data
+        run: |
+          mkdir -p "$HOME" "$XDG_DATA_HOME"
+          python tests/godot_fake_studio.py --port 18765 > "$RUNNER_TEMP/godot-fake-studio.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
+          python - <<'PY'
+          import time
+          import urllib.request
+
+          for _ in range(80):
+              try:
+                  with urllib.request.urlopen("http://127.0.0.1:18765/api/status", timeout=1) as response:
+                      if response.status == 200:
+                          break
+              except Exception:
+                  time.sleep(0.25)
+          else:
+              raise SystemExit("fake Studio did not become ready")
+          PY
+          godot --headless --path plugins/godot-client/client --script res://tests/studio_api_smoke.gd
 
   kivy-desktop-ui:
     name: Kivy desktop UI (Xvfb)
