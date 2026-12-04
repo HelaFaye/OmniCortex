@@ -65,6 +65,9 @@ func _run() -> void:
 	_check(selected_job_kind and app._sel(app.ui.jobkind) == "ui_probe",
 		"Jobs kind selector activates the fake job")
 	var controls_ready := await _wait_for(func(): return app.ui.jobform.get_node_or_null("f_enabled") != null and app.ui.jobform.get_node_or_null("f_mode") != null and app.ui.jobform.get_node_or_null("f_prompt") != null, 60)
+	# Let deferred node frees complete, then ensure the same named controls remain.
+	await process_frame
+	controls_ready = controls_ready and app.ui.jobform.get_node_or_null("f_enabled") != null and app.ui.jobform.get_node_or_null("f_mode") != null and app.ui.jobform.get_node_or_null("f_prompt") != null
 	var enabled = app.ui.jobform.get_node_or_null("f_enabled") as CheckBox
 	var mode = app.ui.jobform.get_node_or_null("f_mode") as OptionButton
 	var prompt = app.ui.jobform.get_node_or_null("f_prompt") as LineEdit
