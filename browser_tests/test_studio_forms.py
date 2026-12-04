@@ -226,10 +226,16 @@ def test_jobs_wizard_exercises_every_job_kind_and_field(studio_srv: str) -> None
                 "() => document.querySelectorAll('#kind option').length > 10",
                 timeout=15_000,
             )
+            schemas_response = page.request.get(studio_srv + "/api/jobs/specs")
+            assert schemas_response.ok, "could not read the advertised job schemas"
+            job_schemas = schemas_response.json()
             kinds = kind_picker.locator("option").evaluate_all(
                 "els => els.map(o => o.value).filter(Boolean)"
             )
             assert len(kinds) > 10, f"job schema inventory unexpectedly small: {kinds}"
+            assert set(kinds) == set(job_schemas), (
+                f"job selector/schema mismatch: selector={kinds}, schemas={sorted(job_schemas)}"
+            )
 
             exercised_fields = 0
             advanced_forms = 0
@@ -257,11 +263,22 @@ def test_jobs_wizard_exercises_every_job_kind_and_field(studio_srv: str) -> None
                         page.wait_for_timeout(20)
                     assert options_response.value.ok, f"option schema lookup failed for {kind}"
 
-                expect(page.locator("#form")).to_be_visible()
+                form = page.locator("#form")
+                fields = job_schemas[kind].get("fields", [])
+                if fields:
+                    expect(form).to_be_visible()
+                else:
+                    # Some jobs (for example env_snapshot) are action-only and
+                    # intentionally have no generated form controls. Do not
+                    # mistake their empty form container for a rendering bug.
+                    expect(
+                        form.locator("input:not([type=hidden]), select, textarea")
+                    ).to_have_count(0)
+
                 expect(page.locator("#profbar")).to_have_attribute(
                     "data-profile-ready", kind, timeout=15_000
                 )
-                exercised_fields += _exercise_reversible_controls(page.locator("#form"), page)
+                exercised_fields += _exercise_reversible_controls(form, page)
 
                 advanced = page.locator("#allopts")
                 has_options = not advanced.evaluate("(el) => el.hidden")
