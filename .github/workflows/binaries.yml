@@ -41,7 +41,8 @@ jobs:
         run: |
           # The default pin was qualified by the exact-head main integration run.
           # Update this immutable SHA and its upstream tag together in a reviewed release-preparation change.
-          ref="${WANT:-$PINNED_LLAMA_REF}"
+          ref="$WANT"
+          if [ -z "$ref" ]; then ref="$PINNED_LLAMA_TAG"; fi
           tmp="$RUNNER_TEMP/llama-ref"
           git init "$tmp"
           git -C "$tmp" remote add origin https://github.com/ggml-org/llama.cpp
@@ -51,18 +52,17 @@ jobs:
             echo "Default llama.cpp pin resolved unexpectedly: $sha" >&2
             exit 1
           fi
-          label="$WANT"
-          if [ -z "$label" ]; then label="$PINNED_LLAMA_TAG"; fi
-          echo "requested ref: ${WANT:-$PINNED_LLAMA_TAG}"
+          echo "requested ref: $ref"
           echo "resolved commit: $sha"
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          echo "label=$label" >> "$GITHUB_OUTPUT"
+          echo "label=$ref" >> "$GITHUB_OUTPUT"
 
   native:
     needs: resolve-llama
     env:
-      LLAMA_REF: ${{ needs.resolve-llama.outputs.sha }}
+      LLAMA_REF: ${{ needs.resolve-llama.outputs.ref }}
+      LLAMA_EXPECTED_SHA: ${{ needs.resolve-llama.outputs.sha }}
     name: ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -88,7 +88,11 @@ jobs:
         env:
           BACKEND: ${{ matrix.backend }}
           CMAKE_EXTRA: ${{ matrix.cmake }}
-        run: bash scripts/ci/build_unix.sh ${{ matrix.target }} "$LLAMA_REF"
+        run: |
+          bash scripts/ci/build_unix.sh ${{ matrix.target }} "$LLAMA_REF"
+          actual=$(git -C build/llama.cpp rev-parse HEAD)
+          echo "built llama.cpp commit: $actual"
+          test "$actual" = "$LLAMA_EXPECTED_SHA"
       - uses: actions/upload-artifact@v4
         with:
           name: omnicortex-${{ matrix.target }}
@@ -102,7 +106,8 @@ jobs:
     needs: resolve-llama
     runs-on: ubuntu-24.04
     env:
-      LLAMA_REF: ${{ needs.resolve-llama.outputs.sha }}
+      LLAMA_REF: ${{ needs.resolve-llama.outputs.ref }}
+      LLAMA_EXPECTED_SHA: ${{ needs.resolve-llama.outputs.sha }}
     continue-on-error: true
     strategy:
       fail-fast: false
@@ -126,6 +131,9 @@ jobs:
               git config --global --add safe.directory "*"
               bash scripts/ci/build_unix.sh ${{ matrix.target }} "'"$LLAMA_REF"'"'
           sudo chown -R "$USER" dist
+          actual=$(git -C build/llama.cpp rev-parse HEAD)
+          echo "built llama.cpp commit: $actual"
+          test "$actual" = "$LLAMA_EXPECTED_SHA"
       - uses: actions/upload-artifact@v4
         with:
           name: omnicortex-${{ matrix.target }}
@@ -136,7 +144,8 @@ jobs:
     needs: resolve-llama
     runs-on: ${{ matrix.os }}
     env:
-      LLAMA_REF: ${{ needs.resolve-llama.outputs.sha }}
+      LLAMA_REF: ${{ needs.resolve-llama.outputs.ref }}
+      LLAMA_EXPECTED_SHA: ${{ needs.resolve-llama.outputs.sha }}
     # 32-bit Windows, like the 32-bit Linux targets above, is best-effort in llama.cpp: a failure there
     # does not fail the run
     continue-on-error: ${{ matrix.best_effort == true }}
@@ -156,7 +165,11 @@ jobs:
           architecture: ${{ matrix.python_arch }}
       - name: build
         shell: pwsh
-        run: ./scripts/ci/build_windows.ps1 -Target ${{ matrix.target }} -Arch ${{ matrix.arch }} -Ref "$env:LLAMA_REF" -CMakeExtra "${{ matrix.cmake }}"
+        run: |
+          ./scripts/ci/build_windows.ps1 -Target ${{ matrix.target }} -Arch ${{ matrix.arch }} -Ref "$env:LLAMA_REF" -CMakeExtra "${{ matrix.cmake }}"
+          $actual = (git -C build/llama.cpp rev-parse HEAD).Trim()
+          Write-Host "built llama.cpp commit: $actual"
+          if ($actual -ne $env:LLAMA_EXPECTED_SHA) { throw "llama.cpp commit mismatch: $actual" }
       - uses: actions/upload-artifact@v4
         with:
           name: omnicortex-${{ matrix.target }}
