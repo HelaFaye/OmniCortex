@@ -213,3 +213,21 @@ jobs:
           path: artifacts/mx-session-snapshot-result.json
           if-no-files-found: ignore
           retention-days: 30
+
+  godot-ui:
+    name: Godot native UI (headless)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download checksum-verified Godot
+        run: |
+          python plugins/godot-client/get_godot.py --version 4.7.2-stable --folder "$HOME/.omnicortex/godot"
+          echo "$HOME/.omnicortex/godot" >> "$GITHUB_PATH"
+      - name: Import and validate all Godot scenes and scripts
+        run: godot --headless --editor --path plugins/godot-client/client --quit
+      - name: Exercise native client navigation and controls
+        run: godot --headless --path plugins/godot-client/client --script res://tests/ui_smoke.gd
