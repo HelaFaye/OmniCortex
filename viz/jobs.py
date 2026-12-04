@@ -1524,7 +1524,7 @@ button.pri{background:var(--acc);color:var(--accfg);border-color:var(--acc)}
 .st.running{color:var(--acc)}.st.done{color:var(--ok)}.st.failed,.st.lost{color:var(--no)}
 .tip{display:inline-block;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;border:1px solid var(--line);font:600 10px ui-sans-serif,system-ui;color:var(--mut);margin-left:.3rem;cursor:help;vertical-align:1px}
 .boolfield{display:flex;align-items:center;gap:.3rem;margin:.45rem 0 .1rem}.boolfield label{display:inline-flex;align-items:center;gap:.3rem;margin:0;cursor:pointer}.boolfield input[type=checkbox]{width:auto;margin:0;flex:0 0 auto}
-.fhelp{font-size:11.5px;color:var(--mut);margin:.1rem 0 0}
+.fhelp{position:fixed;z-index:1100;max-width:min(36rem,calc(100vw - 1rem));padding:.3rem .45rem;border:1px solid var(--line);border-radius:5px;background:var(--panel);box-shadow:0 4px 14px rgba(0,0,0,.2);font-size:11.5px;color:var(--mut);pointer-events:none}
 pre{background:var(--code);padding:.6rem;border-radius:6px;max-height:60vh;overflow:auto;font:12px ui-monospace,monospace;white-space:pre-wrap;word-break:break-all;margin:.5rem 0 0}
 </style>
 <header><h1>Jobs</h1><span class="note" id="hint"></span></header>
@@ -1590,6 +1590,7 @@ function sugAttr(f){ return sugList(f).length&&f.name!=='gguf'?` list="dl-f-${f.
 const tip=h=>h?`<span class="tip" title="${esc(h)}" aria-label="${esc(h)}" tabindex="0">i</span>`:'';
 const ph=h=>h&&h.length<=38?h:'';
 function renderForm(prefill){const k=$('#kind').value, s=specs[k]; prefill=prefill||{};
+ document.querySelectorAll('.fhelp').forEach(n=>n.remove());
  $('#khelp').innerHTML=esc(s.help)+(DEF.root?` <span class="note">· runs in ${esc(DEF.root)} (workspace ${esc(DEF.workspace)}, <a href="/settings#workspaces">change</a>)</span>`:'');
  $('#form').innerHTML=s.fields.map(f=>{const id='f_'+f.name, lab=esc(f.name.replace(/_/g,' '))+(f.required?' *':'');
   const sg=suggest(f);
@@ -1600,12 +1601,19 @@ function renderForm(prefill){const k=$('#kind').value, s=specs[k]; prefill=prefi
     +(sugList(f).length?`<datalist id="dl-f-${f.name}">${sugList(f).slice(0,200).map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`:'');
   return `<label for="${id}">${lab}${f.multi?' <span class="note">(space-separated)</span>':''}${tip(f.help)}</label>${inp}`}).join('')
   +`<datalist id="dl-ggufs">${(DEF.ggufs||[]).map(p=>`<option value="${esc(p)}">`).join('')}</datalist>`;
- $('#form').querySelectorAll('input[title],select').forEach(el=>{ el.onfocus=()=>{ const h=el.title||''; if(h.length>38){ let n=el.parentNode.querySelector('.fhelp[data-for="'+el.id+'"]');
-   if(!n){ n=document.createElement('div'); n.className='fhelp'; n.dataset.for=el.id; (el.closest('span')||el).after(n); } n.textContent=h; } };
-   // Defer help-row removal until after the pointer click that caused blur.
-   // Removing it during mousedown shifts the next control before mouseup, so
-   // clicks on an adjacent checkbox label can land on the form instead.
-   el.onblur=()=>{ const n=el.parentNode.querySelector('.fhelp[data-for="'+el.id+'"]');
+  $('#form').querySelectorAll('input[title],select').forEach(el=>{ el.onfocus=()=>{ const h=el.title||''; if(h.length>38){
+    let n=document.querySelector('.fhelp[data-for="'+el.id+'"]');
+    if(!n){ n=document.createElement('div'); n.className='fhelp'; n.dataset.for=el.id; document.body.append(n); }
+    n.textContent=h;
+    const r=el.getBoundingClientRect(), edge=8, width=Math.min(480,innerWidth-edge*2);
+    n.style.maxWidth=width+'px';
+    n.style.left=Math.max(edge,Math.min(r.left,innerWidth-width-edge))+'px';
+    const height=n.getBoundingClientRect().height, below=r.bottom+4;
+    n.style.top=(below+height<=innerHeight-edge?below:Math.max(edge,r.top-height-4))+'px';
+   } };
+   // Help is a fixed overlay, so closing it never reflows or shifts the next
+   // pointer target while the browser is completing a label/control click.
+   el.onblur=()=>{ const n=document.querySelector('.fhelp[data-for="'+el.id+'"]');
      if(n) setTimeout(()=>{ if(n.isConnected&&document.activeElement!==el) n.remove(); },250); }; });
  loadExtra(k, prefill.__extra||{}); }
 // A job kind opened: its form, and its profiles; the saved default fills the form unless a link already did.

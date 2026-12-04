@@ -69,11 +69,16 @@ def _exercise_reversible_controls(container, page) -> int:
                          "y": box["y"] + box["height"] / 2}
                 hit = target.evaluate("""(el, point) => {
                     const node = document.elementFromPoint(point.x, point.y);
+                    const control = el.matches?.('input[type="checkbox"]')
+                        ? el : el.querySelector?.('input[type="checkbox"]');
+                    const label = control?.labels?.[0] || control?.closest('label') || null;
+                    const hitLabel = node?.closest?.('label') || null;
                     return {
                         tag: node?.tagName || null, id: node?.id || "",
                         isTarget: node === el,
-                        isLabelForControl: node instanceof HTMLLabelElement &&
-                            (node.control?.id === el.id || node.contains(el))
+                        labelControlId: label?.control?.id || "",
+                        isLabelForControl: !!control && !!label && hitLabel === label &&
+                            (label.control === control || label.contains(control))
                     };
                 }""", point)
                 if target == control and not hit["isTarget"]:

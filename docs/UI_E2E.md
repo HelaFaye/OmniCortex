@@ -53,6 +53,6 @@ LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a godot --rendering-method gl_compatibility --
 5. Preserve Android screenshots, logcat and self-test step records as CI artifacts. Add physical-device qualification separately; emulator success is not a phone compatibility claim.
 6. Treat the current Kivy control coverage as a real widget-event path, not proof of every possible native OS gesture, keyboard/accessibility behavior or device integration.
 
-Generated boolean controls should keep the native checkbox and its visible text inside one wrapping `<label>`, with tooltips/help affordances outside that label. Browser coverage must activate the visible label and native input independently, then restore the original value.
+Generated boolean controls should keep the native checkbox and its visible text inside one wrapping `<label>`, with tooltips/help affordances outside that label. Browser coverage must activate the visible label and native input independently, then restore the original value. Long-field focus help uses a fixed-position overlay, not an inline row that changes document flow during blur.
 
 A check is complete only when it runs on the exact branch head and its logs/artifacts are inspected. A workflow definition, successful build, API unit test or static UI inventory is not by itself proof that a person can complete the corresponding workflow.
