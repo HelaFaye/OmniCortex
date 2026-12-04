@@ -63,20 +63,28 @@ def _exercise_reversible_controls(container) -> int:
                 if (window.__ocCheckboxEvents) return;
                 window.__ocCheckboxEvents = [];
                 for (const type of ["click", "input", "change"]) {
-                    document.addEventListener(type, event => {
-                        const target = event.target;
-                        window.__ocCheckboxEvents.push({
-                            type, targetId: target.id || "", targetTag: target.tagName,
-                            checked: target instanceof HTMLInputElement ? target.checked : null,
-                            defaultPrevented: event.defaultPrevented,
-                            isTrusted: event.isTrusted
-                        });
-                    }, true);
+                    for (const capture of [true, false]) {
+                        document.addEventListener(type, event => {
+                            const target = event.target;
+                            window.__ocCheckboxEvents.push({
+                                phase: capture ? "capture" : "bubble",
+                                type, targetId: target.id || "", targetTag: target.tagName,
+                                checked: target instanceof HTMLInputElement ? target.checked : null,
+                                defaultPrevented: event.defaultPrevented,
+                                isTrusted: event.isTrusted
+                            });
+                        }, capture);
+                    }
                 }
             }""")
             label.scroll_into_view_if_needed()
             label.click()
-            if control.is_checked() == original:
+            label_state = control.is_checked()
+            direct_state = None
+            if label_state == original:
+                control.click()
+                direct_state = control.is_checked()
+            if label_state == original or direct_state == label_state:
                 diagnostic = control.evaluate("""el => {
                     const label = el.labels && el.labels.length ? el.labels[0] : null;
                     const ir = el.getBoundingClientRect();
@@ -108,7 +116,7 @@ def _exercise_reversible_controls(container) -> int:
                         events: window.__ocCheckboxEvents || []
                     };
                 }""")
-                raise AssertionError(f"checkbox {control_id} did not toggle through its explicit label: {diagnostic}")
+                raise AssertionError(f"checkbox {control_id} activation failed: original={original}, after_label={label_state}, after_input={direct_state}, diagnostic={diagnostic}")
             control.click()
             if original:
                 expect(control).to_be_checked()
