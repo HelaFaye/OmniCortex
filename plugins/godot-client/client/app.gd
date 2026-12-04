@@ -679,7 +679,11 @@ func _suggest(f: Dictionary) -> String:
 
 
 func _job_form(prefill: Dictionary) -> void:
+	# Detach controls immediately before scheduling their destruction. This
+	# releases their names synchronously, so a quick selector/profile refresh
+	# cannot leave stale children that force the new controls to be auto-renamed.
 	for ch in ui.jobform.get_children():
+		ui.jobform.remove_child(ch)
 		ch.queue_free()
 	var kind = _sel(ui.jobkind)
 	if kind == null or not specs.has(kind):
@@ -711,9 +715,15 @@ func _job_form(prefill: Dictionary) -> void:
 
 func _run_job() -> void:
 	var kind = _sel(ui.jobkind)
+	if kind == null or not specs.has(kind):
+		ui.jobmsg.text = _err("select a job kind first")
+		return
 	var vals := {}
 	for f in specs[kind].fields:
-		var w = ui.jobform.get_node("f_" + f.name)
+		var w = ui.jobform.get_node_or_null("f_" + f.name)
+		if w == null:
+			ui.jobmsg.text = _err("the form changed before it could be submitted; select the job kind again")
+			return
 		if w is CheckBox:
 			vals[f.name] = w.button_pressed
 		elif w is OptionButton:

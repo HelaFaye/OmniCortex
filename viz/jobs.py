@@ -1523,7 +1523,8 @@ button.pri{background:var(--acc);color:var(--accfg);border-color:var(--acc)}
 .job:hover{background:var(--code)}.st{font-size:11px;padding:0 .4rem;border-radius:4px;border:1px solid var(--line)}
 .st.running{color:var(--acc)}.st.done{color:var(--ok)}.st.failed,.st.lost{color:var(--no)}
 .tip{display:inline-block;width:15px;height:15px;line-height:15px;text-align:center;border-radius:50%;border:1px solid var(--line);font:600 10px ui-sans-serif,system-ui;color:var(--mut);margin-left:.3rem;cursor:help;vertical-align:1px}
-.fhelp{font-size:11.5px;color:var(--mut);margin:.1rem 0 0}
+.boolfield{display:flex;align-items:center;gap:.3rem;margin:.45rem 0 .1rem}.boolfield label{display:inline-flex;align-items:center;gap:.3rem;margin:0;cursor:pointer}.boolfield input[type=checkbox]{width:auto;margin:0;flex:0 0 auto}
+.fhelp{position:fixed;z-index:1100;max-width:min(36rem,calc(100vw - 1rem));padding:.3rem .45rem;border:1px solid var(--line);border-radius:5px;background:var(--panel);box-shadow:0 4px 14px rgba(0,0,0,.2);font-size:11.5px;color:var(--mut);pointer-events:none}
 pre{background:var(--code);padding:.6rem;border-radius:6px;max-height:60vh;overflow:auto;font:12px ui-monospace,monospace;white-space:pre-wrap;word-break:break-all;margin:.5rem 0 0}
 </style>
 <header><h1>Jobs</h1><span class="note" id="hint"></span></header>
@@ -1589,24 +1590,44 @@ function sugAttr(f){ return sugList(f).length&&f.name!=='gguf'?` list="dl-f-${f.
 const tip=h=>h?`<span class="tip" title="${esc(h)}" aria-label="${esc(h)}" tabindex="0">i</span>`:'';
 const ph=h=>h&&h.length<=38?h:'';
 function renderForm(prefill){const k=$('#kind').value, s=specs[k]; prefill=prefill||{};
+ document.querySelectorAll('.fhelp').forEach(n=>n.remove());
  $('#khelp').innerHTML=esc(s.help)+(DEF.root?` <span class="note">· runs in ${esc(DEF.root)} (workspace ${esc(DEF.workspace)}, <a href="/settings#workspaces">change</a>)</span>`:'');
  $('#form').innerHTML=s.fields.map(f=>{const id='f_'+f.name, lab=esc(f.name.replace(/_/g,' '))+(f.required?' *':'');
   const sg=suggest(f);
   const d=f.name in prefill?prefill[f.name]:Array.isArray(f.default)?f.default.join(' '):(f.default??sg??'');
-  if(f.kind==='bool')return `<label><input type="checkbox" id="${id}" ${[true,'1','true','on'].includes(prefill[f.name])?'checked':''}>${lab}${tip(f.help)}</label>`;
+  if(f.kind==='bool')return `<div class="boolfield"><label><input type="checkbox" id="${id}" ${[true,'1','true','on'].includes(prefill[f.name])?'checked':''}>${lab}</label>${tip(f.help)}</div>`;
   const inp=f.choices?`<select id="${id}">${f.choices.map(c=>`<option ${c===d?'selected':''}>${esc(c)}</option>`).join('')}</select>`
    :`<input id="${id}" value="${esc(Array.isArray(d)?d.join(' '):d)}" placeholder="${esc(ph(f.help))}" title="${esc(f.help||'')}"${pickFor(f)}${sugAttr(f)}>`
     +(sugList(f).length?`<datalist id="dl-f-${f.name}">${sugList(f).slice(0,200).map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`:'');
   return `<label for="${id}">${lab}${f.multi?' <span class="note">(space-separated)</span>':''}${tip(f.help)}</label>${inp}`}).join('')
   +`<datalist id="dl-ggufs">${(DEF.ggufs||[]).map(p=>`<option value="${esc(p)}">`).join('')}</datalist>`;
- $('#form').querySelectorAll('input[title],select').forEach(el=>{ el.onfocus=()=>{ const h=el.title||''; if(h.length>38){ let n=el.parentNode.querySelector('.fhelp[data-for="'+el.id+'"]');
-   if(!n){ n=document.createElement('div'); n.className='fhelp'; n.dataset.for=el.id; (el.closest('span')||el).after(n); } n.textContent=h; } };
-   el.onblur=()=>{ const n=el.parentNode.querySelector('.fhelp[data-for="'+el.id+'"]'); if(n) n.remove(); }; });
+  $('#form').querySelectorAll('input[title],select').forEach(el=>{ el.onfocus=()=>{ const h=el.title||''; if(h.length>38){
+    let n=document.querySelector('.fhelp[data-for="'+el.id+'"]');
+    if(!n){ n=document.createElement('div'); n.className='fhelp'; n.dataset.for=el.id; document.body.append(n); }
+    n.textContent=h;
+    const r=el.getBoundingClientRect(), edge=8, width=Math.min(480,innerWidth-edge*2);
+    n.style.maxWidth=width+'px';
+    n.style.left=Math.max(edge,Math.min(r.left,innerWidth-width-edge))+'px';
+    const height=n.getBoundingClientRect().height, below=r.bottom+4;
+    n.style.top=(below+height<=innerHeight-edge?below:Math.max(edge,r.top-height-4))+'px';
+   } };
+   // Help is a fixed overlay, so closing it never reflows or shifts the next
+   // pointer target while the browser is completing a label/control click.
+   el.onblur=()=>{ const n=document.querySelector('.fhelp[data-for="'+el.id+'"]');
+     if(n) setTimeout(()=>{ if(n.isConnected&&document.activeElement!==el) n.remove(); },250); }; });
  loadExtra(k, prefill.__extra||{}); }
 // A job kind opened: its form, and its profiles; the saved default fills the form unless a link already did.
 function openKind(prefill){ prefill=prefill||{}; const k=$('#kind').value; renderForm(prefill);
   const pr=nsProfiles($('#profbar'),{scope:'job:'+k,get:formValues,set:v=>renderForm(v),system:()=>renderForm({})});
-  if(!Object.keys(prefill).length) pr.ready.then(v=>{ if(v&&$('#kind').value===k) renderForm(v); }); }
+  // Mark the form ready only after the asynchronous profile read has completed
+  // and any saved default has been applied. A late profile response otherwise
+  // re-renders the controls during a user's first interaction.
+  pr.ready.then(v=>{
+    if($('#kind').value!==k) return;
+    if(!Object.keys(prefill).length&&v) renderForm(v);
+    $('#profbar').dataset.profileReady=k;
+  });
+}
 function formValues(){ const k=$('#kind').value, v={};
   for(const f of specs[k].fields){ const el=$('#f_'+f.name); if(el) v[f.name]=f.kind==='bool'?el.checked:el.value.trim(); }
   const ex={}; document.querySelectorAll('#extra [data-flag]').forEach(el=>{ const val=el.type==='checkbox'?(el.indeterminate?undefined:el.checked):el.value.trim();
@@ -1619,7 +1640,7 @@ async function loadExtra(k, pre){ const seq=++extraSeq; let opts=OPTS[k];
   if($('#kind').value!==k||seq!==extraSeq) return;           // a newer form replaced this one meanwhile
   $('#allopts').hidden=!opts.length; $('#nopts').textContent=opts.length?`(${opts.length} more)`:'';
   $('#extra').innerHTML=opts.map((o,i)=>{ const id='x_'+i, nm=esc(o.flag.replace(/^--/,'').replace(/[-_]/g,' ')), v=pre[o.flag];
-    if(!o.takes_value) return `<label><input type="checkbox" id="${id}" data-flag="${esc(o.flag)}" data-neg="${o.boolean_optional?1:0}" ${v===true||v==='true'?'checked':''}>${nm}${tip(o.help)}</label>`;
+    if(!o.takes_value) return `<div class="boolfield"><label><input type="checkbox" id="${id}" data-flag="${esc(o.flag)}" data-neg="${o.boolean_optional?1:0}" ${v===true||v==='true'?'checked':''}>${nm}</label>${tip(o.help)}</div>`;
     const ctl=o.choices?`<select id="${id}" data-flag="${esc(o.flag)}"><option value="">(script default)</option>${o.choices.map(c=>`<option ${c===v?'selected':''}>${esc(c)}</option>`).join('')}</select>`
       :`<input id="${id}" data-flag="${esc(o.flag)}" value="${esc(v??'')}" placeholder="${esc(o.metavar?o.metavar.toLowerCase():'')}" title="${esc(o.help)}">`;
     return `<label for="${id}">${nm}${o.multi?' <span class="note">(space-separated)</span>':''}${tip(o.help)}</label>${ctl}`; }).join('');

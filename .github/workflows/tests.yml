@@ -213,3 +213,74 @@ jobs:
           path: artifacts/mx-session-snapshot-result.json
           if-no-files-found: ignore
           retention-days: 30
+
+  godot-ui:
+    name: Godot native UI (headless)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download checksum-verified Godot
+        run: |
+          python plugins/godot-client/get_godot.py --version 4.7.2-stable --folder "$HOME/.omnicortex/godot"
+          echo "$HOME/.omnicortex/godot" >> "$GITHUB_PATH"
+      - name: Import and validate all Godot scenes and scripts
+        run: godot --headless --editor --path plugins/godot-client/client --quit
+      - name: Exercise native client navigation and controls
+        run: godot --headless --path plugins/godot-client/client --script res://tests/ui_smoke.gd
+      - name: Install Xvfb and Mesa software rendering
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libegl1
+      - name: Exercise the deterministic 3D trace viewer
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: xvfb-run -a godot --rendering-method gl_compatibility --path plugins/godot-client/client --script res://tests/3d_smoke.gd
+      - name: Run Godot app against disposable fake Studio
+        env:
+          HOME: ${{ runner.temp }}/godot-ui-home
+          XDG_DATA_HOME: ${{ runner.temp }}/godot-ui-data
+        run: |
+          mkdir -p "$HOME" "$XDG_DATA_HOME"
+          python tests/godot_fake_studio.py --port 18765 > "$RUNNER_TEMP/godot-fake-studio.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
+          python - <<'PY'
+          import time
+          import urllib.request
+
+          for _ in range(80):
+              try:
+                  with urllib.request.urlopen("http://127.0.0.1:18765/api/status", timeout=1) as response:
+                      if response.status == 200:
+                          break
+              except Exception:
+                  time.sleep(0.25)
+          else:
+              raise SystemExit("fake Studio did not become ready")
+          PY
+          godot --headless --path plugins/godot-client/client --script res://tests/studio_api_smoke.gd
+
+  kivy-desktop-ui:
+    name: Kivy desktop UI (Xvfb)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install virtual-display and Kivy runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth libsdl2-2.0-0 libmtdev1 libgl1 libegl1 libgles2
+      - name: Install Kivy desktop test dependencies
+        run: python -m pip install "Kivy==2.3.1" cryptography pytest
+      - name: Drive desktop Kivy screens and fake-Studio session
+        run: |
+          python -m pytest -q -ra \
+            tests/test_kivy_client.py::test_kivy_app_screens_build \
+            tests/test_kivy_client.py::test_app_selftest_on_the_desktop

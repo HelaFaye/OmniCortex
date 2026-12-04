@@ -5,8 +5,7 @@ Python/Kivy. This document tracks client capabilities and remaining platform qua
 claim that every mobile target is complete.
 
 The Kivy client already supports desktop use, paired-device authentication, streamed chat and the Studio
-review tools listed below. CI builds the Android APK, but it has not yet been installed on a physical phone
-or qualified against a real Studio deployment. iOS packaging and on-device inference remain planned work.
+review tools listed below. CI builds the Android APK and installs/runs it in an x86_64 Android emulator against a deterministic fake Studio. The emulator run exercises pairing, streamed chat, reply checks, review lookup, QR-scanner startup and saved-pairing reload. It has not yet been qualified on a physical phone or against a real Studio deployment. iOS packaging and on-device inference remain planned work.
 
 It was prompted by [orailnoor/cross-platform-llm-client](https://github.com/orailnoor/cross-platform-llm-client) ("PrivateLM",
 MIT): a Flutter app for Android and iOS (web is cloud-only) that does two things:

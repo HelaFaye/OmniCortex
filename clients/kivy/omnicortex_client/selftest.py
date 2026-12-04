@@ -40,8 +40,9 @@ class SelfTest:
         self.passed, self.failed, self.n = 0, 0, 0
         self.steps = [
             ("pair", self.pair), ("models", self.models), ("chat", self.chat), ("risk", self.risk),
-            ("truth", self.truth), ("emotions", self.emotions), ("fix", self.fix), ("review", self.review),
-            ("scan", self.scan), ("restart", self.restart),
+            ("truth", self.truth), ("emotions", self.emotions), ("fix-cancel", self.fix_cancel),
+            ("fix", self.fix), ("review", self.review), ("new-chat", self.new_chat),
+            ("scan", self.scan), ("restart", self.restart), ("unpair", self.unpair),
         ]
 
     # ------------------------------------------------------------- plumbing
@@ -109,81 +110,218 @@ class SelfTest:
     def view(self):
         return self.app.views[id(self.reply())]
 
-    # ------------------------------------------------------------- steps
+    # ------------------------------------------------------------- widget interaction helpers
+    @staticmethod
+    def _tap(widget):
+        """Activate the same Kivy Button event path used by a pointer release."""
+        if widget is None or not hasattr(widget, "trigger_action"):
+            raise AssertionError("the expected visible button was not built")
+        widget.trigger_action(duration=0)
+
+    @staticmethod
+    def _walk(root):
+        yield root
+        for child in getattr(root, "children", ()):
+            yield from SelfTest._walk(child)
+
+    @staticmethod
+    def _popup(title):
+        from kivy.core.window import Window
+        from kivy.uix.popup import Popup
+        return next((w for w in Window.children if isinstance(w, Popup) and w.title == title), None)
+
+    def _popup_button(self, title, label, prepare=None, after=None, step="dialog"):
+        """Wait for a real Popup, optionally fill its inputs, and activate a button inside it."""
+        from kivy.clock import Clock
+        from kivy.uix.button import Button
+        attempts = {"count": 0}
+
+        def tick(_dt):
+            attempts["count"] += 1
+            popup = self._popup(title)
+            if popup is not None:
+                if prepare is not None:
+                    prepare(popup)
+                button = next((w for w in self._walk(popup) if isinstance(w, Button) and w.text == label), None)
+                if button is None:
+                    self.log(step, False, f"{title}: missing {label} control")
+                    Clock.schedule_once(lambda _dt: self.next(), 0.2)
+                    return False
+                self._tap(button)
+                if after is not None:
+                    Clock.schedule_once(after, 0.15)
+                return False
+            if attempts["count"] >= 30:
+                self.log(step, False, f"{title} did not open")
+                Clock.schedule_once(lambda _dt: self.next(), 0.2)
+                return False
+            return True
+
+        Clock.schedule_interval(tick, 0.1)
+
+    # ------------------------------------------------------------- real user journeys
     def pair(self, name):
-        if self.app.client.pairing:
-            self.app.unpair()
         scr = self.app.root.get_screen("pair")
         scr.ids.link.text = self.cfg["link"]
         scr.ids.name.text = self.cfg.get("name", "selftest")
         self.shot("pair-screen")
-        scr.pair(scr.ids.link.text, scr.ids.name.text)
+        self._tap(scr.ids.pair_action)
         self.wait(name, lambda: self.app.client.pairing is not None and self.app.root.current == "chat",
                   lambda: f"paired with {self.app.client.pairing.base}, fingerprint "
                           f"{(self.app.client.pairing.fingerprint or 'none')[:16]}")
 
     def models(self, name):
-        self.wait(name, lambda: len(self.app.client.models) > 0,
-                  lambda: "models: " + ", ".join(self.app.client.models), then_shot=False)
+        from kivy.clock import Clock
+        from kivy.uix.button import Button
+        chat = self.app.root.get_screen("chat")
+        self._tap(chat.ids.refresh_action)
+        target = self.app.client.models[-1] if self.app.client.models else ""
+        if not target:
+            self.wait(name, lambda: bool(self.app.client.models), lambda: "no models returned", then_shot=False)
+            return
+
+        spinner = chat.ids.model
+        self._tap(spinner)  # open the real Spinner dropdown
+        attempts = {"count": 0}
+
+        def choose(_dt):
+            attempts["count"] += 1
+            dropdown = getattr(spinner, "_dropdown", None)
+            if spinner.is_open and dropdown is not None:
+                option = next((w for w in self._walk(dropdown)
+                               if isinstance(w, Button) and w.text == target), None)
+                if option is not None:
+                    self._tap(option)  # select via the dropdown option's on_release handler
+                    Clock.schedule_once(lambda _dt: self.wait(
+                        name,
+                        lambda: spinner.text == target and self.app.client.pairing.model == target,
+                        lambda: f"models: {', '.join(self.app.client.models)}; selected {self.app.client.pairing.model}",
+                        then_shot=False,
+                    ), 0.2)
+                    return False
+            if attempts["count"] >= 30:
+                self.log(name, False, f"Spinner option {target!r} did not appear")
+                Clock.schedule_once(lambda _dt: self.next(), 0.2)
+                return False
+            return True
+
+        Clock.schedule_interval(choose, 0.1)
 
     def chat(self, name):
-        self.app.send("What is the capital of Australia?")
-        self.wait(name, lambda: not self.app.client.busy and self.reply().content.strip() != "",
+        scr = self.app.root.get_screen("chat")
+        scr.ids.entry.text = "What is the capital of Australia?"
+        self._tap(scr.ids.send_action)
+        self.wait(name, lambda: not self.app.client.busy and bool(self.app.client.messages) and
+                  self.reply().content.strip() != "",
                   lambda: f"streamed reply: {self.reply().content!r}")
 
     def risk(self, name):
-        self.app.check(self.view())
+        self._tap(self.view().ids.risk_action)
         self.wait(name, lambda: "flagged" in self.reply().note.lower() or "no token" in self.reply().note.lower(),
                   lambda: self.reply().note)
 
     def truth(self, name):
-        r = self.reply()
-        r.note = ""
-        self.app.client.truth(r, ["Canberra"], on_done=self.app.view_for,
-                              on_error=lambda e: self.app.say(e, error=True))
-        self.wait(name, lambda: "activations" in self.reply().note, lambda: self.reply().note.splitlines()[0])
+        self.reply().note = ""
+        self._tap(self.view().ids.truth_action)
+
+        def prepare(popup):
+            from kivy.uix.textinput import TextInput
+            field = next((w for w in self._walk(popup) if isinstance(w, TextInput)), None)
+            if field is None:
+                raise AssertionError("Truth probe did not expose its alternatives text field")
+            field.text = "Canberra"
+
+        def complete(_dt):
+            self.wait(name, lambda: "activations" in self.reply().note,
+                      lambda: self.reply().note.splitlines()[0])
+
+        self._popup_button("Truth probe", "Check", prepare, complete, name)
 
     def emotions(self, name):
-        self.app.emotions(self.view())
+        self._tap(self.view().ids.emotions_action)
         self.wait(name, lambda: self.reply().emotions is not None and self.view().has_jewel
                   and self.view().ids.jewel.frame >= len(self.reply().emotions.get("z") or []),
                   lambda: self.reply().note, timeout=90)
 
+    def fix_cancel(self, name):
+        self._tap(self.view().ids.fix_action)
+
+        def complete(_dt):
+            self.wait(name, lambda: self._popup("Fix this mistake") is None,
+                      "Cancel closes the correction dialog")
+
+        self._popup_button("Fix this mistake", "Cancel", after=complete, step=name)
+
     def fix(self, name):
-        self.app.client.fix(self.reply(), "The capital of Australia is Canberra.", "selftest",
-                            on_done=self.app.view_for, on_error=lambda e: self.app.say(e, error=True))
-        self.wait(name, lambda: self.reply().note.startswith("Kept for training"), lambda: self.reply().note)
+        self._tap(self.view().ids.fix_action)
+
+        def prepare(popup):
+            from kivy.uix.textinput import TextInput
+            fields = [w for w in self._walk(popup) if isinstance(w, TextInput)]
+            fixed = next((w for w in fields if not w.hint_text), None)
+            why = next((w for w in fields if w.hint_text == "What was wrong (optional)"), None)
+            if fixed is None or why is None:
+                raise AssertionError("Fix dialog did not expose its correction and explanation fields")
+            fixed.text = "The capital of Australia is Canberra."
+            why.text = "selftest correction"
+
+        def complete(_dt):
+            self.wait(name, lambda: self.reply().note.startswith("Kept for training"),
+                      lambda: self.reply().note)
+
+        self._popup_button("Fix this mistake", "Save the pair", prepare, complete, name)
 
     def review(self, name):
-        self.app.root.current = "lookup"
+        chat = self.app.root.get_screen("chat")
+        self._tap(chat.ids.review_action)
         scr = self.app.root.get_screen("lookup")
-        scr.result = ""
-        self.app.lookup(self.cfg.get("lookup", "Qwen/Qwen2.5-1.5B-Instruct"))
-        self.wait(name, lambda: scr.result and scr.result != "Looking up…", lambda: scr.result.splitlines()[0])
+        scr.ids.model.text = self.cfg.get("lookup", "Qwen/Qwen2.5-1.5B-Instruct")
+        self._tap(scr.ids.lookup_action)
+        self.wait(name, lambda: scr.result and scr.result != "Looking up…",
+                  lambda: scr.result.splitlines()[0])
+
+    def new_chat(self, name):
+        """Return from Lookup, exercise idle Stop, and clear the conversation via New."""
+        lookup = self.app.root.get_screen("lookup")
+        self._tap(lookup.ids.chat_action)
+        chat = self.app.root.get_screen("chat")
+        before = len(self.app.client.messages)
+        if before == 0:
+            self.log(name, False, "no prior conversation to clear")
+            Clock.schedule_once(lambda dt: self.next(), 0.2)
+            return
+        self._tap(chat.ids.stop_action)
+        self._tap(chat.ids.new_chat_action)
+        self.wait(name, lambda: not self.app.client.busy and not self.app.client.messages
+                  and not chat.ids.log.children,
+                  f"Chat navigation worked; idle Stop was harmless; New cleared {before} messages")
 
     def scan(self, name):
         """The QR scanner starts without crashing. What it shows depends on the device (Play services, a camera),
         so a scan screen or a clear error message both count; a crash or an exception does not."""
         from . import qr
         self.app.root.current = "pair"
-        seen = {}
-        qr.scan(lambda link: seen.setdefault("link", link), lambda msg: seen.setdefault("error", msg))
+        pair = self.app.root.get_screen("pair")
+        prompt = "Point the camera at the QR code in Studio (Connect, then Pair a device)…"
+        initial = pair.status
+        self._tap(pair.ids.scan_action)
         if not qr.on_android():
-            self.wait(name, lambda: bool(seen), lambda: seen.get("error") or seen.get("link"), timeout=40,
-                      then_shot=False)
+            self.wait(name, lambda: pair.status != initial and pair.status != prompt,
+                      lambda: pair.status, timeout=40, then_shot=False)
             return
         # Google's scanner opens its own screen over the app, which only the harness can photograph
         Logger.info("OC-SELFTEST: scan-open, photograph the screen now")
 
         def back(dt):
-            if "error" in seen and qr.CODE_FAILED in seen["error"]:
-                self.log(name, False, seen["error"])             # a bug in the app, not the device
-            elif "error" in seen and qr.DOWNLOADING in seen["error"]:
-                self.log(name, True, "Google's scanner answered (its module is still downloading): " + seen["error"])
-            elif "error" in seen:
-                self.log(name, True, "no scanner on this device, and the app says so: " + seen["error"])
+            status = pair.status
+            if qr.CODE_FAILED in status:
+                self.log(name, False, status)
+            elif qr.DOWNLOADING in status:
+                self.log(name, True, "Google's scanner answered (its module is still downloading): " + status)
+            elif status != prompt:
+                self.log(name, True, "scanner returned an explicit device status: " + status)
             else:
-                self.log(name, True, "the scanner opened" + (f" and read {seen['link']}" if "link" in seen else ""))
+                self.log(name, True, "the scanner opened; no callback/error returned before the timeout")
             # the harness photographs the scanner and closes it with the Back key (tests/android/run_selftest.sh)
             Clock.schedule_once(lambda dt: self.next(), 6)
         Clock.schedule_once(back, 12)
@@ -196,3 +334,11 @@ class SelfTest:
         self.app.root.current = "chat"
         self.log(name, ok, f"saved pairing reloaded from {self.dir}" if ok else "the saved pairing did not reload")
         Clock.schedule_once(lambda dt: self.next(), 0.3)
+
+    def unpair(self, name):
+        """Exercise the visible Unpair control after persistence has already been verified."""
+        self.app.root.current = "chat"
+        chat = self.app.root.get_screen("chat")
+        self._tap(chat.ids.unpair_action)
+        self.wait(name, lambda: self.app.root.current == "pair" and self.app.client.pairing is None,
+                  "Unpair returns to pairing and clears the saved device credential")

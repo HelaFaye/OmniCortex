@@ -65,6 +65,7 @@ Applies to forks and to copied/vendored code, submodules, patches, generated cod
 - Verify referenced files, commands, workflow names, branch names, and dependency versions against the current tree before recording them. At the end of substantial work, include any AGENTS.md maintenance in the diff review and handoff/progress note.
 
 ## Project-specific rules
+- Generated Studio form help for long fields must not insert or remove normal-flow content during focus/blur; use a non-layout-affecting overlay so adjacent pointer targets do not move during a click. Keep generated boolean controls as one wrapping label around the native checkbox and visible text, with help icons outside the label; browser tests must exercise both label and native-input pointer paths after focusing and blurring a long-help field. When recording pointer hit targets, call `elementFromPoint()` only when both event client coordinates are finite; `input`/`change` events have no pointer coordinates.
 
 OmniCortex is a cross-platform LLM research/workbench project spanning model analysis, activation tooling, LoRA/GGUF export, serving, routing, and repeatable hardware benchmarks.
 

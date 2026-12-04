@@ -3,8 +3,15 @@ name: android
 # Builds the Kivy client's APK (clients/kivy/buildozer.spec) when the client changes, or on demand.
 on:
   push:
-    paths: ["clients/kivy/**", "tests/android/**", ".github/workflows/android.yml"]
+    branches: [main]
+    paths: ["clients/kivy/**", "tests/android/**", "tests/test_kivy_client.py", ".github/workflows/android.yml", ".github/workflows/tests.yml"]
+  pull_request:
+    paths: ["clients/kivy/**", "tests/android/**", "tests/test_kivy_client.py", ".github/workflows/android.yml", ".github/workflows/tests.yml"]
   workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
