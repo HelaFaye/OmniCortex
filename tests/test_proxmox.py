@@ -339,3 +339,47 @@ def test_arm_profiles_win_on_arm():
     assert HW.match(cat, m10, "x86_64")[0]["profile"]["id"] == "nvidia-legacy-sm50-70"
     pl = HW.plan(HW.get("nvidia-maxwell-arm"), "inference")
     assert "50-real;52-real" in pl["steps"][0]["cmd"]
+
+
+@pytest.mark.parametrize("cpus", [
+    "0\\nlxc.mount.entry: /etc/passwd /mnt/passwd none bind,ro 0 0",
+    "0-3,",
+    "3,,4",
+    "7-4",
+    " 0-3",
+])
+def test_proxmox_plan_rejects_malformed_or_multiline_cpu_sets(tmp_path, cpus):
+    facts = PX.host_facts(str(mi50_board(tmp_path)), machine="aarch64")
+    with pytest.raises(ValueError, match="cpus:"):
+        PX.plan(facts, 112, cpus=cpus)
+
+
+def test_proxmox_plan_accepts_explicit_cpu_list_and_valid_port(tmp_path):
+    facts = PX.host_facts(str(mi50_board(tmp_path)), machine="aarch64")
+    pl = PX.plan(facts, 113, cpus="0-3,6,8-9", port=49152)
+    assert pl["conf"] == ["lxc.cgroup2.cpuset.cpus: 0-3,6,8-9"]
+    assert pl["port"] == 49152
+    assert any("--port 49152" in line for line in pl["container"])
+
+
+@pytest.mark.parametrize("port", [0, -1, 65536, True])
+def test_proxmox_plan_rejects_invalid_ports(tmp_path, port):
+    facts = PX.host_facts(str(mi50_board(tmp_path)), machine="aarch64")
+    with pytest.raises(ValueError, match="port:"):
+        PX.plan(facts, 114, port=port)
+
+
+@pytest.mark.parametrize("gid", [-1, 0x100000000, True])
+def test_proxmox_plan_rejects_invalid_device_group_ids(tmp_path, gid):
+    facts = PX.host_facts(str(mi50_board(tmp_path)), machine="aarch64")
+    with pytest.raises(ValueError, match="render_gid:"):
+        PX.plan(facts, 115, render_gid=gid)
+
+
+@pytest.mark.parametrize("option", ["rocm", "models"])
+def test_proxmox_plan_rejects_comma_in_mount_source(tmp_path, option):
+    facts = PX.host_facts(str(mi50_board(tmp_path)), machine="aarch64")
+    path = str(tmp_path / "mount,ro=0")
+    kwargs = {option: path}
+    with pytest.raises(ValueError, match=option + ": path contains"):
+        PX.plan(facts, 116, render_gid=993, **kwargs)
