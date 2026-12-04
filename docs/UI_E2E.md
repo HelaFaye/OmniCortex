@@ -1,46 +1,46 @@
 # Cross-client UI end-to-end testing
 
-This is the test contract for user-facing OmniCortex clients. Tests must drive the rendered interface or its actual application controls; API-only tests and static DOM assertions are useful supporting checks, but do not count as an end-to-end UI journey.
+This is the test contract for user-facing OmniCortex clients. A UI test must activate controls through their real widget/browser event paths and assert the resulting state or service interaction. API/controller tests and static inventories remain useful supporting checks, but do not count as a completed user journey.
 
 ## CI entry points
 
 | Client | CI coverage | User interactions exercised | Boundary |
 |---|---|---|---|
-| Studio web, desktop + mobile | `.github/workflows/tests.yml`, job `browser-ui` | Onboarding dismissal, Help menu open/close, chat model selection and submission, Docs collection creation, desktop Tasks flyout → Jobs, job kind/form selection, mobile More open/close, Space activation, Escape/focus return, pointer activation and navigation | Chromium only; the inventory test visits rail and grouped-flyout destinations, but does not yet exercise every action inside every page |
-| Android Kivy | `.github/workflows/android.yml`, jobs `apk` and `emulator` | Build debug APK; install and launch it in an x86_64 Android emulator; pair over pinned TLS; load models; stream chat; run risk, truth, emotion and correction flows; review lookup; open QR scanner or validate the device's explicit unavailable/downloading state; reload saved pairing after app restart | Uses a deterministic fake Studio; emulator is not a physical phone and does not qualify ARM/native Android behavior |
-| Godot native client | `.github/workflows/tests.yml`, job `godot-ui` | Import/parse the project, visit all seven top-level tabs and both grouped tab sets, cycle available option selections, toggle reversible checkboxes, and invoke the local New chat action | Headless UI/control smoke only; no rendered-pixel, pointer/keyboard, real Studio network, model, job, project, TLS-pairing or 3D interaction qualification yet |
-| Kivy desktop | Python API/controller tests in `tests/test_kivy_client.py` and related controller tests | Pinned-TLS pairing, models, streaming, reply checks, lookup and credential persistence at the client API/controller layer | A real desktop Kivy window and its controls are not yet driven end-to-end |
+| Studio web, desktop + mobile | \`.github/workflows/tests.yml\`, job \`browser-ui\` | Existing journey: onboarding, Help menu, chat model selection/submission, Docs collection creation, desktop Tasks flyout → Jobs, job form selection, mobile More keyboard/pointer/Escape flows. Navigation inventory clicks every desktop rail and grouped-flyout destination. The form suite opens every advertised Jobs kind, changes/restores each generated field and available advanced option, and opens Settings → Add connector to exercise URL/command transport, all four auth modes and the auto-run toggle before Cancel. | Chromium only. Job submission, connector Add/save, permissions, other per-page destructive actions, and all remaining Settings sections are intentionally not executed. |
+| Android Kivy | \`.github/workflows/android.yml\`, jobs \`apk\` and \`emulator\` | Builds the distributable APK and x86_64 emulator APK. The emulator installs and launches the real app against deterministic fake Studio over pinned TLS. Its 12-step self-test activates Pair, Refresh, Spinner model selection, Send, Risk, Truth and Emotions buttons, fills and submits the Truth dialog, opens/cancels and opens/saves the Fix dialog, navigates to Review and submits lookup, activates Scan QR, verifies saved pairing reload, then activates Unpair. | Emulator only; fake Studio, not a live deployment. x86_64 emulator success does not qualify physical Android, ARM ABI/device compatibility, camera hardware, Play Services on user devices, or real network conditions. |
+| Godot native client | \`.github/workflows/tests.yml\`, job \`godot-ui\` | Imports the project and visits all seven top-level tabs and both grouped tab sets. On each active page it inventories buttons, selectors, checkboxes, line edits and text edits; cycles selectors through their \`item_selected\` signal, toggles/restores checkboxes, changes/restores editable text, and keyboard-activates safe local/disconnected actions. New chat is checked for the resulting empty state. | Headless UI. No real Studio server is connected; the network-dependent controls are not qualified against a fake API. No rendered-pixel, pointer-device, GPU, rendered 3D/camera/layer/frame or physical-device qualification yet. |
+| Kivy desktop | \`tests/test_kivy_client.py::test_app_selftest_on_the_desktop\` in pytest CI | Runs the same Kivy widget-driven self-test under Xvfb against fake Studio. This exercises the Pair/Chat/Lookup screens and the same buttons and dialogs as the Android emulator. | Virtual display, not a user desktop or physical phone; no live Studio deployment. |
 
 ## Running the checks locally
 
 ### Browser
 
-```bash
+\`\`\`bash
 python -m pip install -r browser_tests/requirements.txt
 python -m playwright install --with-deps chromium
 python -m pytest -q -ra browser_tests
-```
+\`\`\`
 
-### Android
+### Android and desktop Kivy
 
-Run the `android` workflow manually or on a pull request touching `clients/kivy/**`, `tests/android/**`, `tests/test_kivy_client.py`, or its workflow. It builds both the distributable APK and an x86_64 emulator APK, then runs `tests/android/run_selftest.sh`.
+The Android workflow runs on pull requests touching \`clients/kivy/**\`, \`tests/android/**\`, \`tests/test_kivy_client.py\`, or its workflow. It builds both APK variants, then runs \`tests/android/run_selftest.sh\`. The pytest suite also runs the same UI self-test under Xvfb when Kivy and \`xvfb-run\` are available.
 
 ### Godot
 
 The CI job downloads Godot 4.7.2 using the repository's SHA-512-verifying downloader, imports the project, and runs:
 
-```bash
+\`\`\`bash
 godot --headless --editor --path plugins/godot-client/client --quit
 godot --headless --path plugins/godot-client/client --script res://tests/ui_smoke.gd
-```
+\`\`\`
 
 ## Coverage rules and remaining work
 
-1. Keep browser navigation coverage inventory-driven so new rail destinations and grouped flyout links are visited automatically.
-2. Add a fake Studio contract for the Godot client, then drive Connect/pairing, model selection, chat, Jobs, Projects, Settings and Setup against it. Keep destructive or expensive operations stubbed and assert their outgoing requests and resulting UI state.
-3. Extend Godot's 3D view checks with a deterministic trace fixture; verify layer filters, frame stepping, playback, camera controls and screenshot output. Headless control tests alone do not establish rendering correctness.
-4. Extend browser journeys page-by-page: enumerate forms, selects, toggles and dialogs, exercise reversible controls, and test representative successful and rejected submissions against the disposable Studio fixture. Never blindly click destructive actions or launch expensive jobs.
+1. Keep browser navigation coverage inventory-driven so new rail destinations and grouped flyout links are visited automatically. Keep dynamic Jobs form coverage schema-driven so new job kinds are exercised without launching jobs.
+2. Add a deterministic fake Studio contract to Godot, then drive Connect/pairing, model selection, chat, Jobs, Projects, Settings and Setup against it. Assert outgoing requests and resulting visible UI state; keep destructive/expensive operations stubbed.
+3. Extend Godot's 3D view checks with a deterministic trace fixture; verify layer filters, frame stepping, playback, camera controls, risk strip interaction and screenshot output. Headless control tests do not establish rendering correctness.
+4. Continue browser journeys page-by-page for remaining forms, dialogs, settings and review flows. Exercise reversible controls and representative rejected submissions against the disposable Studio fixture; never blindly invoke destructive actions or launch expensive jobs.
 5. Preserve Android screenshots, logcat and self-test step records as CI artifacts. Add physical-device qualification separately; emulator success is not a phone compatibility claim.
-6. Add a real desktop Kivy UI run under a virtual display using the same disposable fake Studio and self-test, rather than treating controller tests as UI coverage.
+6. Treat the current Kivy control coverage as a real widget-event path, not proof of every possible native OS gesture, keyboard/accessibility behavior or device integration.
 
 A check is complete only when it runs on the exact branch head and its logs/artifacts are inspected. A workflow definition, successful build, API unit test or static UI inventory is not by itself proof that a person can complete the corresponding workflow.

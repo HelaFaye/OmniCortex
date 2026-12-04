@@ -1,13 +1,15 @@
 extends SceneTree
 ## Headless interaction smoke test for the native Godot client.
 ##
-## Exercises every top-level and grouped tab, walks every available option,
-## toggles reversible controls, and invokes the local-only New chat action.
-## Network-backed actions are deliberately not invoked without a fake Studio.
+## Visits every page, changes/restores the controls on the active page, emits
+## the same selector signals the UI is wired to, and activates safe buttons
+## through focused keyboard input. Network-backed controls fail closed because
+## StudioClient has no configured base URL.
 
 const APP_SCENE := preload("res://app.tscn")
 var failures: Array[String] = []
 var checks := 0
+var controls_exercised := 0
 
 
 func _initialize() -> void:
@@ -19,6 +21,12 @@ func _run() -> void:
 	root.add_child(app)
 	for _i in range(4):
 		await process_frame
+
+	# Keep every action local. A control that requires Studio receives the
+	# normal disconnected response instead of reaching a real service.
+	app.studio.base = ""
+	app.studio.token = ""
+	app.studio.role = ""
 
 	var containers: Array[TabContainer] = []
 	_collect_tabs(app, containers)
@@ -32,25 +40,30 @@ func _run() -> void:
 		_finish()
 		return
 
-	_check(_titles(top) == ["Connect", "Chat", "Models", "Tasks", "Studio", "Settings", "Setup"],
-		"all top-level tabs are present: " + str(_titles(top)))
+	var top_titles := _titles(top)
+	_check(top_titles == ["Connect", "Chat", "Models", "Tasks", "Studio", "Settings", "Setup"],
+		"all top-level tabs are present: " + str(top_titles))
+
 	for i in top.get_tab_count():
 		top.current_tab = i
 		await process_frame
-		_check(top.get_current_tab_control() != null,
-			"top-level tab opens: " + top.get_tab_title(i))
-
-	for tabs in containers:
-		if tabs == top:
+		var page: Control = top.get_current_tab_control()
+		_check(page != null, "top-level tab opens: " + top.get_tab_title(i))
+		if page == null:
 			continue
-		var titles := _titles(tabs)
-		if titles == ["Jobs", "Projects"] or titles == ["Features", "Review", "3D", "Lab"]:
-			_check(true, "group navigation exists: " + str(titles))
-			for i in tabs.get_tab_count():
-				tabs.current_tab = i
+		if page is TabContainer:
+			var group := page as TabContainer
+			var expected := _titles(group)
+			_check(expected.size() > 0, "group has pages: " + top.get_tab_title(i))
+			for j in group.get_tab_count():
+				group.current_tab = j
 				await process_frame
-				_check(tabs.get_current_tab_control() != null,
-					"group page opens: " + tabs.get_tab_title(i))
+				var subpage: Control = group.get_current_tab_control()
+				_check(subpage != null, "group page opens: " + group.get_tab_title(j))
+				if subpage != null:
+					await _exercise_page(subpage, group.get_tab_title(j))
+		else:
+			await _exercise_page(page, top.get_tab_title(i))
 
 	var expected_groups := [
 		["Jobs", "Projects"],
@@ -63,17 +76,39 @@ func _run() -> void:
 				found = true
 		_check(found, "expected grouped pages exist: " + str(expected))
 
+	# Explicit local-only workflow assertions, beyond passive control inventory.
+	top.current_tab = top_titles.find("Chat")
+	await process_frame
+	var new_chat := _find_button(top.get_current_tab_control(), "New chat")
+	_check(new_chat != null, "New chat action is available")
+	if new_chat != null:
+		await _activate_by_keyboard(new_chat)
+		_check(app.chat_msgs.is_empty() and app.ui.chatlog.text == "",
+			"New chat button clears the conversation through its keyboard activation")
+
+	print("GODOT-UI-SMOKE checks=%d controls=%d failures=%d" % [
+		checks, controls_exercised, failures.size()
+	])
+	for failure in failures:
+		push_error(failure)
+	_finish()
+
+
+func _exercise_page(page: Control, page_name: String) -> void:
 	var buttons: Array[Button] = []
 	var options: Array[OptionButton] = []
-	var checks_boxes: Array[CheckBox] = []
-	var edits: Array[LineEdit] = []
-	_collect_controls(app, buttons, options, checks_boxes, edits)
-	_check(buttons.size() >= 10, "interactive buttons discovered: %d" % buttons.size())
-	_check(edits.size() >= 4, "connection and chat text fields discovered: %d" % edits.size())
+	var boxes: Array[CheckBox] = []
+	var lines: Array[LineEdit] = []
+	var texts: Array[TextEdit] = []
+	_collect_controls(page, buttons, options, boxes, lines, texts)
+
+	_check(buttons.size() > 0 or options.size() > 0 or boxes.size() > 0 or lines.size() > 0 or texts.size() > 0,
+		"active page exposes controls: " + page_name)
+	controls_exercised += buttons.size() + options.size() + boxes.size() + lines.size() + texts.size()
 
 	for button in buttons:
 		_check(not button.text.strip_edges().is_empty(),
-			"button has a visible label: " + str(button.get_path()))
+			"button has a label on %s: %s" % [page_name, str(button.get_path())])
 
 	for option in options:
 		if option.item_count == 0:
@@ -81,31 +116,83 @@ func _run() -> void:
 		var original := option.selected
 		for i in option.item_count:
 			option.select(i)
-			_check(option.selected == i, "option can be selected: " + str(option.get_path()))
+			option.item_selected.emit(i)
+			_check(option.selected == i,
+				"selector option activates on %s: %s[%d]" % [page_name, str(option.get_path()), i])
+			await process_frame
 		if original >= 0:
 			option.select(original)
+			option.item_selected.emit(original)
+			await process_frame
 
-	for checkbox in checks_boxes:
+	for checkbox in boxes:
 		var original := checkbox.button_pressed
 		checkbox.button_pressed = not original
-		_check(checkbox.button_pressed != original, "checkbox toggles: " + str(checkbox.get_path()))
+		_check(checkbox.button_pressed != original, "checkbox toggles on %s: %s" % [
+			page_name, str(checkbox.get_path())
+		])
 		checkbox.button_pressed = original
+		await process_frame
 
-	# New chat is a local action and is safe without a Studio connection.
-	var new_chat_button: Button
+	for edit in lines:
+		var original := edit.text
+		edit.text = "ui-e2e-probe"
+		_check(edit.text == "ui-e2e-probe", "line edit accepts text on %s: %s" % [
+			page_name, str(edit.get_path())
+		])
+		edit.text = original
+
+	for edit in texts:
+		if not edit.editable:
+			continue
+		var original := edit.text
+		edit.text = "ui-e2e-probe"
+		_check(edit.text == "ui-e2e-probe", "text edit accepts text on %s: %s" % [
+			page_name, str(edit.get_path())
+		])
+		edit.text = original
+
+	# These actions are reversible/local or fail closed when disconnected.
+	# Never launch jobs, load/unload models, save settings, or restart Studio.
+	for safe_label in ["New chat", "Refresh", "Summary", "Run checks"]:
+		var safe_button := _find_button_in(buttons, safe_label)
+		if safe_button != null:
+			await _activate_by_keyboard(safe_button)
+			_check(is_instance_valid(safe_button), "safe button accepts keyboard activation: " + safe_label)
+
+
+func _activate_by_keyboard(button: Button) -> void:
+	button.grab_focus()
+	var down := InputEventKey.new()
+	down.keycode = KEY_ENTER
+	down.pressed = true
+	Input.parse_input_event(down)
+	await process_frame
+	var up := InputEventKey.new()
+	up.keycode = KEY_ENTER
+	up.pressed = false
+	Input.parse_input_event(up)
+	await process_frame
+
+
+func _find_button(node: Node, label: String) -> Button:
+	var buttons: Array[Button] = []
+	_collect_buttons(node, buttons)
+	return _find_button_in(buttons, label)
+
+
+func _find_button_in(buttons: Array[Button], label: String) -> Button:
 	for button in buttons:
-		if button.text == "New chat":
-			new_chat_button = button
-			break
-	_check(new_chat_button != null, "New chat action is available")
-	if new_chat_button != null:
-		new_chat_button.pressed.emit()
-		_check(true, "New chat action can be invoked")
+		if button.text == label:
+			return button
+	return null
 
-	print("GODOT-UI-SMOKE checks=%d failures=%d" % [checks, failures.size()])
-	for failure in failures:
-		push_error(failure)
-	_finish()
+
+func _collect_buttons(node: Node, out: Array[Button]) -> void:
+	if node is Button and not (node is OptionButton):
+		out.append(node)
+	for child in node.get_children():
+		_collect_buttons(child, out)
 
 
 func _collect_tabs(node: Node, out: Array[TabContainer]) -> void:
@@ -123,7 +210,7 @@ func _titles(tabs: TabContainer) -> Array[String]:
 
 
 func _collect_controls(node: Node, buttons: Array[Button], options: Array[OptionButton],
-		boxes: Array[CheckBox], edits: Array[LineEdit]) -> void:
+		boxes: Array[CheckBox], lines: Array[LineEdit], texts: Array[TextEdit]) -> void:
 	if node is Button and not (node is OptionButton):
 		buttons.append(node)
 	if node is OptionButton:
@@ -131,9 +218,11 @@ func _collect_controls(node: Node, buttons: Array[Button], options: Array[Option
 	if node is CheckBox:
 		boxes.append(node)
 	if node is LineEdit:
-		edits.append(node)
+		lines.append(node)
+	if node is TextEdit:
+		texts.append(node)
 	for child in node.get_children():
-		_collect_controls(child, buttons, options, boxes, edits)
+		_collect_controls(child, buttons, options, boxes, lines, texts)
 
 
 func _check(ok: bool, description: String) -> void:

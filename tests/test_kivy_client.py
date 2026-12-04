@@ -328,6 +328,6 @@ def test_app_selftest_on_the_desktop(tmp_path):
         srv.shutdown()
     log = r.stdout + r.stderr
     lines = [ln for ln in log.splitlines() if "[OC-SELFTEST" in ln]
-    assert any("DONE pass=10 fail=0" in ln for ln in lines), "\n".join(lines) or log[-3000:]
+    assert any("DONE pass=12 fail=0" in ln for ln in lines), "\n".join(lines) or log[-3000:]
     assert {"POST /api/pair/claim", "POST /v1/chat/completions", "POST /api/trace", "POST /api/truth",
             "POST /api/emotions", "POST /api/harvest", "GET /api/lookup"} <= set(fake_studio.SEEN)

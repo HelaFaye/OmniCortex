@@ -328,21 +328,33 @@ The original audit scope and findings are in [audit/AUDIT_2026-12-02.md](audit/A
 
 ## Cross-client UI regression expansion — 2026-12-04
 
-Main is at `50b6cfac0bb34229803904aeb24eb325d1436944`; post-merge workflow
+Main remains at \`50b6cfac0bb34229803904aeb24eb325d1436944\`; PR #24 merged at
+that commit and post-merge main workflow
 [#47268550779](https://github.com/HelaFaye/OmniCortex/actions/runs/47268550779)
-completed successfully across pytest, Browser UI, llama.cpp and pinned mx CPU
-snapshot jobs. PR #24 is merged.
+passed pytest, Browser UI, llama.cpp and pinned mx CPU snapshot integration.
 
-The follow-on branch is `test/cross-client-ui-e2e`. Its current work adds:
-- an inventory-driven Playwright test that clicks all discoverable desktop rail
-  destinations and grouped flyout links;
-- a Godot 4.7.2 headless UI job and script that traverse every top-level and
-  grouped tab and exercise reversible controls;
-- pull-request triggers for the Android APK build and emulator self-test;
-- [UI_E2E.md](UI_E2E.md), updated client docs and roadmap coverage boundaries.
+PR [#26](https://github.com/HelaFaye/OmniCortex/pull/26) on
+\`test/cross-client-ui-e2e\` adds inventory-driven browser navigation, a
+Godot 4.7.2 native UI job, Android PR triggers and a cross-client UI coverage
+matrix. The previous exact-head CI passed pytest, Browser UI, llama.cpp,
+Godot, both APK builds and the Android emulator self-test (10 steps, 0
+failures): [tests run #47304159750](https://github.com/HelaFaye/OmniCortex/actions/runs/47304159750)
+and [Android run #47304159740](https://github.com/HelaFaye/OmniCortex/actions/runs/47304159740).
 
-This branch has not yet completed CI. In particular, the Godot harness and new
-navigation test must be checked on the exact branch head before merge. Android
-emulator coverage already exists; the workflow change makes it run on relevant
-pull requests. Remaining work is live fake-Studio Godot interaction, per-page
-browser forms/actions, desktop Kivy UI automation, and physical-device testing.
+The current interaction-coverage increment adds:
+- browser tests that open every advertised Jobs kind, reversibly exercise its
+  generated fields/advanced options, and switch all connector-dialog auth and
+  transport modes before cancelling without saving;
+- a Kivy self-test that activates actual screen buttons, exercises the Spinner
+  model binding, opens and submits/cancels the Truth and Fix dialogs, uses
+  Lookup and Scan controls, verifies persistence, and unpairs through the UI;
+- a Godot test that visits each active page, exercises reversible controls and
+  selector signals, and keyboard-activates only safe local/disconnected actions;
+- an updated UI test matrix distinguishing exercised controls from remaining
+  network, 3D rendering, physical-device and untested page-action boundaries.
+
+This increment is awaiting exact-head CI; its tests must pass before the
+coverage claims are treated as verified. Remaining work includes Godot fake
+Studio workflows and rendered 3D interaction, additional browser page-action
+journeys, physical Android qualification and real deployment testing. No
+hosted emulator or headless test qualifies physical hardware.

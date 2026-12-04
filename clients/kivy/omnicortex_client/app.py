@@ -64,9 +64,11 @@ KV = """
             height: dp(44)
             spacing: dp(8)
             Button:
+                id: pair_action
                 text: 'Pair'
                 on_release: root.pair(link.text, name.text)
             Button:
+                id: scan_action
                 text: 'Scan QR code'
                 on_release: app.scan_qr()
         Small:
@@ -126,15 +128,19 @@ KV = """
         disabled: root.role != 'assistant'
         spacing: dp(6)
         Button:
+            id: risk_action
             text: 'Risk'
             on_release: app.check(root)
         Button:
+            id: truth_action
             text: 'Truth…'
             on_release: app.ask_truth(root)
         Button:
+            id: emotions_action
             text: 'Emotions'
             on_release: app.emotions(root)
         Button:
+            id: fix_action
             text: 'Fix…'
             on_release: app.ask_fix(root)
 
@@ -153,21 +159,25 @@ KV = """
                 values: ['auto']
                 on_text: app.choose_model(self.text)
             Button:
+                id: refresh_action
                 text: 'Refresh'
                 size_hint_x: None
                 width: dp(80)
                 on_release: app.refresh_models()
             Button:
+                id: review_action
                 text: 'Review'
                 size_hint_x: None
                 width: dp(80)
                 on_release: app.root.current = 'lookup'
             Button:
+                id: new_chat_action
                 text: 'New'
                 size_hint_x: None
                 width: dp(60)
                 on_release: app.new_chat()
             Button:
+                id: unpair_action
                 text: 'Unpair'
                 size_hint_x: None
                 width: dp(80)
@@ -199,9 +209,11 @@ KV = """
                 width: dp(80)
                 spacing: dp(4)
                 Button:
+                    id: send_action
                     text: 'Send'
                     on_release: app.send(entry.text)
                 Button:
+                    id: stop_action
                     text: 'Stop'
                     on_release: app.client.stop()
 
@@ -215,6 +227,7 @@ KV = """
             height: dp(44)
             spacing: dp(6)
             Button:
+                id: chat_action
                 text: 'Chat'
                 size_hint_x: None
                 width: dp(90)
@@ -225,6 +238,7 @@ KV = """
                 multiline: False
                 on_text_validate: app.lookup(self.text)
             Button:
+                id: lookup_action
                 text: 'Look up'
                 size_hint_x: None
                 width: dp(90)
