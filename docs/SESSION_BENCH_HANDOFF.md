@@ -1,9 +1,9 @@
 # Engineering handoff: exact snapshots, bounded resume and pooled reporting
 
-**Date:** 2026-12-03  
+**Date:** 2026-12-04  
 **Repository:** [HelaFaye/OmniCortex](https://github.com/HelaFaye/OmniCortex)  
-**Working branch:** `feat/session-aware-serving-bench`  
-**Pull request:** [#12 — Add persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12)  
+**Working branch:** `main`  
+**Merged pull request:** [#12 — Add persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12), merged at `d2bb584`  
 **Latest fully green PR #12 evidence before gfx906/Proxmox integration:** `c310dbcb5194d4208024ae04e85b53da75ee555b`
 **Initial fail-closed Proxmox implementation/test head:** `0063538191d358ece69b02fb9443eecd5ad1ee09`; subsequent DMI-only PCIe-aperture refinement is recorded below.  
 **Strict GPU-switch regression commit:** `7ce21646eaa702af486046d2cc7fe536e975f316`  
@@ -14,14 +14,15 @@
 
 ## Live state and latest continuation
 
-- PR #12 remains open, non-draft and unmerged; its base is current `main` at `0bf0ef11f9e3b2d1fef5d1a3638ef7422e9f317d`. The latest browser-test code commit is [`fd9e140`](https://github.com/HelaFaye/OmniCortex/commit/fd9e1401158f370a928ead43e83ae7cb0f820ff9); this documentation refresh follows it. The branch contains the two-parent synchronization merge [`429e418`](https://github.com/HelaFaye/OmniCortex/commit/429e4189a64b447c60e550a2f186fe334ef3782e) and is 164 commits ahead / 0 behind after this docs refresh. Keep multi-slot serving opt-in; do not merge until physical MI50/HIP correctness, semantic session isolation and target-workload performance are reviewed.
-- Latest completed test workflow: [#47229040016](https://github.com/HelaFaye/OmniCortex/actions/runs/47229040016), on parent head `6351b99`. All four jobs passed: pytest **978 passed, 34 skipped, 7 warnings**; Browser UI/Playwright **1 passed**; generic llama.cpp integration **17 passed, 2 optional Docker checks skipped**; pinned mx CPU slot-snapshot integration **11 passed**.
-- Binary matrix [#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996) completed **10/10 target jobs successfully**, including the best-effort Linux ARMv7 QEMU target. Its release job was skipped by the workflow.
-- Pinned mx CPU report artifact [`mx-session-snapshot-47229040016`](https://github.com/HelaFaye/OmniCortex/actions/runs/47229040016/artifacts/15785032143) identifies source commit `557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`, server SHA-256 `1b88fc7b6d6946e0cc407ebf8a2c28a223895000703c011f4d3b8ae451d45af0`, model hash `adf392234e26903221cc0253d7fe83cd06efbc75a903d00fa16cb1916230ff0f`, and workload hash `1b17ec20a9bda841aed19b4a14c6aee64e8b0b32ad485a9bf15562a0510724d3`. It records 8/8 uninterrupted/resumed request token-ID parity, eight committed snapshots, six restores and zero restore failures.
-- The mx job used its exact-pin build cache: compilation was skipped on cache hit, then the job verified the checkout SHA, executable and server hash before the integration; the 11-test result used x86_64 CPU with `server_ngl=0`. This confirms CPU slot save/restart/restore only, not a fresh build in that run, HIP, gfx906, GPU offload or MI50 parity.
-- The previous Playwright run passed one real-browser journey and uploaded a screenshot. Screenshot review revealed the optional first-run prompt obscured the mobile capture. The updated journey in commits `08bcab7` and `fd9e140` now dismisses that prompt via its visible button on desktop/mobile and opens/closes the visible Help menu, checking the Getting started link. GitHub currently records no Actions run or combined status for `fd9e140`; the new browser assertions are pending exact-head CI.
-- PR #12 was reported mergeable at the last detailed PR fetch; no review threads or submitted reviews were present. Re-check PR mergeability and all checks before any merge decision.
+- PR #12 merged into `main` on 2026-12-04 at [`d2bb584`](https://github.com/HelaFaye/OmniCortex/commit/d2bb584df721cd8181a5390dbe40047e5fe8c8e0). Merge parents are previous main `0bf0ef11f9e3b2d1fef5d1a3638ef7422e9f317d` and PR head `8a6bc48035357a592d82a608634ddd39a5e42d39`. Keep multi-slot serving opt-in until physical MI50/HIP correctness, semantic session isolation and target-workload performance are reviewed.
+- Post-merge main [test run #47239109214](https://github.com/HelaFaye/OmniCortex/actions/runs/47239109214) passed all four jobs: pytest **978 passed, 34 skipped, 7 warnings**; Browser UI/Playwright **1 passed**; generic llama.cpp integration **17 passed, 2 optional Docker checks skipped**; pinned mx CPU slot-snapshot integration **11 passed**.
+- The pinned mx job had a cache miss for its exact build key and performed a **fresh CPU build** from `mxxm-t/mx-llama.cpp@557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`, then ran live save/restart/restore integration. Artifact [`mx-session-snapshot-47239109214`](https://github.com/HelaFaye/OmniCortex/actions/runs/47239109214/artifacts/15790561581) records server SHA-256 `1b88fc7b6d6946e0cc407ebf8a2c28a223895000703c011f4d3b8ae451d45af0`, model SHA-256 `adf392234e26903221cc0253d7fe83cd06efbc75a903d00fa16cb1916230ff0f`, workload SHA-256 `1b17ec20a9bda841aed19b4a14c6aee64e8b0b32ad485a9bf15562a0510724d3`, eight committed snapshots, six restores, zero restore failures, 8/8 uninterrupted/resumed token-ID parity and stable `amber → 0` / `cobalt → 1` slots. The run used x86_64 CPU with `server_ngl=0`; it is not gfx906/HIP/GPU qualification.
+- Completed binary matrix [#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996) passed **10/10 target jobs**, including Linux ARMv7 under QEMU. Later PR matrix [#47237360555](https://github.com/HelaFaye/OmniCortex/actions/runs/47237360555) was still running at the last inspection; no failure was reported.
+- The merged browser journey dismisses first-run onboarding through visible desktop/mobile controls, tests the Help menu, chat, Docs collection creation, desktop Tasks flyout and mobile layout. Post-merge browser artifact is `omnicortex-browser-ui` (artifact ID `15790126479`).
+- Open follow-up [PR #24](https://github.com/HelaFaye/OmniCortex/pull/24), branch `test/mobile-nav-more-ui`, adds a phone-sized More → Jobs tap-through and verifies the menu starts collapsed. Its latest head is `6f4be2ee77530c979f54a4d0b4c1627a49d6e14b`; no Actions run or combined check was visible for that head at the last check. Do not merge until exact-head Playwright/full-test CI passes.
+- No physical Proxmox/Orange Pi/MI50, VBIOS/BAR/coherency, container ROCm, gfx906 HIP/backend parity, GPU offload, target semantic isolation, VRAM headroom or matched A/B hardware performance has been established.
 
+### Orange Pi / gfx906 build preparation
 ### Orange Pi / gfx906 build preparation (2026-12-02)
 
 The current build target is the pinned `mxxm-t/mx-llama.cpp` commit
@@ -112,7 +113,7 @@ Do not promote multi-slot serving based on aggregate throughput alone. Session i
 
 ## Current repository state
 
-- PR [#11](https://github.com/HelaFaye/OmniCortex/pull/11) was merged on 2026-12-02 as `e42d0cb437d626a213116e7eae1f5199eb78d275`. PR #12 is the sole remaining open PR. Its branch is up to date with `main`; the root `AGENTS.md` preserves both REA-specific and persistent-session-specific guidance.
+- PR [#11](https://github.com/HelaFaye/OmniCortex/pull/11) was merged on 2026-12-02 as `e42d0cb437d626a213116e7eae1f5199eb78d275`. PR #12 subsequently merged on 2026-12-04 at `d2bb584`; PR #24 is now the open test-only mobile-navigation follow-up. Its branch is up to date with `main`; the root `AGENTS.md` preserves both REA-specific and persistent-session-specific guidance.
 - The earlier pytest regressions are fixed in `d9ec7bae239be950d73e01f56c850e421fa00b96`: the cache-RAM assertion accepts the server's `-cram` or `--cache-ram` spelling, and auxiliary traffic is tested separately so the A/B/A comparator retains strict settings equality.
 - Regression fixes passed [CI run 46900549551](https://github.com/HelaFaye/OmniCortex/actions/runs/46900549551). Exact snapshot support passed [CI run 46904788442](https://github.com/HelaFaye/OmniCortex/actions/runs/46904788442) (842 passed, 33 skipped, 6 warnings).
 - Historical note: [run 46967121739](https://github.com/HelaFaye/OmniCortex/actions/runs/46967121739) passed the repeated fake-server suite but its first pinned mx build failed while provisioning an optional embedded UI bundle. The REST-only workflow now disables both UI build and prebuilt-UI retrieval; the later pinned CPU build and live snapshot test passed in CI run 46980846853, and the latest CPU integration rerun passed 11 tests in run 47003800221.
@@ -144,7 +145,7 @@ CI is commit-specific. Latest fully green PR #12 head before this documentation-
 The run uploaded `mx-session-snapshot-47003800221` (865 bytes) and
 `session-bench-resume-47003800221-1` (62,688 bytes). The pinned mx CPU binary was reused from the validated cache; the
 test still verified its exact revision, converter, CPU process-restart/restore and regression guards. This hosted run
-does not qualify HIP/GFX906, GPU offload or the physical MI50. Do not merge PR #12 until the MI50 hardware gate and
+does not qualify HIP/GFX906, GPU offload or the physical MI50. PR #12 has since merged; do not promote multi-slot serving until the MI50 hardware gate and
 target-workload review pass.
 
 
@@ -325,7 +326,7 @@ not real mx CPU or MI50 performance data.
 
 #### Remaining MI50/HIP acceptance gate
 
-No physical MI50/GFX906 execution is available from the hosted Actions runner. PR #12 remains open until an engineer runs the same
+No physical MI50/GFX906 execution is available from the hosted Actions runner. At that earlier handoff PR #12 remained open; it has since merged. The same
 integration against a HIP-built pinned mx server on the actual MI50 host. With `OC_MX_EXPECT_GPU=1`, the test cannot be skipped:
 missing checkout/server/converter inputs, nonpositive `OC_MX_TEST_NGL`, missing expected device, absent or unwritable
 `OC_MX_QUALIFICATION_REPORT`, or unavailable `hipconfig --version` / `hipcc --version` is a test failure. It then checks the
@@ -350,7 +351,7 @@ The next task is **physical MI50/HIP qualification**, not more fake-server work 
 5. Inspect `artifacts/mi50-session-snapshot-result.json`. Require `gpu_expected=true`, `gpu_device_match` to be MI50, `gpu_offload_verified=true`, `server_ngl>0`, eight committed snapshots, six successful exact restores, zero restore failures, stable distinct slots and `token_id_parity_verified=true`. Check that server/model/workload hashes, `hipconfig_version` and `hipcc_version` are populated. Preserve the JSON, server logs, build output and environment inventory together.
 6. If the test fails, do not weaken the assertions or treat a device-list match as a pass. Inspect the retained `uninterrupted/server.log` and `restarted/server.log`, the slot files, the exact server build and HIP visibility/toolchain outputs; record the first failing request/restore and fix the underlying cause.
 7. After snapshot correctness passes, run a suitable instruction-tuned model with `--require-semantic-checks`. The workload must define at least one meaningful `contains` or `not_contains` assertion for each session; missing checks or failed assertions must return nonzero. The tiny random fixture is strictly a serialization/slot/parity test. Then run matched target-workload solo-A1 / two-slot-B / solo-A2 trials and review per-session latency/fairness, first-turn regression, memory headroom, preload cost and restore overhead separately from inference throughput.
-8. Keep multi-slot serving opt-in and leave PR #12 open until the MI50 correctness gate and target-workload hardware performance review are complete. Do not merge based on this CPU qualification or the synthetic report timings.
+8. Keep multi-slot serving opt-in until the MI50 correctness gate and target-workload hardware performance review are complete. PR #12 has since merged, but this CPU qualification and synthetic report timings do not qualify the physical GPU.
 
 #### Pinned MI50 build and test commands
 
@@ -390,7 +391,7 @@ the basetemp directory is the primary source for server logs and the precise fai
 
 ## Repository-wide pull-request review (2026-12-02)
 
-The repository had two open pull requests. PR #11 is now merged; PR #12 remains open.
+At the time of that historical snapshot the repository had two open pull requests. PR #11 merged first; PR #12 subsequently merged on 2026-12-04.
 
 ### PR #11 — merged
 
@@ -400,11 +401,11 @@ Its latest code checks passed on head `704d6c4b9f37e10ff61586d5420d664a33a8c19b`
 - [REA run 46964988724](https://github.com/HelaFaye/OmniCortex/actions/runs/46964988724): passed, including the target-newer-than-model control, target build without token access, REA analysis, llama.cpp build, model resolution/download, provenance capture, serve, ask-and-grade, and artifact upload.
 - Inspected artifact `re-describe` from run 46964988724. It records model repo revision `91cad51170dc346986eccefdc2dd33a9da36ead9`, model file SHA-256 `6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e`, llama.cpp commit `cdaf1d9e8741c7e859ff88ed99d737737d3e2a64`, server SHA-256 `76e84bec823828ad081c87839bbdfe034fb29d9efc11074effde858dbcb0bf82`, REA 7.0.0, and pinned target commit `8db8753d55850a1e36cf61db19faf8f08fa90f30`. The experiment scored 1/10 right with evidence and 0/10 without; this is a measurement, not a general model capability claim.
 
-### PR #12 — still open
+### PR #12 — historical pre-merge snapshot (superseded 2026-12-04)
 
-PR #12's branch is `feat/session-aware-serving-bench` and remains open, non-draft and unmerged. The current synchronized head is `429e4189a64b447c60e550a2f186fe334ef3782e`; exact-head [run #47221636070](https://github.com/HelaFaye/OmniCortex/actions/runs/47221636070) passed all four test jobs (pytest 978/34/7 warnings, Playwright 1, llama.cpp 17 passed/2 optional skips, pinned mx CPU snapshot 11). Binary matrix [run #47221636041](https://github.com/HelaFaye/OmniCortex/actions/runs/47221636041) has nine successful targets and a macOS ARM64 retry in progress. Physical MI50/HIP and target-workload gates remain mandatory.
+At the time of this historical snapshot, PR #12's branch was `feat/session-aware-serving-bench` and the PR was open, non-draft and unmerged. The current synchronized head is `429e4189a64b447c60e550a2f186fe334ef3782e`; exact-head [run #47221636070](https://github.com/HelaFaye/OmniCortex/actions/runs/47221636070) passed all four test jobs (pytest 978/34/7 warnings, Playwright 1, llama.cpp 17 passed/2 optional skips, pinned mx CPU snapshot 11). Binary matrix [run #47221636041](https://github.com/HelaFaye/OmniCortex/actions/runs/47221636041) has nine successful targets and a macOS ARM64 retry in progress. Physical MI50/HIP and target-workload gates remain mandatory.
 
-The CPU qualification is complete. The physical MI50/HIP save/restart/restore, actual GPU layer offload, semantic session-isolation and output-parity qualification remains mandatory. PR #12 must remain open until the separate MI50 gate and target-workload hardware performance review are completed.
+The CPU qualification is complete. The physical MI50/HIP save/restart/restore, actual GPU layer offload, semantic session-isolation and output-parity qualification remains mandatory. The merge did not satisfy the separate MI50 gate or target-workload hardware performance review; keep serving promotion blocked until those checks pass.
 
 The Proxmox implementation/test changes are on head `0063538191d358ece69b02fb9443eecd5ad1ee09`. This handoff
 was subsequently refreshed in a documentation-only commit. Earlier exact-head runs
@@ -432,7 +433,7 @@ Regression coverage:
 - The normal MI50 fixture now models both sysfs and `/dev/dri/renderD128`.
 
 The Proxmox guide now states that sysfs alone is insufficient. Hardware state is unchanged: there has still been no
-physical Proxmox, Orange Pi, ROCm, patched amdgpu/KFD or MI50 execution in this session. Do not merge PR #12 or
+physical Proxmox, Orange Pi, ROCm, patched amdgpu/KFD or MI50 execution in this session. PR #12 was later merged on software evidence; do not treat the merge as hardware qualification or
 promote multi-slot serving on the strength of these simulated tests.
 
 At parent head `12b1d66`, tests run [47031000616](https://github.com/HelaFaye/OmniCortex/actions/runs/47031000616)
@@ -476,21 +477,46 @@ zero restore failures and token-ID parity. This remains CPU-only evidence (`--ng
 ### Hardware acceptance remains blocked on physical execution
 
 No Proxmox host, Orange Pi, mounted ROCm runtime, patched amdgpu/KFD kernel or MI50 was accessible in this
-software-validation session. Keep PR #12 open and multi-slot serving opt-in. After current CI is green, the
+software-validation session. PR #12 has since merged; keep multi-slot serving opt-in. After current software CI is green, the
 next physical operator should follow `docs/PROXMOX.md` in order: host inventory and firmware-mode VBIOS/BAR
 window; reviewed LXC plan and apply; in-container KFD/render-node access and `rocminfo` gfx906 agent; MI50 HIP
 smoke; pinned mx HIP build with `--backend-ops`; device enumeration and `gpu-parity.sh -b ROCm0`; GPU-qualified
 snapshot/semantic isolation; then matched solo-A1 / two-slot-B / solo-A2 workload trials. Keep the raw model,
 runtime, binary and thermal/memory provenance with the qualification report.
 
-## Exact-head CI and browser-test follow-up (2026-12-03)
+## Post-merge validation and follow-up (2026-12-04)
 
-The latest fully completed validations inspected during this handoff are tied to parent head
-`6351b9919286d92ec5244aa4e1bb93798aa1081d`, not the current branch tip:
-- [Test workflow #47229040016](https://github.com/HelaFaye/OmniCortex/actions/runs/47229040016): pytest 978 passed / 34 skipped / 7 warnings; Playwright 1 passed; generic llama.cpp 17 passed / 2 optional Docker skips; pinned mx CPU snapshot/restore 11 passed.
-- [Binary matrix #47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996): all 10 target jobs passed, including Linux ARMv7/QEMU. The release job was skipped.
-- The mx job's cache hit skipped compilation. It verified the exact pinned source ref, executable presence and SHA-256 before running the real CPU snapshot integration. Report: eight uninterrupted and eight resumed scored requests, eight committed snapshots, six exact restores, no restore failures, and token-ID parity. It explicitly records x86_64, `server_ngl=0`, `gpu_expected=false`; do not describe it as GPU qualification.
+PR #12 merged into `main` at [`d2bb584`](https://github.com/HelaFaye/OmniCortex/commit/d2bb584df721cd8181a5390dbe40047e5fe8c8e0). Post-merge test run
+[#47239109214](https://github.com/HelaFaye/OmniCortex/actions/runs/47239109214)
+passed all four jobs: pytest 978 passed / 34 skipped / 7 warnings; Playwright
+1 passed; generic llama.cpp 17 passed / 2 optional Docker skips; pinned mx CPU
+snapshot integration 11 passed.
 
-After reviewing `omnicortex-browser-ui` artifact from #47229040016, I found the screenshot was obscured by the first-run onboarding prompt. The UI test now uses the real “Not now” button on desktop and mobile and exercises the Help menu's open/close behavior and Getting started link. This change is in `08bcab78e62ab9b61609d6b59ca430962cab252d`, tidied by `fd9e1401158f370a928ead43e83ae7cb0f820ff9`. As of this handoff, no Actions run or combined commit check has appeared for `fd9e140`; run the test workflow on this exact code commit before calling that new browser coverage validated. The earlier successful Playwright run validates the preceding journey only.
+The pinned mx job rebuilt its CPU server from
+`mxxm-t/mx-llama.cpp@557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`: the exact
+mx cache key was not found, so the build step executed. The report
+(`mx-session-snapshot-47239109214`) verifies server binary SHA-256
+`1b88fc7b6d6946e0cc407ebf8a2c28a223895000703c011f4d3b8ae451d45af0`,
+model hash `adf392234e26903221cc0253d7fe83cd06efbc75a903d00fa16cb1916230ff0f`,
+workload hash `1b17ec20a9bda841aed19b4a14c6aee64e8b0b32ad485a9bf15562a0510724d3`,
+eight committed snapshots, six exact restores, zero failures, 8/8
+uninterrupted/resumed token-ID parity and stable `amber → 0` /
+`cobalt → 1` slots. The run used `server_ngl=0`, x86_64 CPU; it is not
+gfx906/HIP qualification.
 
-The PR remains open and multi-slot serving remains opt-in. No physical Proxmox/Orange Pi/MI50 access, HIP build, gfx906 GPU parity/offload, target semantic isolation, or matched target A/B/A performance run has been performed here.
+The completed binary matrix
+[#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996)
+passed all 10 targets, including Linux ARMv7/QEMU. The later PR matrix
+[#47237360555](https://github.com/HelaFaye/OmniCortex/actions/runs/47237360555)
+was still in progress at last check; no failure was reported.
+
+Open PR #24 adds a mobile More-menu → Jobs tap-through to Playwright. Its
+latest head is `6f4be2ee77530c979f54a4d0b4c1627a49d6e14b`, but no exact-head
+Actions run or combined check was visible at this refresh. Keep that follow-up
+open until current-head browser/full-test CI is green.
+
+The PR merge does not qualify physical Proxmox/Orange Pi/MI50 hardware,
+VBIOS/BAR/coherency, mounted ROCm runtime, gfx906 HIP backend parity,
+actual GPU layer offload, target semantic isolation, VRAM headroom or
+matched solo-A1 / two-slot-B / solo-A2 performance. Preserve the fail-closed
+hardware promotion gate in `docs/PROXMOX.md` and `docs/ROADMAP.md`.
