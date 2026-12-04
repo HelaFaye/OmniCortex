@@ -56,15 +56,15 @@ def _exercise_reversible_controls(container) -> int:
             count += 1
         elif kind == "checkbox":
             original = control.is_checked()
-            control.click()
             if original:
+                control.uncheck()
                 expect(control).not_to_be_checked()
-            else:
-                expect(control).to_be_checked()
-            control.click()
-            if original:
+                control.check()
                 expect(control).to_be_checked()
             else:
+                control.check()
+                expect(control).to_be_checked()
+                control.uncheck()
                 expect(control).not_to_be_checked()
             count += 1
         elif kind in {"text", "search", "url", "email", "number", "tel"}:
