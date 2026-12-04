@@ -231,6 +231,8 @@ jobs:
         run: godot --headless --editor --path plugins/godot-client/client --quit
       - name: Exercise native client navigation and controls
         run: godot --headless --path plugins/godot-client/client --script res://tests/ui_smoke.gd
+      - name: Exercise the deterministic 3D trace viewer
+        run: godot --headless --path plugins/godot-client/client --script res://tests/3d_smoke.gd
 
   kivy-desktop-ui:
     name: Kivy desktop UI (Xvfb)

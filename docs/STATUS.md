@@ -352,14 +352,19 @@ The current interaction-coverage increment adds:
 - a dedicated `kivy-desktop-ui` Xvfb workflow job that installs Kivy 2.3.1 and
   runs the same fake-Studio widget journey, rather than allowing the desktop UI
   test to silently skip when Kivy is absent from the general pytest environment;
-- a Godot test that visits each active page, exercises reversible controls and
-  selector signals, keyboard-activates safe local/disconnected actions, and
-  validates the informational Lab empty state;
+- Godot tests that visit each active page, exercise reversible controls and
+  selector signals, keyboard-activate safe local/disconnected actions, validate
+  the informational Lab empty state, and build a deterministic synthetic 3D
+  trace to exercise actual MultiMesh layer filtering, risk/emotion seeking,
+  playback, gizmo axis/Frame/Projection/Sway buttons, wheel zoom and screenshot
+  file output;
 - an updated UI test matrix distinguishing exercised controls from remaining
   network, 3D rendering, physical-device and untested page-action boundaries.
 
-This increment is awaiting exact-head CI; its tests must pass before the
-coverage claims are treated as verified. Remaining work includes Godot fake
-Studio workflows and rendered 3D interaction, additional browser page-action
-journeys, physical Android qualification and real deployment testing. No
-hosted emulator or headless test qualifies physical hardware.
+The new Jobs checkbox label-row interaction, its state restoration, the full
+browser suite, and the synthetic Godot 3D smoke test are awaiting exact-head CI;
+coverage is not considered verified until those checks pass. Remaining work
+includes Godot fake-Studio workflows, rendered-pixel/GPU qualification,
+additional browser page-action journeys, physical Android qualification and
+real deployment testing. No hosted emulator or headless test qualifies
+physical hardware.
