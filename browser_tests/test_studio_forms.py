@@ -59,12 +59,48 @@ def _exercise_reversible_controls(container) -> int:
             control_id = control.get_attribute("id") or ""
             label = container.locator(f'label[for="{control_id}"]')
             expect(label).to_have_count(1)
+            control.evaluate("""el => {
+                if (window.__ocCheckboxEvents) return;
+                window.__ocCheckboxEvents = [];
+                for (const type of ["click", "input", "change"]) {
+                    document.addEventListener(type, event => {
+                        const target = event.target;
+                        window.__ocCheckboxEvents.push({
+                            type, targetId: target.id || "", targetTag: target.tagName,
+                            checked: target instanceof HTMLInputElement ? target.checked : null,
+                            defaultPrevented: event.defaultPrevented,
+                            isTrusted: event.isTrusted
+                        });
+                    }, true);
+                }
+            }""")
             label.scroll_into_view_if_needed()
             label.click()
-            if original:
-                expect(control).not_to_be_checked()
-            else:
-                expect(control).to_be_checked()
+            if control.is_checked() == original:
+                diagnostic = control.evaluate("""el => {
+                    const label = el.labels && el.labels.length ? el.labels[0] : null;
+                    const ir = el.getBoundingClientRect();
+                    const lr = label ? label.getBoundingClientRect() : null;
+                    const point = lr ? {x: lr.left + lr.width / 2, y: lr.top + lr.height / 2} : null;
+                    const style = node => {
+                        if (!node) return null;
+                        const s = getComputedStyle(node);
+                        return {display:s.display, visibility:s.visibility, pointerEvents:s.pointerEvents,
+                                opacity:s.opacity, position:s.position, zIndex:s.zIndex, cursor:s.cursor};
+                    };
+                    return {
+                        id: el.id, checked: el.checked, disabled: el.disabled, outerHTML: el.outerHTML,
+                        labels: [...el.labels].map(x => ({html:x.outerHTML, htmlFor:x.htmlFor})),
+                        inputRect: {x:ir.x,y:ir.y,width:ir.width,height:ir.height},
+                        labelRect: lr ? {x:lr.x,y:lr.y,width:lr.width,height:lr.height} : null,
+                        hitTest: point ? document.elementsFromPoint(point.x, point.y).slice(0,6).map(n => ({
+                            tag:n.tagName,id:n.id,className:String(n.className||''),html:n.outerHTML?.slice(0,240)||''
+                        })) : [],
+                        inputStyle: style(el), labelStyle: style(label),
+                        events: window.__ocCheckboxEvents || []
+                    };
+                }""")
+                raise AssertionError(f"checkbox {control_id} did not toggle through its explicit label: {diagnostic}")
             control.click()
             if original:
                 expect(control).to_be_checked()
