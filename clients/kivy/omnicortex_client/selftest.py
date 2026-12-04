@@ -171,16 +171,41 @@ class SelfTest:
                           f"{(self.app.client.pairing.fingerprint or 'none')[:16]}")
 
     def models(self, name):
+        from kivy.clock import Clock
+        from kivy.uix.button import Button
         chat = self.app.root.get_screen("chat")
         self._tap(chat.ids.refresh_action)
         target = self.app.client.models[-1] if self.app.client.models else ""
-        if target:
-            # Spinner.text dispatches the same on_text binding as choosing a dropdown item.
-            chat.ids.model.text = target
-        self.wait(name, lambda: bool(self.app.client.models) and
-                  (not target or self.app.client.pairing.model == target),
-                  lambda: f"models: {', '.join(self.app.client.models)}; selected {self.app.client.pairing.model}",
-                  then_shot=False)
+        if not target:
+            self.wait(name, lambda: bool(self.app.client.models), lambda: "no models returned", then_shot=False)
+            return
+
+        spinner = chat.ids.model
+        self._tap(spinner)  # open the real Spinner dropdown
+        attempts = {"count": 0}
+
+        def choose(_dt):
+            attempts["count"] += 1
+            dropdown = getattr(spinner, "_dropdown", None)
+            if dropdown is not None:
+                option = next((w for w in self._walk(dropdown)
+                               if isinstance(w, Button) and w.text == target), None)
+                if option is not None:
+                    self._tap(option)  # select via the dropdown option's on_release handler
+                    Clock.schedule_once(lambda _dt: self.wait(
+                        name,
+                        lambda: spinner.text == target and self.app.client.pairing.model == target,
+                        lambda: f"models: {', '.join(self.app.client.models)}; selected {self.app.client.pairing.model}",
+                        then_shot=False,
+                    ), 0.2)
+                    return False
+            if attempts["count"] >= 30:
+                self.log(name, False, f"Spinner option {target!r} did not appear")
+                Clock.schedule_once(lambda _dt: self.next(), 0.2)
+                return False
+            return True
+
+        Clock.schedule_interval(choose, 0.1)
 
     def chat(self, name):
         scr = self.app.root.get_screen("chat")

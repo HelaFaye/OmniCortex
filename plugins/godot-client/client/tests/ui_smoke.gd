@@ -102,8 +102,16 @@ func _exercise_page(page: Control, page_name: String) -> void:
 	var texts: Array[TextEdit] = []
 	_collect_controls(page, buttons, options, boxes, lines, texts)
 
-	_check(buttons.size() > 0 or options.size() > 0 or boxes.size() > 0 or lines.size() > 0 or texts.size() > 0,
-		"active page exposes controls: " + page_name)
+	if buttons.is_empty() and options.is_empty() and boxes.is_empty() and lines.is_empty() and texts.is_empty():
+		var notes: Array[RichTextLabel] = []
+		_collect_notes(page, notes)
+		var informative := false
+		for note in notes:
+			if not note.text.strip_edges().is_empty():
+				informative = true
+		_check(informative, "read-only page renders an explanatory empty state: " + page_name)
+	else:
+		_check(true, "active page exposes controls: " + page_name)
 	controls_exercised += buttons.size() + options.size() + boxes.size() + lines.size() + texts.size()
 
 	for button in buttons:
@@ -186,6 +194,13 @@ func _find_button_in(buttons: Array[Button], label: String) -> Button:
 		if button.text == label:
 			return button
 	return null
+
+
+func _collect_notes(node: Node, out: Array[RichTextLabel]) -> void:
+	if node is RichTextLabel:
+		out.append(node)
+	for child in node.get_children():
+		_collect_notes(child, out)
 
 
 func _collect_buttons(node: Node, out: Array[Button]) -> void:
