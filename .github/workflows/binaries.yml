@@ -198,7 +198,7 @@ jobs:
           gh run download "$android_run" --repo "$GITHUB_REPOSITORY" --name omnicortex-android-apk --dir dist/android
           apk_count=$(find dist/android -type f -name '*.apk' | wc -l)
           test "$apk_count" -ge 1 || { find dist/android -type f -print; echo "No APK was found"; exit 1; }
-          find dist/android -type f -name '*.apk' -exec mv {} dist/ \\
+          find dist/android -type f -name '*.apk' -exec mv {} dist/ \;
           rm -rf dist/android
           echo "run_id=$android_run" >> "$GITHUB_OUTPUT"
       - name: Record build provenance and checksums
