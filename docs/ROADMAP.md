@@ -43,56 +43,32 @@ The LittleBit integration scaffolding has merged; model-quality evidence and tar
 hardware validation remain outstanding. The latest branch and CI state is tracked in
 [STATUS.md](STATUS.md).
 
-**Branch synchronization gate (updated 2026-12-03):** PR #13 is merged at
-`3f8e587`. PR #12 is synchronized with current `main` via two-parent merge commit
-[`429e418`](https://github.com/HelaFaye/OmniCortex/commit/429e4189a64b447c60e550a2f186fe334ef3782e).
-At this refresh it is 164 commits ahead / 0 behind, with current `main` as its merge
-base. Parent-head tests [#47229040016](https://github.com/HelaFaye/OmniCortex/actions/runs/47229040016)
-passed all four jobs, and binary matrix [#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996)
-passed all 10 target jobs. The latest Playwright code commit `fd9e140` adds onboarding/help-menu
-interactions; no workflow run is yet recorded for that code commit.
+**Merged serving implementation (updated 2026-12-04):** PR #12 merged into
+`main` at [`d2bb584`](https://github.com/HelaFaye/OmniCortex/commit/d2bb584df721cd8181a5390dbe40047e5fe8c8e0). Post-merge main workflow
+[#47239109214](https://github.com/HelaFaye/OmniCortex/actions/runs/47239109214)
+passed all four jobs: pytest (978 passed, 34 skipped, 7 warnings), Browser UI
+(1 passed), generic llama.cpp integration (17 passed, 2 optional Docker skips),
+and pinned mx CPU snapshot integration (11 passed). The latter rebuilt the
+pinned mx CPU server because its exact cache key was not present, then verified
+live save/restart/restore. Completed binary matrix
+[#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996)
+passed 10/10 target jobs. Physical hardware promotion gates remain outstanding.
+### Persistent sessions and Proxmox / MI50 serving — merged PR #12
 
-### Persistent sessions and Proxmox / MI50 serving — PR #12
+**Status: merged into `main` at [`d2bb584`](https://github.com/HelaFaye/OmniCortex/commit/d2bb584df721cd8181a5390dbe40047e5fe8c8e0); post-merge software/CPU CI passed;
+physical MI50/HIP and target-workload qualification remain outstanding.**
 
-**Status: implementation under review; synchronized with current `main`; exact-head
-software CI passed; physical hardware qualification remains outstanding.**
-
-The branch is 164 commits ahead and 0 behind current `main` (merge base
-`0bf0ef11`). Parent-head run [#47229040016](https://github.com/HelaFaye/OmniCortex/actions/runs/47229040016)
-passed pytest (978 passed, 34 skipped, 7 warnings), Browser UI (1 passed), generic
-llama.cpp integration (17 passed, 2 optional Docker checks skipped), and pinned mx
-CPU snapshot integration (11 passed). Binary run [#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996)
-passed all 10 target jobs. The latest Playwright code commit `fd9e140` adds onboarding/help-menu
-interactions; those follow-up assertions have no recorded exact-head workflow yet.
-Hosted CI does not replace the physical MI50/HIP and target-workload gates below.
-
-The work adds a repeatable `solo`, `switch` and `concurrent` session harness,
-exact per-slot snapshot/restore checks, and a Proxmox LXC plan/check/apply
-path. Keep multi-slot serving opt-in. The merge/promotion gate is:
-
-1. Keep exact-head CI green after subsequent code changes. The synchronized
-   head has passed pytest (including Proxmox guards), browser UI, generic
-   llama.cpp integration and the pinned mx CPU slot snapshot integration.
-2. On the actual target, verify host GPU binding, device nodes, VBIOS/BAR
-   aperture and PCIe coherency; review the generated LXC plan before applying.
-3. Inside the container, verify `/dev/kfd`, a real `/dev/dri/renderD*`,
-   ROCm toolchain visibility and `rocminfo` reporting gfx906.
-4. Build the exact pinned mx-llama.cpp revision for gfx906 with backend-ops
-   enabled; record source commit, binary hash, HIP versions and host state.
-5. Pass the GPU-qualified snapshot/restart/restore and greedy token-ID parity
-   checks with actual GPU layer offload. Then run an instruction-tuned
-   multi-session workload with assertions for each session.
-6. Compare matched solo-A1 / two-slot-B / solo-A2 trials. Review per-session
-   latency/fairness, first-turn regression, memory headroom, snapshot restore
-   and preload costs separately from inference throughput.
-
-The fake host/container tests prove planning and guard behavior only. The
-pinned mx CPU integration proves CPU slot serialization and continuation
-parity only. Neither proves HIP/gfx906 operation or MI50 performance. The
-Proxmox `apply` action is an explicit host-side operation; Studio's job only
-prints a plan and does not install drivers, change firmware, resize BARs or
-configure VFIO.
-
+PR #12 added the fixed-workload `solo`, `switch` and `concurrent` session
+harness, exact per-slot snapshots and bounded process-restart resume, pinned mx
+integration, and fail-closed Proxmox LXC planning/checking. Post-merge main run
+[#47239109214](https://github.com/HelaFaye/OmniCortex/actions/runs/47239109214)
+passed pytest (978 passed, 34 skipped, 7 warnings), Browser UI (1 passed),
+generic llama.cpp integration (17 passed, 2 optional Docker skips), and pinned
+mx CPU snapshot integration (11 passed). That mx job had a cache miss and
+performed a fresh pinned CPU build before the integration. Binary matrix
+[#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996)
+passed all 10 target jobs. Hosted checks do not replace physical MI50/HIP,
+GPU offload, target semantic isolation or performance qualification.
 ### LittleBit quantization — merged PR #13
 
 **Status: integration merged to `main` at `3f8e587`; exact PR-head CI passed; real
@@ -435,9 +411,9 @@ pinning and qualifying the actual engine revision rather than reimplementing tho
 | **Post-quant Platt scaling:** recalibrate confidence after quantizing, on the holdout | planned |
 | **Prompt-lookup speculative decoding:** drafts copied from the prompt, for edits and code | partial (`engine_optimize --spec` tries draft-free speculative decoding) |
 | **Prefix-KV pinning:** keep the system prompt and tool definitions cached across requests | planned |
-| **Persistent-session and concurrent-decode qualification:** | partial (fixed-workload `solo`/`switch`/`concurrent`, strict A/B/A, slot telemetry and pooled reporting are implemented; exact-head [CI run 47003800221](https://github.com/HelaFaye/OmniCortex/actions/runs/47003800221) passed 879 pytest tests (34 skipped, 6 warnings), generic integration (17 passed, 2 skipped), and pinned mx CPU snapshot integration (11 passed); GPU-mode qualification is fail-closed for switch parsing, checkout/binary provenance, device and offload evidence; semantic mode requires assertions for both sessions; physical HIP/MI50 and target-workload performance remain hardware gates) |
-| **Precise slot-snapshot resume:** | partial (real pinned mx CPU integration passed at `557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`: eight committed snapshots, six exact restores, zero failures, distinct stable session slots and 8/8 greedy token-ID parity; gfx906/HIP still unverified) |
-| **Repeated-resume CI qualification:** | partial (bounded slices complete `solo`, `switch` and `concurrent`; exact-head [run 47003800221](https://github.com/HelaFaye/OmniCortex/actions/runs/47003800221) passed 879 tests, 34 skipped, 6 warnings, generic integration (17 passed, 2 skipped), and pinned mx CPU process-restart/restore integration (11 passed); both report artifacts uploaded; MI50 qualification remains) |
+| **Persistent-session and concurrent-decode qualification:** | partial (fixed-workload `solo`/`switch`/`concurrent`, strict A/B/A, slot telemetry and pooled reporting are implemented; post-merge main [run #47239109214](https://github.com/HelaFaye/OmniCortex/actions/runs/47239109214) passed pytest 978 (34 skipped, 7 warnings), Browser UI 1, generic llama.cpp 17 (2 optional Docker skips), and pinned mx CPU snapshot integration 11; the pinned CPU server was freshly built on a cache miss; physical HIP/MI50 correctness, target semantic isolation and target-workload performance remain hardware gates) |
+| **Precise slot-snapshot resume:** | partial (post-merge [run #47239109214](https://github.com/HelaFaye/OmniCortex/actions/runs/47239109214) freshly built the pinned CPU server and passed 11 snapshot/restore integration tests; artifact records eight committed snapshots, six exact restores, zero failures, 8/8 greedy token-ID parity and stable `amber → 0` / `cobalt → 1` slots; gfx906/HIP remains unverified) |
+| **Repeated-resume CI qualification:** | partial (bounded slices complete `solo`, `switch` and `concurrent`; post-merge main run [#47239109214](https://github.com/HelaFaye/OmniCortex/actions/runs/47239109214) passed all four jobs and uploaded session benchmark, browser UI and pinned mx snapshot artifacts; hosted CPU correctness is validated, while MI50/HIP qualification remains) |
 | **Preload ledger and weighted reporting:** | partial (run-scoped event identity and manifest integrity; pooled token/time rates, complete-batch aggregate throughput, raw-sample means/medians, weighted/unweighted restore time and failed-start accounting; the previously inspected synthetic artifact for run 469792 passed A/B/A and pooled four complete concurrent batches; run 469865 uploaded a fresh synthetic report artifact (`session-bench-resume-47003800221-1`, 62,688 bytes); target hardware performance and MI50 memory headroom remain unmeasured) |
 | **Pareto per-layer suppression solver:** the per-layer H-neuron suppression scale that trades hallucination against accuracy best, jointly with [STATUS.md](STATUS.md)'s per-layer size budget | planned |
 | **MoE router-gate probing:** which experts the router picks for each subject, and whether the router's confidence predicts errors | partial (the MoE expert sweep exists) |

@@ -1,6 +1,6 @@
 # Progress and plan
 
-Where OmniCortex stands, what has and hasn't been checked, and what comes next. Updated 2026-12-03. The longer plan, phase by phase, is
+Where OmniCortex stands, what has and hasn't been checked, and what comes next. Updated 2026-12-04. The longer plan, phase by phase, is
 [ROADMAP.md](ROADMAP.md).
 
 ## Where things stand
@@ -32,27 +32,35 @@ The merged work arrived through:
 - **#19** (merged 2026-12-03): post-RAG-fix status/audit refresh and verified post-merge main CI evidence;
 - **#20** (merged 2026-12-03): feature-branch base-sync requirements and LittleBit provenance boundaries;
 - **#13** (merged 2026-12-03): pinned LittleBit QAT integration, model/dataset provenance, preliminary comparison tools, Studio jobs, and browser UI CI. This merges the implementation scaffolding only; model-pair and hardware qualification remain open.
+- **#12** (merged 2026-12-04): persistent-session and batched-decode benchmark, exact slot snapshots and bounded resume, pinned mx CPU integration, Proxmox LXC readiness checks, and a real-browser Studio journey. The merge does not qualify physical MI50/HIP or target-workload performance.
 
-One larger feature branch remains open: PR #12. It is synchronized with current
-`main` by merge commit [`429e418`](https://github.com/HelaFaye/OmniCortex/commit/429e4189a64b447c60e550a2f186fe334ef3782e),
-whose second parent is `0bf0ef11f9e3b2d1fef5d1a3638ef7422e9f317d`. At this documentation refresh the PR branch is
-164 commits ahead / 0 behind, with current `main` as its merge base. The latest
-completed full test workflow is [#47229040016](https://github.com/HelaFaye/OmniCortex/actions/runs/47229040016)
-on parent head `6351b99`: pytest **978 passed, 34 skipped, 7 warnings**; Browser UI/Playwright
-**1 passed**; generic llama.cpp integration **17 passed, 2 optional Docker skips**;
-pinned mx CPU snapshot integration **11 passed**. Binary matrix
-[#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996)
-completed all **10/10 target jobs** successfully, including Linux ARMv7 under QEMU.
-The latest browser-test code commit `fd9e140` adds first-run prompt and Help-menu
-interactions; GitHub has not recorded an Actions run or commit check for that commit,
-so those added assertions remain pending exact-head CI. Physical MI50/HIP and
-target-workload qualification remain open.
+PR #12 merged into `main` on 2026-12-04 at [`d2bb584`](https://github.com/HelaFaye/OmniCortex/commit/d2bb584df721cd8181a5390dbe40047e5fe8c8e0). The merge commit has
+parents `0bf0ef11f9e3b2d1fef5d1a3638ef7422e9f317d` (previous `main`) and
+`8a6bc48035357a592d82a608634ddd39a5e42d39` (the PR head).
+Post-merge main test workflow [#47239109214](https://github.com/HelaFaye/OmniCortex/actions/runs/47239109214)
+passed all four jobs: pytest **978 passed, 34 skipped, 7 warnings**; Browser
+UI/Playwright **1 passed**; generic llama.cpp integration **17 passed, 2 optional
+Docker checks skipped**; pinned mx CPU snapshot integration **11 passed**.
+
+The completed binary matrix [#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996)
+passed **10/10 target jobs**, including Linux ARMv7 under QEMU. A later matrix
+[#47237360555](https://github.com/HelaFaye/OmniCortex/actions/runs/47237360555)
+was still running at the last inspection; no failure had been reported. Its
+binary-build inputs were unchanged after the completed 10/10 matrix.
+
+The merged browser journey removes the first-run onboarding obstruction and
+tests the Help menu, chat, Docs collection creation, desktop Tasks flyout and
+mobile layout. Open test-only PR [#24](https://github.com/HelaFaye/OmniCortex/pull/24)
+adds an actual mobile More → Jobs click-through; no Actions run was visible for
+its latest head at the last check. Physical MI50/HIP and target-workload
+qualification remain outstanding.
 
 
-| PR | Branch | State checked 2026-12-03 | Boundary |
+| PR | Branch | State checked 2026-12-04 | Boundary |
 |---|---|---|---|
-| [#12 — persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12) | `feat/session-aware-serving-bench` | Open; latest browser-test commit [`fd9e140`](https://github.com/HelaFaye/OmniCortex/commit/fd9e1401158f370a928ead43e83ae7cb0f820ff9); branch synchronized with `main`, 164 ahead / 0 behind after this docs refresh; parent-head tests #47229040016 passed; binary matrix #47229039996 passed 10/10. New browser assertions await exact-head CI | Adds session/snapshot measurement, Proxmox LXC readiness logic, and real-browser UI checks. Hosted CI validates the harness, pinned CPU snapshot path, prior browser journey and packaging targets; current onboarding/help-menu assertions remain unverified until a new workflow run. Physical MI50/HIP, GPU offload, target semantic isolation/parity and hardware performance remain unqualified. Keep multi-slot serving opt-in. |
+| [#12 — persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12) | `feat/session-aware-serving-bench` | **Merged** 2026-12-04 at [`d2bb584`](https://github.com/HelaFaye/OmniCortex/commit/d2bb584df721cd8181a5390dbe40047e5fe8c8e0); post-merge main run [#47239109214](https://github.com/HelaFaye/OmniCortex/actions/runs/47239109214) passed all four jobs; binary matrix [#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996) passed 10/10 targets | Persistent sessions, exact snapshots/resume, pinned mx CPU integration, Proxmox LXC readiness and browser UI journey are on `main`. CPU/hosted CI does not qualify physical MI50/HIP, GPU offload, target semantic isolation/parity, VRAM headroom or hardware performance. Keep multi-slot serving opt-in pending those gates. |
 | [#13 — LittleBit quantization workflow](https://github.com/HelaFaye/OmniCortex/pull/13) | `feat/littlebit-integration` | Merged 2026-12-03; merge commit [`3f8e587`](https://github.com/HelaFaye/OmniCortex/commit/3f8e587f9800082478b67791807fb24aed174f05); exact PR-head run [#47218195430](https://github.com/HelaFaye/OmniCortex/actions/runs/47218195430) passed | Adds pinned LittleBit QAT, immutable model and prepared-tokenized-dataset provenance, next-token fidelity, paired TestQA, frozen HF Truth Probe transfer and a fail-closed three-lane candidate assessment. The assessment remains review-only pending HF H-Neuron/CETT plus stronger base/probe provenance. No real model-pair run; the 30-row truth set remains operator-asserted disjoint. BF16-only upstream training excludes MI50/gfx906. |
+| [#24 — mobile More navigation in browser CI](https://github.com/HelaFaye/OmniCortex/pull/24) | `test/mobile-nav-more-ui` | Open; latest head [`6f4be2e`](https://github.com/HelaFaye/OmniCortex/commit/6f4be2ee77530c979f54a4d0b4c1627a49d6e14b); no Actions run visible at last check | Test-only Playwright extension: verify More starts collapsed, open it, tap grouped Jobs, and verify Jobs loads with mobile navigation still visible. Do not merge until current-head Playwright/full-test CI passes. |
 
 Each area has its own document.
 
@@ -86,18 +94,54 @@ The **Checked** column says how far each piece has been verified:
 | Quick-start guides ([QUICKSTART.md](QUICKSTART.md)) | Six task-first paths, linked from Jobs and the help menu; each step opens its job filled in. The Docs tab adds a whole folder (a repository) | CI (every job link is checked against the job's fields) |
 | CI (`.github/workflows/tests.yml`, `binaries.yml`, `android.yml`, `re-describe.yml`) | CPU tests, llama.cpp integration, native binary matrix, Android APK/emulator self-test, and scheduled/dispatch REA evaluation | PR #18 exact-head run [#47118921822](https://github.com/HelaFaye/OmniCortex/actions/runs/47118921822) passed: pytest 855 passed, 33 skipped, 7 warnings; llama.cpp integration 17 passed, 2 skipped. Post-merge main run [#47120270205](https://github.com/HelaFaye/OmniCortex/actions/runs/47120270205) also passed: pytest 855 passed, 33 skipped, 7 warnings; llama.cpp integration 17 passed, 2 skipped. The later main push [#47123075638](https://github.com/HelaFaye/OmniCortex/actions/runs/47123075638), on PR #19's merge commit `be6fc8a`, also completed successfully. Main push #47116914678 had one intermittent RAG sidecar fixture failure; PR #18 hardens the test and both post-merge main runs are green. Check each independent binary, Android and scheduled workflow at its own current head. Windows x86 remains best-effort |
 | Kivy client ([MOBILE_CLIENTS.md](MOBILE_CLIENTS.md)) | Python/Kivy app for Studio | `clients/kivy`: pairing by link or QR code with certificate pinning, model choice, streamed chat, the risk strip, the truth probe, the emotion jewel, Fix This Mistake, the review lookup. CI against a fake Studio over TLS; the real app driven on a virtual display against a fake Studio; `/api/emotions` on a tiny real model. CI builds the Android APK. Not yet against a real Studio or on a phone |
-| Session-aware serving benchmark ([SESSION_BENCH.md](SESSION_BENCH.md)) | Persistent `solo`/`switch`/`concurrent` sessions, per-slot exact snapshots, bounded process-restart resume, A/B/A output checks and pooled/weighted reporting | Parent-head [run #47229040016](https://github.com/HelaFaye/OmniCortex/actions/runs/47229040016): pytest **978 passed, 34 skipped, 7 warnings**; Browser UI **1 passed**; generic llama.cpp **17 passed, 2 skipped**; pinned mx CPU snapshot **11 passed**. Binary [run #47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996): **10/10 target jobs passed**. Follow-up onboarding/help-menu browser assertions at code commit `fd9e140` await CI. Physical MI50/HIP, GPU offload and target-workload qualification remain pending |
+| Session-aware serving benchmark ([SESSION_BENCH.md](SESSION_BENCH.md)) | Persistent `solo`/`switch`/`concurrent` sessions, per-slot exact snapshots, bounded process-restart resume, A/B/A output checks and pooled/weighted reporting | Post-merge main [run #47239109214](https://github.com/HelaFaye/OmniCortex/actions/runs/47239109214): pytest **978 passed, 34 skipped, 7 warnings**; Browser UI **1 passed**; generic llama.cpp **17 passed, 2 optional skips**; pinned mx CPU snapshot **11 passed**. Binary [run #47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996): **10/10 target jobs passed**. The mobile More → Jobs path is in open PR #24 and awaits exact-head CI. Physical MI50/HIP, GPU offload and target-workload qualification remain pending |
 
-### Current PR #12 branch — session-aware serving (updated 2026-12-03)
+### Merged PR #12 — session-aware serving (updated 2026-12-04)
 
-[PR #12 — Add persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12) remains open and opt-in. The latest browser-test code commit is [`fd9e140`](https://github.com/HelaFaye/OmniCortex/commit/fd9e1401158f370a928ead43e83ae7cb0f820ff9). The branch contains synchronization merge [`429e418`](https://github.com/HelaFaye/OmniCortex/commit/429e4189a64b447c60e550a2f186fe334ef3782e) with current `main` (`0bf0ef11f9e3b2d1fef5d1a3638ef7422e9f317d`) as merge base. After this documentation refresh it is 164 commits ahead / 0 behind.
+[PR #12](https://github.com/HelaFaye/OmniCortex/pull/12) merged into `main`
+on 2026-12-04 at [`d2bb584`](https://github.com/HelaFaye/OmniCortex/commit/d2bb584df721cd8181a5390dbe40047e5fe8c8e0). The merge commit has parents
+`0bf0ef11f9e3b2d1fef5d1a3638ef7422e9f317d` (previous `main`) and
+`8a6bc48035357a592d82a608634ddd39a5e42d39` (the PR head).
 
-- Latest completed test workflow: [#47229040016](https://github.com/HelaFaye/OmniCortex/actions/runs/47229040016), on parent head `6351b99`. All four jobs passed: pytest **978 passed, 34 skipped, 7 warnings**; Browser UI/Playwright **1 passed**; generic llama.cpp integration **17 passed, 2 optional Docker checks skipped**; pinned mx CPU slot-snapshot integration **11 passed**.
-- Binary matrix [#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996) completed **10/10 target jobs successfully**, including Linux ARMv7 under QEMU. The release job was skipped as designed.
-- The pinned mx report records source `mxxm-t/mx-llama.cpp@557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`, server SHA-256 `1b88fc7b6d6946e0cc407ebf8a2c28a223895000703c011f4d3b8ae451d45af0`, model SHA-256 `adf392234e26903221cc0253d7fe83cd06efbc75a903d00fa16cb1916230ff0f`, and workload SHA-256 `1b17ec20a9bda841aed19b4a14c6aee64e8b0b32ad485a9bf15562a0510724d3`. It verified 8/8 uninterrupted/resumed request token-ID parity, eight committed snapshots, six exact restores, zero restore failures, and stable slots `amber → 0` / `cobalt → 1`.
-- The mx integration reused a cached x86_64 CPU binary: the build step was skipped on cache hit; the job re-verified the checkout commit, executable and server hash before running the 11 passing tests. The report says `server_ngl=0`, `gpu_expected=false`, and no HIP/device evidence. This is CPU snapshot/restore evidence only, not a fresh build in that job or MI50/GFX906 qualification.
-- The browser journey at head `6351b99` passed one Playwright test and uploaded `omnicortex-browser-ui`. Inspection of that screenshot showed the first-run “New here?” prompt overlaying the mobile capture. Commits `08bcab7` and `fd9e140` now make the real-browser journey dismiss that prompt through its visible “Not now” button on desktop and mobile, open/close the “Tour and help” menu, and verify the Getting started link. **No Actions run or commit check is currently recorded for `fd9e140`; these new assertions still need exact-head CI.**
-- The session benchmark and Proxmox safeguards remain opt-in and fail-closed. Physical host/VBIOS/BAR/coherency, container ROCm, gfx906 HIP, actual GPU offload/parity, semantic isolation on target hardware, VRAM headroom and matched A/B performance remain unqualified. Keep PR #12 open and multi-slot serving disabled by default until those gates pass.
+- Post-merge [test workflow #47239109214](https://github.com/HelaFaye/OmniCortex/actions/runs/47239109214)
+  passed all four jobs: pytest **978 passed, 34 skipped, 7 warnings**; Browser
+  UI/Playwright **1 passed**; generic llama.cpp integration **17 passed, 2
+  optional Docker checks skipped**; pinned mx CPU slot-snapshot integration **11 passed**.
+- The pinned mx job had a cache miss for its exact build key and performed a
+  **fresh CPU build** from
+  `mxxm-t/mx-llama.cpp@557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`, then ran
+  the live save/restart/restore integration. Artifact
+  [`mx-session-snapshot-47239109214`](https://github.com/HelaFaye/OmniCortex/actions/runs/47239109214/artifacts/15790561581)
+  records server SHA-256
+  `1b88fc7b6d6946e0cc407ebf8a2c28a223895000703c011f4d3b8ae451d45af0`,
+  model SHA-256
+  `adf392234e26903221cc0253d7fe83cd06efbc75a903d00fa16cb1916230ff0f`,
+  workload SHA-256
+  `1b17ec20a9bda841aed19b4a14c6aee64e8b0b32ad485a9bf15562a0510724d3`,
+  eight committed snapshots, six exact restores, zero failures, 8/8
+  uninterrupted/resumed token-ID parity and stable `amber → 0` /
+  `cobalt → 1` slots. The run used x86_64 CPU with `server_ngl=0`;
+  it is not gfx906/HIP/GPU qualification.
+- The completed binary matrix
+  [#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996)
+  passed **10/10 target jobs**, including Linux ARMv7/QEMU. The later PR matrix
+  [#47237360555](https://github.com/HelaFaye/OmniCortex/actions/runs/47237360555)
+  was still in progress at last inspection; no failure was reported.
+- The merged browser journey dismisses first-run onboarding through visible
+  desktop/mobile controls, tests the Help menu, chat, Docs collection creation,
+  desktop Tasks flyout and mobile layout. The post-merge browser artifact is
+  `omnicortex-browser-ui` (artifact ID `15790126479`).
+- Hardware promotion remains blocked on actual host/VBIOS/BAR/coherency checks,
+  Proxmox LXC device/runtime validation, gfx906 HIP backend parity and GPU
+  offload, target semantic isolation, VRAM headroom and matched
+  solo-A1 / two-slot-B / solo-A2 performance trials. Keep multi-slot serving
+  opt-in until those gates pass.
+
+Open follow-up [PR #24](https://github.com/HelaFaye/OmniCortex/pull/24) adds
+a mobile More → Jobs click-through. Its latest head is
+`6f4be2ee77530c979f54a4d0b4c1627a49d6e14b`; no Actions run or combined check
+was visible at the last inspection. Do not treat the new path as validated
+until exact-head Playwright/full-test CI passes.
 ### Proxmox LXC qualification (2026-12-02)
 
 The Proxmox path now prepares a container for the same pinned gfx906 mx serving stack without moving the GPU driver
@@ -263,7 +307,7 @@ The original audit scope and findings are in [audit/AUDIT_2026-12-02.md](audit/A
 - **PR #16 / evaluator execution:** merged. Exact-head run [#47115765986](https://github.com/HelaFaye/OmniCortex/actions/runs/47115765986) passed 855 tests, 33 skipped, 7 warnings; llama.cpp integration passed 17, 2 skipped. The three evaluator call sites parse templates before placeholder expansion and invoke argv with `shell=False`; evaluator executables remain trusted operator configuration, not a sandbox.
 - **PR #17 / documentation:** merged; it synchronized the post-PR16 main baseline and corrected PR #13's pre-provenance CI qualification.
 - **PR #18 / RAG test stability:** merged. Exact-head run [#47118921822](https://github.com/HelaFaye/OmniCortex/actions/runs/47118921822) and post-merge main run [#47120270205](https://github.com/HelaFaye/OmniCortex/actions/runs/47120270205) both passed 855 tests, 33 skipped, 7 warnings and llama.cpp integration 17 passed, 2 skipped. The RAG test now checks that the backend port and adjacent sidecar port are both bindable, asserts each upload's HTTP status, and waits for sidecar cleanup. This corrects the test fixture; no production RAG runtime code changed.
-- **PR #12:** remains open and synchronized at `429e418` (160 ahead / 0 behind current `main`). Exact-head [run #47221636070](https://github.com/HelaFaye/OmniCortex/actions/runs/47221636070) passed all four test jobs: pytest 978 passed / 34 skipped / 7 warnings, Browser UI 1 passed, generic llama.cpp 17 passed / 2 optional skips, and pinned mx CPU snapshot integration 11 passed. Binary matrix [run #47221636041](https://github.com/HelaFaye/OmniCortex/actions/runs/47221636041) has nine successful target jobs; macOS ARM64 was cancelled before starting and is being retried. Physical Proxmox/MI50 host, VBIOS/BAR/coherency, container ROCm, gfx906 HIP/GPU offload, target semantic isolation/parity and A/B performance remain unqualified.
+- **PR #12:** merged on 2026-12-04 at `d2bb584`. Post-merge main run [#47239109214](https://github.com/HelaFaye/OmniCortex/actions/runs/47239109214) passed all four test jobs: pytest 978 passed / 34 skipped / 7 warnings, Browser UI 1 passed, generic llama.cpp 17 passed / 2 optional skips, and freshly built pinned mx CPU snapshot integration 11 passed. Binary matrix [#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996) passed 10/10 targets. Physical Proxmox/MI50 host, VBIOS/BAR/coherency, container ROCm, gfx906 HIP/GPU offload, target semantic isolation/parity and A/B performance remain unqualified.
 - **PR #13 / LittleBit:** merged at `3f8e587`. Exact PR-head run [#47218195430](https://github.com/HelaFaye/OmniCortex/actions/runs/47218195430) passed pytest (934 passed, 33 skipped, 7 warnings), Browser UI/Playwright (1 passed) and llama.cpp integration (17 passed, 2 optional Docker checks skipped). These tests validate the synthetic harness and browser journey, not a live LittleBit training run or real checkpoint comparison. The 30-row holdout's disjointness remains operator-asserted; H-Neuron/CETT and stronger base/probe provenance remain outstanding; upstream BF16-only training still blocks MI50/gfx906.
 - **Project license:** no root `LICENSE`, `COPYING` or `NOTICE` file is present. A maintainer rights review must determine the intended license scope and third-party notices; this audit does not choose a license.
 - **Hardware qualification:** MI50/gfx906, Orange Pi/Proxmox, Tesla M10/Maxwell-on-ARM, ROCm/HIP, CUDA and Vulkan rows remain unverified without dated physical evidence.
