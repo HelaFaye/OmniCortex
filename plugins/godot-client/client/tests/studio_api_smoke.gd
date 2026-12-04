@@ -53,35 +53,38 @@ func _run() -> void:
 		_check(str(app.chat_msgs[1].get("content", "")).contains("fake reply: 4"),
 			"assistant reply is rendered into conversation state")
 		app.ui.chatlog.meta_clicked.emit("check:1")
-		var checked := await _wait_for(func(): return app.ui.chatlog.text.contains("risk:"), 240)
+		var checked := await _wait_for(func(): return app.ui.chatlog.get_parsed_text().contains("risk:"), 240)
 		_check(checked, "reply check link reaches /api/trace and displays its risk result")
 
 	# Jobs: load a fake script schema, change generated controls and submit only
 	# to the local fake server (which never launches a process).
 	app._go("Jobs")
-	var jobs_loaded := await _wait_for(func(): return app.specs.has("ui_probe") and app.ui.jobkind.item_count > 0, 300)
+	var jobs_loaded := await _wait_for(func(): return app.specs.has("ui_probe") and app.ui.jobkind.item_count > 1, 300)
 	_check(jobs_loaded, "Jobs loads fake script kinds over HTTP")
-	_check(_select_metadata(app.ui.jobkind, "ui_probe"), "Jobs kind selector activates the fake job")
-	await process_frame
+	var selected_job_kind := _select_metadata(app.ui.jobkind, "ui_probe")
+	_check(selected_job_kind and app._sel(app.ui.jobkind) == "ui_probe",
+		"Jobs kind selector activates the fake job")
+	var controls_ready := await _wait_for(func():
+		return app.ui.jobform.get_node_or_null("f_enabled") != null
+			and app.ui.jobform.get_node_or_null("f_mode") != null
+			and app.ui.jobform.get_node_or_null("f_prompt") != null, 60)
 	var enabled = app.ui.jobform.get_node_or_null("f_enabled") as CheckBox
 	var mode = app.ui.jobform.get_node_or_null("f_mode") as OptionButton
 	var prompt = app.ui.jobform.get_node_or_null("f_prompt") as LineEdit
-	_check(enabled != null and mode != null and prompt != null,
-		"Jobs generates checkbox, option selector and text input controls")
-	if enabled != null:
+	_check(controls_ready, "Jobs generates checkbox, option selector and text input controls")
+	if controls_ready:
 		enabled.button_pressed = true
-	if mode != null and mode.item_count > 1:
 		mode.select(1)
-	if prompt != null:
 		prompt.text = "safe fake-only run"
-	var run_button := _find_button(app, "Run")
-	_check(run_button != null, "Jobs Run action exists")
-	if run_button != null:
-		await _activate_by_keyboard(run_button)
-	var job_started := await _wait_for(func(): return app.ui.jobmsg.text.contains("started"), 240)
-	_check(job_started, "Jobs Run submits the form to the fake API and displays its response")
-	var job_log := await _wait_for(func(): return app.ui.joblog.text.contains("fake job completed"), 240)
-	_check(job_log, "selected fake job log is fetched and rendered")
+		var run_button := _find_button(app, "Run")
+		_check(run_button != null, "Jobs Run action exists")
+		if run_button != null:
+			await _activate_by_keyboard(run_button)
+		var job_started := await _wait_for(func(): return app.ui.jobmsg.text.contains("started"), 240)
+		_check(job_started, "Jobs Run submits the form to the fake API and displays its response")
+		var job_log := await _wait_for(func(): return app.ui.joblog.text.contains("fake job completed"), 240)
+		_check(job_log, "selected fake job log is fetched and rendered")
+
 
 	# Projects: create a draft plan and approve it against the fake API.
 	app._go("Projects")
@@ -98,7 +101,8 @@ func _run() -> void:
 	_check(approve_ready and approve != null, "draft project exposes its Approve plan action")
 	if approve != null:
 		await _activate_by_keyboard(approve)
-	await process_frame
+	var approved := await _wait_for(func(): return _has_text(app.ui.pview, "approved, v1"), 240)
+	_check(approved, "Approve plan persists and renders the approved project state")
 
 	# Settings: change a visible policy selector and save through the HTTP API.
 	app._go("Settings")
@@ -235,6 +239,17 @@ func _select_metadata(option: OptionButton, value: String) -> bool:
 		if option.get_item_metadata(i) == value:
 			option.select(i)
 			option.item_selected.emit(i)
+			return true
+	return false
+
+
+func _has_text(node: Node, needle: String) -> bool:
+	if node is Label and (node as Label).text.contains(needle):
+		return true
+	if node is RichTextLabel and (node as RichTextLabel).get_parsed_text().contains(needle):
+		return true
+	for child in node.get_children():
+		if _has_text(child, needle):
 			return true
 	return false
 

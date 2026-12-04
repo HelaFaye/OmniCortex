@@ -1620,7 +1620,7 @@ async function loadExtra(k, pre){ const seq=++extraSeq; let opts=OPTS[k];
   if($('#kind').value!==k||seq!==extraSeq) return;           // a newer form replaced this one meanwhile
   $('#allopts').hidden=!opts.length; $('#nopts').textContent=opts.length?`(${opts.length} more)`:'';
   $('#extra').innerHTML=opts.map((o,i)=>{ const id='x_'+i, nm=esc(o.flag.replace(/^--/,'').replace(/[-_]/g,' ')), v=pre[o.flag];
-    if(!o.takes_value) return `<label><input type="checkbox" id="${id}" data-flag="${esc(o.flag)}" data-neg="${o.boolean_optional?1:0}" ${v===true||v==='true'?'checked':''}>${nm}${tip(o.help)}</label>`;
+    if(!o.takes_value) return `<div class="boolfield"><input type="checkbox" id="${id}" data-flag="${esc(o.flag)}" data-neg="${o.boolean_optional?1:0}" ${v===true||v==='true'?'checked':''}><label for="${id}">${nm}</label>${tip(o.help)}</div>`;
     const ctl=o.choices?`<select id="${id}" data-flag="${esc(o.flag)}"><option value="">(script default)</option>${o.choices.map(c=>`<option ${c===v?'selected':''}>${esc(c)}</option>`).join('')}</select>`
       :`<input id="${id}" data-flag="${esc(o.flag)}" value="${esc(v??'')}" placeholder="${esc(o.metavar?o.metavar.toLowerCase():'')}" title="${esc(o.help)}">`;
     return `<label for="${id}">${nm}${o.multi?' <span class="note">(space-separated)</span>':''}${tip(o.help)}</label>${ctl}`; }).join('');

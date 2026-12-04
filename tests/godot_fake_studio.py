@@ -93,11 +93,6 @@ class Handler(BaseHTTPRequestHandler):
                 "id": "project-e2e", "title": "Godot UI project", "status": project_status,
                 "version": 1, "requirements": {}, "tasks": [],
             })
-        if path.startswith("/api/projects/project-e2e/"):
-            with LOCK:
-                for project in PROJECTS:
-                    project["status"] = "approved"
-            return self._send(200, {"ok": True})
         if path == "/api/workspaces":
             return self._send(200, {"workspaces": [{
                 "name": "ui-test", "active": True,
@@ -160,6 +155,11 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 PROJECTS[:] = [project]
             return self._send(200, {"id": "project-e2e"})
+        if path.startswith("/api/projects/project-e2e/"):
+            with LOCK:
+                for project in PROJECTS:
+                    project["status"] = "approved"
+            return self._send(200, {"ok": True})
         if path in ("/api/settings/tool-rules", "/api/settings/subjects"):
             return self._send(200, {"ok": True})
         if path == "/api/lab/start":
