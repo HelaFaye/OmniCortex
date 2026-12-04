@@ -90,7 +90,15 @@ def _exercise_reversible_controls(container) -> int:
                     };
                     return {
                         id: el.id, checked: el.checked, disabled: el.disabled, outerHTML: el.outerHTML,
-                        labels: [...el.labels].map(x => ({html:x.outerHTML, htmlFor:x.htmlFor})),
+                        labels: [...el.labels].map(x => ({
+                            html:x.outerHTML, htmlFor:x.htmlFor, controlMatches:x.control === el,
+                            parentTag:x.parentElement?.tagName, parentClass:String(x.parentElement?.className||"")
+                        })),
+                        firstByIdMatches: document.getElementById(el.id) === el,
+                        duplicateIds: [...document.querySelectorAll('[id="' + el.id + '"]')].map(n => ({
+                            tag:n.tagName, html:n.outerHTML.slice(0,180)
+                        })),
+                        parentChain: (() => { const out=[]; for(let n=el.parentElement;n&&out.length<8;n=n.parentElement) out.push({tag:n.tagName,id:n.id,className:String(n.className||"")}); return out; })(),
                         inputRect: {x:ir.x,y:ir.y,width:ir.width,height:ir.height},
                         labelRect: lr ? {x:lr.x,y:lr.y,width:lr.width,height:lr.height} : null,
                         hitTest: point ? document.elementsFromPoint(point.x, point.y).slice(0,6).map(n => ({
