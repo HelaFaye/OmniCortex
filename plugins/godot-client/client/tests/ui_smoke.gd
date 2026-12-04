@@ -124,7 +124,7 @@ func _titles(tabs: TabContainer) -> Array[String]:
 
 func _collect_controls(node: Node, buttons: Array[Button], options: Array[OptionButton],
 		boxes: Array[CheckBox], edits: Array[LineEdit]) -> void:
-	if node is Button:
+	if node is Button and not (node is OptionButton):
 		buttons.append(node)
 	if node is OptionButton:
 		options.append(node)
