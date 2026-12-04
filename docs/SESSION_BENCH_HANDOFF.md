@@ -81,6 +81,9 @@ Implementation changes:
   AArch64 therefore selects the pinned mx/HIP profile rather than the Vulkan fallback.
 - `tests/test_proxmox.py` adds simulated cases for missing KFD, missing bind sources (and no partial `pct` apply),
   symlinked ROCm mounts, ACPI/DMI identity, HIP environment, and positive/negative rocminfo agent enumeration.
+  Open [PR #25](https://github.com/HelaFaye/OmniCortex/pull/25) additionally validates the user-supplied CPU
+  set, TCP port, render/video GIDs and Proxmox mount-source syntax, with regression coverage for multiline
+  config injection and comma-delimited mount-option injection. Its tests are pending exact-head CI.
   `tests/test_proxmox.py` is part of the existing pytest suite; no separate workflow was added.
 
 Relevant commits on this PR branch:
