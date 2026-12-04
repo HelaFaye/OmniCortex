@@ -50,17 +50,20 @@ binary-build inputs were unchanged after the completed 10/10 matrix.
 
 The merged browser journey removes the first-run onboarding obstruction and
 tests the Help menu, chat, Docs collection creation, desktop Tasks flyout and
-mobile layout. Open test-only PR [#24](https://github.com/HelaFaye/OmniCortex/pull/24)
-adds an actual mobile More → Jobs click-through; no Actions run was visible for
-its latest head at the last check. Physical MI50/HIP and target-workload
-qualification remain outstanding.
+mobile layout. Open PR [#24](https://github.com/HelaFaye/OmniCortex/pull/24)
+extends the phone-sized More flow with a semantic button, expanded/control
+state, keyboard activation, Escape and outside-click dismissal; its Playwright
+journey exercises both keyboard and pointer paths through Jobs. GitHub Actions
+has not registered a run for its latest head, even after a PR reopen event.
+Keep it unqualified until exact-head browser/full-test CI runs. Physical
+MI50/HIP and target-workload qualification remain outstanding.
 
 
 | PR | Branch | State checked 2026-12-04 | Boundary |
 |---|---|---|---|
 | [#12 — persistent-session and batched-decode benchmark](https://github.com/HelaFaye/OmniCortex/pull/12) | `feat/session-aware-serving-bench` | **Merged** 2026-12-04 at [`d2bb584`](https://github.com/HelaFaye/OmniCortex/commit/d2bb584df721cd8181a5390dbe40047e5fe8c8e0); post-merge main run [#47239109214](https://github.com/HelaFaye/OmniCortex/actions/runs/47239109214) passed all four jobs; binary matrix [#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996) passed 10/10 targets | Persistent sessions, exact snapshots/resume, pinned mx CPU integration, Proxmox LXC readiness and browser UI journey are on `main`. CPU/hosted CI does not qualify physical MI50/HIP, GPU offload, target semantic isolation/parity, VRAM headroom or hardware performance. Keep multi-slot serving opt-in pending those gates. |
 | [#13 — LittleBit quantization workflow](https://github.com/HelaFaye/OmniCortex/pull/13) | `feat/littlebit-integration` | Merged 2026-12-03; merge commit [`3f8e587`](https://github.com/HelaFaye/OmniCortex/commit/3f8e587f9800082478b67791807fb24aed174f05); exact PR-head run [#47218195430](https://github.com/HelaFaye/OmniCortex/actions/runs/47218195430) passed | Adds pinned LittleBit QAT, immutable model and prepared-tokenized-dataset provenance, next-token fidelity, paired TestQA, frozen HF Truth Probe transfer and a fail-closed three-lane candidate assessment. The assessment remains review-only pending HF H-Neuron/CETT plus stronger base/probe provenance. No real model-pair run; the 30-row truth set remains operator-asserted disjoint. BF16-only upstream training excludes MI50/gfx906. |
-| [#24 — mobile More navigation in browser CI](https://github.com/HelaFaye/OmniCortex/pull/24) | `test/mobile-nav-more-ui` | Open; latest test implementation commit [`6f4be2e`](https://github.com/HelaFaye/OmniCortex/commit/6f4be2ee77530c979f54a4d0b4c1627a49d6e14b); branch base is `f31eda5` before subsequent documentation-only updates on `main`; no Actions run visible | Test-only Playwright extension: verify More starts collapsed, open it, tap grouped Jobs, and verify Jobs loads with mobile navigation still visible. Synchronize with current `main` and require exact-head Playwright/full-test CI before merging. |
+| [#24 — accessible mobile More navigation](https://github.com/HelaFaye/OmniCortex/pull/24) | `test/mobile-nav-more-ui` | Open; latest head [`252032b`](https://github.com/HelaFaye/OmniCortex/commit/252032b4d70714f081f65154345c13017ebf48e2); based on current `main` `ec7a3d5`; six commits ahead / zero behind; two files changed (40 additions, 7 deletions); no Actions run/check | Updates `viz/ui_links.py` so More is a real button with `aria-controls`/`aria-expanded`, Space/Enter activation, Escape focus return and outside-click dismissal. Playwright now checks keyboard open/close and pointer navigation to Jobs. Keep open until exact-head Playwright/full-test CI passes. |
 
 Each area has its own document.
 
@@ -137,11 +140,12 @@ on 2026-12-04 at [`d2bb584`](https://github.com/HelaFaye/OmniCortex/commit/d2bb5
   solo-A1 / two-slot-B / solo-A2 performance trials. Keep multi-slot serving
   opt-in until those gates pass.
 
-Open follow-up [PR #24](https://github.com/HelaFaye/OmniCortex/pull/24) adds
-a mobile More → Jobs click-through. Its latest head is
-`6f4be2ee77530c979f54a4d0b4c1627a49d6e14b`; no Actions run or combined check
-was visible at the last inspection. Do not treat the new path as validated
-until exact-head Playwright/full-test CI passes.
+Open follow-up [PR #24](https://github.com/HelaFaye/OmniCortex/pull/24) now
+updates the mobile More control and its browser regression test. Latest head:
+`252032b4d70714f081f65154345c13017ebf48e2`. The workflow is active and
+listens to `pull_request`, but GitHub has recorded no run or combined status
+for this head, including after a close/reopen retry. Do not treat the new path
+as validated until exact-head Playwright/full-test CI passes.
 ### Proxmox LXC qualification (2026-12-02)
 
 The Proxmox path now prepares a container for the same pinned gfx906 mx serving stack without moving the GPU driver
