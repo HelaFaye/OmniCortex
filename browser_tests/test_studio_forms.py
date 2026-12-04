@@ -24,7 +24,7 @@ def _dismiss_onboarding(page) -> None:
         expect(prompt).to_have_count(0)
 
 
-def _exercise_reversible_controls(container) -> int:
+def _exercise_reversible_controls(container, page) -> int:
     """Change and restore visible controls without submitting their parent form."""
     count = 0
     controls = container.locator("input:not([type=hidden]), select, textarea")
@@ -186,7 +186,7 @@ def test_jobs_wizard_exercises_every_job_kind_and_field(studio_srv: str) -> None
                 expect(page.locator("#profbar")).to_have_attribute(
                     "data-profile-ready", kind, timeout=15_000
                 )
-                exercised_fields += _exercise_reversible_controls(page.locator("#form"))
+                exercised_fields += _exercise_reversible_controls(page.locator("#form"), page)
 
                 advanced = page.locator("#allopts")
                 has_options = not advanced.evaluate("(el) => el.hidden")
@@ -194,7 +194,7 @@ def test_jobs_wizard_exercises_every_job_kind_and_field(studio_srv: str) -> None
                     summary = advanced.locator("summary")
                     if not advanced.evaluate("(el) => el.open"):
                         summary.click()
-                    exercised_fields += _exercise_reversible_controls(page.locator("#extra"))
+                    exercised_fields += _exercise_reversible_controls(page.locator("#extra"), page)
                     advanced_forms += 1
                     if advanced.evaluate("(el) => el.open"):
                         summary.click()
