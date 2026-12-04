@@ -6,33 +6,41 @@ This is the test contract for user-facing OmniCortex clients. A UI test must act
 
 | Client | CI coverage | User interactions exercised | Boundary |
 |---|---|---|---|
-| Studio web, desktop + mobile | \`.github/workflows/tests.yml\`, job \`browser-ui\` | Existing journey: onboarding, Help menu, chat model selection/submission, Docs collection creation, desktop Tasks flyout → Jobs, job form selection, mobile More keyboard/pointer/Escape flows. Navigation inventory clicks every desktop rail and grouped-flyout destination. The form suite opens every advertised Jobs kind, changes/restores each generated field and available advanced option, and opens Settings → Add connector to exercise URL/command transport, all four auth modes and the auto-run toggle before Cancel. | Chromium only. Job submission, connector Add/save, permissions, other per-page destructive actions, and all remaining Settings sections are intentionally not executed. |
-| Android Kivy | \`.github/workflows/android.yml\`, jobs \`apk\` and \`emulator\` | Builds the distributable APK and x86_64 emulator APK. The emulator installs and launches the real app against deterministic fake Studio over pinned TLS. Its 12-step self-test activates Pair, Refresh, Spinner model selection, Send, Risk, Truth and Emotions buttons, fills and submits the Truth dialog, opens/cancels and opens/saves the Fix dialog, navigates to Review and submits lookup, activates Scan QR, verifies saved pairing reload, then activates Unpair. | Emulator only; fake Studio, not a live deployment. x86_64 emulator success does not qualify physical Android, ARM ABI/device compatibility, camera hardware, Play Services on user devices, or real network conditions. |
-| Godot native client | \`.github/workflows/tests.yml\`, job \`godot-ui\` | Imports the project and visits all seven top-level tabs and both grouped tab sets. On each active page it inventories buttons, selectors, checkboxes, line edits and text edits; cycles selectors through their \`item_selected\` signal, toggles/restores checkboxes, changes/restores editable text, and keyboard-activates safe local/disconnected actions. New chat is checked for the resulting empty state. | Headless UI. No real Studio server is connected; the network-dependent controls are not qualified against a fake API. No rendered-pixel, pointer-device, GPU, rendered 3D/camera/layer/frame or physical-device qualification yet. |
-| Kivy desktop | \`tests/test_kivy_client.py::test_app_selftest_on_the_desktop\` in pytest CI | Runs the same Kivy widget-driven self-test under Xvfb against fake Studio. This exercises the Pair/Chat/Lookup screens and the same buttons and dialogs as the Android emulator. | Virtual display, not a user desktop or physical phone; no live Studio deployment. |
+| Studio web, desktop + mobile | `.github/workflows/tests.yml`, job `browser-ui` | Existing journey: onboarding, Help menu, chat model selection/submission, Docs collection creation, desktop Tasks flyout → Jobs, job form selection, mobile More keyboard/pointer/Escape flows. Navigation inventory clicks every desktop rail and grouped-flyout destination. The form suite opens every advertised Jobs kind, changes/restores each generated field and available advanced option, and opens Settings → Add connector to exercise URL/command transport, all four auth modes and the auto-run toggle before Cancel. | Chromium only. Job submission, connector Add/save, permissions, other per-page destructive actions, and all remaining Settings sections are intentionally not executed. |
+| Android Kivy | `.github/workflows/android.yml`, jobs `apk` and `emulator` | Builds the distributable APK and x86_64 emulator APK. The emulator installs and launches the real app against deterministic fake Studio over pinned TLS. Its 13-step self-test activates Pair, Refresh, Spinner model selection, Send, Risk, Truth and Emotions buttons, fills and submits the Truth dialog, opens/cancels and opens/saves the Fix dialog, navigates to Review and submits lookup, returns to Chat, exercises idle Stop and New, activates Scan QR, verifies saved pairing reload, then activates Unpair. | Emulator only; fake Studio, not a live deployment. x86_64 emulator success does not qualify physical Android, ARM ABI/device compatibility, camera hardware, Play Services on user devices, or real network conditions. |
+| Godot native client | `.github/workflows/tests.yml`, job `godot-ui` | Imports the project and visits all seven top-level tabs and both grouped tab sets. On each active page it inventories buttons, selectors, checkboxes, line edits and text edits; cycles selectors through their `item_selected` signal, toggles/restores checkboxes, changes/restores editable text, and keyboard-activates safe local/disconnected actions. New chat is checked for the resulting empty state. | Headless UI. No real Studio server is connected; the network-dependent controls are not qualified against a fake API. No rendered-pixel, pointer-device, GPU, rendered 3D/camera/layer/frame or physical-device qualification yet. |
+| Kivy desktop | `.github/workflows/tests.yml`, job `kivy-desktop-ui` | Installs Kivy 2.3.1 and its desktop runtime, then runs the screen-build check and the 13-step widget-driven self-test under Xvfb against fake Studio. This drives the same Pair/Chat/Lookup buttons and dialogs as the Android emulator. | Virtual display, not a physical desktop or phone; no live Studio deployment. |
 
 ## Running the checks locally
 
 ### Browser
 
-\`\`\`bash
+```bash
 python -m pip install -r browser_tests/requirements.txt
 python -m playwright install --with-deps chromium
 python -m pytest -q -ra browser_tests
-\`\`\`
+```
 
-### Android and desktop Kivy
+### Android
 
-The Android workflow runs on pull requests touching \`clients/kivy/**\`, \`tests/android/**\`, \`tests/test_kivy_client.py\`, or its workflow. It builds both APK variants, then runs \`tests/android/run_selftest.sh\`. The pytest suite also runs the same UI self-test under Xvfb when Kivy and \`xvfb-run\` are available.
+The Android workflow runs on pull requests touching `clients/kivy/**`, `tests/android/**`, `tests/test_kivy_client.py`, or its workflow. It builds both APK variants, then runs `tests/android/run_selftest.sh`.
+
+### Desktop Kivy
+
+The `kivy-desktop-ui` job installs Kivy 2.3.1 plus Xvfb/SDL2 runtime packages, then runs the screen-build test and the fake-Studio widget self-test. Locally, install those dependencies and run:
+
+```bash
+python -m pytest -q -ra tests/test_kivy_client.py::test_kivy_app_screens_build tests/test_kivy_client.py::test_app_selftest_on_the_desktop
+```
 
 ### Godot
 
 The CI job downloads Godot 4.7.2 using the repository's SHA-512-verifying downloader, imports the project, and runs:
 
-\`\`\`bash
+```bash
 godot --headless --editor --path plugins/godot-client/client --quit
 godot --headless --path plugins/godot-client/client --script res://tests/ui_smoke.gd
-\`\`\`
+```
 
 ## Coverage rules and remaining work
 

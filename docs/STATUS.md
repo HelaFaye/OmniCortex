@@ -328,28 +328,33 @@ The original audit scope and findings are in [audit/AUDIT_2026-12-02.md](audit/A
 
 ## Cross-client UI regression expansion — 2026-12-04
 
-Main remains at \`50b6cfac0bb34229803904aeb24eb325d1436944\`; PR #24 merged at
+Main remains at `50b6cfac0bb34229803904aeb24eb325d1436944`; PR #24 merged at
 that commit and post-merge main workflow
 [#47268550779](https://github.com/HelaFaye/OmniCortex/actions/runs/47268550779)
 passed pytest, Browser UI, llama.cpp and pinned mx CPU snapshot integration.
 
 PR [#26](https://github.com/HelaFaye/OmniCortex/pull/26) on
-\`test/cross-client-ui-e2e\` adds inventory-driven browser navigation, a
+`test/cross-client-ui-e2e` adds inventory-driven browser navigation, a
 Godot 4.7.2 native UI job, Android PR triggers and a cross-client UI coverage
-matrix. The previous exact-head CI passed pytest, Browser UI, llama.cpp,
-Godot, both APK builds and the Android emulator self-test (10 steps, 0
-failures): [tests run #47304159750](https://github.com/HelaFaye/OmniCortex/actions/runs/47304159750)
-and [Android run #47304159740](https://github.com/HelaFaye/OmniCortex/actions/runs/47304159740).
+matrix. An earlier interaction-test revision passed Godot at 81 checks, 43
+controls, 0 failures; the first Browser UI attempt exposed two test-harness
+issues (Playwright checked-assertion signature and hidden-radio targeting),
+which were corrected in a subsequent commit.
 
 The current interaction-coverage increment adds:
 - browser tests that open every advertised Jobs kind, reversibly exercise its
   generated fields/advanced options, and switch all connector-dialog auth and
   transport modes before cancelling without saving;
-- a Kivy self-test that activates actual screen buttons, exercises the Spinner
-  model binding, opens and submits/cancels the Truth and Fix dialogs, uses
-  Lookup and Scan controls, verifies persistence, and unpairs through the UI;
+- a 13-step Kivy self-test that activates actual screen buttons, opens the
+  Spinner dropdown and selects an option, submits/cancels the Truth and Fix
+  dialogs, uses Lookup, returns to Chat, exercises idle Stop and New, activates
+  Scan QR, verifies persistence and unpairs through the UI;
+- a dedicated `kivy-desktop-ui` Xvfb workflow job that installs Kivy 2.3.1 and
+  runs the same fake-Studio widget journey, rather than allowing the desktop UI
+  test to silently skip when Kivy is absent from the general pytest environment;
 - a Godot test that visits each active page, exercises reversible controls and
-  selector signals, and keyboard-activates only safe local/disconnected actions;
+  selector signals, keyboard-activates safe local/disconnected actions, and
+  validates the informational Lab empty state;
 - an updated UI test matrix distinguishing exercised controls from remaining
   network, 3D rendering, physical-device and untested page-action boundaries.
 

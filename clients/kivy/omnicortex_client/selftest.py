@@ -41,8 +41,8 @@ class SelfTest:
         self.steps = [
             ("pair", self.pair), ("models", self.models), ("chat", self.chat), ("risk", self.risk),
             ("truth", self.truth), ("emotions", self.emotions), ("fix-cancel", self.fix_cancel),
-            ("fix", self.fix), ("review", self.review), ("scan", self.scan),
-            ("restart", self.restart), ("unpair", self.unpair),
+            ("fix", self.fix), ("review", self.review), ("new-chat", self.new_chat),
+            ("scan", self.scan), ("restart", self.restart), ("unpair", self.unpair),
         ]
 
     # ------------------------------------------------------------- plumbing
@@ -187,7 +187,7 @@ class SelfTest:
         def choose(_dt):
             attempts["count"] += 1
             dropdown = getattr(spinner, "_dropdown", None)
-            if dropdown is not None:
+            if spinner.is_open and dropdown is not None:
                 option = next((w for w in self._walk(dropdown)
                                if isinstance(w, Button) and w.text == target), None)
                 if option is not None:
@@ -279,6 +279,22 @@ class SelfTest:
         self._tap(scr.ids.lookup_action)
         self.wait(name, lambda: scr.result and scr.result != "Looking up…",
                   lambda: scr.result.splitlines()[0])
+
+    def new_chat(self, name):
+        """Return from Lookup, exercise idle Stop, and clear the conversation via New."""
+        lookup = self.app.root.get_screen("lookup")
+        self._tap(lookup.ids.chat_action)
+        chat = self.app.root.get_screen("chat")
+        before = len(self.app.client.messages)
+        if before == 0:
+            self.log(name, False, "no prior conversation to clear")
+            Clock.schedule_once(lambda dt: self.next(), 0.2)
+            return
+        self._tap(chat.ids.stop_action)
+        self._tap(chat.ids.new_chat_action)
+        self.wait(name, lambda: not self.app.client.busy and not self.app.client.messages
+                  and not chat.ids.log.children,
+                  f"Chat navigation worked; idle Stop was harmless; New cleared {before} messages")
 
     def scan(self, name):
         """The QR scanner starts without crashing. What it shows depends on the device (Play services, a camera),
