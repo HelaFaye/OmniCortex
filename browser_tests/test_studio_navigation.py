@@ -1,12 +1,27 @@
 """Inventory-driven Playwright coverage for Studio's navigation rail."""
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-from test_studio_browser import _dismiss_onboarding_prompt, _screenshot_path
-from test_studio import studio_srv  # noqa: F401
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tests"))
+from test_studio import studio_srv  # noqa: E402,F401
+
+
+def _dismiss_onboarding_prompt(page) -> None:
+    prompt = page.locator('.ns-tour[role="dialog"]').filter(has_text="New here?")
+    expect(prompt).to_be_visible(timeout=5_000)
+    prompt.get_by_role("button", name="Not now").click()
+    expect(prompt).to_have_count(0)
+
+
+def _screenshot_path(tmp_path: Path) -> Path:
+    path = tmp_path / "studio-navigation.png"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
 
 
 def test_studio_sidebar_navigation_inventory(studio_srv: str, tmp_path: Path) -> None:
