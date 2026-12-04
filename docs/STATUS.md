@@ -364,16 +364,16 @@ The current interaction-coverage increment adds:
 - an updated UI test matrix distinguishing exercised controls from remaining
   network, 3D rendering, physical-device and untested page-action boundaries.
 
-The direct native-checkbox interaction and the full Browser suite remain under
-exact-head CI. Chromium does not forward text-label activation for the
-`concept_edit` `analyze` checkbox even though its `label.control` association,
-IDs and hit-test are valid; a real pointer click on the checkbox itself toggles
-and restores it. This label-forwarding defect is documented as a remaining UI
-issue rather than hidden by a scripted state change. The Godot fake-Studio
-app journey has passed 52 checks with zero failures on commit `1b2e971`. The Godot
-synthetic 3D smoke test already passed 20 checks with 0 failures on the prior
-exact head. Remaining work
-includes Godot fake-Studio workflows, rendered-pixel/GPU qualification,
-additional browser page-action journeys, physical Android qualification and
-real deployment testing. No hosted emulator or headless test qualifies
-physical hardware.
+The Browser Jobs-form regression was traced to an asynchronous saved-profile
+callback that could re-render generated controls after the form first appeared.
+The page now exposes a readiness marker only after that profile request has
+completed and any saved default has been applied; Playwright waits for the
+marker before pointer interaction. This revision retests the explicit checkbox
+label path after hydration rather than masking it with scripted state changes.
+The Godot fake-Studio app journey has passed 52 checks with zero failures on
+commit `1b2e971`; the synthetic 3D smoke passed 20 checks with zero failures.
+The latest Browser/pytest/Android qualification is pending on the current head.
+Remaining work includes Godot TLS pairing/owner-device permission paths,
+rendered-pixel/hardware-GPU qualification, additional browser page-action
+journeys, physical Android qualification and real deployment testing. No
+hosted emulator or headless test qualifies physical hardware.

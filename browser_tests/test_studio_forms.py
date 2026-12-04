@@ -148,7 +148,9 @@ def test_jobs_wizard_exercises_every_job_kind_and_field(studio_srv: str) -> None
                     assert options_response.value.ok, f"option schema lookup failed for {kind}"
 
                 expect(page.locator("#form")).to_be_visible()
-                page.wait_for_timeout(50)  # allow the async profile/default callbacks to finish
+                expect(page.locator("#profbar")).to_have_attribute(
+                    "data-profile-ready", kind, timeout=15_000
+                )
                 exercised_fields += _exercise_reversible_controls(page.locator("#form"))
 
                 advanced = page.locator("#allopts")

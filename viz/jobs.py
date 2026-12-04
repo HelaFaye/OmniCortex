@@ -1607,7 +1607,15 @@ function renderForm(prefill){const k=$('#kind').value, s=specs[k]; prefill=prefi
 // A job kind opened: its form, and its profiles; the saved default fills the form unless a link already did.
 function openKind(prefill){ prefill=prefill||{}; const k=$('#kind').value; renderForm(prefill);
   const pr=nsProfiles($('#profbar'),{scope:'job:'+k,get:formValues,set:v=>renderForm(v),system:()=>renderForm({})});
-  if(!Object.keys(prefill).length) pr.ready.then(v=>{ if(v&&$('#kind').value===k) renderForm(v); }); }
+  // Mark the form ready only after the asynchronous profile read has completed
+  // and any saved default has been applied. A late profile response otherwise
+  // re-renders the controls during a user's first interaction.
+  pr.ready.then(v=>{
+    if($('#kind').value!==k) return;
+    if(!Object.keys(prefill).length&&v) renderForm(v);
+    $('#profbar').dataset.profileReady=k;
+  });
+}
 function formValues(){ const k=$('#kind').value, v={};
   for(const f of specs[k].fields){ const el=$('#f_'+f.name); if(el) v[f.name]=f.kind==='bool'?el.checked:el.value.trim(); }
   const ex={}; document.querySelectorAll('#extra [data-flag]').forEach(el=>{ const val=el.type==='checkbox'?(el.indeterminate?undefined:el.checked):el.value.trim();
