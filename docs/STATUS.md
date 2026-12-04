@@ -81,7 +81,7 @@ The **Checked** column says how far each piece has been verified:
 | cett-dump `--by-weight` ([DORY.md](DORY.md#activations-from-the-gguf-cett-dump-and-the-loops)) | Activations for models whose graph doesn't name the MLP output; separates a looped model's passes | CI, identical to name matching; not on Dory |
 | Truth probes ([TRUTH_PROBE.md](TRUTH_PROBE.md)) | "Knows but says otherwise", Hugging Face or GGUF, Studio `/api/truth` | CI; local on Qwen2.5 0.5B and 1.5B (results in the doc) |
 | Faster activation capture ([PIPELINE.md](PIPELINE.md)) | `device`, `stream` and `auto` capture modes | CI on the CPU; GPU modes not on hardware |
-| Proxmox backend ([PROXMOX.md](PROXMOX.md)) | Host-owned AMD KFD/amdgpu, read-only ROCm LXC mount, device-node and runtime checks, ACPI-safe coherency detection, MI50/VBIOS gating | Simulated RK3588/MI50 and x86/M10 hosts; hardware remains untested |
+| Proxmox backend ([PROXMOX.md](PROXMOX.md)) | Host-owned AMD KFD/amdgpu, read-only ROCm LXC mount, device-node and runtime checks, ACPI-safe coherency detection, MI50/VBIOS gating; planner input validation follow-up in [PR #25](https://github.com/HelaFaye/OmniCortex/pull/25) | Simulated RK3588/MI50 and x86/M10 hosts; new planner regressions await exact-head CI; physical hardware remains untested |
 | mx-llama.cpp ([MX_LLAMA.md](MX_LLAMA.md)) | The MI50-tuned llama.cpp fork as the `amd-gfx906-mx` profile; split mode `tensor`, `-tps`, `-lm dio` in Studio | CI; cett-dump and the server activations patch built into the fork and its binaries passed the integration tests (CPU); HIP not on hardware |
 | Quantization fidelity ([QUANT_FIDELITY.md](QUANT_FIDELITY.md)) | Did a quant keep what the model knows: KL and top token, TestQA answers lost, H-neuron drift, truth probe transfer; a verdict per quant | CI (tiny model's Q8_0 and Q4_0); local on Qwen2.5-1.5B (F16 against Q8_0, Q4_K_M, Q2_K; results in the doc) |
 | LittleBit / LittleBit-2 ([LITTLEBIT.md](LITTLEBIT.md)) | Pinned HF/PyTorch QAT, immutable model/prepared-dataset provenance, safe checkpoint inspection, matched next-token fidelity, paired TestQA, frozen Truth Probe transfer and a fail-closed three-lane candidate assessment | Merged via PR #13; exact-head CI passed (pytest 934 passed / 33 skipped / 7 warnings, Playwright 1 passed, llama.cpp 17 passed / 2 optional skips). No real trained-checkpoint comparison or GPU/accelerator validation; candidate assessment remains review-only pending HF H-Neuron/CETT and stronger weight/probe provenance; BF16-only upstream training blocks MI50/gfx906 |
@@ -153,8 +153,11 @@ a non-`amdgpu` driver, is unbound, or has no DRM render node. DMI-only RK3588 de
 
 The host detector treats unidentified ARM/ACPI PCIe coherency as unknown, not as coherent, and therefore withholds
 VFIO eligibility. The hardware matcher now selects the gfx906 mx profile only for ROCm devices and the ARM fallback
-profile only for Vulkan devices. A follow-up review found that sysfs DRM entries had been mistaken for proof that the
-actual host `/dev/dri/renderD*` node existed. Commit `9dda28399f198e7f91c79552cb4ef9432daedea8` now filters host
+profile only for Vulkan devices. Open [PR #25](https://github.com/HelaFaye/OmniCortex/pull/25) hardens the
+planner inputs: CPU-set strings cannot inject extra LXC config lines, ports and device GIDs are range-checked,
+and Proxmox mount-source commas/control characters are rejected. Regression tests have been added but the
+exact-head CI run is still pending. A follow-up review found that sysfs DRM entries had been mistaken for proof
+that the actual host `/dev/dri/renderD*` node existed. Commit `9dda28399f198e7f91c79552cb4ef9432daedea8` now filters host
 render/card nodes against `/dev/dri`, and the in-container ROCm check explicitly requires both KFD and a render node.
 Commit `c1290e4c3c2efe6b91b651288171a6bb874cd21a` clarified bound-driver diagnostics and corrected two regression
 expectations without weakening the blockers. Exact-head run `47031565243` exposed 888 passing tests and two failures
