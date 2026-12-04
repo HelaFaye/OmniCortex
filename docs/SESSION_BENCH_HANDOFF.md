@@ -19,15 +19,18 @@
 - The pinned mx job had a cache miss for its exact build key and performed a **fresh CPU build** from `mxxm-t/mx-llama.cpp@557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`, then ran live save/restart/restore integration. Artifact [`mx-session-snapshot-47239109214`](https://github.com/HelaFaye/OmniCortex/actions/runs/47239109214/artifacts/15790561581) records server SHA-256 `1b88fc7b6d6946e0cc407ebf8a2c28a223895000703c011f4d3b8ae451d45af0`, model SHA-256 `adf392234e26903221cc0253d7fe83cd06efbc75a903d00fa16cb1916230ff0f`, workload SHA-256 `1b17ec20a9bda841aed19b4a14c6aee64e8b0b32ad485a9bf15562a0510724d3`, eight committed snapshots, six restores, zero restore failures, 8/8 uninterrupted/resumed token-ID parity and stable `amber → 0` / `cobalt → 1` slots. The run used x86_64 CPU with `server_ngl=0`; it is not gfx906/HIP/GPU qualification.
 - Completed binary matrix [#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996) passed **10/10 target jobs**, including Linux ARMv7 under QEMU. Later PR matrix [#47237360555](https://github.com/HelaFaye/OmniCortex/actions/runs/47237360555) was still running at the last inspection; no failure was reported.
 - The merged browser journey dismisses first-run onboarding through visible desktop/mobile controls, tests the Help menu, chat, Docs collection creation, desktop Tasks flyout and mobile layout. Post-merge browser artifact is `omnicortex-browser-ui` (artifact ID `15790126479`).
-- Open follow-up [PR #24](https://github.com/HelaFaye/OmniCortex/pull/24), branch
-`test/mobile-nav-more-ui`, adds a phone-sized More → Jobs tap-through and verifies
-that the menu starts collapsed. Its latest test implementation is
-[`6f4be2e`](https://github.com/HelaFaye/OmniCortex/commit/6f4be2ee77530c979f54a4d0b4c1627a49d6e14b).
-The branch was based on `main` at `f31eda5`; subsequent commits on `main`
-were documentation-only. Its diff remains limited to
-`browser_tests/test_studio_browser.py` (14 insertions). No Actions run or
-combined check is recorded for the current PR head. Synchronize with current
-`main` and require exact-head Playwright/full-test CI before merging.
+- Open [PR #24](https://github.com/HelaFaye/OmniCortex/pull/24), branch
+`test/mobile-nav-more-ui`, now covers the phone-sized More → Jobs path and
+improves the underlying control. `viz/ui_links.py` uses a real button with
+`aria-controls`/`aria-expanded`, keyboard activation, Escape dismissal with
+focus return, and outside-click dismissal. The browser journey tests Space,
+Escape, pointer reopening and Jobs navigation. Latest head is
+[`252032b`](https://github.com/HelaFaye/OmniCortex/commit/252032b4d70714f081f65154345c13017ebf48e2),
+based on current `main` `ec7a3d5` (six ahead, zero behind); two files changed
+(40 additions, 7 deletions). The active `tests.yml` workflow has an
+unrestricted `pull_request` trigger, but no run or combined status is recorded
+for the exact head, even after a PR close/reopen retry. Keep open until
+exact-head Playwright/full-test CI passes.
 - No physical Proxmox/Orange Pi/MI50, VBIOS/BAR/coherency, container ROCm, gfx906 HIP/backend parity, GPU offload, target semantic isolation, VRAM headroom or matched A/B hardware performance has been established.
 
 ### Orange Pi / gfx906 build preparation
@@ -121,7 +124,7 @@ Do not promote multi-slot serving based on aggregate throughput alone. Session i
 
 ## Current repository state
 
-- PR [#11](https://github.com/HelaFaye/OmniCortex/pull/11) was merged on 2026-12-02 as `e42d0cb437d626a213116e7eae1f5199eb78d275`. PR #12 subsequently merged on 2026-12-04 at `d2bb584`; PR #24 is now the open test-only mobile-navigation follow-up. Its branch is up to date with `main`; the root `AGENTS.md` preserves both REA-specific and persistent-session-specific guidance.
+- PR [#11](https://github.com/HelaFaye/OmniCortex/pull/11) was merged on 2026-12-02 as `e42d0cb437d626a213116e7eae1f5199eb78d275`. PR #12 subsequently merged on 2026-12-04 at `d2bb584`; PR #24 is the open mobile-navigation accessibility and browser-test follow-up. Its branch is based on current `main`; the root `AGENTS.md` preserves both REA-specific and persistent-session-specific guidance.
 - The earlier pytest regressions are fixed in `d9ec7bae239be950d73e01f56c850e421fa00b96`: the cache-RAM assertion accepts the server's `-cram` or `--cache-ram` spelling, and auxiliary traffic is tested separately so the A/B/A comparator retains strict settings equality.
 - Regression fixes passed [CI run 46900549551](https://github.com/HelaFaye/OmniCortex/actions/runs/46900549551). Exact snapshot support passed [CI run 46904788442](https://github.com/HelaFaye/OmniCortex/actions/runs/46904788442) (842 passed, 33 skipped, 6 warnings).
 - Historical note: [run 46967121739](https://github.com/HelaFaye/OmniCortex/actions/runs/46967121739) passed the repeated fake-server suite but its first pinned mx build failed while provisioning an optional embedded UI bundle. The REST-only workflow now disables both UI build and prebuilt-UI retrieval; the later pinned CPU build and live snapshot test passed in CI run 46980846853, and the latest CPU integration rerun passed 11 tests in run 47003800221.
@@ -518,10 +521,15 @@ passed all 10 targets, including Linux ARMv7/QEMU. The later PR matrix
 [#47237360555](https://github.com/HelaFaye/OmniCortex/actions/runs/47237360555)
 was still in progress at last check; no failure was reported.
 
-Open PR #24 adds a mobile More-menu → Jobs tap-through to Playwright. Its
-latest head is `6f4be2ee77530c979f54a4d0b4c1627a49d6e14b`, but no exact-head
-Actions run or combined check was visible at this refresh. Keep that follow-up
-open until current-head browser/full-test CI is green.
+Open PR #24 updates the mobile More control to a real, keyboard-operable
+button with expanded-state semantics, Escape dismissal and outside-click
+dismissal. Its browser test checks Space/ Escape and pointer navigation through
+Jobs. Latest head is `252032b4d70714f081f65154345c13017ebf48e2`, based on
+current `main` `ec7a3d5`; it is six commits ahead / zero behind with two files
+changed (40 additions, 7 deletions). The active `tests.yml` workflow declares
+an unrestricted `pull_request` trigger, but GitHub shows no exact-head run or
+combined check, including after a PR close/reopen retry. Keep the PR open until
+exact-head Playwright/full-test CI is green.
 
 The PR merge does not qualify physical Proxmox/Orange Pi/MI50 hardware,
 VBIOS/BAR/coherency, mounted ROCm runtime, gfx906 HIP backend parity,
