@@ -57,49 +57,83 @@ def _exercise_reversible_controls(container, page) -> int:
         elif kind == "checkbox":
             original = control.is_checked()
             control_id = control.get_attribute("id") or ""
-            control.evaluate("""el => {
-                const form = el.closest("form");
-                window.__ocCheckboxEvents = [];
-                window.__ocCheckboxMutations = [];
-                for (const type of ["click", "input", "change"]) {
-                    for (const capture of [true, false]) {
-                        document.addEventListener(type, event => {
-                            const target = event.target;
-                            window.__ocCheckboxEvents.push({
-                                phase: capture ? "capture" : "bubble", type,
-                                id: target.id || "", tag: target.tagName,
-                                checked: target instanceof HTMLInputElement ? target.checked : null,
-                                defaultPrevented: event.defaultPrevented, trusted: event.isTrusted
-                            });
-                        }, capture);
-                    }
+            control.scroll_into_view_if_needed()
+            label = container.locator(f'label[for="{control_id}"]')
+            if label.count() == 0:
+                label = control.locator("xpath=ancestor::label[1]")
+
+            layout = control.evaluate("""el => {
+                const rect = el.getBoundingClientRect();
+                const center = {x: rect.left + rect.width / 2, y: rect.top + rect.height / 2};
+                const label = el.labels?.[0] || el.closest("label");
+                const labelRect = label?.getBoundingClientRect();
+                const ancestors = [];
+                for (let node = el; node && ancestors.length < 6; node = node.parentElement) {
+                    const style = getComputedStyle(node);
+                    const box = node.getBoundingClientRect();
+                    ancestors.push({
+                        tag: node.tagName, id: node.id || "", className: String(node.className || ""),
+                        rect: {x: box.x, y: box.y, width: box.width, height: box.height},
+                        display: style.display, visibility: style.visibility,
+                        pointerEvents: style.pointerEvents, overflow: style.overflow,
+                        position: style.position, zIndex: style.zIndex
+                    });
                 }
-                if (form) new MutationObserver(records => {
-                    for (const record of records) {
-                        window.__ocCheckboxMutations.push({
-                            target: record.target.id || record.target.className || record.target.tagName,
-                            removed: [...record.removedNodes].map(n => n.id || n.tagName),
-                            added: [...record.addedNodes].map(n => n.id || n.tagName)
+                return {
+                    rect: {x: rect.x, y: rect.y, width: rect.width, height: rect.height},
+                    center, checked: el.checked, disabled: el.disabled,
+                    labels: [...(el.labels || [])].map(x => x.outerHTML),
+                    labelRect: labelRect ? {x: labelRect.x, y: labelRect.y, width: labelRect.width, height: labelRect.height} : null,
+                    hitTest: document.elementsFromPoint(center.x, center.y).slice(0, 5).map(node => ({
+                        tag: node.tagName, id: node.id || "", className: String(node.className || "")
+                    })),
+                    ancestors
+                };
+            }""")
+            control.evaluate("""el => {
+                const id = el.id;
+                window.__ocCheckboxEvents = [];
+                document.addEventListener("click", event => {
+                    if (event.target.id === id || event.composedPath().includes(el)) {
+                        window.__ocCheckboxEvents.push({
+                            type: event.type, target: event.target.id || event.target.tagName,
+                            checked: el.checked, trusted: event.isTrusted,
+                            defaultPrevented: event.defaultPrevented
                         });
                     }
-                }).observe(form, {childList:true, subtree:true});
+                }, true);
+                document.addEventListener("input", event => {
+                    if (event.target === el) window.__ocCheckboxEvents.push({
+                        type: event.type, target: id, checked: el.checked, trusted: event.isTrusted
+                    });
+                }, true);
+                document.addEventListener("change", event => {
+                    if (event.target === el) window.__ocCheckboxEvents.push({
+                        type: event.type, target: id, checked: el.checked, trusted: event.isTrusted
+                    });
+                }, true);
             }""")
-            control.scroll_into_view_if_needed()
-            control.click()
+            if label.count():
+                label.click()
+            else:
+                control.click()
             immediate = control.is_checked()
-            page.wait_for_timeout(300)
+            page.wait_for_timeout(250)
             settled = control.is_checked()
             diagnostic = control.evaluate("""el => ({
-                id:el.id, checked:el.checked, connected:el.isConnected,
-                events:window.__ocCheckboxEvents||[],
-                mutations:window.__ocCheckboxMutations||[]
+                id: el.id, checked: el.checked, connected: el.isConnected,
+                events: window.__ocCheckboxEvents || []
             })""")
             expected = not original
             if immediate != expected or settled != expected:
                 raise AssertionError(
-                    f"checkbox {control_id} expected={expected}, immediate={immediate}, settled={settled}: {diagnostic}"
+                    f"checkbox {control_id} expected={expected}, immediate={immediate}, "
+                    f"settled={settled}, layout={layout}, events={diagnostic}"
                 )
-            control.click()
+            if label.count():
+                label.click()
+            else:
+                control.click()
             page.wait_for_timeout(100)
             if original:
                 expect(control).to_be_checked()
