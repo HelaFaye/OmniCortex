@@ -84,18 +84,26 @@ def _exercise_reversible_controls(container, page) -> int:
             layout = control.evaluate("""el => {
                 const rect = el.getBoundingClientRect();
                 const label = el.labels?.[0] || el.closest("label");
+                const wrapper = el.closest(".boolfield");
                 const lr = label?.getBoundingClientRect();
                 return {
                     viewport: {width: innerWidth, height: innerHeight, scrollY},
                     input: {x: rect.x, y: rect.y, width: rect.width, height: rect.height},
                     label: lr ? {x:lr.x, y:lr.y, width:lr.width, height:lr.height} : null,
                     checked: el.checked, disabled: el.disabled,
-                    labels: [...(el.labels || [])].map(x => x.outerHTML)
+                    labels: [...(el.labels || [])].map(x => x.outerHTML),
+                    wrapper: wrapper?.outerHTML || null
                 };
             }""")
             control.evaluate("""el => {
                 window.__ocCheckboxEvents = [];
                 window.__ocCheckboxMutations = [];
+                if (window.__ocCheckboxAbort) window.__ocCheckboxAbort.abort();
+                if (window.__ocCheckboxMutationObserver) window.__ocCheckboxMutationObserver.disconnect();
+                const controller = new AbortController();
+                window.__ocCheckboxAbort = controller;
+                const initialLabel = el.labels?.[0] || el.closest("label");
+                const initialWrapper = el.closest(".boolfield");
                 const form = document.querySelector("#form");
                 for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "input", "change"]) {
                     document.addEventListener(type, event => {
@@ -109,42 +117,66 @@ def _exercise_reversible_controls(container, page) -> int:
                             x: event.clientX, y: event.clientY,
                             checked: el.checked, trusted: event.isTrusted,
                             defaultPrevented: event.defaultPrevented,
-                            hit: hit ? (hit.id || hit.tagName) : null
+                            hit: hit ? (hit.id || hit.tagName) : null,
+                            inputConnected: el.isConnected,
+                            sameLabel: !!initialLabel && (el.labels?.[0] || el.closest("label")) === initialLabel,
+                            labelConnected: !!initialLabel && initialLabel.isConnected,
+                            sameWrapper: !!initialWrapper && el.closest(".boolfield") === initialWrapper,
+                            wrapperConnected: !!initialWrapper && initialWrapper.isConnected
                         });
-                    }, true);
+                    }, {capture:true, signal:controller.signal});
                 }
-                if (form) new MutationObserver(records => {
-                    for (const record of records) window.__ocCheckboxMutations.push({
-                        target: record.target.id || record.target.tagName,
-                        removed: [...record.removedNodes].map(n => n.id || n.tagName),
-                        added: [...record.addedNodes].map(n => n.id || n.tagName)
+                if (form) {
+                    const observer = new MutationObserver(records => {
+                        for (const record of records) window.__ocCheckboxMutations.push({
+                            target: record.target.id || record.target.tagName,
+                            removed: [...record.removedNodes].map(n => ({
+                                tag:n.tagName, id:n.id || "", className:String(n.className || ""),
+                                containsCheckbox:n.contains?.(el) || false
+                            })),
+                            added: [...record.addedNodes].map(n => ({
+                                tag:n.tagName, id:n.id || "", className:String(n.className || ""),
+                                containsCheckbox:n.contains?.(el) || false
+                            }))
+                        });
                     });
-                }).observe(form, {childList:true, subtree:true});
+                    observer.observe(form, {childList:true, subtree:true});
+                    window.__ocCheckboxMutationObserver = observer;
+                }
             }""")
 
-            # Try both user-visible hit targets before asserting. A failed label
-            # activation must not prevent us from measuring the native input path.
+            # Exercise the label and native input independently. Keep the original
+            # state even when the label path fails so the test cannot leak state.
             label_action = pointer_click(label if label.count() else control)
             page.wait_for_timeout(100)
             after_label = control.is_checked()
-            input_action = None
-            after_input = after_label
-            if after_label != original:
-                input_action = pointer_click(control)
+            label_toggled = after_label != original
+
+            input_action = pointer_click(control)
+            page.wait_for_timeout(100)
+            after_input = control.is_checked()
+            input_toggled = after_input != after_label
+
+            if after_input != original:
+                restore_action = pointer_click(control)
                 page.wait_for_timeout(100)
-                after_input = control.is_checked()
+            else:
+                restore_action = None
+            restored = control.is_checked()
 
             diagnostic = control.evaluate("""el => ({
                 id:el.id, checked:el.checked, connected:el.isConnected,
+                parent:el.parentElement?.outerHTML || null,
                 events:window.__ocCheckboxEvents||[],
                 mutations:window.__ocCheckboxMutations||[]
             })""")
-            if after_label == original or after_input != original:
+            if not label_toggled or not input_toggled or not restored:
                 page.screenshot(path="ui-artifacts/jobs-checkbox-pointer-failure.png", full_page=True)
                 raise AssertionError(
-                    f"checkbox {control_id} pointer transitions failed: original={original}, "
-                    f"after_label={after_label}, after_input={after_input}, layout={layout}, "
-                    f"label_action={label_action}, input_action={input_action}, events={diagnostic}"
+                    f"checkbox {control_id} pointer paths failed: original={original}, "
+                    f"after_label={after_label}, after_input={after_input}, restored={restored}, "
+                    f"label_action={label_action}, input_action={input_action}, "
+                    f"restore_action={restore_action}, layout={layout}, events={diagnostic}"
                 )
             count += 1
         elif kind in {"text", "search", "url", "email", "number", "tel"}:
