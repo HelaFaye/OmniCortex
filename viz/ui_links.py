@@ -135,11 +135,12 @@ function nsRail(){ if(window.self!==window.top||document.getElementById('ns-rail
   const st=document.createElement('style'); st.textContent=`
 #ns-rail{position:fixed;left:0;top:0;bottom:0;width:76px;z-index:8000;background:var(--panel,#1d1d1b);border-right:1px solid var(--line,#33332f);display:flex;flex-direction:column;align-items:stretch;padding:.35rem .3rem;gap:0;overflow-y:auto;font:500 10.5px/1.15 ui-sans-serif,system-ui}
 #ns-rail .brand{display:flex;justify-content:center;margin:.1rem 0 .3rem;color:var(--acc,#6f93ff);text-decoration:none}
-#ns-rail a.it,#ns-bar a.it,#ns-more a.it{display:flex;flex-direction:column;align-items:center;gap:.1rem;padding:.24rem .1rem;border-radius:8px;color:var(--mut,#9a9a94);text-decoration:none;text-align:center}
-#ns-rail a.it:hover,#ns-bar a.it:hover,#ns-more a.it:hover{background:var(--code,#262624);color:var(--fg,#ececea)}
+#ns-rail a.it,#ns-bar a.it,#ns-bar button.it,#ns-more a.it{display:flex;flex-direction:column;align-items:center;gap:.1rem;padding:.24rem .1rem;border-radius:8px;color:var(--mut,#9a9a94);text-decoration:none;text-align:center}
+#ns-bar button.it{border:0;background:transparent;font:inherit;cursor:pointer}
+#ns-rail a.it:hover,#ns-bar a.it:hover,#ns-bar button.it:hover,#ns-more a.it:hover{background:var(--code,#262624);color:var(--fg,#ececea)}
 #ns-rail a.it.on,#ns-bar a.it.on{background:color-mix(in srgb,var(--acc,#6f93ff) 18%,transparent);color:var(--fg,#ececea)}
 #ns-rail a.it.on svg,#ns-bar a.it.on svg{color:var(--acc,#6f93ff)}
-#ns-rail a.it:focus-visible,#ns-bar a.it:focus-visible{outline:2px solid var(--acc,#6f93ff);outline-offset:-2px}
+#ns-rail a.it:focus-visible,#ns-bar a.it:focus-visible,#ns-bar button.it:focus-visible{outline:2px solid var(--acc,#6f93ff);outline-offset:-2px}
 #ns-rail hr{border:none;border-top:1px solid var(--line,#33332f);margin:.18rem .5rem;width:auto}
 @media(max-height:780px){#ns-rail a.it svg{width:18px;height:18px}#ns-rail a.it{padding:.18rem .1rem}}
 #ns-rail .brand svg{width:24px;height:24px}
@@ -160,7 +161,7 @@ body.ns-railed aside>.tabs{display:none}
 #ns-bar{display:none}
 @media(max-width:700px){#ns-rail{display:none}body.ns-railed{padding-left:0;padding-bottom:58px}
   #ns-bar{display:flex;position:fixed;left:0;right:0;bottom:0;height:58px;z-index:8000;background:var(--panel,#1d1d1b);border-top:1px solid var(--line,#33332f);font:500 10.5px/1.1 ui-sans-serif,system-ui;padding:0 .2rem}
-  #ns-bar a.it{flex:1;justify-content:center;padding:.3rem 0;margin:.25rem .1rem}
+  #ns-bar a.it,#ns-bar button.it{flex:1;justify-content:center;padding:.3rem 0;margin:.25rem .1rem}
   #ns-more{position:fixed;left:8px;right:8px;bottom:66px;z-index:9100;background:var(--panel,#1d1d1b);border:1px solid var(--line,#33332f);border-radius:12px;padding:.4rem;display:grid;grid-template-columns:repeat(4,1fr);gap:.2rem;box-shadow:0 8px 30px rgba(0,0,0,.4);font:500 11px/1.15 ui-sans-serif,system-ui}
   #ns-more[hidden]{display:none}}`;
   document.head.appendChild(st);
@@ -170,18 +171,23 @@ body.ns-railed aside>.tabs{display:none}
   const r=document.createElement('nav'); r.id='ns-rail'; r.setAttribute('aria-label','Studio');
   r.innerHTML=`<a class="brand" href="/#chats" title="OmniCortex Studio" aria-label="OmniCortex Studio home"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="4.5" cy="6" r="1.6"/><circle cx="19.5" cy="6" r="1.6"/><circle cx="4.5" cy="18" r="1.6"/><circle cx="19.5" cy="18" r="1.6"/><path d="M6 6.8l3.6 3.4M18 6.8l-3.6 3.4M6 17.2l3.6-3.4M18 17.2l-3.6-3.4"/></svg></a><a class="it" href="#" data-find="1" title="Search every page, setting and job (Ctrl+K)">${nsSvg('find')}<span>Search</span></a><hr>${top}<div class="grow"></div>${bot}`;
   const bar=document.createElement('nav'); bar.id='ns-bar'; bar.setAttribute('aria-label','Studio');
-  bar.innerHTML=OC_NAV.map((it,i)=>it.mobile?item(it,i):'').join('')+`<a class="it" href="#" data-more="1" aria-haspopup="true">${nsSvg('more')}<span>More</span></a>`;
+  bar.innerHTML=OC_NAV.map((it,i)=>it.mobile?item(it,i):'').join('')+`<button type="button" class="it" data-more="1" aria-controls="ns-more" aria-expanded="false">${nsSvg('more')}<span>More</span></button>`;
   const more=document.createElement('div'); more.id='ns-more'; more.hidden=true;
+  more.setAttribute('role','group'); more.setAttribute('aria-label','More navigation');
   const kid=(k,i,j)=>`<a class="it" href="${k.href}" data-nav="${i}" data-kid="${j}" title="${nsEsc(k.tip)}">${nsSvg(OC_NAV[i].icon)}<span>${nsEsc(k.label)}</span></a>`;
   // single pages first (Docs, Tools, System, Setup, Settings), then each group under its name
   more.innerHTML=OC_NAV.map((it,i)=>it.sep||it.kids||it.mobile?'':item(it,i)).join('')+
     OC_NAV.map((it,i)=>it.kids?`<div class="gh">${nsEsc(it.label)}</div>`+it.kids.map((k,j)=>kid(k,i,j)).join(''):'').join('');
   document.body.prepend(r); document.body.append(bar,more); document.body.classList.add('ns-railed');
-  bar.querySelector('[data-more]').onclick=e=>{ e.preventDefault(); more.hidden=!more.hidden; };
+  const moreButton=bar.querySelector('[data-more]');
+  const setMoreOpen=open=>{ more.hidden=!open; moreButton.setAttribute('aria-expanded',open?'true':'false'); };
+  moreButton.onclick=()=>setMoreOpen(more.hidden);
   r.querySelector('[data-find]').onclick=e=>{ e.preventDefault(); nsFind(); };
   more.insertAdjacentHTML('afterbegin',`<a class="it" href="#" data-find="1">${nsSvg('find')}<span>Search</span></a>`);
   more.querySelector('[data-find]').onclick=e=>{ e.preventDefault(); nsFind(); };
-  more.onclick=()=>more.hidden=true;
+  more.onclick=()=>setMoreOpen(false);
+  document.addEventListener('pointerdown',e=>{ if(!more.hidden&&!more.contains(e.target)&&!moreButton.contains(e.target)) setMoreOpen(false); });
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!more.hidden){ setMoreOpen(false); moreButton.focus(); } });
   // a group's pages in a flyout beside the rail, on hover or keyboard focus
   const fly=document.createElement('div'); fly.id='ns-fly'; fly.hidden=true; fly.setAttribute('role','menu'); document.body.append(fly);
   let shut=null; const close=()=>{ shut=setTimeout(()=>fly.hidden=true,180); };
