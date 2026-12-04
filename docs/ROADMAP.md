@@ -44,25 +44,27 @@ hardware validation remain outstanding. The latest branch and CI state is tracke
 [STATUS.md](STATUS.md).
 
 **Branch synchronization gate (updated 2026-12-03):** PR #13 is merged at
-`3f8e587`. PR #12 is now synchronized with current `main` via two-parent merge
-commit [`429e418`](https://github.com/HelaFaye/OmniCortex/commit/429e4189a64b447c60e550a2f186fe334ef3782e).
-It compares 160 commits ahead / 0 behind, with current `main` as its merge base.
-Exact-head tests [#47221636070](https://github.com/HelaFaye/OmniCortex/actions/runs/47221636070)
-passed all four jobs. Binary matrix [#47221636041](https://github.com/HelaFaye/OmniCortex/actions/runs/47221636041)
-has nine successful targets; macOS ARM64 retry is in progress.
+`3f8e587`. PR #12 is synchronized with current `main` via two-parent merge commit
+[`429e418`](https://github.com/HelaFaye/OmniCortex/commit/429e4189a64b447c60e550a2f186fe334ef3782e).
+At this refresh it is 164 commits ahead / 0 behind, with current `main` as its merge
+base. Parent-head tests [#47229040016](https://github.com/HelaFaye/OmniCortex/actions/runs/47229040016)
+passed all four jobs, and binary matrix [#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996)
+passed all 10 target jobs. The latest Playwright code commit `fd9e140` adds onboarding/help-menu
+interactions; no workflow run is yet recorded for that code commit.
 
 ### Persistent sessions and Proxmox / MI50 serving — PR #12
 
 **Status: implementation under review; synchronized with current `main`; exact-head
 software CI passed; physical hardware qualification remains outstanding.**
 
-The branch is 160 commits ahead and 0 behind current `main` (merge base
-`0bf0ef11`). Exact-head run [#47221636070](https://github.com/HelaFaye/OmniCortex/actions/runs/47221636070)
+The branch is 164 commits ahead and 0 behind current `main` (merge base
+`0bf0ef11`). Parent-head run [#47229040016](https://github.com/HelaFaye/OmniCortex/actions/runs/47229040016)
 passed pytest (978 passed, 34 skipped, 7 warnings), Browser UI (1 passed), generic
 llama.cpp integration (17 passed, 2 optional Docker checks skipped), and pinned mx
-CPU snapshot integration (11 passed). Binary run [#47221636041](https://github.com/HelaFaye/OmniCortex/actions/runs/47221636041)
-has nine successful targets; macOS ARM64 retry is running. Hosted CI does not replace
-the physical MI50/HIP and target-workload gates below.
+CPU snapshot integration (11 passed). Binary run [#47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996)
+passed all 10 target jobs. The latest Playwright code commit `fd9e140` adds onboarding/help-menu
+interactions; those follow-up assertions have no recorded exact-head workflow yet.
+Hosted CI does not replace the physical MI50/HIP and target-workload gates below.
 
 The work adds a repeatable `solo`, `switch` and `concurrent` session harness,
 exact per-slot snapshot/restore checks, and a Proxmox LXC plan/check/apply
