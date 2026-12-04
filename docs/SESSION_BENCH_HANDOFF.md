@@ -24,12 +24,12 @@
 improves the underlying control. `viz/ui_links.py` uses a real button with
 `aria-controls`/`aria-expanded`, keyboard activation, Escape dismissal with
 focus return, and outside-click dismissal. The browser journey tests Space,
-Escape, pointer reopening and Jobs navigation. Latest head is
-[`252032b`](https://github.com/HelaFaye/OmniCortex/commit/252032b4d70714f081f65154345c13017ebf48e2),
-based on current `main` `ec7a3d5` (six ahead, zero behind); two files changed
-(40 additions, 7 deletions). The active `tests.yml` workflow has an
-unrestricted `pull_request` trigger, but no run or combined status is recorded
-for the exact head, even after a PR close/reopen retry. Keep open until
+Escape, pointer reopening and Jobs navigation. The UI implementation commit is
+[`252032b`](https://github.com/HelaFaye/OmniCortex/commit/252032b4d70714f081f65154345c13017ebf48e2);
+the PR branch also refreshes the status, benchmark handoff and audit records.
+It remains based on current `main` `ec7a3d5`. The active `tests.yml` workflow
+has an unrestricted `pull_request` trigger, but no run or combined status is
+recorded for the branch, even after a PR close/reopen retry. Keep open until
 exact-head Playwright/full-test CI passes.
 - No physical Proxmox/Orange Pi/MI50, VBIOS/BAR/coherency, container ROCm, gfx906 HIP/backend parity, GPU offload, target semantic isolation, VRAM headroom or matched A/B hardware performance has been established.
 
@@ -524,12 +524,13 @@ was still in progress at last check; no failure was reported.
 Open PR #24 updates the mobile More control to a real, keyboard-operable
 button with expanded-state semantics, Escape dismissal and outside-click
 dismissal. Its browser test checks Space/ Escape and pointer navigation through
-Jobs. Latest head is `252032b4d70714f081f65154345c13017ebf48e2`, based on
-current `main` `ec7a3d5`; it is six commits ahead / zero behind with two files
-changed (40 additions, 7 deletions). The active `tests.yml` workflow declares
-an unrestricted `pull_request` trigger, but GitHub shows no exact-head run or
-combined check, including after a PR close/reopen retry. Keep the PR open until
-exact-head Playwright/full-test CI is green.
+Jobs. The UI implementation commit is
+`252032b4d70714f081f65154345c13017ebf48e2`. The PR also refreshes the status,
+benchmark handoff and audit records and remains based on current `main`
+`ec7a3d5`. The active `tests.yml` workflow declares an unrestricted
+`pull_request` trigger, but GitHub shows no run for the branch or combined
+check on its current head, including after a close/reopen retry. Keep the PR
+open until exact-head Playwright/full-test CI is green.
 
 The PR merge does not qualify physical Proxmox/Orange Pi/MI50 hardware,
 VBIOS/BAR/coherency, mounted ROCm runtime, gfx906 HIP backend parity,
