@@ -119,24 +119,34 @@ def _exercise_reversible_controls(container, page) -> int:
 
             # First activate the visible label using a real pointer coordinate.
             label_action = pointer_click(label if label.count() else control)
-            expect(control).to_be_checked() if not original else expect(control).not_to_be_checked()
             page.wait_for_timeout(100)
+            after_label = control.is_checked()
+            if after_label == original:
+                diagnostic = control.evaluate("""el => ({
+                    id:el.id, checked:el.checked, connected:el.isConnected,
+                    events:window.__ocCheckboxEvents||[],
+                    mutations:window.__ocCheckboxMutations||[]
+                })""")
+                page.screenshot(path="ui-artifacts/jobs-checkbox-label-failure.png", full_page=True)
+                raise AssertionError(
+                    f"checkbox {control_id} label pointer did not toggle; "
+                    f"layout={layout}, action={label_action}, events={diagnostic}"
+                )
+
             # Then activate the native checkbox itself and restore its initial value.
             input_action = pointer_click(control)
-            if original:
-                expect(control).to_be_checked()
-            else:
-                expect(control).not_to_be_checked()
-            diagnostic = control.evaluate("""el => ({
-                id:el.id, checked:el.checked, connected:el.isConnected,
-                events:window.__ocCheckboxEvents||[],
-                mutations:window.__ocCheckboxMutations||[]
-            })""")
-            if not control.is_checked() == original:
+            page.wait_for_timeout(100)
+            after_input = control.is_checked()
+            if after_input != original:
+                diagnostic = control.evaluate("""el => ({
+                    id:el.id, checked:el.checked, connected:el.isConnected,
+                    events:window.__ocCheckboxEvents||[],
+                    mutations:window.__ocCheckboxMutations||[]
+                })""")
+                page.screenshot(path="ui-artifacts/jobs-checkbox-input-failure.png", full_page=True)
                 raise AssertionError(
-                    f"checkbox {control_id} did not restore its original state: "
-                    f"layout={layout}, label_action={label_action}, "
-                    f"input_action={input_action}, events={diagnostic}"
+                    f"checkbox {control_id} native-input pointer did not restore; "
+                    f"layout={layout}, action={input_action}, events={diagnostic}"
                 )
             count += 1
         elif kind in {"text", "search", "url", "email", "number", "tel"}:
