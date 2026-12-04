@@ -179,6 +179,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: {path: dist, merge-multiple: true}
+      - name: Require successful main test workflow for the exact tagged commit
+        id: tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tests_run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=100" --jq '.workflow_runs[] | select(.status == "completed" and .conclusion == "success") | .id' | head -1)
+          test -n "$tests_run" || { echo "No successful main test workflow for $GITHUB_SHA"; exit 1; }
+          echo "run_id=$tests_run" >> "$GITHUB_OUTPUT"
       - name: Download the Android APK from the matching successful main build
         id: android
         env:
@@ -199,12 +207,14 @@ jobs:
           LLAMA_REQUESTED_REF: ${{ needs.resolve-llama.outputs.ref }}
           LLAMA_COMMIT: ${{ needs.resolve-llama.outputs.sha }}
           ANDROID_RUN_ID: ${{ steps.android.outputs.run_id }}
+          TESTS_RUN_ID: ${{ steps.tests.outputs.run_id }}
         run: |
           cat > dist/BUILD_PROVENANCE.txt <<EOF
           OmniCortex tag: $GITHUB_REF_NAME
           OmniCortex commit: $GITHUB_SHA
           llama.cpp requested ref: $LLAMA_REQUESTED_REF
           llama.cpp commit: $LLAMA_COMMIT
+          Main tests workflow run: $TESTS_RUN_ID
           Android workflow run: $ANDROID_RUN_ID
           Binary workflow run: $GITHUB_RUN_ID
           EOF
