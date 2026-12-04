@@ -97,15 +97,20 @@ def _exercise_reversible_controls(container, page) -> int:
                 window.__ocCheckboxEvents = [];
                 window.__ocCheckboxMutations = [];
                 const form = document.querySelector("#form");
-                for (const type of ["click", "input", "change"]) {
+                for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "input", "change"]) {
                     document.addEventListener(type, event => {
+                        const hit = document.elementFromPoint(event.clientX, event.clientY);
                         window.__ocCheckboxEvents.push({
-                            type, target: event.target.id || event.target.tagName,
+                            type,
+                            target: event.target.id || event.target.tagName,
+                            path: event.composedPath().slice(0, 8).map(node =>
+                                node.tagName ? (node.id ? node.tagName + "#" + node.id : node.tagName) : node.nodeName
+                            ),
                             x: event.clientX, y: event.clientY,
                             checked: el.checked, trusted: event.isTrusted,
-                            hit: document.elementFromPoint(event.clientX, event.clientY)?.id ||
-                                 document.elementFromPoint(event.clientX, event.clientY)?.tagName
-                        }, true);
+                            defaultPrevented: event.defaultPrevented,
+                            hit: hit ? (hit.id || hit.tagName) : null
+                        });
                     }, true);
                 }
                 if (form) new MutationObserver(records => {
@@ -117,36 +122,29 @@ def _exercise_reversible_controls(container, page) -> int:
                 }).observe(form, {childList:true, subtree:true});
             }""")
 
-            # First activate the visible label using a real pointer coordinate.
+            # Try both user-visible hit targets before asserting. A failed label
+            # activation must not prevent us from measuring the native input path.
             label_action = pointer_click(label if label.count() else control)
             page.wait_for_timeout(100)
             after_label = control.is_checked()
-            if after_label == original:
-                diagnostic = control.evaluate("""el => ({
-                    id:el.id, checked:el.checked, connected:el.isConnected,
-                    events:window.__ocCheckboxEvents||[],
-                    mutations:window.__ocCheckboxMutations||[]
-                })""")
-                page.screenshot(path="ui-artifacts/jobs-checkbox-label-failure.png", full_page=True)
-                raise AssertionError(
-                    f"checkbox {control_id} label pointer did not toggle; "
-                    f"layout={layout}, action={label_action}, events={diagnostic}"
-                )
+            input_action = None
+            after_input = after_label
+            if after_label != original:
+                input_action = pointer_click(control)
+                page.wait_for_timeout(100)
+                after_input = control.is_checked()
 
-            # Then activate the native checkbox itself and restore its initial value.
-            input_action = pointer_click(control)
-            page.wait_for_timeout(100)
-            after_input = control.is_checked()
-            if after_input != original:
-                diagnostic = control.evaluate("""el => ({
-                    id:el.id, checked:el.checked, connected:el.isConnected,
-                    events:window.__ocCheckboxEvents||[],
-                    mutations:window.__ocCheckboxMutations||[]
-                })""")
-                page.screenshot(path="ui-artifacts/jobs-checkbox-input-failure.png", full_page=True)
+            diagnostic = control.evaluate("""el => ({
+                id:el.id, checked:el.checked, connected:el.isConnected,
+                events:window.__ocCheckboxEvents||[],
+                mutations:window.__ocCheckboxMutations||[]
+            })""")
+            if after_label == original or after_input != original:
+                page.screenshot(path="ui-artifacts/jobs-checkbox-pointer-failure.png", full_page=True)
                 raise AssertionError(
-                    f"checkbox {control_id} native-input pointer did not restore; "
-                    f"layout={layout}, action={input_action}, events={diagnostic}"
+                    f"checkbox {control_id} pointer transitions failed: original={original}, "
+                    f"after_label={after_label}, after_input={after_input}, layout={layout}, "
+                    f"label_action={label_action}, input_action={input_action}, events={diagnostic}"
                 )
             count += 1
         elif kind in {"text", "search", "url", "email", "number", "tel"}:
