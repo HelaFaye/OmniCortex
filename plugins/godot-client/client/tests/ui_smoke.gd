@@ -92,7 +92,6 @@ func _run() -> void:
 		checkbox.button_pressed = original
 
 	# New chat is a local action and is safe without a Studio connection.
-	var new_chat := app.find_child("*", true, false)
 	var new_chat_button: Button
 	for button in buttons:
 		if button.text == "New chat":
