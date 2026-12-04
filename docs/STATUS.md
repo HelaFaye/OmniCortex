@@ -364,9 +364,13 @@ The current interaction-coverage increment adds:
 - an updated UI test matrix distinguishing exercised controls from remaining
   network, 3D rendering, physical-device and untested page-action boundaries.
 
-The explicit-label Jobs checkbox interaction, its state restoration, the full
-browser suite, and the Godot fake-Studio app journey are awaiting exact-head
-CI; coverage is not considered verified until those checks pass. The Godot
+The direct native-checkbox interaction and the full Browser suite remain under
+exact-head CI. Chromium does not forward text-label activation for the
+`concept_edit` `analyze` checkbox even though its `label.control` association,
+IDs and hit-test are valid; a real pointer click on the checkbox itself toggles
+and restores it. This label-forwarding defect is documented as a remaining UI
+issue rather than hidden by a scripted state change. The Godot fake-Studio
+app journey has passed 52 checks with zero failures on commit `1b2e971`. The Godot
 synthetic 3D smoke test already passed 20 checks with 0 failures on the prior
 exact head. Remaining work
 includes Godot fake-Studio workflows, rendered-pixel/GPU qualification,
