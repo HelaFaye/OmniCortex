@@ -102,11 +102,23 @@ def test_studio_real_browser_user_journey(studio_srv: str, tmp_path: Path) -> No
             # A new document offers the session-local prompt again; dismiss it on mobile too.
             _dismiss_onboarding_prompt(page)
 
-            # Open More and navigate through its grouped Tasks link as a phone user.
-            more_button = page.locator('#ns-bar [data-more]')
+            # Exercise More with keyboard as well as pointer input, including Escape dismissal.
+            more_button = page.get_by_role("button", name="More")
             expect(more_button).to_be_visible()
+            expect(more_button).to_have_attribute("aria-controls", "ns-more")
+            expect(more_button).to_have_attribute("aria-expanded", "false")
             mobile_menu = page.locator("#ns-more")
             expect(mobile_menu).to_be_hidden()
+            more_button.focus()
+            more_button.press("Space")
+            expect(mobile_menu).to_be_visible()
+            expect(more_button).to_have_attribute("aria-expanded", "true")
+            page.keyboard.press("Escape")
+            expect(mobile_menu).to_be_hidden()
+            expect(more_button).to_have_attribute("aria-expanded", "false")
+            expect(more_button).to_be_focused()
+
+            # Reopen with a pointer and navigate through the grouped Tasks link.
             more_button.click()
             expect(mobile_menu).to_be_visible()
             mobile_jobs = mobile_menu.get_by_role("link", name="Jobs")
@@ -115,6 +127,7 @@ def test_studio_real_browser_user_journey(studio_srv: str, tmp_path: Path) -> No
             page.wait_for_url("**/jobs", timeout=15_000)
             expect(page.locator("header h1")).to_have_text("Jobs")
             expect(page.locator("#ns-bar")).to_be_visible()
+            expect(page.locator("#ns-more")).to_be_hidden()
 
             assert not errors, "uncaught browser JavaScript errors: " + "; ".join(errors)
             page.screenshot(path=str(screenshot), full_page=True)
