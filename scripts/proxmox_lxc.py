@@ -162,6 +162,33 @@ def host_facts(root: str = "/", machine: str | None = None) -> dict:
 
 # ================================================================ the plan
 
+def _validate_cpuset(cpus: str) -> None:
+    """Reject malformed or multiline CPU lists before writing them into an LXC config."""
+    if not isinstance(cpus, str) or not cpus or cpus != cpus.strip():
+        raise ValueError("cpus: expected a comma-separated CPU list such as 4-7 or 0-3,6")
+    parts = cpus.split(",")
+    if any(not re.fullmatch(r"\\d+(?:-\\d+)?", part) for part in parts):
+        raise ValueError("cpus: expected a comma-separated CPU list such as 4-7 or 0-3,6")
+    for part in parts:
+        ends = part.split("-")
+        if len(ends) == 2 and int(ends[0]) > int(ends[1]):
+            raise ValueError(f"cpus: descending range is not valid: {part}")
+
+
+def _bind_source(value: str, label: str) -> Path:
+    """Resolve a host mount source and reject Proxmox's comma-delimited option syntax."""
+    source = Path(value).expanduser().resolve()
+    source_text = str(source)
+    if any(char in source_text for char in (",", "\\n", "\\r", "\\x00")):
+        raise ValueError(f"{label}: path contains a character not supported by Proxmox mount syntax")
+    return source
+
+
+def _validate_gid(value: int | None, label: str) -> None:
+    if value is not None and (isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 0xFFFFFFFF):
+        raise ValueError(f"{label}: expected a non-negative Linux group ID")
+
+
 def plan(facts: dict, ctid: int, role: str = "agent", render_gid: int | None = None, video_gid: int | None = None,
          rocm: str | None = None, models: str | None = None, cpus: str | None = "auto", card_nodes: bool = False,
          port: int | None = None) -> dict:
@@ -170,6 +197,8 @@ def plan(facts: dict, ctid: int, role: str = "agent", render_gid: int | None = N
         raise ValueError(f"role: {' or '.join(ROLES)}")
     if not 100 <= int(ctid) <= 999999999:
         raise ValueError("ctid: a Proxmox container id (100 or more)")
+    _validate_gid(render_gid, "render_gid")
+    _validate_gid(video_gid, "video_gid")
     warn, pct, conf, inside, env = [], [], [], [], {}
     host_paths = []
     blockers = []
@@ -229,7 +258,7 @@ def plan(facts: dict, ctid: int, role: str = "agent", render_gid: int | None = N
                 for c in g["card"]:
                     dev(c, video_gid)
         if rocm:
-            source = Path(rocm).expanduser().resolve()
+            source = _bind_source(rocm, "rocm")
             source_text = str(source)
             host_paths.append(source_text)
             if not source.is_dir():
@@ -266,7 +295,7 @@ def plan(facts: dict, ctid: int, role: str = "agent", render_gid: int | None = N
             warn.append("Tesla M10: four GPUs on one card; llama.cpp splits a model across them with "
                         "--split-mode layer. Maxwell needs CUDA 12.9 at most (profile nvidia-legacy-sm50-70).")
     if models:
-        source = Path(models).expanduser().resolve()
+        source = _bind_source(models, "models")
         source_text = str(source)
         host_paths.append(source_text)
         if not source.is_dir():
@@ -275,8 +304,11 @@ def plan(facts: dict, ctid: int, role: str = "agent", render_gid: int | None = N
         pct.append(["pct", "set", str(ctid), "-mp1", f"{source_text},mp=/models"])
     cpus = facts.get("big_cores") if cpus == "auto" else cpus
     if cpus:
+        _validate_cpuset(cpus)
         conf.append(f"lxc.cgroup2.cpuset.cpus: {cpus}")
-    port = port or ROLES[role]
+    port = ROLES[role] if port is None else port
+    if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+        raise ValueError("port: expected an integer from 1 to 65535")
     inside += ["git clone <your OmniCortex repository> ~/omnicortex && cd ~/omnicortex && ./install.sh",
                "python scripts/hw_profiles.py match   # which hardware profile fits this GPU"]
     if role == "agent":
