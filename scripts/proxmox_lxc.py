@@ -167,7 +167,7 @@ def _validate_cpuset(cpus: str) -> None:
     if not isinstance(cpus, str) or not cpus or cpus != cpus.strip():
         raise ValueError("cpus: expected a comma-separated CPU list such as 4-7 or 0-3,6")
     parts = cpus.split(",")
-    if any(not re.fullmatch(r"\\d+(?:-\\d+)?", part) for part in parts):
+    if any(not re.fullmatch(r"\d+(?:-\d+)?", part) for part in parts):
         raise ValueError("cpus: expected a comma-separated CPU list such as 4-7 or 0-3,6")
     for part in parts:
         ends = part.split("-")
@@ -179,7 +179,7 @@ def _bind_source(value: str, label: str) -> Path:
     """Resolve a host mount source and reject Proxmox's comma-delimited option syntax."""
     source = Path(value).expanduser().resolve()
     source_text = str(source)
-    if any(char in source_text for char in (",", "\\n", "\\r", "\\x00")):
+    if any(char in source_text for char in (",", "\n", "\r", "\x00")):
         raise ValueError(f"{label}: path contains a character not supported by Proxmox mount syntax")
     return source
 
