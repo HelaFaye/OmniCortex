@@ -75,9 +75,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tests_run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=100" --jq '[.workflow_runs[] | select(.status == "completed" and .conclusion == "success") | .id] | first // empty')
+          tests_run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=100" --jq '[.workflow_runs[] | select(.status == "completed" and .conclusion == "success") | .id] | .[0] // empty')
           test -n "$tests_run" || { echo "No successful main test workflow for $GITHUB_SHA"; exit 1; }
-          android_run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=100" --jq '[.workflow_runs[] | select(.status == "completed" and .conclusion == "success") | .id] | first // empty')
+          android_run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=100" --jq '[.workflow_runs[] | select(.status == "completed" and .conclusion == "success") | .id] | .[0] // empty')
           test -n "$android_run" || { echo "No successful main Android workflow for $GITHUB_SHA"; exit 1; }
           echo "main tests run: $tests_run"
           echo "main Android run: $android_run"
