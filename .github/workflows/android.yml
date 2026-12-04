@@ -8,6 +8,10 @@ on:
     paths: ["clients/kivy/**", "tests/android/**", "tests/test_kivy_client.py", ".github/workflows/android.yml", ".github/workflows/tests.yml"]
   workflow_dispatch:
 
+concurrency:
+  group: android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
