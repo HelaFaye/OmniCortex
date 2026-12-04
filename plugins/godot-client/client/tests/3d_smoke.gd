@@ -181,7 +181,7 @@ func _run() -> void:
 		viewer.gizmo._gui_input(sway_click)
 		_check(viewer.sway_on != sway_before, "Sway button toggles automatic camera movement")
 
-	var shot := viewer.screenshot()
+	var shot: String = viewer.screenshot()
 	_check(not shot.is_empty() and FileAccess.file_exists(shot),
 		"Screenshot control writes a PNG into user://shots")
 	if not shot.is_empty() and FileAccess.file_exists(shot):
