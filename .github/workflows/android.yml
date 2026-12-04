@@ -4,9 +4,9 @@ name: android
 on:
   push:
     branches: [main]
-    paths: ["clients/kivy/**", "tests/android/**", "tests/test_kivy_client.py", ".github/workflows/android.yml", ".github/workflows/tests.yml"]
+    paths: ["clients/kivy/**", "tests/android/**", "tests/test_kivy_client.py", ".github/workflows/android.yml", ".github/workflows/tests.yml", ".github/workflows/binaries.yml", "docs/releases/**"]
   pull_request:
-    paths: ["clients/kivy/**", "tests/android/**", "tests/test_kivy_client.py", ".github/workflows/android.yml", ".github/workflows/tests.yml"]
+    paths: ["clients/kivy/**", "tests/android/**", "tests/test_kivy_client.py", ".github/workflows/android.yml", ".github/workflows/tests.yml", ".github/workflows/binaries.yml", "docs/releases/**"]
   workflow_dispatch:
 
 concurrency:
