@@ -36,8 +36,9 @@ def _dismiss_onboarding_prompt(page) -> None:
     prompt.get_by_role("button", name="Not now").click()
     expect(prompt).to_have_count(0)
 
+
 def test_studio_real_browser_user_journey(studio_srv: str, tmp_path: Path) -> None:
-    """Chat, create a Docs collection, use the Tasks flyout, and verify mobile nav."""
+    """Exercise onboarding/help, chat, Docs, Tasks navigation, and mobile nav."""
     errors: list[str] = []
     screenshot = _screenshot_path(tmp_path)
 
