@@ -69,8 +69,9 @@ func _run() -> void:
 	viewer._layout_tracks()
 	viewer.gizmo.visible = true
 	viewer.gizmo.size = Vector2(96, 236)
-	viewer.gizmo._draw()
-	await process_frame
+	viewer.gizmo.queue_redraw()
+	for _i in 3:
+		await process_frame
 
 	_check(viewer.cells.multimesh != null, "synthetic trace builds the neuron MultiMesh")
 	_check(viewer.flags != null and viewer.flags.multimesh != null,
@@ -80,11 +81,11 @@ func _run() -> void:
 
 	# Layer filtering changes the real instance transforms, not just a label.
 	viewer.set_layer_range(1, 1)
-	var layer_zero_scale: Vector3 = viewer.cells.multimesh.get_instance_transform(0).basis.get_scale()
-	var layer_one_scale: Vector3 = viewer.cells.multimesh.get_instance_transform(2).basis.get_scale()
-	_check(is_zero_approx(layer_zero_scale.length()),
+	var layer_zero_determinant: float = viewer.cells.multimesh.get_instance_transform(0).basis.determinant()
+	var layer_one_determinant: float = viewer.cells.multimesh.get_instance_transform(2).basis.determinant()
+	_check(is_zero_approx(layer_zero_determinant),
 		"layer filter hides cells below the selected range")
-	_check(layer_one_scale.length() > 0.0,
+	_check(layer_one_determinant > 0.0,
 		"layer filter keeps cells inside the selected range")
 	viewer.set_layer_range(0, 1)
 

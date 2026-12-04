@@ -355,9 +355,9 @@ The current interaction-coverage increment adds:
 - Godot tests that visit each active page, exercise reversible controls and
   selector signals, keyboard-activate safe local/disconnected actions, validate
   the informational Lab empty state, and build a deterministic synthetic 3D
-  trace to exercise actual MultiMesh layer filtering, risk/emotion seeking,
-  playback, gizmo axis/Frame/Projection/Sway buttons, wheel zoom and screenshot
-  file output;
+  trace under Xvfb/Mesa software OpenGL to exercise actual MultiMesh layer
+  filtering, risk/emotion seeking, playback, gizmo axis/Frame/Projection/Sway
+  buttons, wheel zoom and screenshot file output;
 - an updated UI test matrix distinguishing exercised controls from remaining
   network, 3D rendering, physical-device and untested page-action boundaries.
 
