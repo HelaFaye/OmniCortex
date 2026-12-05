@@ -45,6 +45,6 @@ if not errorlevel 1 set "PYEXE=%~1"
 goto :eof
 
 :run
-echo Starting the OmniCortex installer in your browser (keep this window open)...
+echo Starting OmniCortex installation (keep this window open)...
 "%PYEXE%" %PYARG% scripts\install_product.py %*
 if errorlevel 1 pause
