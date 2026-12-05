@@ -28,3 +28,4 @@ ns-key.pem
 .godot/
 .test-cache/
 .test-cache-key
+/session-bench-artifacts/
