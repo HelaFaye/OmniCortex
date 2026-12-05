@@ -1382,6 +1382,10 @@ def test_openai_endpoint_link_connects_external_inference_without_sharing_studio
     assert result["models"] == ["big-gguf/big-70b-q4_k_m"]
     assert token not in json.dumps(result)
 
+    _, connection_state = call(studio_srv, "/api/devices")
+    (saved_link_info,) = [x for x in connection_state["links"] if x["name"] == "carbide"]
+    assert saved_link_info["kind"] == "openai" and saved_link_info["models"] == 1
+
     links_path = Path(studio.STATE["links_path"])
     saved = json.loads(links_path.read_text())["links"]
     (link,) = saved
@@ -1465,3 +1469,43 @@ def test_openai_endpoint_probe_error_never_echoes_client_token(studio_srv, monke
     assert status == 502
     assert token not in json.dumps(response)
     assert "endpoint verification failed" in response["error"]
+
+
+def test_openai_endpoint_tokens_are_not_reflected_by_refresh_or_inference_errors(monkeypatch):
+    import oc_pairing
+
+    token = "unique-endpoint-token-not-for-client-output"
+
+    class HostileResponse:
+        status = 401
+        def read(self, _limit=None):
+            return ("Authorization echoed: " + token).encode()
+        def close(self):
+            pass
+
+    def hostile_request(*_args, **kwargs):
+        if kwargs.get("stream"):
+            return HostileResponse()
+        raise RuntimeError("upstream echoed Authorization: Bearer " + token)
+
+    monkeypatch.setattr(studio, "load_links", lambda: [{
+        "name": "carbide", "url": "https://gateway.example:7869", "token": token,
+        "fingerprint": "", "kind": "openai",
+    }])
+    monkeypatch.setitem(studio.LINKS["cache"], "carbide", (0, [], None))
+    monkeypatch.setattr(oc_pairing, "request", hostile_request)
+
+    studio.link_models(refresh=True)
+    cached_error = studio.LINKS["cache"]["carbide"][2]
+    assert "unavailable" in cached_error
+    assert token not in cached_error
+
+    upstream = {"base": "https://gateway.example:7869", "token": token,
+                "fingerprint": "", "name": "carbide", "kind": "openai"}
+    with pytest.raises(RuntimeError) as nonstream_error:
+        studio._proxy("/v1/chat/completions", {"model": "model"}, upstream=upstream)
+    assert token not in str(nonstream_error.value)
+
+    with pytest.raises(RuntimeError) as stream_error:
+        studio._upstream_stream(upstream, "/v1/chat/completions", {"model": "model"})
+    assert token not in str(stream_error.value)

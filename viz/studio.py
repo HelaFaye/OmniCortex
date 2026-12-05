@@ -1411,7 +1411,9 @@ def link_models(refresh: bool = False) -> list[dict]:
                       for m in r.get("data", []) if m.get("id") != "auto"]
             err = None
         except Exception as e:
-            ms, err = [], f"{type(e).__name__}: {e}"[:200]
+            ms = []
+            err = ("OpenAI-compatible endpoint is unavailable or returned an invalid /v1/models response"
+                   if ln.get("kind") == "openai" else f"{type(e).__name__}: {e}"[:200])
         with LINKS["lock"]:
             LINKS["cache"][ln["name"]] = (time.time(), ms, err)
         out += ms
@@ -1433,10 +1435,21 @@ def link_target(model_id: str | None):
 
 
 def _upstream_stream(upstream: dict, path: str, payload: dict):
-    r = oc_pairing.request(upstream["base"], "POST", path, payload, token=upstream["token"],
-                           fingerprint=upstream["fingerprint"], timeout=900, stream=True)
+    try:
+        r = oc_pairing.request(upstream["base"], "POST", path, payload, token=upstream["token"],
+                               fingerprint=upstream["fingerprint"], timeout=900, stream=True)
+    except Exception:
+        if upstream.get("kind") == "openai":
+            raise RuntimeError("OpenAI-compatible inference endpoint request failed; check endpoint availability, TLS and client permissions") from None
+        raise
     if r.status >= 400:
-        raise RuntimeError(f"linked host: HTTP {r.status}: {r.read()[:300].decode(errors='replace')}")
+        status = r.status
+        if upstream.get("kind") == "openai":
+            r.close()
+            raise RuntimeError(f"OpenAI-compatible inference endpoint returned HTTP {status}") from None
+        body = r.read()[:300].decode(errors="replace")
+        r.close()
+        raise RuntimeError(f"linked host: HTTP {status}: {body}")
     return r
 
 
@@ -2161,8 +2174,13 @@ def _proxy(path, payload, stream_to=None, hold_done=False, upstream=None, meas=N
     if upstream is not None:
         # a linked host's model: same OpenAI API, its device token, its pinned certificate
         if stream_to is None:
-            return oc_pairing.request(upstream["base"], "POST", path, payload, token=upstream["token"],
-                                      fingerprint=upstream["fingerprint"], timeout=900)
+            try:
+                return oc_pairing.request(upstream["base"], "POST", path, payload, token=upstream["token"],
+                                          fingerprint=upstream["fingerprint"], timeout=900)
+            except Exception:
+                if upstream.get("kind") == "openai":
+                    raise RuntimeError("OpenAI-compatible inference endpoint request failed; check endpoint availability, TLS and client permissions") from None
+                raise
         opener = lambda: _upstream_stream(upstream, path, payload)  # noqa: E731
     else:
         if not server_running():
@@ -4642,8 +4660,15 @@ class Handler(BaseHTTPRequestHandler):
                 save_links(links)
             except OSError:
                 return self._json(500, {"error": "endpoint verified but its credential could not be saved"})
+            # Populate the same cache that the Link page uses for its model count/status.
+            cached_models = [
+                {"id": f"{endpoint['name']}{LINK_SEP}{model_id}", "object": "model",
+                 "owned_by": f"openai:{endpoint['name']}", "remote_id": model_id,
+                 "link": endpoint["name"], "vision": False}
+                for model_id in model_ids
+            ]
             with LINKS["lock"]:
-                LINKS["cache"].pop(endpoint["name"], None)
+                LINKS["cache"][endpoint["name"]] = (time.time(), cached_models, None)
             return self._json(200, {"name": endpoint["name"], "models": model_ids, "kind": "openai"})
         if self.path == "/api/links/remove":
             name = str(req.get("name", ""))

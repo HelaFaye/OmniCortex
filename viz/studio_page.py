@@ -65,7 +65,7 @@ LINK_PAGE = r"""<!doctype html><meta charset="utf-8"><meta name="viewport" conte
  <div><label>API origin (no path)</label><input id="epurl" type="url" placeholder="https://carbide.example:7869"></div></div>
  <div class="row"><div><label>Bearer token / API key</label><input id="eptoken" type="password" autocomplete="new-password" placeholder="Paste the client API token"></div>
  <div><label>TLS certificate SHA-256 fingerprint <span class="note">(optional)</span></label><input id="epfp" placeholder="64 hexadecimal characters; blank uses system CA trust"></div>
- <button class="pri" id="epadd">Verify and link</button></div>
+ <button class="pri" id="epadd" disabled>Verify and link</button></div>
  <div id="epmsg" class="note" style="margin-top:.4rem" aria-live="polite"></div>
  <div class="note">Inference-only endpoints provide model listing and chat/completions. They do not provide Studio pairing, host administration, GPU telemetry, Truth Probe, H-Neuron tracing or emotion endpoints unless the remote service implements those separately.</div>
  <div id="links" style="margin-top:.6rem"></div></div>
@@ -89,8 +89,9 @@ function renderPolicy(pol){ policy=pol; const keep=$('#access').value;
   $('#policy').textContent=`Host policy: temporary access up to ${pol.max_ttl}`+(pol.allow_persistent?'; persistent allowed.':'; persistent pairing is disabled on this host.'); }
 $('#access').onchange=()=>{ $('#customBox').style.display=$('#access').value==='custom'?'':'none'; };
 async function load(){ const r=await fetch('/api/devices'); const j=await r.json();
-  if(!r.ok){ $('#devs').innerHTML='<span class="err">'+esc(j.error)+'</span>'; $('#start').disabled=true; $('#add').disabled=true; return; }
+  if(!r.ok){ $('#devs').innerHTML='<span class="err">'+esc(j.error)+'</span>'; $('#start').disabled=true; $('#add').disabled=true; $('#epadd').disabled=true; return; }
   renderPolicy(j.policy);
+  $('#epadd').disabled=false;
   $('#devs').innerHTML=j.devices.length?'<table><tr><th>device</th><th>paired</th><th>last seen</th><th>access</th><th></th></tr>'+j.devices.map(d=>`<tr><td>${esc(d.name)}</td><td>${when(d.created)}</td><td>${when(d.last_seen)}</td><td>${accessCell(d)}</td><td style="white-space:nowrap"><select data-u="${esc(d.id)}"><option value="">change…</option>${policy.allow_persistent&&!d.persistent?'<option value="persistent">make persistent</option>':''}${policy.presets.map(p=>`<option value="${p}">${d.persistent?'expire in':d.expired?'renew for':'reset to'} ${p}</option>`).join('')}</select> <button data-r="${esc(d.id)}">Revoke</button></td></tr>`).join('')+'</table>':'No paired devices.';
   document.querySelectorAll('[data-r]').forEach(b=>b.onclick=async()=>{ if(confirm('Revoke this device? It loses access immediately.')){ await post('/api/devices/revoke',{id:b.dataset.r}); load(); } });
   document.querySelectorAll('[data-u]').forEach(sel=>sel.onchange=async()=>{ const v=sel.value; if(!v) return;
