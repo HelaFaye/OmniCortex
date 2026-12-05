@@ -33,9 +33,9 @@ name. For an existing install:
 
 Prebuilt binaries for Windows, macOS and Linux (x64, x86, ARM64, ARM): [docs/BINARIES.md](docs/BINARIES.md).
 
-**Initial release:** `v0.1.0` (pre-alpha). See the [release notes](docs/releases/v0.1.0.md) for included packages, CI qualification, and known limitations.
+**Latest release:** [`v0.1.1` — pre-alpha](https://github.com/HelaFaye/OmniCortex/releases/tag/v0.1.1). See the [release notes](docs/releases/v0.1.1.md) for deliverables, CI qualification, packaging boundaries and known limitations. The earlier [`v0.1.0` source-only WIP](docs/releases/v0.1.0.md) remains a historical snapshot.
 
-Progress, what has been checked on real hardware, and the plan: [docs/STATUS.md](docs/STATUS.md). The current v0.1.0 tag-and-release sequence is in [docs/RELEASE_HANDOFF.md](docs/RELEASE_HANDOFF.md).
+Progress, what has been checked on real hardware, and the plan: [docs/STATUS.md](docs/STATUS.md). Release state and the next packaging work are tracked in [docs/RELEASE_HANDOFF.md](docs/RELEASE_HANDOFF.md).
 
 ## What's in the box
 
