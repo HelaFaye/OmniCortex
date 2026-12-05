@@ -68,8 +68,10 @@ def _validate_fit_metadata(meta: dict, shapes: tuple[tuple[int, ...], ...]) -> d
             raise BridgePackError(f"{key} layer must be within the declared layer count")
         if model["hidden_width"] != width:
             raise BridgePackError(f"{key}.hidden_width does not match the bridge matrix")
-        if model.get("revision") is not None and not isinstance(model["revision"], str):
-            raise BridgePackError(f"{key}.revision must be a string or null")
+        if model.get("revision") is not None and (
+                not isinstance(model["revision"], str) or
+                not re.fullmatch(r"[0-9a-fA-F]{40}", model["revision"])):
+            raise BridgePackError(f"{key}.revision must be an immutable 40-character commit SHA or null")
         count = model.get("fingerprint_file_count")
         total = model.get("fingerprint_bytes")
         if isinstance(count, bool) or not isinstance(count, int) or count < 1:

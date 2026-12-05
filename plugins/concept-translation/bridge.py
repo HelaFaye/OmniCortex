@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -60,7 +61,7 @@ def fit(A, B, alpha=10.0, seed=0):
 
 
 def _model_fingerprint(model_info: dict, explicit_dir: str | None) -> dict:
-    """Hash a local HF snapshot; an explicit path is an operator assertion about the loaded weights."""
+    """Hash a local HF snapshot and cross-check it against the model that was measured."""
     if explicit_dir:
         directory = Path(explicit_dir).expanduser()
         if not directory.is_dir():
@@ -73,16 +74,49 @@ def _model_fingerprint(model_info: dict, explicit_dir: str | None) -> dict:
     if directory is None:
         return {"weight_tree_sha256": None, "fingerprint_file_count": None, "fingerprint_bytes": None,
                 "fingerprint_source": None}
+
+    config_path = directory / "config.json"
     has_weights = any(directory.glob("*.safetensors")) or any(directory.glob("pytorch_model*.bin"))
-    if not (directory / "config.json").is_file() or not has_weights:
+    if not config_path.is_file() or not has_weights:
         if explicit_dir:
             raise ValueError(f"fingerprint directory is not a Hugging Face checkpoint with config.json and weights: {directory}")
         return {"weight_tree_sha256": None, "fingerprint_file_count": None, "fingerprint_bytes": None,
                 "fingerprint_source": None}
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"cannot read model config for fingerprinting: {exc}") from exc
+    if not isinstance(config, dict):
+        raise ValueError(f"checkpoint config must be a JSON object: {config_path}")
+    if isinstance(config.get("text_config"), dict):
+        config = config["text_config"]
+    architecture = config.get("model_type")
+    width = next((config.get(key) for key in ("hidden_size", "n_embd", "d_model")
+                  if config.get(key) is not None), None)
+    layers = next((config.get(key) for key in ("num_hidden_layers", "n_layer", "num_layers", "n_layers")
+                   if config.get(key) is not None), None)
+    try:
+        width, layers = int(width), int(layers)
+    except (TypeError, ValueError):
+        raise ValueError(f"checkpoint config does not expose a recognised hidden width and layer count: {config_path}")
+    if architecture != model_info.get("architecture"):
+        raise ValueError(f"fingerprint checkpoint architecture {architecture!r} does not match loaded model "
+                         f"{model_info.get('architecture')!r}")
+    if width != int(model_info["d_model"]) or layers != int(model_info["n_layers"]):
+        raise ValueError(
+            f"fingerprint checkpoint shape ({layers} layers, width {width}) does not match loaded model "
+            f"({model_info['n_layers']} layers, width {model_info['d_model']})"
+        )
     import littlebit
     result = littlebit.fingerprint_directory(directory)
     return {"weight_tree_sha256": result["tree_sha256"], "fingerprint_file_count": result["file_count"],
             "fingerprint_bytes": result["total_bytes"], "fingerprint_source": source}
+
+
+def _validate_revision(value: str | None, label: str) -> str | None:
+    if value is not None and not re.fullmatch(r"[0-9a-fA-F]{40}", value):
+        raise ValueError(f"{label} must be an immutable 40-character Hugging Face commit SHA")
+    return value.lower() if value else None
 
 
 def _display_model_id(model_id: str) -> str:
@@ -106,6 +140,11 @@ def main(argv=None):
     parser.add_argument("--model-b-fingerprint-dir", help="local snapshot directory for exact model-tree SHA-256")
     parser.add_argument("--device", default="auto")
     args = parser.parse_args(argv)
+    try:
+        args.model_a_revision = _validate_revision(args.model_a_revision, "--model-a-revision")
+        args.model_b_revision = _validate_revision(args.model_b_revision, "--model-b-revision")
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
 
     text_path = Path(args.texts)
     raw_texts = text_path.read_bytes()

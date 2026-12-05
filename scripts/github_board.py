@@ -561,7 +561,7 @@ permissions:
 concurrency: board
 jobs:
   accept:
-    if: (contains(github.event.issue.body, '<!-- omnicortex-card v1 -->') || contains(github.event.issue.body, '<!-- omnicortex-hw-profile v1 -->') || contains(github.event.issue.body, '<!-- omnicortex-hw-report v1 -->') || contains(github.event.issue.body, '<!-- omnicortex-feature-pack v1 -->') || contains(github.event.issue.body, '<!-- omnicortex-concept-bridge v1 -->')) && github.event.issue.state == 'open'
+    if: (contains(github.event.issue.body, '<!-- omnicortex-card v1 -->') || contains(github.event.issue.body, '<!-- omnicortex-hw-profile v1 -->') || contains(github.event.issue.body, '<!-- omnicortex-hw-report v1 -->') || contains(github.event.issue.body, '<!-- omnicortex-feature-pack v1 -->') || contains(github.event.issue.body, '<!-- omnicortex-concept-bridge v1 -->')) && github.event.issue.state == 'open' && github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

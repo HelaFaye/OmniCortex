@@ -329,7 +329,9 @@ is a compatibility check, not proof of identical checkpoint weights.
 one: it stores `W`, both centering vectors, the source and target layer identities, architecture and widths,
 both full model-tree SHA-256 fingerprints, the calibration input's SHA-256, sample split, ridge settings and
 held-out R². It does not include model weights or calibration text. See
-[CONCEPT_BRIDGE_SHARING.md](CONCEPT_BRIDGE_SHARING.md) for fit, package, install and review-board commands.
+[CONCEPT_BRIDGE_SHARING.md](CONCEPT_BRIDGE_SHARING.md) for fit, package, install and review-board commands. The
+Concept Translation plugin also exposes package and install actions as Studio Jobs; packaging emits the
+artifact SHA-256, and installation requires explicit local source and target snapshots.
 
 The bridge installer re-hashes both local Hugging Face snapshots and refuses a mismatch. A same-shape model or
 a different fine-tune is not accepted as the same checkpoint. Small bridge artifacts (up to 24 KiB) can be

@@ -14,7 +14,7 @@ A fitted bridge contains:
 
 The raw calibration texts and model weights are **not** included. The dataset fingerprint identifies the exact bytes used by the fit; it does not reveal the text or independently establish its license, quality or lack of overlap with another dataset.
 
-The bridge packer requires both model-tree fingerprints. A model tree must be a local Hugging Face snapshot containing `config.json` and safetensors or PyTorch weight files. Fingerprinting hashes file paths, sizes and contents. Supplying `--model-a-fingerprint-dir` and `--model-b-fingerprint-dir` is an operator assertion that those directories contain the same checkpoints that the fitter loaded. The packer cannot independently observe the weights inside a separate running model process.
+The bridge packer requires both model-tree fingerprints. A model tree must be a local Hugging Face snapshot containing `config.json` and safetensors or PyTorch weight files. The fitter and installer cross-check the snapshot architecture, hidden width and layer count against the model description/bridge metadata; supplied revisions must be immutable 40-character Hub commit SHAs. Fingerprinting hashes file paths, sizes and contents. Supplying `--model-a-fingerprint-dir` and `--model-b-fingerprint-dir` is still an operator assertion that those directories contain the same checkpoints that the fitter loaded. The fitter cannot independently observe weights inside a separate running model process.
 
 ## Fit and package
 
@@ -41,7 +41,10 @@ python scripts/concept_bridge_pack.py pack \
 python scripts/concept_bridge_pack.py inspect model-a-to-b.ocbridge
 ```
 
-The fit can still be used locally without model-tree fingerprints, but it cannot be packaged as a community bridge. Older local-fit NPZ files that contain only the legacy `{a, b, layer_a, layer_b, r2, texts}` metadata must be refit before they can be packaged; the missing model and calibration provenance cannot be reconstructed from tensor dimensions. The package is a ZIP container with only `manifest.json` and the fitted `bridge.npz`. It uses an uncompressed outer ZIP so that the already-sized NPZ is not pointlessly recompressed. Its limit is 768 MiB. For scale, a float64 4096 × 4096 matrix alone is 128 MiB; 8192 × 8192 is 512 MiB. Pass §--storage-dtype float32§ to the fitter to halve the matrix size; float64 remains the default. The selected dtype is recorded and checked against all three arrays.
+The same packaging action is available in Studio under Jobs → Plugins: concept-translation →
+**Package a community bridge**. It runs the same validator and emits the artifact SHA-256 in the job log.
+
+The fit can still be used locally without model-tree fingerprints, but it cannot be packaged as a community bridge. Older local-fit NPZ files that contain only the legacy `{a, b, layer_a, layer_b, r2, texts}` metadata must be refit before they can be packaged; the missing model and calibration provenance cannot be reconstructed from tensor dimensions. The package is a ZIP container with only `manifest.json` and the fitted `bridge.npz`. It uses an uncompressed outer ZIP so that the already-sized NPZ is not pointlessly recompressed. Its limit is 768 MiB. For scale, a float64 4096 × 4096 matrix alone is 128 MiB; 8192 × 8192 is 512 MiB. Pass `--storage-dtype float32` to the fitter to halve the matrix size; float64 remains the default. The selected dtype is recorded and checked against all three arrays.
 
 ## Install against both exact checkpoints
 
@@ -52,6 +55,9 @@ python scripts/concept_bridge_pack.py install model-a-to-b.ocbridge \
   --source-model-dir /models/model-a-snapshot \
   --target-model-dir /models/model-b-snapshot
 ```
+
+Studio exposes the same operation as Jobs → Plugins: concept-translation →
+**Install a community bridge**, with explicit source and target snapshot paths.
 
 Installation re-hashes both snapshots and refuses the bridge unless both match exactly. The extracted `bridge.npz` and its manifest are written under `~/.omnicortex/features/bridges/<id>/` (or the `OC_HOME` feature directory). Use the reported bridge path with `plugins/concept-translation/translate.py`. The translator outputs a normalised target-space direction; it does not switch the active Studio model or apply steering by itself.
 
@@ -68,7 +74,7 @@ git -C ./local-board add .github/workflows/accept.yml
 git -C ./local-board commit -m "chore(board): enable Concept Translation bridge reviews"
 git -C ./local-board push
 ```
- The board issue records the asset download URL, exact byte count and whole-artifact SHA-256. Its workflow downloads the URL, allows only HTTPS GitHub Release URLs and their GitHub asset-CDN redirect hosts, checks the SHA-256 and full `.ocbridge` manifest, and writes a compact review record under `features/bridges/pending/`. External binaries remain Release assets.
+The board issue records the asset download URL, exact byte count and whole-artifact SHA-256. Its workflow downloads the URL, allows only HTTPS GitHub Release URLs and their GitHub asset-CDN redirect hosts, checks the SHA-256 and full `.ocbridge` manifest, and writes a compact review record under `features/bridges/pending/`. External binaries remain Release assets.
 
 Example for a large bridge, after creating a public Release and uploading the `.ocbridge` file:
 

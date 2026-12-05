@@ -11,13 +11,16 @@ import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+VIZ = ROOT / "viz"
 SCRIPTS = ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(VIZ))
 pytest.importorskip("cryptography")
 
 import concept_bridge_pack as cb  # noqa: E402
 import github_board as gb  # noqa: E402
 import littlebit  # noqa: E402
+import plugins as plugin_runtime  # noqa: E402
 
 PLUGIN_DIR = ROOT / "plugins" / "concept-translation"
 
@@ -150,6 +153,48 @@ def test_fit_records_provenance_and_float32_translation_round_trip(tmp_path, mon
     translated = np.load(output_path, allow_pickle=False)
     assert translated.shape == (3,)
     assert np.linalg.norm(translated) == pytest.approx(1.0, abs=1e-6)
+
+
+
+def test_fitter_checks_snapshot_config_and_requires_immutable_revisions(tmp_path):
+    snapshot = _snapshot(tmp_path, "wrong-loaded-model", 4)
+    with pytest.raises(ValueError, match="does not match loaded model"):
+        concept_fit._model_fingerprint(
+            {"architecture": "tiny", "d_model": 8, "n_layers": 2}, str(snapshot)
+        )
+    with pytest.raises(ValueError, match="immutable 40-character"):
+        concept_fit._validate_revision("main", "--model-a-revision")
+    assert concept_fit._validate_revision("A" * 40, "--model-a-revision") == "a" * 40
+
+
+def test_read_rejects_non_utf8_manifest_as_controlled_artifact_error():
+    invalid = io.BytesIO()
+    with zipfile.ZipFile(invalid, "w", compression=zipfile.ZIP_STORED) as archive:
+        archive.writestr("manifest.json", b"\\xff")
+        archive.writestr("bridge.npz", b"not reached")
+    with pytest.raises(cb.BridgePackError, match="invalid .ocbridge ZIP"):
+        cb.read(invalid.getvalue())
+
+
+
+def test_studio_registers_bridge_package_and_install_jobs(tmp_path):
+    manager = plugin_runtime.Plugins(
+        [ROOT / "plugins"], tmp_path / "plugin-state.json",
+        bundled=[ROOT / "plugins"],
+    )
+    specs = manager.job_specs()
+    package = specs["plugin:concept-translation:package-bridge"]
+    install = specs["plugin:concept-translation:install-bridge"]
+    assert package["group"] == "Plugins: concept-translation"
+    assert Path(package["argv"][0]).name == "package_bridge.py"
+    assert Path(install["argv"][0]).name == "install_bridge.py"
+    assert [field["name"] for field in package["fields"]] == [
+        "bridge", "id", "title", "description", "out"
+    ]
+    assert [field["name"] for field in install["fields"]] == [
+        "artifact", "source_model_dir", "target_model_dir", "root"
+    ]
+    assert Path(package["argv"][0]).is_file() and Path(install["argv"][0]).is_file()
 
 
 def test_bridge_artifact_round_trip_and_exact_pair_install(tmp_path):
@@ -304,6 +349,7 @@ def test_update_board_workflow_does_not_rotate_keys(tmp_path):
     assert (board / "board.pub").read_text() == public_key
     assert (board / "board.key").read_text() == private_key
     assert gb.MARK_BRIDGE in workflow.read_text()
+    assert "github.actor != 'github-actions[bot]'" in workflow.read_text()
 
 
 def test_update_board_workflow_rejects_unsafe_source_ref(tmp_path):

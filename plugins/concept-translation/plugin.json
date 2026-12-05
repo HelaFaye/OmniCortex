@@ -95,6 +95,64 @@
           "required": true
         }
       ]
+    },
+    {
+      "kind": "package-bridge",
+      "title": "Concept Translation: package a community bridge",
+      "script": "package_bridge.py",
+      "help": "Wrap a provenance-complete fitted .npz in a SHA-256 checked .ocbridge artifact. Both source and target checkpoint fingerprints must be present; legacy fits without provenance must be refit first. Large artifacts should be uploaded as GitHub Release assets before submitting their URL to a community board.",
+      "fields": [
+        {
+          "name": "bridge",
+          "required": true,
+          "help": "versioned fitted Concept Translation .npz"
+        },
+        {
+          "name": "id",
+          "required": true,
+          "help": "stable lower-case bridge artifact ID"
+        },
+        {
+          "name": "title",
+          "help": "human-readable bridge title"
+        },
+        {
+          "name": "description",
+          "help": "short provenance/context note; do not include private calibration text"
+        },
+        {
+          "name": "out",
+          "required": true,
+          "help": "output .ocbridge path"
+        }
+      ]
+    },
+    {
+      "kind": "install-bridge",
+      "title": "Concept Translation: install a community bridge",
+      "script": "install_bridge.py",
+      "help": "Verify an .ocbridge and both exact local Hugging Face model snapshots before installing the fitted NPZ. Architecture, layer count, hidden width and complete model-tree SHA-256 must match for both source and target. This does not establish behavioural equivalence.",
+      "fields": [
+        {
+          "name": "artifact",
+          "required": true,
+          "help": "community .ocbridge file"
+        },
+        {
+          "name": "source_model_dir",
+          "required": true,
+          "help": "local source checkpoint snapshot"
+        },
+        {
+          "name": "target_model_dir",
+          "required": true,
+          "help": "local target checkpoint snapshot"
+        },
+        {
+          "name": "root",
+          "help": "optional install root; leave empty for the standard OmniCortex feature directory"
+        }
+      ]
     }
   ]
 }
