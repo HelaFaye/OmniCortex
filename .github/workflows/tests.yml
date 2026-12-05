@@ -167,12 +167,18 @@ jobs:
     name: pinned mx-llama.cpp CPU slot snapshot integration
     if: >-
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'pull_request' && github.head_ref == 'feat/session-aware-serving-bench') ||
+      (github.event_name == 'pull_request' && (
+        github.head_ref == 'feat/session-aware-serving-bench' ||
+        github.head_ref == 'ci/llamacpp-pinned-weekly-compat'
+      )) ||
       (github.event_name == 'workflow_dispatch' && inputs.mx_snapshot)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       MX_LLAMA_REF: 557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08
+      # This lane is deliberately CPU-only. Physical gfx906 qualification is a local hardware gate.
+      OC_MX_EXPECT_GPU: "0"
+      OC_MX_TEST_NGL: "0"
       OC_MX_QUALIFICATION_REPORT: artifacts/mx-session-snapshot-result.json
     steps:
       - uses: actions/checkout@v4
