@@ -1,20 +1,35 @@
-# Interim licensing status
+# Interim licensing status and proposed BSL terms
 
-**Status:** interim notice; not a general software license  
-**Applies to:** the current public repository, subject to the qualifications below  
+**Current status:** interim notice; no general project-wide software license is yet in effect  
+**Draft proposal:** Business Source License 1.1 with a US$2,000,000 Gross Receipts threshold for additional production-use permission  
 **Last reviewed:** 2026-12-04
 
-## No general project-wide license is currently granted
+## Current permissions
 
-OmniCortex is publicly viewable on GitHub, but the project has not yet adopted a general project-wide software license for the original materials whose rights are controlled by the project maintainer.
+OmniCortex is publicly viewable on GitHub, but the project has not yet adopted a general project-wide software license for original materials whose rights are controlled by the project maintainer.
 
 Except for permissions that apply through GitHub's platform terms and rights that cannot be restricted under applicable law, no general permission is currently granted to use, reproduce, modify, distribute, sublicense, incorporate, or create derivative works from those materials outside GitHub.
 
-This is an interim rights notice, not a substitute for a formal software license. It does not grant a commercial-use exception to organizations below a revenue threshold, nor does it establish the proposed US$10,000,000 annual worldwide consolidated gross-revenue policy. That policy will not take effect unless and until a separate written license is published and expressly applies to the relevant version.
+The proposed BSL terms in [the draft](licensing/BUSL-1.1-DRAFT.md) are not an effective license. They do not currently grant production-use permission to any organization, regardless of its revenue. No root `LICENSE` file or BSL source headers should be added until the rights-clearance gates in the draft and [coverage audit](licensing/COVERAGE_AUDIT.md) are complete and qualified counsel has reviewed the terms.
+
+## Proposed BSL 1.1 policy — not yet effective
+
+The current proposal is:
+
+- Production use is permitted without a separate commercial agreement for an independent individual making genuine Personal Use, or an Organization Group with annual worldwide consolidated Gross Receipts strictly below **US$2,000,000**.
+- Exactly US$2,000,000 or more requires a separate written commercial agreement for Production Use.
+- Parent entities, subsidiaries, and all entities under common Control are aggregated worldwide.
+- No employee-count, contractor-count, user-count, or installation-count restriction applies.
+- Gross Receipts include grants, research grants, government appropriations, donations, gifts, charitable contributions, sponsorships, dues, sales, subscriptions, service income, interest, dividends, rents, royalties, and other income. Proposed exclusions include taxes collected for authorities, bona fide refunds, intercompany amounts eliminated on consolidation, debt proceeds, equity issuances/capital contributions, and custodial funds; these exclusions require legal/accounting review.
+- BSL's baseline rights to copy, modify, create derivative works, redistribute, and make non-production use remain available to all recipients, including organizations above the threshold.
+- Research, development, testing, staging, evaluation, benchmarking, education, and security assessment remain non-production uses when not relied upon for live operational work.
+- Each version would change to GPL-2.0-or-later no later than four years after first public distribution under BSL 1.1.
+
+The US$2,000,000 threshold and all other proposed terms remain draft policy only until a final BSL license expressly applies to an identified version.
 
 ## Public GitHub repository permissions
 
-GitHub's Terms of Service permit other GitHub users to view and fork public repositories through GitHub's Service. Those platform permissions are limited to the Service and its functionality; they are not a general license for use of repository contents outside GitHub.
+GitHub's Terms of Service permit other GitHub users to view and fork public repositories through GitHub's Service. Those platform permissions are limited to the Service and its functionality; they are not a general software license for use or redistribution outside GitHub.
 
 This notice does not override or expand the rights and obligations in GitHub's Terms of Service. See [GitHub Terms of Service, Section 5 — License Grant to Other Users](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#5-license-grant-to-other-users) and [GitHub's repository licensing guidance](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository).
 
@@ -22,15 +37,16 @@ This notice does not override or expand the rights and obligations in GitHub's T
 
 This notice applies only to materials for which the relevant rights holder has not granted a separate license. It does not revoke, replace, or restrict a valid third-party license.
 
-Third-party software, copied or adapted code, libraries, tools, models, model weights, datasets, documentation, images, fonts, and other assets remain subject to their own licenses and terms. A separate license may permit uses that this interim notice does not grant for project-authored materials. Users must identify and comply with the license applicable to each component.
+Third-party software, copied or adapted code, libraries, tools, models, model weights, datasets, documentation, images, fonts, and other assets remain subject to their own licenses and terms. Users must identify and comply with the license applicable to each component.
 
 In particular:
 
 - The upstream [H-Neurons](https://github.com/thunlp/H-Neurons) MIT license applies only to material actually covered by that upstream license; it does not automatically license all of OmniCortex.
-- The pinned [SamsungLabs/LittleBit](https://github.com/SamsungLabs/LittleBit) implementation is identified in [LITTLEBIT.md](LITTLEBIT.md) as CC BY-NC 4.0. This notice does not grant commercial rights to that implementation.
-- ComfyUI is a separately installed external application under GPL-3.0. Its license and the licensing boundary of OmniCortex's custom-node integration require separate review; this notice does not relicense ComfyUI or resolve that boundary.
+- The pinned [SamsungLabs/LittleBit](https://github.com/SamsungLabs/LittleBit) implementation is identified in [LITTLEBIT.md](LITTLEBIT.md) as CC BY-NC 4.0. The project license cannot grant commercial rights to that implementation.
+- ComfyUI is a separately installed external application under GPL-3.0. Its license and the licensing boundary of OmniCortex's custom-node integration require separate review.
+- llama.cpp, Python dependencies, Android libraries, model weights, datasets, and other assets retain their own licenses and notices.
 
-See [CREDITS.md](CREDITS.md) for research and software references. That page is not a complete software bill of materials or a substitute for required third-party notices.
+See [CREDITS.md](CREDITS.md) for research and software references. That page is not a complete software bill of materials or a substitute for required third-party notices. The [coverage audit](licensing/COVERAGE_AUDIT.md) records the outstanding provenance and compatibility work.
 
 ## Earlier README wording
 
@@ -40,12 +56,10 @@ This interim notice does not purport to revoke or retroactively change rights th
 
 ## Contributions
 
-A public issue or pull request does not, by itself, assign a contributor's copyright to the project maintainer. Unless a separate written agreement or applicable license says otherwise, contributors retain their rights in their own contributions.
-
-Until contribution and licensing terms are published, code submissions intended for incorporation or redistribution outside GitHub may be deferred or declined, or may require a separate written permission from the relevant rights holder. Do not assume that submitting or merging a pull request grants the project unrestricted rights to reuse the contribution elsewhere.
+A public issue or pull request does not, by itself, assign a contributor's copyright to the project maintainer. The project must verify rights to all contributions included in the eventual Licensed Work and establish a contribution process compatible with BSL and its Change License before accepting contributions on that basis.
 
 ## Future license
 
-The project intends to evaluate a formal source-available commercial license. Any future license will identify the versions or materials it covers. A future license change will not automatically revoke rights that were validly granted under an earlier license.
+The project is preparing a BSL 1.1 proposal as described above. The draft is not operative. Any final license will identify the versions and materials it covers. A future license change will not automatically revoke rights that were validly granted under an earlier license.
 
 **This notice is not legal advice and should not be treated as a substitute for review by qualified intellectual-property counsel.**
