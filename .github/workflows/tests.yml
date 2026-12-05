@@ -154,7 +154,13 @@ jobs:
         run: |
           export OC_LLAMA=~/llama.cpp
           test -x "$OC_LLAMA/build/bin/llama-cett-dump"
-          python -m pytest -q -p no:cacheprovider -rs tests/test_llamacpp_integration.py tests/test_truth_probe.py
+          test -x "$OC_LLAMA/build/bin/llama-server"
+          test -f "$OC_LLAMA/convert_hf_to_gguf.py"
+          python -m pytest -q -p no:cacheprovider -rs \
+            tests/test_llamacpp_integration.py \
+            tests/test_truth_probe.py \
+            tests/test_concept_edit.py \
+            tests/test_sage_edit.py
 
 
   mx-session-snapshot:
