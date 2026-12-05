@@ -1,0 +1,69 @@
+# BSL coverage and rights-clearance audit
+
+**Status:** preliminary; not a completed software bill of materials or legal opinion  
+**Repository baseline inspected:** `main` at `97e779104f148236f97030a3dc7e92fdf8228265`  
+**Draft branch:** `licensing/busl-1.1-draft`  
+**Last reviewed:** 2026-12-04
+
+## Executive finding
+
+OmniCortex is not ready for a root-level Business Source License 1.1 grant. The repository contains original code, upstream-derived work, optional integrations, third-party dependency declarations, and release artifacts with independent license obligations. There is no root `LICENSE`, `NOTICE`, or `THIRD_PARTY_NOTICES.md`; the README's former statement "MIT, following upstream H-Neurons" does not identify a precise file-level scope.
+
+The BSL draft therefore limits its proposed Licensed Work to material the Licensor owns or is authorized to license, but the actual file/path manifest remains a release blocker.
+
+## Verified repository facts
+
+- The recursive Git tree for the inspected baseline contained 656 entries and was not truncated.
+- No root or nested files named `LICENSE`, `LICENCE`, `COPYING`, `NOTICE`, or `THIRD_PARTY_NOTICES` were found in that tree.
+- The only `AGENTS.md` found was at repository root.
+- The 100 most recent commit records returned Alisha Faye as commit author. This is useful evidence but does not establish the complete authorship history, copyright ownership, or rights in imported/adapted code.
+- The README at the inspected baseline ended with "MIT, following upstream H-Neurons." No full MIT license text accompanied that project-wide statement.
+- `docs/CREDITS.md` distinguishes research/method references from code usage in places, but it is not a file-level software provenance inventory or a distribution SBOM.
+- The pinned SamsungLabs/LittleBit integration is documented as an external implementation under CC BY-NC 4.0 and is invoked by OmniCortex tooling; this project cannot grant commercial rights to it.
+- ComfyUI is cloned and installed separately by the optional integration, but OmniCortex also includes Python custom-node source that is installed in ComfyUI's custom-node directory. The legal status of that extension boundary has not been resolved.
+- Release workflows package static llama.cpp tools, a remote agent, browser extensions, and Android APK artifacts. Each artifact has its own dependency and notice analysis requirements.
+
+## Preliminary coverage classification
+
+| Material or area | Proposed treatment | Evidence / work remaining |
+|---|---|---|
+| OmniCortex-authored core Python, web UI, Studio, CLI, and service code | Candidate for BSL Licensed Work | Confirm copyright holder and inspect source for copied/adapted upstream code; generate a reviewed path manifest. |
+| OmniCortex-authored documentation and tests | Candidate, but decide whether documentation is included | Confirm ownership; consider a separate documentation license rather than applying software terms to prose. |
+| H-Neurons-derived portions | Exclude until source-level comparison and rights analysis | `docs/CREDITS.md` credits upstream H-Neurons and describes methods adapted from it; upstream MIT does not automatically establish a project-wide license. |
+| NeuronScope-derived or adapted intervention code | Exclude until source-level comparison and license/attribution review | `docs/CREDITS.md` identifies operations and versioned JSON in `interventions.py` as related to NeuronScope. Compare the exact upstream revision and retain its MIT requirements where applicable. |
+| llama.cpp source, vendored subcomponents, and statically linked binaries | Keep separately licensed; exclude from BSL Licensed Work | The release build compiles and packages llama.cpp tools. Audit the exact pinned source, vendor build graph, notices, and each binary. |
+| LittleBit source and implementation | Exclude | External pinned SamsungLabs/LittleBit revision carries CC BY-NC 4.0 as documented in `docs/LITTLEBIT.md`; the OmniCortex license cannot remove its noncommercial condition. |
+| ComfyUI itself | Exclude | Installed separately; upstream ComfyUI is GPL-3.0. |
+| OmniCortex ComfyUI custom nodes | Blocked pending legal review | Included in this repository and copied into ComfyUI's custom-node extension area. Determine whether distribution/loading creates a combined or derivative work under GPL-3.0; no conclusion is asserted here. |
+| Python packages and optional dependencies | Separately licensed; not covered by root BSL grant | The dependency manifests include packages under Apache-2.0, MIT, BSD, MPL and other licenses. Need a resolved-version SBOM and notice bundle for each distribution. |
+| Kivy desktop/Android app and APK dependencies | Separately licensed components remain excluded | Inspect the actual packaged APK and Python-for-Android/Java/Maven artifacts. Build manifests alone are insufficient to identify all packaged notices. |
+| Browser extensions and JavaScript loaded from CDNs | Separate license and provenance review | Identify bundled files, external runtime loads, and applicable library notices; do not infer licenses from package names. |
+| Model weights, checkpoints, datasets, tokenizers, and Hub downloads | Excluded unless separately identified and licensed | Each model, dataset, tokenizer, and asset retains its own terms. The BSL grant cannot grant rights the project does not own. |
+| Generated binaries, wheels, containers, and packaged release assets | Mixed distribution; requires artifact-level license bundle | A source-code BSL file alone does not satisfy every third-party notice obligation for a combined distribution. |
+
+## BSL-specific compatibility findings
+
+1. BSL 1.1's standard grant permits copying, modification, derivative works, redistribution, and non-production use. The Additional Use Grant may add limited production permission, but it must not further restrict the standard grant.
+2. The Change License must be GPL version 2 or later, or a license compatible with GPL version 2 or later. The current proposal is GPL-2.0-or-later.
+3. MariaDB's adoption FAQ expressly explains that BSL and GPL are incompatible before the Change Date when combined in a single covered work, because BSL's production-use limitation is not permitted by GPL. This makes source-level and artifact-level boundaries important, not cosmetic.
+4. The BSL applies separately for each version. A Change Date no later than the fourth anniversary of first public distribution must be recorded for each version.
+5. BSL 1.1's standard Terms, Covenants, and Notice must not be rewritten. Only the permitted parameter fields and an Additional Use Grant that does not impose extra restrictions may be supplied.
+
+## Required follow-up, in order
+
+1. Perform a source-level provenance comparison for all material identified as upstream-derived in `docs/CREDITS.md`, beginning with H-Neurons and NeuronScope.
+2. Enumerate every source file proposed for the Licensed Work and assign one status: project-owned candidate, third-party licensed, adapted/upstream-derived, generated, external integration, or unresolved.
+3. Verify all contributors and contributions across the complete Git history and pull-request record; obtain any required assignments, CLAs, or BSD-compatible contribution grants. Recent commit-author metadata alone is not sufficient.
+4. Resolve the GPL-3.0 boundary for ComfyUI custom nodes and any other GPL-linked components.
+5. Build exact release artifacts and generate SBOMs/notices for platform bundles, browser extensions, Android APKs, PyInstaller agent, and statically linked llama.cpp binaries.
+6. Decide the BSL scope, Licensor identity, documentation treatment, currency conversion source, multi-year grant accounting, partial-year annualization, and threshold transition rules with counsel.
+7. Publish a version-specific Licensed Work manifest and only then finalize the BSL parameters and source-file notices.
+
+## Release gate
+
+Do not remove the licensing hold in `docs/RELEASE_HANDOFF.md`, publish a usable v0.1.0 release, or place a BSL license at repository root until:
+- a qualified rights holder is named;
+- all covered files and contributions are cleared;
+- third-party component boundaries and required notices are verified;
+- the BSL Additional Use Grant and Change License are approved by counsel; and
+- the exact release source and artifacts have matching license/notice documentation.
