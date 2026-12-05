@@ -48,12 +48,13 @@ The BSL draft therefore limits its proposed Licensed Work to material the Licens
 3. MariaDB's adoption FAQ expressly explains that BSL and GPL are incompatible before the Change Date when combined in a single covered work, because BSL's production-use limitation is not permitted by GPL. This makes source-level and artifact-level boundaries important, not cosmetic.
 4. The BSL applies separately for each version. A Change Date no later than the fourth anniversary of first public distribution must be recorded for each version.
 5. BSL 1.1's standard Terms, Covenants, and Notice must not be rewritten. Only the permitted parameter fields and an Additional Use Grant that does not impose extra restrictions may be supplied.
+6. BSL 1.1 provides that any use of the Licensed Work in violation of the License automatically terminates the recipient's rights for the current and all other versions. The standard text does not provide a general notice-and-cure period; do not import a cure period from a custom-license draft.
 
 ## Required follow-up, in order
 
 1. Perform a source-level provenance comparison for all material identified as upstream-derived in `docs/CREDITS.md`, beginning with H-Neurons and NeuronScope.
 2. Enumerate every source file proposed for the Licensed Work and assign one status: project-owned candidate, third-party licensed, adapted/upstream-derived, generated, external integration, or unresolved.
-3. Verify all contributors and contributions across the complete Git history and pull-request record; obtain any required assignments, CLAs, or BSD-compatible contribution grants. Recent commit-author metadata alone is not sufficient.
+3. Verify all contributors and contributions across the complete Git history and pull-request record; obtain any required assignments, CLAs, or BSD-compatible contribution grants. The inspected 100-commit sample is not a complete ownership audit; recent commit-author metadata alone is not sufficient.
 4. Resolve the GPL-3.0 boundary for ComfyUI custom nodes and any other GPL-linked components.
 5. Build exact release artifacts and generate SBOMs/notices for platform bundles, browser extensions, Android APKs, PyInstaller agent, and statically linked llama.cpp binaries.
 6. Decide the BSL scope, Licensor identity, documentation treatment, currency conversion source, multi-year grant accounting, partial-year annualization, and threshold transition rules with counsel.
