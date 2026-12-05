@@ -39,7 +39,7 @@ The source-checkout installer profile foundation is now in [PR #37](https://gith
 - `--profile combined` installs Studio, then the separate Godot client.
 - Existing Windows, macOS and Linux GUI bootstrap launchers route to the profile selector and still default to `studio`.
 
-Client runtime mappings: Linux x86-64/ARM64, Windows x64/ARM64, and universal macOS (Intel/Apple silicon). Linux ARMv7 and Windows x86 are rejected for the Godot client because the existing downloader contains no mapped runtime asset. This is not physical ARM-board qualification.
+Client runtime mappings: Linux x86-64/ARM64/ARMv7, Windows x64/ARM64, and universal macOS (Intel/Apple silicon). Linux ARMv7 maps to Godot's official `linux.arm32` asset. Windows x86 remains unsupported by this runtime mapping. This is not physical ARM-board qualification.
 
 | Platform | Source-checkout profile | Native package status |
 |---|---|---|
