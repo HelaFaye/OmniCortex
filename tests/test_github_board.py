@@ -171,8 +171,10 @@ def test_generated_board_verifier_uses_immutable_source_and_action_pins(tmp_path
     assert "runs-on: ubuntu-24.04" in workflow
     assert workflow.count("actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10") == 2
     assert "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0" in workflow
-    assert "persist-credentials: false" in workflow
+    assert workflow.count("persist-credentials: false") == 2
     assert "github.actor != 'github-actions[bot]'" in workflow
+    assert 'env: {GH_TOKEN: '\''${{ github.token }}'\''}' in workflow
+    assert "AUTH_HEADER=$(printf 'x-access-token:%s' \"$GH_TOKEN\" | base64 -w 0)" in workflow
     assert "ref: main" not in workflow
 
 
@@ -189,3 +191,19 @@ def test_board_init_normalizes_explicit_commit_sha(tmp_path):
     info = gb.init(tmp_path / "board-explicit-pin", "someone/omnicortex", source_sha)
     workflow = (Path(info["board"]) / ".github" / "workflows" / "accept.yml").read_text()
     assert f"ref: {'b' * 40}" in workflow
+
+
+
+def test_current_source_commit_refuses_dirty_checkout(monkeypatch):
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(argv)
+        if "status" in argv:
+            return gb.subprocess.CompletedProcess(argv, 0, stdout=" M scripts/github_board.py\n", stderr="")
+        raise AssertionError("dirty worktree must fail before resolving HEAD")
+
+    monkeypatch.setattr(gb.subprocess, "run", fake_run)
+    with pytest.raises(ValueError, match="source checkout is dirty"):
+        gb._current_source_commit()
+    assert len(calls) == 1
