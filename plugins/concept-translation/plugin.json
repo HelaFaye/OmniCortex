@@ -1,15 +1,15 @@
 {
   "name": "concept-translation",
-  "version": "1.0",
+  "version": "1.1",
   "author": "OmniCortex",
   "default": true,
-  "description": "A bridge between two models' representations: fit a linear map from model A's layer to model B's on the same texts, then carry a concept direction (an emotion vector, an SAE feature, a steering vector) found in A over to B, with a held-out score that says how well the map holds.",
+  "description": "A bridge between two models' representations: fit a linear map from model A's layer to model B's on the same texts, then carry a concept direction found in A over to B. Versioned fits record both model identities, checkpoint fingerprints, calibration dataset SHA-256 and held-out score.",
   "jobs": [
     {
       "kind": "fit",
       "title": "Concept translation: fit A → B",
       "script": "bridge.py",
-      "help": "Reads the same texts through both models (Hugging Face weights), pools each layer's residual stream per text, and fits a ridge map from A's layer to B's. Reports R² on held-out texts.",
+      "help": "Reads the same texts through both Hugging Face models, pools each layer's residual stream per text, and fits a ridge map. Records the calibration file SHA-256, held-out R², split, alpha and seed. Supply both fingerprint directories to package a shareable bridge; those directories are operator assertions about the checkpoints loaded by the fitter.",
       "fields": [
         {
           "name": "model_a",
@@ -40,9 +40,35 @@
           "default": 10
         },
         {
+          "name": "seed",
+          "kind": "int",
+          "default": 0
+        },
+        {
+          "name": "model_b_fingerprint_dir",
+          "help": "local target HF snapshot directory to hash; must be the exact loaded checkpoint"
+        },
+        {
+          "name": "model_a_fingerprint_dir",
+          "help": "local source HF snapshot directory to hash; must be the exact loaded checkpoint"
+        },
+        {
+          "name": "model_b_revision",
+          "help": "optional immutable target model revision / Hub commit SHA"
+        },
+        {
+          "name": "model_a_revision",
+          "help": "optional immutable source model revision / Hub commit SHA"
+        },
+        {
+          "name": "storage_dtype",
+          "default": "float64",
+          "help": "float32 halves the matrix size; float64 is the default"
+        },
+        {
           "name": "out",
           "required": true,
-          "help": ".npz for the map"
+          "help": ".npz fit; both exact checkpoint fingerprints are required to package a shareable .ocbridge"
         },
         {
           "name": "device",

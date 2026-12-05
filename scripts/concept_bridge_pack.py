@@ -70,6 +70,14 @@ def _validate_fit_metadata(meta: dict, shapes: tuple[tuple[int, ...], ...]) -> d
             raise BridgePackError(f"{key}.hidden_width does not match the bridge matrix")
         if model.get("revision") is not None and not isinstance(model["revision"], str):
             raise BridgePackError(f"{key}.revision must be a string or null")
+        count = model.get("fingerprint_file_count")
+        total = model.get("fingerprint_bytes")
+        if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+            raise BridgePackError(f"{key}.fingerprint_file_count must be a positive integer")
+        if isinstance(total, bool) or not isinstance(total, int) or total < 1:
+            raise BridgePackError(f"{key}.fingerprint_bytes must be a positive integer")
+        if model.get("fingerprint_source") not in ("operator-supplied", "resolved-local-path"):
+            raise BridgePackError(f"{key}.fingerprint_source is missing or unsupported")
 
     calibration = meta.get("calibration")
     if not isinstance(calibration, dict) or not _SHA256.fullmatch(str(calibration.get("dataset_sha256") or "")):
@@ -80,6 +88,9 @@ def _validate_fit_metadata(meta: dict, shapes: tuple[tuple[int, ...], ...]) -> d
             raise BridgePackError(f"calibration.{field} must be a positive integer")
     if calibration["text_count"] < 20 or calibration["train_count"] + calibration["held_out_count"] != calibration["text_count"]:
         raise BridgePackError("calibration sample counts are inconsistent")
+    pooling = calibration.get("pooling")
+    if not isinstance(pooling, dict) or pooling.get("method") != "mean_resid_post" or pooling.get("max_tokens_per_text") != 512:
+        raise BridgePackError("calibration.pooling must record the current mean-resid_post/512-token procedure")
 
     validation = meta.get("validation")
     if not isinstance(validation, dict) or validation.get("metric") != "held_out_r2":
@@ -95,6 +106,8 @@ def _validate_fit_metadata(meta: dict, shapes: tuple[tuple[int, ...], ...]) -> d
         raise BridgePackError("validation.seed must be an integer")
     if meta.get("method") != "ridge":
         raise BridgePackError("only the recorded ridge bridge method is supported")
+    if meta.get("storage_dtype") not in ("float32", "float64"):
+        raise BridgePackError("storage_dtype must be float32 or float64")
     return meta
 
 
@@ -141,6 +154,8 @@ def _inspect_npz(data: bytes) -> tuple[dict, dict]:
                 name: {"shape": list(array.shape), "dtype": str(array.dtype)}
                 for name, array in zip(("W", "mu_a", "mu_b"), arrays)
             }
+            if {item["dtype"] for item in details.values()} != {meta.get("storage_dtype")}:
+                raise BridgePackError("array dtypes do not match metadata.storage_dtype")
     except BridgePackError:
         raise
     except (zipfile.BadZipFile, OSError, ValueError, TypeError, MemoryError) as exc:
@@ -192,7 +207,7 @@ def read(data: bytes) -> tuple[dict, bytes]:
             npz_data = archive.read("bridge.npz")
     except BridgePackError:
         raise
-    except (zipfile.BadZipFile, KeyError, json.JSONDecodeError, OSError) as exc:
+    except (zipfile.BadZipFile, KeyError, json.JSONDecodeError, UnicodeDecodeError, OSError) as exc:
         raise BridgePackError(f"invalid .ocbridge ZIP: {exc}") from exc
 
     if not isinstance(manifest, dict) or manifest.get("schema") != SCHEMA or not _ID.fullmatch(str(manifest.get("id") or "")):
@@ -211,13 +226,41 @@ def read(data: bytes) -> tuple[dict, bytes]:
     return manifest, npz_data
 
 
-def _fingerprint_directory(path: str | os.PathLike[str]) -> str:
-    # Reuse the repository's reviewed content-tree fingerprint implementation.
+def _fingerprint_directory(path: str | os.PathLike[str], expected_model: dict | None = None) -> str:
+    """Verify Hugging Face config identity/dimensions, then hash the complete checkpoint tree."""
     root = Path(path).expanduser().resolve()
-    if not root.is_dir() or not (root / "config.json").is_file():
+    config_path = root / "config.json"
+    if not root.is_dir() or not config_path.is_file():
         raise BridgePackError(f"not a Hugging Face model snapshot (missing config.json): {path!s}")
+    if config_path.stat().st_size > 2 * 1024 * 1024:
+        raise BridgePackError(f"model config is unexpectedly large: {config_path}")
     if not any(root.glob("*.safetensors")) and not any(root.glob("pytorch_model*.bin")):
         raise BridgePackError(f"model snapshot has no safetensors or PyTorch weight files: {path!s}")
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise BridgePackError(f"cannot read model config {config_path}: {exc}") from exc
+    if not isinstance(config, dict):
+        raise BridgePackError("model config must be a JSON object")
+    text_config = config.get("text_config")
+    if isinstance(text_config, dict):
+        config = text_config
+    architecture = config.get("model_type")
+    width = next((config.get(key) for key in ("hidden_size", "n_embd", "d_model")
+                  if config.get(key) is not None), None)
+    layers = next((config.get(key) for key in ("num_hidden_layers", "n_layer", "num_layers", "n_layers")
+                  if config.get(key) is not None), None)
+    if expected_model is not None:
+        if not isinstance(architecture, str) or architecture != expected_model.get("architecture"):
+            raise BridgePackError(f"model architecture mismatch: expected {expected_model.get('architecture')!r}, got {architecture!r}")
+        try:
+            width, layers = int(width), int(layers)
+        except (TypeError, ValueError):
+            raise BridgePackError("model config does not expose a recognised hidden width and layer count")
+        if width != expected_model.get("hidden_width"):
+            raise BridgePackError(f"model config hidden width mismatch: expected {expected_model.get('hidden_width')}, got {width}")
+        if layers != expected_model.get("n_layers"):
+            raise BridgePackError(f"model config layer count mismatch: expected {expected_model.get('n_layers')}, got {layers}")
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     try:
         from littlebit import fingerprint_directory
@@ -231,7 +274,7 @@ def install(data: bytes, source_model_dir: str | os.PathLike[str], target_model_
     manifest, npz_data = read(data)
     bridge = manifest["bridge"]
     for label, path in (("source", source_model_dir), ("target", target_model_dir)):
-        got = _fingerprint_directory(path)
+        got = _fingerprint_directory(path, bridge[label])
         expected = bridge[label]["weight_tree_sha256"]
         if got != expected:
             raise BridgePackError(f"{label} model checkpoint fingerprint mismatch: expected {expected}, got {got}")

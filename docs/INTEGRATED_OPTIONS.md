@@ -335,6 +335,8 @@ The bridge installer re-hashes both local Hugging Face snapshots and refuses a m
 a different fine-tune is not accepted as the same checkpoint. Small bridge artifacts (up to 24 KiB) can be
 embedded in a board issue. Larger ones must be public GitHub Release assets; the board stores and indexes only
 their URL, size, SHA-256 and validated manifest, rather than committing dense matrices into its Git tree.
+Existing review boards must refresh their generated verifier using `github_board.py update-workflow`; this
+updates only the workflow file and leaves the board's encryption keys untouched.
 
 Neither Feature-pack compatibility nor bridge fingerprint matching proves semantic equivalence across model
 revisions. A bridge's held-out R² measures activation prediction on its held-out calibration rows, not

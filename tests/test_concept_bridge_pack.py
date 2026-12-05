@@ -3,6 +3,8 @@ import io
 import json
 import sys
 import zipfile
+import hashlib
+import importlib.util
 from pathlib import Path
 
 import numpy as np
@@ -17,11 +19,27 @@ import concept_bridge_pack as cb  # noqa: E402
 import github_board as gb  # noqa: E402
 import littlebit  # noqa: E402
 
+PLUGIN_DIR = ROOT / "plugins" / "concept-translation"
 
-def _snapshot(root: Path, name: str) -> Path:
+
+def _load_module(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+concept_fit = _load_module("oc_concept_translation_fit", PLUGIN_DIR / "bridge.py")
+concept_translate = _load_module("oc_concept_translation_translate", PLUGIN_DIR / "translate.py")
+
+
+def _snapshot(root: Path, name: str, hidden_width: int = 4) -> Path:
     path = root / name
     path.mkdir(parents=True)
-    (path / "config.json").write_text(json.dumps({"model_type": "tiny", "hidden_size": 4}))
+    (path / "config.json").write_text(json.dumps({
+        "model_type": "tiny", "hidden_size": hidden_width, "num_hidden_layers": 2
+    }))
     (path / "model.safetensors").write_bytes((name + "-weights").encode())
     return path
 
@@ -51,7 +69,9 @@ def _metadata(source: Path, target: Path, width_a: int, width_b: int) -> dict:
             "text_count": 20,
             "train_count": 16,
             "held_out_count": 4,
+            "pooling": {"method": "mean_resid_post", "max_tokens_per_text": 512},
         },
+        "storage_dtype": "float64",
         "validation": {"metric": "held_out_r2", "score": 0.82, "alpha": 10.0, "seed": 7},
     }
 
@@ -71,9 +91,65 @@ def _fit_npz(source: Path, target: Path, width_a: int = 3, width_b: int = 4) -> 
 
 
 def _artifact(tmp_path: Path, width_a: int = 3, width_b: int = 4) -> tuple[bytes, Path, Path]:
-    source = _snapshot(tmp_path, "source")
-    target = _snapshot(tmp_path, "target")
+    source = _snapshot(tmp_path, "source", width_a)
+    target = _snapshot(tmp_path, "target", width_b)
     return cb.build(_fit_npz(source, target, width_a, width_b), "tiny-bridge", "Tiny bridge"), source, target
+
+
+
+def test_fit_records_provenance_and_float32_translation_round_trip(tmp_path, monkeypatch):
+    source = _snapshot(tmp_path, "fit-source", 5)
+    target = _snapshot(tmp_path, "fit-target", 3)
+    raw_texts = ("calibration passage %02d\n" % i for i in range(20))
+    raw = "".join(raw_texts).encode("utf-8")
+    texts_path = tmp_path / "calibration.txt"
+    texts_path.write_bytes(raw)
+
+    rng = np.random.default_rng(23)
+    A = rng.normal(size=(20, 5)).astype(np.float32)
+    B = (A @ rng.normal(size=(5, 3)) + 0.01 * rng.normal(size=(20, 3))).astype(np.float32)
+
+    def fake_pooled(model_id, layer, texts, device):
+        values = A if model_id == "source-model" else B
+        return values, {
+            "requested_name": model_id, "resolved_name": model_id,
+            "n_layers": 2, "d_model": values.shape[1], "architecture": "tiny",
+        }
+
+    monkeypatch.setattr(concept_fit, "pooled", fake_pooled)
+    fit_path = tmp_path / "fitted.npz"
+    result = concept_fit.main([
+        "--model-a", "source-model", "--layer-a", "0",
+        "--model-b", "target-model", "--layer-b", "1",
+        "--texts", str(texts_path), "--alpha", "0.01", "--seed", "11",
+        "--model-a-fingerprint-dir", str(source),
+        "--model-b-fingerprint-dir", str(target),
+        "--storage-dtype", "float32", "--out", str(fit_path),
+    ])
+    assert result == 0
+
+    with np.load(fit_path, allow_pickle=False) as fitted:
+        assert {fitted[key].dtype for key in ("W", "mu_a", "mu_b")} == {np.dtype("float32")}
+        metadata = json.loads(str(fitted["meta"]))
+    assert metadata["schema"] == cb.FIT_SCHEMA
+    assert metadata["storage_dtype"] == "float32"
+    assert metadata["calibration"]["dataset_sha256"] == hashlib.sha256(raw).hexdigest()
+    assert metadata["calibration"]["text_count"] == 20
+    assert metadata["calibration"]["train_count"] == 16
+    assert metadata["calibration"]["held_out_count"] == 4
+    assert metadata["calibration"]["pooling"] == {"method": "mean_resid_post", "max_tokens_per_text": 512}
+    assert metadata["source"]["weight_tree_sha256"] == littlebit.fingerprint_directory(source)["tree_sha256"]
+    assert metadata["target"]["weight_tree_sha256"] == littlebit.fingerprint_directory(target)["tree_sha256"]
+
+    vector_path = tmp_path / "source-direction.npy"
+    np.save(vector_path, np.ones(5, dtype=np.float32), allow_pickle=False)
+    output_path = tmp_path / "target-direction.npy"
+    assert concept_translate.main([
+        "--bridge", str(fit_path), "--vector", str(vector_path), "--out", str(output_path)
+    ]) == 0
+    translated = np.load(output_path, allow_pickle=False)
+    assert translated.shape == (3,)
+    assert np.linalg.norm(translated) == pytest.approx(1.0, abs=1e-6)
 
 
 def test_bridge_artifact_round_trip_and_exact_pair_install(tmp_path):
@@ -99,8 +175,8 @@ def test_bridge_artifact_round_trip_and_exact_pair_install(tmp_path):
 
 
 def test_pack_rejects_unfingerprinted_or_dimensionally_inconsistent_fit(tmp_path):
-    source = _snapshot(tmp_path, "source")
-    target = _snapshot(tmp_path, "target")
+    source = _snapshot(tmp_path, "source", 3)
+    target = _snapshot(tmp_path, "target", 4)
     metadata = _metadata(source, target, 3, 4)
     metadata["target"]["weight_tree_sha256"] = None
     buffer = io.BytesIO()
@@ -118,9 +194,18 @@ def test_pack_rejects_unfingerprinted_or_dimensionally_inconsistent_fit(tmp_path
         cb.build(buffer.getvalue(), "bad-dimensions")
 
 
+
+def test_install_rejects_snapshot_config_that_disagrees_with_bridge_dimensions(tmp_path):
+    source = _snapshot(tmp_path, "source", 5)
+    target = _snapshot(tmp_path, "target", 4)
+    artifact = cb.build(_fit_npz(source, target, 4, 4), "wrong-config")
+    with pytest.raises(cb.BridgePackError, match="hidden width mismatch"):
+        cb.install(artifact, source, target, tmp_path / "installed")
+
+
 def test_read_rejects_nonfinite_and_object_arrays(tmp_path):
-    source = _snapshot(tmp_path, "source")
-    target = _snapshot(tmp_path, "target")
+    source = _snapshot(tmp_path, "source", 3)
+    target = _snapshot(tmp_path, "target", 4)
     metadata = _metadata(source, target, 3, 4)
     buffer = io.BytesIO()
     W = np.zeros((4, 3))
@@ -205,6 +290,26 @@ def test_large_github_bridge_uses_release_asset_url_and_commits_metadata_only(tm
     assert record["artifact_url"] == asset_url
     assert record["artifact_sha256"] == cb.sha256(artifact)
 
+
+
+def test_update_board_workflow_does_not_rotate_keys(tmp_path):
+    board_info = gb.init(tmp_path / "existing-board", "example/omnicortex")
+    board = Path(board_info["board"])
+    public_key = (board / "board.pub").read_text()
+    private_key = (board / "board.key").read_text()
+    workflow = board / ".github" / "workflows" / "accept.yml"
+    workflow.write_text("old workflow without bridge marker")
+    result = gb.update_workflow(board, "HelaFaye/OmniCortex", "main")
+    assert result["keys_unchanged"] is True
+    assert (board / "board.pub").read_text() == public_key
+    assert (board / "board.key").read_text() == private_key
+    assert gb.MARK_BRIDGE in workflow.read_text()
+
+
+def test_update_board_workflow_rejects_unsafe_source_ref(tmp_path):
+    board_info = gb.init(tmp_path / "bad-ref-board", "example/omnicortex")
+    with pytest.raises(ValueError, match="safe branch"):
+        gb.update_workflow(Path(board_info["board"]), "example/omnicortex", "main\nrun: unsafe")
 
 def test_release_asset_url_rejects_non_github_and_path_traversal():
     for url in (

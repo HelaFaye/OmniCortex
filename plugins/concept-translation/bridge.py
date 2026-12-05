@@ -21,6 +21,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 def pooled(model_id, layer, texts, device="auto"):
     import interventions as IV
     M = IV.load(model_id, device, "float32")
+    if isinstance(layer, bool) or not isinstance(layer, int) or not 0 <= layer < len(M.layers):
+        raise ValueError(f"layer {layer!r} is outside the loaded model's 0..{len(M.layers) - 1} range")
     torch = M.torch
     out = []
     for text in texts:
@@ -39,8 +41,10 @@ def pooled(model_id, layer, texts, device="auto"):
 def fit(A, B, alpha=10.0, seed=0):
     if A.ndim != 2 or B.ndim != 2 or len(A) != len(B):
         raise ValueError("A and B must be rank-2 arrays with the same number of rows")
-    if len(A) < 20:
-        raise ValueError("at least 20 paired calibration texts are required")
+    if len(A) < 20 or A.shape[1] < 1 or B.shape[1] < 1:
+        raise ValueError("at least 20 paired calibration texts and non-empty feature widths are required")
+    if not np.isfinite(A).all() or not np.isfinite(B).all():
+        raise ValueError("A and B activations must contain only finite values")
     if not np.isfinite(alpha) or alpha <= 0:
         raise ValueError("alpha must be finite and greater than zero")
     n = len(A)
@@ -56,17 +60,29 @@ def fit(A, B, alpha=10.0, seed=0):
 
 
 def _model_fingerprint(model_info: dict, explicit_dir: str | None) -> dict:
-    """Hash an exact local snapshot; a supplied directory is an operator assertion about the loaded model."""
-    candidates = [explicit_dir, model_info.get("resolved_name"), model_info.get("requested_name")]
-    directory = next((Path(p).expanduser() for p in candidates if p and Path(p).expanduser().is_dir()), None)
+    """Hash a local HF snapshot; an explicit path is an operator assertion about the loaded weights."""
+    if explicit_dir:
+        directory = Path(explicit_dir).expanduser()
+        if not directory.is_dir():
+            raise ValueError(f"explicit model fingerprint directory does not exist: {explicit_dir}")
+        source = "operator-supplied"
+    else:
+        candidates = [model_info.get("resolved_name"), model_info.get("requested_name")]
+        directory = next((Path(p).expanduser() for p in candidates if p and Path(p).expanduser().is_dir()), None)
+        source = "resolved-local-path"
     if directory is None:
+        return {"weight_tree_sha256": None, "fingerprint_file_count": None, "fingerprint_bytes": None,
+                "fingerprint_source": None}
+    has_weights = any(directory.glob("*.safetensors")) or any(directory.glob("pytorch_model*.bin"))
+    if not (directory / "config.json").is_file() or not has_weights:
+        if explicit_dir:
+            raise ValueError(f"fingerprint directory is not a Hugging Face checkpoint with config.json and weights: {directory}")
         return {"weight_tree_sha256": None, "fingerprint_file_count": None, "fingerprint_bytes": None,
                 "fingerprint_source": None}
     import littlebit
     result = littlebit.fingerprint_directory(directory)
     return {"weight_tree_sha256": result["tree_sha256"], "fingerprint_file_count": result["file_count"],
-            "fingerprint_bytes": result["total_bytes"],
-            "fingerprint_source": "operator-supplied" if explicit_dir else "resolved-local-path"}
+            "fingerprint_bytes": result["total_bytes"], "fingerprint_source": source}
 
 
 def _display_model_id(model_id: str) -> str:
@@ -82,6 +98,8 @@ def main(argv=None):
     parser.add_argument("--layer-b", type=int, required=True)
     parser.add_argument("--alpha", type=float, default=10.0)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--storage-dtype", choices=("float32", "float64"), default="float64",
+                        help="float32 halves the saved matrix size; float64 is the compatibility default")
     parser.add_argument("--model-a-revision", help="immutable model revision (for example a Hub commit SHA)")
     parser.add_argument("--model-b-revision", help="immutable model revision (for example a Hub commit SHA)")
     parser.add_argument("--model-a-fingerprint-dir", help="local snapshot directory for exact model-tree SHA-256")
@@ -121,18 +139,22 @@ def main(argv=None):
     metadata = {
         "schema": "omnicortex-concept-translation/1",
         "method": "ridge",
+        "storage_dtype": args.storage_dtype,
         "source": source,
         "target": target,
         "calibration": {
             "dataset_sha256": hashlib.sha256(raw_texts).hexdigest(),
             "text_count": len(texts), "train_count": n_train, "held_out_count": n_test,
+            "pooling": {"method": "mean_resid_post", "max_tokens_per_text": 512},
         },
         "validation": {"metric": "held_out_r2", "score": r2, "alpha": args.alpha, "seed": args.seed},
     }
-    np.savez(args.out, W=W, mu_a=mu_a, mu_b=mu_b, meta=json.dumps(metadata, sort_keys=True))
+    storage_dtype = np.float32 if args.storage_dtype == "float32" else np.float64
+    np.savez(args.out, W=W.astype(storage_dtype), mu_a=mu_a.astype(storage_dtype),
+             mu_b=mu_b.astype(storage_dtype), meta=json.dumps(metadata, sort_keys=True))
     print(json.dumps({
         "r2_held_out": round(r2, 4), "d_a": A.shape[1], "d_b": B.shape[1],
-        "out": args.out,
+        "out": args.out, "storage_dtype": args.storage_dtype,
         "source_weight_tree_sha256": source["weight_tree_sha256"],
         "target_weight_tree_sha256": target["weight_tree_sha256"],
         "shareable": bool(source["weight_tree_sha256"] and target["weight_tree_sha256"]),

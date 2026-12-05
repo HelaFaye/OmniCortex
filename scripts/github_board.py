@@ -247,6 +247,8 @@ def submit_bridge(repo: str, data: bytes, token: str, artifact_url: str | None =
     doc = {"schema": "omnicortex-concept-bridge-submission/1", "artifact_sha256": digest,
            "artifact_bytes": len(data), "manifest": manifest}
     if len(data) <= BRIDGE_INLINE_MAX:
+        if artifact_url:
+            raise ValueError("small bridges are embedded directly; omit --artifact-url")
         doc["artifact_b64"] = base64.b64encode(data).decode("ascii")
     else:
         if not artifact_url:
@@ -260,8 +262,12 @@ def submit_bridge(repo: str, data: bytes, token: str, artifact_url: str | None =
     target = manifest["bridge"]["target"]["model_id"]
     title = f"concept bridge: {source} → {target} ({manifest['id']})"[:200]
     mode = "inline" if "artifact_b64" in doc else "public GitHub Release asset"
-    t, body = plain_issue(MARK_BRIDGE, title, doc,
-                          f"A Concept Translation bridge submitted for community review. The board verifies the full artifact SHA-256, both model fingerprints, array dimensions and embedded manifest; the submission is stored in features/bridges/pending/. Artifact delivery: {mode}.")
+    intro = (f"A Concept Translation bridge submitted for community review. The board verifies the full artifact "
+             f"SHA-256, both model fingerprints, array dimensions and embedded manifest; the submission is stored "
+             f"in features/bridges/pending/. Artifact delivery: {mode}.")
+    if artifact_url:
+        intro += f"\n\nRelease asset: {artifact_url}\nArtifact SHA-256: {digest}"
+    t, body = plain_issue(MARK_BRIDGE, title, doc, intro)
     return _open(repo, t, body, token)
 
 
@@ -301,7 +307,18 @@ def accept_bridge(board: Path, number: int, body: str) -> dict:
     except Exception as exc:
         return {"status": "rejected", "note": f"not a valid Concept Translation bridge: {type(exc).__name__}: {exc}"[:300]}
 
-    d = board / "features" / "bridges" / "pending"
+    bridge_root = board / "features" / "bridges"
+    for state in ("pending", "accepted"):
+        directory = bridge_root / state
+        if directory.is_dir():
+            for existing in directory.glob("*.json"):
+                try:
+                    saved = json.loads(existing.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                if saved.get("artifact_sha256") == expected_sha:
+                    return {"status": "rejected", "note": "this exact Concept Translation artifact is already on the board"}
+    d = bridge_root / "pending"
     d.mkdir(parents=True, exist_ok=True)
     stem = f"{manifest['id']}@{int(number)}"
     record = {"schema": "omnicortex-concept-bridge-review/1", "id": manifest["id"],
@@ -572,6 +589,24 @@ jobs:
 """
 
 
+def update_workflow(board: Path, oc_repo: str, oc_ref: str = "main") -> dict:
+    """Refresh an existing board's action workflow without touching its key pair or board data."""
+    if not REPO_RE.fullmatch(oc_repo):
+        raise ValueError("--omnicortex-repo is owner/repo")
+    if (not isinstance(oc_ref, str) or not re.fullmatch(r"[A-Za-z0-9._/-]{1,128}", oc_ref)
+            or ".." in oc_ref or oc_ref.startswith(("-", "/"))):
+        raise ValueError("--omnicortex-ref must be a safe branch, tag or commit ref")
+    board = Path(board)
+    if not board.is_dir() or not (board / "board.pub").is_file():
+        raise ValueError("expected an existing board directory with board.pub; this command does not initialize or rotate keys")
+    workflow = board / ".github" / "workflows" / "accept.yml"
+    workflow.parent.mkdir(parents=True, exist_ok=True)
+    temporary = workflow.with_suffix(".yml.tmp")
+    temporary.write_text(WORKFLOW.replace("__NS_REPO__", oc_repo).replace("__NS_REF__", oc_ref), encoding="utf-8")
+    os.replace(temporary, workflow)
+    return {"workflow": str(workflow), "keys_unchanged": True, "omnicortex_repo": oc_repo, "omnicortex_ref": oc_ref}
+
+
 def init(board: Path, oc_repo: str, oc_ref: str = "main") -> dict:
     """A new board repository's files, and its key pair. The private key goes in the repo's BOARD_KEY secret
     and is written to board.key here for that; delete it once stored."""
@@ -584,9 +619,7 @@ def init(board: Path, oc_repo: str, oc_ref: str = "main") -> dict:
     kp.write_text(priv + "\n")
     os.chmod(kp, 0o600)
     (board / ".gitignore").write_text("board.key\n")
-    wf = board / ".github" / "workflows"
-    wf.mkdir(parents=True, exist_ok=True)
-    (wf / "accept.yml").write_text(WORKFLOW.replace("__NS_REPO__", oc_repo).replace("__NS_REF__", oc_ref))
+    update_workflow(board, oc_repo, oc_ref)
     for sub in ("cards", "profiles/pending", "profiles/accepted", "reports/hw",
                 "features/bridges/pending", "features/bridges/accepted"):
         (board / sub).mkdir(parents=True, exist_ok=True)
@@ -595,7 +628,9 @@ def init(board: Path, oc_repo: str, oc_ref: str = "main") -> dict:
         "# OmniCortex scoreboard\n\nScore cards arrive as issues and are verified by the workflow in "
         "`.github/workflows/accept.yml`: replies are regraded with the TestQA bank of "
         f"`{oc_repo}` ({oc_ref}). Accepted cards are in `cards/`; `board.json` aggregates them.\n\n"
-        "Submit from OmniCortex Studio: Settings → Sharing results → scoreboard `github:OWNER/REPO`.\n")
+        "Submit from OmniCortex Studio: Settings → Sharing results → scoreboard `github:OWNER/REPO`.\n"
+        "Update an existing board verifier without rotating its keys: `python scripts/github_board.py update-workflow ./board "
+        f"--omnicortex-repo {oc_repo} --omnicortex-ref {oc_ref}`.\n")
     rebuild(board)
     return {"board": str(board), "public_key": pub, "private_key_file": str(kp),
             "next": ["create the repository on GitHub and push these files",
@@ -629,6 +664,10 @@ def main(argv=None) -> int:
     a.add_argument("--board", required=True)
     a.add_argument("--issue", type=int, required=True)
     a.add_argument("--out", required=True)
+    u = sub.add_parser("update-workflow", help="refresh an existing board's verifier workflow without changing keys")
+    u.add_argument("board")
+    u.add_argument("--omnicortex-repo", required=True, help="owner/repo containing github_board.py")
+    u.add_argument("--omnicortex-ref", default="main")
     r = sub.add_parser("rebuild", help="regenerate board.json from cards/")
     r.add_argument("board")
     f = sub.add_parser("fetch", help="print a board's board.json")
@@ -645,6 +684,8 @@ def main(argv=None) -> int:
             print(json.dumps(result, indent=1))
         elif args.cmd == "action":
             return action(Path(args.board), args.issue, Path(args.out))
+        elif args.cmd == "update-workflow":
+            print(json.dumps(update_workflow(Path(args.board), args.omnicortex_repo, args.omnicortex_ref), indent=1))
         elif args.cmd == "rebuild":
             out = rebuild(Path(args.board))
             print(f"{out['cards']} cards, {len(out['rows'])} rows")

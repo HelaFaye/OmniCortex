@@ -29,6 +29,7 @@ python plugins/concept-translation/bridge.py \
   --model-b-revision <model-b-commit-sha> \
   --model-a-fingerprint-dir /models/model-a-snapshot \
   --model-b-fingerprint-dir /models/model-b-snapshot \
+  --storage-dtype float32 \
   --out runs/concepts/a-to-b.npz
 
 python scripts/concept_bridge_pack.py pack \
@@ -40,7 +41,7 @@ python scripts/concept_bridge_pack.py pack \
 python scripts/concept_bridge_pack.py inspect model-a-to-b.ocbridge
 ```
 
-The fit can still be used locally without model-tree fingerprints, but it cannot be packaged as a community bridge. Older local-fit NPZ files that contain only the legacy `{a, b, layer_a, layer_b, r2, texts}` metadata must be refit before they can be packaged; the missing model and calibration provenance cannot be reconstructed from tensor dimensions. The package is a ZIP container with only `manifest.json` and the fitted `bridge.npz`. It uses an uncompressed outer ZIP so that the already-sized NPZ is not pointlessly recompressed. Its limit is 768 MiB. For scale, a float64 4096 × 4096 matrix alone is 128 MiB; 8192 × 8192 is 512 MiB. Float32 storage halves those matrix sizes if the fitter is later configured to emit float32.
+The fit can still be used locally without model-tree fingerprints, but it cannot be packaged as a community bridge. Older local-fit NPZ files that contain only the legacy `{a, b, layer_a, layer_b, r2, texts}` metadata must be refit before they can be packaged; the missing model and calibration provenance cannot be reconstructed from tensor dimensions. The package is a ZIP container with only `manifest.json` and the fitted `bridge.npz`. It uses an uncompressed outer ZIP so that the already-sized NPZ is not pointlessly recompressed. Its limit is 768 MiB. For scale, a float64 4096 × 4096 matrix alone is 128 MiB; 8192 × 8192 is 512 MiB. Pass §--storage-dtype float32§ to the fitter to halve the matrix size; float64 remains the default. The selected dtype is recorded and checked against all three arrays.
 
 ## Install against both exact checkpoints
 
@@ -58,7 +59,16 @@ This strict check is intentionally stronger than matching dimensions, architectu
 
 ## Community review board
 
-Small artifacts (up to 24 KiB) can be embedded in a GitHub issue. Larger artifacts **must** be uploaded separately as a public GitHub Release asset; they are not committed into the board's Git tree. The board issue records the asset download URL, exact byte count and whole-artifact SHA-256. Its workflow downloads the URL, allows only HTTPS GitHub Release URLs and their GitHub asset-CDN redirect hosts, checks the SHA-256 and full `.ocbridge` manifest, and writes a compact review record under `features/bridges/pending/`. External binaries remain Release assets.
+Small artifacts (up to 24 KiB) can be embedded in a GitHub issue. Larger artifacts **must** be uploaded separately as a public GitHub Release asset; they are not committed into the board's Git tree. New boards created with the current `github_board.py init` receive the bridge-aware workflow automatically. For an existing board, update only its generated workflow (this does not regenerate or replace either board key), then commit and push that file:
+
+```bash
+python scripts/github_board.py update-workflow ./local-board \
+  --omnicortex-repo HelaFaye/OmniCortex --omnicortex-ref main
+git -C ./local-board add .github/workflows/accept.yml
+git -C ./local-board commit -m "chore(board): enable Concept Translation bridge reviews"
+git -C ./local-board push
+```
+ The board issue records the asset download URL, exact byte count and whole-artifact SHA-256. Its workflow downloads the URL, allows only HTTPS GitHub Release URLs and their GitHub asset-CDN redirect hosts, checks the SHA-256 and full `.ocbridge` manifest, and writes a compact review record under `features/bridges/pending/`. External binaries remain Release assets.
 
 Example for a large bridge, after creating a public Release and uploading the `.ocbridge` file:
 
