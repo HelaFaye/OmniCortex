@@ -62,11 +62,11 @@ Amounts denominated in a currency other than United States dollars must be conve
 
 **Measurement Period** means:
 
-a. For an Organization Group with a completed fiscal year, the most recently completed fiscal year of its ultimate parent. Where the Organization Group does not prepare consolidated financial statements, the applicable period is the corresponding twelve-month period ending on the ultimate parent's fiscal-year end, with receipts of all members of the Organization Group aggregated for that period.
+a. For an Organization Group that has been conducting operations for at least twelve (12) months, the twelve (12) consecutive months ending on the last day of the most recently completed calendar month before the assessment date. Gross Receipts for all entities in the Organization Group as constituted on the assessment date are aggregated for that same twelve-month period. This rolling period applies whether or not the ultimate parent has completed a fiscal year, and avoids treating a short fiscal year as a full annual period.
 
-b. For an Organization Group that has not yet completed a twelve-month period of operations, the period from the commencement of operations through the date of assessment. Gross Receipts for that partial period will be annualized by multiplying actual Gross Receipts by 365 and dividing by the number of calendar days in the period.
+b. For an Organization Group that has been conducting operations for fewer than twelve (12) months, the period from the Commencement of Operations through the assessment date. Gross Receipts for that partial period will be annualized by multiplying actual Gross Receipts by 365 and dividing by the number of calendar days in the period.
 
-c. For a newly formed or newly controlled entity that is part of an Organization Group with an established fiscal and operating history, the Measurement Period is determined for the Organization Group as a whole. The entity's recent formation does not reset or shorten the group's Measurement Period.
+c. For a newly formed or newly controlled entity that is part of an Organization Group with an established operating history, the Measurement Period is determined for the Organization Group as a whole. The entity's recent formation or acquisition does not reset or shorten the group's Measurement Period.
 
 **Commencement of Operations** means the date on which the Organization Group first begins actual business, professional, governmental, nonprofit, educational, charitable, or institutional activities, or first receives an amount that is included in Gross Receipts, whichever occurs first. Incorporation or registration alone does not commence operations.
 
