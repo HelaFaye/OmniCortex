@@ -2,11 +2,67 @@
 
 ## CPU-only validation and deferred MI50 qualification — PR #34
 
-PR [#34](https://github.com/HelaFaye/OmniCortex/pull/34) remains open and unmerged. The pinned llama.cpp integration lane now also runs the concept-edit GGUF export and SAGE control-vector server-load tests. On implementation commit [`938a7b7`](https://github.com/HelaFaye/OmniCortex/commit/938a7b7d091c07395ad580bb018fdfa6b642bf9d), that lane passed **25 tests**, with only the two explicitly Docker-dependent checks skipped. The warnings were the existing test-side tensor scalar conversion and protocol-4 restricted-unpickler compatibility warning; neither caused a failure.
+PR [#34](https://github.com/HelaFaye/OmniCortex/pull/34) remains open and unmerged. The branch
+`ci/llamacpp-pinned-weekly-compat` was verified at exact head
+[`5c7c483d0dcb94af16fb3aa6a436d7b3b0b1cb64`](https://github.com/HelaFaye/OmniCortex/commit/5c7c483d0dcb94af16fb3aa6a436d7b3b0b1cb64),
+15 commits ahead of `main` and 0 behind it.
 
-The pinned mx session-snapshot CPU job is now enabled for this PR branch and explicitly sets `OC_MX_EXPECT_GPU=0` and `OC_MX_TEST_NGL=0`. Its hosted build is CPU-only. The general pytest and pinned upstream llama.cpp jobs also install CPU-only PyTorch and do not request HIP. No CI job in this workstream is intended to require an actual MI50.
+The exact-head test workflow [#47492453844](https://github.com/HelaFaye/OmniCortex/actions/runs/47492453844)
+completed successfully on that SHA: **all 6 jobs passed**. Detailed job logs were inspected.
 
-The later hardware-only acceptance procedure is recorded in [GFX906_INFERENCE_HANDOFF.md](GFX906_INFERENCE_HANDOFF.md): build the pinned mx engine with HIP and `test-backend-ops`, run ROCm-vs-CPU backend parity, then run `tests/test_session_bench_mx_integration.py` with `OC_MX_EXPECT_GPU=1`, a named MI50, positive layer offload and a qualification report path. These are operator-run tests for the physical host, deferred until the CPU/software integration is stable. Hosted CPU results do not qualify gfx906/HIP correctness, GPU offload, VRAM headroom, thermals or performance.
+| Job | Observed result |
+|---|---|
+| pytest | **1,025 passed, 34 skipped, 7 warnings** in 287.50 s |
+| pinned llama.cpp integration | **25 passed, 2 skipped** in 29.35 s |
+| pinned mx CPU slot snapshot integration | **11 passed** in 15.14 s |
+| Browser UI / Playwright | **4 passed** in 100.93 s |
+| Kivy desktop UI | **2 passed** in 17.22 s |
+| Godot native UI | All job steps passed: scene/script import, UI smoke, 3D trace viewer, and fake-Studio API smoke |
+
+The pinned llama.cpp job verified and used
+`ggml-org/llama.cpp@fb8774a79f7138415cb6d48d5fc85c632bfcdc0f`. It ran the generic
+llama.cpp integration, Truth Probe, concept-edit GGUF export, and SAGE control-vector server-load tests.
+The two skips require `OC_DOCKER_IMAGE` to exercise the container server and container `cett-dump`; they
+are not failures. The exact build cache was hit, so the build step was skipped while the pinned checkout and
+existing binaries were checked before the integration tests ran.
+
+The mx job explicitly used `OC_MX_EXPECT_GPU=0` and `OC_MX_TEST_NGL=0`, verified
+`mxxm-t/mx-llama.cpp@557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`, restored its exact-build cache,
+and passed the real CPU save/restart/restore integration. The compile step was skipped due to that cache hit;
+this run is not fresh-build evidence and is not gfx906/HIP qualification. Its sanitized 865-byte report was
+uploaded as artifact
+[`mx-session-snapshot-47492453844`](https://github.com/HelaFaye/OmniCortex/actions/runs/47492453844/artifacts/15920858550).
+
+The 34 pytest skips are environment/optional-path gates (GPU, local llama binaries, optional Docker, missing
+optional packages and UI dependencies); several have separate dedicated CI jobs. Do not collapse them into
+a statement that the suite only ran 1,025 tests without coverage from the other jobs. The two Docker-only skips
+in the pinned llama job remain explicitly untested.
+
+The 7 pytest warnings were:
+- a test assertion in `tests/test_concept_edit.py:60` converts a `requires_grad=True` tensor to a scalar;
+  detach before scalar conversion;
+- five Transformers `past_key_values` deprecation warnings, including the warning that this argument is
+  scheduled for removal in Transformers 5.40.0; review the affected model calls against the supported Cache API;
+- one PyTorch restricted-unpickler warning for pickle protocol 4 during the malicious-checkpoint rejection test.
+  This warning is not evidence of a bypass: the test passed and the restricted loader rejected the hostile input.
+
+Non-blocking runner/dependency messages also appeared: Node `punycode` and `url.parse()` deprecations,
+the GitHub Actions Node 20-to-24 migration warning for the currently used action versions, an occasional
+non-fatal pip-cache reservation race between parallel jobs, and Godot's headless V-Sync/ALSA fallback messages.
+The Godot job passed and fell back to its dummy audio driver; no product failure was reported.
+
+The separate Android workflow
+[#47492453949](https://github.com/HelaFaye/OmniCortex/actions/runs/47492453949) is not complete as of
+this status snapshot: its APK job passed, while the emulator job was still running its self-test. Leave that
+run untouched and inspect its final logs/artifact before declaring Android validation complete.
+
+Routine hosted CI remains CPU-only. No result above proves MI50/gfx906 HIP compilation, backend numerical
+parity, GPU layer offload, target-device memory headroom, thermals, or serving performance. The operator-run
+procedure remains in [GFX906_INFERENCE_HANDOFF.md](GFX906_INFERENCE_HANDOFF.md).
+
+The separate scheduled/manual upstream compatibility workflow
+[`llama-compat.yml`](../.github/workflows/llama-compat.yml) was not executed by test run #47492453844.
+Its live newest-tag resolution/build remains unvalidated; see the continuation handoff for the next step.
 
 Where OmniCortex stands, what has and hasn't been checked, and what comes next. Updated 2026-12-04. The longer plan, phase by phase, is
 [ROADMAP.md](ROADMAP.md). The active v0.1.0 tag-and-publish sequence is tracked in [RELEASE_HANDOFF.md](RELEASE_HANDOFF.md).
