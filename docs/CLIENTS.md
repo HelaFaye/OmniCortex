@@ -45,21 +45,20 @@ GPU server.
 2. On the workstation, run OmniCortex Studio locally. Open **Link** and add an OpenAI-compatible inference endpoint:
    enter a stable name, the gateway's HTTPS origin, and its client API token. Studio verifies `GET /v1/models`
    before saving the endpoint. For a private/self-signed TLS certificate, provide its SHA-256 fingerprint.
-3. Pair Godot or Kivy/Android with that workstation's Studio when they need the broader OmniCortex client API.
-   A raw OpenAI-compatible endpoint is not a Studio pairing server.
-4. For a standalone OmniCortex worker instead of Carbide, the GPU machine can run OmniCortex Remote and Studio on
-   another computer pairs it through **Remote → Add a host**.
-
-   - **Godot**: **Connect** → address, token, and the certificate file for
-     a self-signed Studio; or **pair** with a link from Studio's **Link**
-     panel. Connections are remembered.
+3. Start the user-facing client against that workstation's Studio:
+   - **Godot**: **Connect** → address, owner token and certificate file for a self-signed Studio; or pair with a
+     link from Studio's **Link** page. Connections are remembered.
+   - **Kivy/Android**: pair with the QR code or link from Studio's **Link** page. The client receives its own
+     revocable device token.
    - **Terminal**:
-     `python scripts/oc.py --studio https://gpu-box:7870 --token-file studio.token --cafile studio.pem list-models`,
+     `python scripts/oc.py --studio https://workstation:7870 --token-file studio.token --cafile studio.pem list-models`,
      or set `OC_STUDIO_URL` and `OC_STUDIO_TOKEN`.
+4. For a standalone OmniCortex worker instead of Carbide, the GPU machine can run OmniCortex Remote and Studio on
+   another computer pairs it through **Remote → Add a host**. A raw OpenAI-compatible endpoint is not a Studio
+   pairing server.
 
-The owner token can do everything. A paired computer may use models, chat
-and checks; jobs, projects, review and settings need the owner. The Godot
-client greys out the tabs a pairing cannot use.
+The Studio owner token can do everything. A paired computer may use models, chat and checks; jobs, projects, review
+and settings need the owner. The Godot client greys out the tabs a pairing cannot use.
 
 ## The Godot client
 

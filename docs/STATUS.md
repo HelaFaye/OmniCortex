@@ -4,7 +4,7 @@
 
 The user-facing client/workbench is intended to run outside Proxmox while the inference workload runs in a headless LXC. Carbide owns its inference gateway and engine; OmniCortex owns the dashboard/workbench. The integration branch `feat/openai-endpoint-links` adds owner-only linking for OpenAI-compatible inference endpoints: verify `GET /v1/models`, store the client credential in the protected links file, list remote models and proxy inference. It does not change Carbide's service bind, firewall, TLS/VPN exposure, or expose remote administration and GPU controls.
 
-The Carbide gateway template currently binds to loopback (`127.0.0.1:7869)); remote workstation access still needs an explicitly configured TLS listener, VPN route or trusted reverse proxy. MI50/ROCm runtime, Proxmox LXC operation, and remote Carbide network exposure are not qualified by OmniCortex's fixture tests. See [CARBIDE.md](CARBIDE.md), [CLIENTS.md](CLIENTS.md), and [PROXMOX.md](PROXMOX.md). Exact-head tests and CI status will be recorded after branch verification.
+The Carbide gateway template currently binds to loopback (`127.0.0.1:7869`); remote workstation access still needs an explicitly configured TLS listener, VPN route or trusted reverse proxy. MI50/ROCm runtime, Proxmox LXC operation, and remote Carbide network exposure are not qualified by OmniCortex's fixture tests. See [CARBIDE.md](CARBIDE.md), [CLIENTS.md](CLIENTS.md), and [PROXMOX.md](PROXMOX.md). Exact-head tests and CI status will be recorded after branch verification.
 
 
 ## CPU-only validation and deferred MI50 qualification — PR #34 merged

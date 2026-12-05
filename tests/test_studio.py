@@ -1430,8 +1430,6 @@ def test_openai_endpoint_link_connects_external_inference_without_sharing_studio
 def test_openai_endpoint_validation_rejects_unsafe_urls_and_fingerprints():
     import oc_pairing
 
-    import oc_pairing
-
     assert oc_pairing.validate_openai_endpoint(
         "local", "http://127.0.0.1:7869", "test-key"
     )["url"] == "http://127.0.0.1:7869"
@@ -1451,3 +1449,19 @@ def test_openai_endpoint_validation_rejects_unsafe_urls_and_fingerprints():
             oc_pairing.validate_openai_endpoint(name, url, token, fingerprint)
 
 
+
+
+def test_openai_endpoint_probe_error_never_echoes_client_token(studio_srv, monkeypatch):
+    import oc_pairing
+
+    token = "unique-client-secret-never-return-this"
+    def hostile_probe(_endpoint):
+        raise RuntimeError("upstream error reflected Authorization: Bearer " + token)
+
+    monkeypatch.setattr(oc_pairing, "probe_openai_endpoint", hostile_probe)
+    status, response = call(studio_srv, "/api/links/endpoint", {
+        "name": "untrusted", "url": "https://gateway.example:7869", "token": token,
+    })
+    assert status == 502
+    assert token not in json.dumps(response)
+    assert "endpoint verification failed" in response["error"]

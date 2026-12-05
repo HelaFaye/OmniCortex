@@ -4629,8 +4629,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(409, {"error": "a link with that name already exists; unlink it before adding a replacement"})
             try:
                 model_ids = oc_pairing.probe_openai_endpoint(endpoint)
-            except Exception as e:
-                return self._json(502, {"error": f"endpoint verification failed: {type(e).__name__}: {str(e)[:180]}"})
+            except Exception:
+                # A hostile endpoint could echo the Authorization header in its error body.
+                # Never reflect remote response content from the probe into the Studio API.
+                return self._json(502, {"error": "endpoint verification failed; check the HTTPS certificate, client token and /v1/models response"})
             endpoint["added"] = time.time()
             links.append(endpoint)
             try:
