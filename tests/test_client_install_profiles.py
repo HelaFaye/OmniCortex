@@ -103,4 +103,4 @@ def test_profile_dispatches_only_selected_products(monkeypatch):
     assert products.main(["--profile", "combined", "--yes", "--torch", "none", "--client-dir", "/tmp/oc-client"]) == 0
     assert [name for name, _ in calls] == ["studio", "client"]
     assert calls[0][1] == ["--yes", "--torch", "none"]
-    assert calls[1][1] == ["--install-dir", "/tmp/oc-client", "--godot-version", client.GODOT_VERSION]
+    assert calls[1][1] == ["--install-dir", "/tmp/oc-client"]
