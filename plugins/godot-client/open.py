@@ -16,7 +16,16 @@ mine = Path.home() / ".omnicortex" / "godot" / ("godot.exe" if os.name == "nt" e
 g = a.godot or os.environ.get("OC_GODOT") or (str(mine) if mine.exists() else None) or shutil.which("godot4") \
     or shutil.which("godot")
 if not g:
-    raise SystemExit("Godot 4 not found: run the job 'Godot client: get Godot' first")
+    downloader = Path(__file__).resolve().with_name("get_godot.py")
+    if not downloader.is_file():
+        raise SystemExit("Godot 4 not found and get_godot.py is missing; install Godot 4 manually")
+    print("Godot 4 not found; downloading the pinned stable runtime with SHA-512 verification…", flush=True)
+    result = subprocess.run([sys.executable, str(downloader), "--folder", str(mine.parent)])
+    if result.returncode:
+        raise SystemExit(f"Godot download or checksum verification failed (exit {result.returncode})")
+    if not mine.exists():
+        raise SystemExit(f"Godot downloader completed but expected runtime is missing: {mine}")
+    g = str(mine)
 env = dict(os.environ, OC_STUDIO=a.studio, **({"OC_TAB": a.tab} if a.tab else {}))
 print(f"$ {g} --path {here}  (Studio {a.studio})", flush=True)
 sys.exit(subprocess.call([g, "--path", str(here)], env=env))
