@@ -1,5 +1,13 @@
 # Progress and plan
 
+## CPU-only validation and deferred MI50 qualification — PR #34
+
+PR [#34](https://github.com/HelaFaye/OmniCortex/pull/34) remains open and unmerged. The pinned llama.cpp integration lane now also runs the concept-edit GGUF export and SAGE control-vector server-load tests. On implementation commit [`938a7b7`](https://github.com/HelaFaye/OmniCortex/commit/938a7b7d091c07395ad580bb018fdfa6b642bf9d), that lane passed **25 tests**, with only the two explicitly Docker-dependent checks skipped. The warnings were the existing test-side tensor scalar conversion and protocol-4 restricted-unpickler compatibility warning; neither caused a failure.
+
+The pinned mx session-snapshot CPU job is now enabled for this PR branch and explicitly sets `OC_MX_EXPECT_GPU=0` and `OC_MX_TEST_NGL=0`. Its hosted build is CPU-only. The general pytest and pinned upstream llama.cpp jobs also install CPU-only PyTorch and do not request HIP. No CI job in this workstream is intended to require an actual MI50.
+
+The later hardware-only acceptance procedure is recorded in [GFX906_INFERENCE_HANDOFF.md](GFX906_INFERENCE_HANDOFF.md): build the pinned mx engine with HIP and `test-backend-ops`, run ROCm-vs-CPU backend parity, then run `tests/test_session_bench_mx_integration.py` with `OC_MX_EXPECT_GPU=1`, a named MI50, positive layer offload and a qualification report path. These are operator-run tests for the physical host, deferred until the CPU/software integration is stable. Hosted CPU results do not qualify gfx906/HIP correctness, GPU offload, VRAM headroom, thermals or performance.
+
 Where OmniCortex stands, what has and hasn't been checked, and what comes next. Updated 2026-12-04. The longer plan, phase by phase, is
 [ROADMAP.md](ROADMAP.md). The active v0.1.0 tag-and-publish sequence is tracked in [RELEASE_HANDOFF.md](RELEASE_HANDOFF.md).
 
