@@ -230,6 +230,28 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+  native-client-install:
+    name: Native client installer (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Linux x86-64
+            runner: ubuntu-24.04
+          - platform: Windows x64
+            runner: windows-2025
+          - platform: macOS ARM64
+            runner: macos-26
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Exercise native per-user installation and pinned Godot runtime
+        run: python tests/native_client_install_smoke.py
+
   godot-ui:
     name: Godot native UI (headless)
     runs-on: ubuntu-24.04

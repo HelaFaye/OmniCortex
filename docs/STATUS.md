@@ -497,3 +497,12 @@ The release remains a prerelease and is experimental. It does not qualify physic
 3. Prevent best-effort 32-bit/QEMU jobs from unnecessarily delaying publication once required artifacts are safely available; preserve their reported outcomes.
 4. Continue rights/provenance and artifact-notice clearance. Do not describe the release as licensed or production-ready.
 5. Run physical MI50/gfx906 HIP/backend-op parity and GPU session-snapshot tests using the operator procedure; hosted CPU CI is not a substitute.
+
+
+## Installer-profile native-host qualification — PR #37 (2026-12-05)
+
+PR #37 adds a native-host smoke matrix to the existing `.github/workflows/tests.yml` rather than creating a duplicate workflow. The matrix covers Ubuntu 24.04 x86-64, Windows Server 2025 x64, and macOS 26 ARM64.
+
+`tests/native_client_install_smoke.py` performs a clean client-only installation into a temporary user profile on each host, inspects the generated Linux desktop entry / Windows Start Menu shortcut / macOS application bundle, repeats the installation to check idempotence, downloads the pinned Godot 4.7.2-stable runtime and requires the upstream SHA-512 match, invokes the installed launcher's Godot version resolver, then runs a headless editor import and the client UI smoke test against the installed project.
+
+This matrix is native OS evidence for those three runner architectures only. It does not qualify Windows ARM64, Linux ARM64/ARMv7, physical Raspberry Pi/Armbian hardware, native package formats, upgrade/uninstall lifecycle, or real client-to-Studio pairing. Record the exact PR-head workflow result here after the matrix completes.
