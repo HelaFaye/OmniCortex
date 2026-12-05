@@ -18,4 +18,4 @@ if [[ -z "$PY" ]]; then
   exit 1
 fi
 echo "Starting the OmniCortex installer in your browser (keep this window open)..."
-exec "$PY" scripts/installer.py "$@"
+exec "$PY" scripts/install_product.py "$@"
