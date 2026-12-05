@@ -69,6 +69,9 @@ def test_copy_client_stages_only_runtime_project_and_bootstrap(tmp_path):
     assert not (install / "client/.godot").exists()
     assert (install / "get_godot.py").is_file()
     assert not (install / "page").exists()
+    metadata = client.write_install_metadata(install)
+    assert metadata.is_file()
+    assert client.json.loads(metadata.read_text()) == {"schema_version": 1, "godot_version": client.GODOT_VERSION}
 
 
 def test_linux_shortcut_is_valid_and_points_to_installed_client(tmp_path):
