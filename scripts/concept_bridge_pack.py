@@ -90,6 +90,11 @@ def _validate_fit_metadata(meta: dict, shapes: tuple[tuple[int, ...], ...]) -> d
             raise BridgePackError(f"calibration.{field} must be a positive integer")
     if calibration["text_count"] < 20 or calibration["train_count"] + calibration["held_out_count"] != calibration["text_count"]:
         raise BridgePackError("calibration sample counts are inconsistent")
+    for field in ("train_texts_sha256", "held_out_texts_sha256"):
+        if not _SHA256.fullmatch(str(calibration.get(field) or "")):
+            raise BridgePackError(f"calibration.{field} must be a full SHA-256")
+    if calibration.get("split_encoding") != "canonical-json-array-of-trimmed-nonempty-lines-v1":
+        raise BridgePackError("calibration.split_encoding is missing or unsupported")
     pooling = calibration.get("pooling")
     if not isinstance(pooling, dict) or pooling.get("method") != "mean_resid_post" or pooling.get("max_tokens_per_text") != 512:
         raise BridgePackError("calibration.pooling must record the current mean-resid_post/512-token procedure")

@@ -60,6 +60,13 @@ def fit(A, B, alpha=10.0, seed=0):
     return W, mu_a, mu_b, float(1 - ss_res / max(ss_tot, 1e-12))
 
 
+def _text_subset_sha256(texts: list[str], indices) -> str:
+    """Fingerprint the ordered non-empty, trimmed text rows in a deterministic calibration split."""
+    payload = json.dumps([texts[int(i)] for i in sorted(indices)],
+                         ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
 def _model_fingerprint(model_info: dict, explicit_dir: str | None) -> dict:
     """Hash a local HF snapshot and cross-check it against the model that was measured."""
     if explicit_dir:
@@ -161,8 +168,11 @@ def main(argv=None):
         raise SystemExit("captured residual widths do not match the loaded model descriptions")
 
     W, mu_a, mu_b, r2 = fit(A, B, args.alpha, args.seed)
-    n_test = max(1, len(texts) // 5)
-    n_train = len(texts) - n_test
+    split_order = np.random.default_rng(args.seed).permutation(len(texts))
+    held_out_indices = split_order[: max(1, len(texts) // 5)]
+    train_indices = split_order[max(1, len(texts) // 5):]
+    n_test = len(held_out_indices)
+    n_train = len(train_indices)
     source = {
         "model_id": _display_model_id(args.model_a), "revision": args.model_a_revision,
         "architecture": info_a["architecture"], "layer": args.layer_a,
@@ -183,6 +193,9 @@ def main(argv=None):
         "target": target,
         "calibration": {
             "dataset_sha256": hashlib.sha256(raw_texts).hexdigest(),
+            "train_texts_sha256": _text_subset_sha256(texts, train_indices),
+            "held_out_texts_sha256": _text_subset_sha256(texts, held_out_indices),
+            "split_encoding": "canonical-json-array-of-trimmed-nonempty-lines-v1",
             "text_count": len(texts), "train_count": n_train, "held_out_count": n_test,
             "pooling": {"method": "mean_resid_post", "max_tokens_per_text": 512},
         },

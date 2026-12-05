@@ -69,6 +69,9 @@ def _metadata(source: Path, target: Path, width_a: int, width_b: int) -> dict:
         "target": model(target, 1, width_b),
         "calibration": {
             "dataset_sha256": "b" * 64,
+            "train_texts_sha256": "c" * 64,
+            "held_out_texts_sha256": "d" * 64,
+            "split_encoding": "canonical-json-array-of-trimmed-nonempty-lines-v1",
             "text_count": 20,
             "train_count": 16,
             "held_out_count": 4,
@@ -137,6 +140,16 @@ def test_fit_records_provenance_and_float32_translation_round_trip(tmp_path, mon
     assert metadata["schema"] == cb.FIT_SCHEMA
     assert metadata["storage_dtype"] == "float32"
     assert metadata["calibration"]["dataset_sha256"] == hashlib.sha256(raw).hexdigest()
+    split_order = np.random.default_rng(11).permutation(20)
+    train_indices = split_order[4:]
+    held_out_indices = split_order[:4]
+    assert metadata["calibration"]["train_texts_sha256"] == concept_fit._text_subset_sha256(
+        [line.strip() for line in raw.decode().splitlines() if line.strip()], train_indices
+    )
+    assert metadata["calibration"]["held_out_texts_sha256"] == concept_fit._text_subset_sha256(
+        [line.strip() for line in raw.decode().splitlines() if line.strip()], held_out_indices
+    )
+    assert metadata["calibration"]["split_encoding"] == "canonical-json-array-of-trimmed-nonempty-lines-v1"
     assert metadata["calibration"]["text_count"] == 20
     assert metadata["calibration"]["train_count"] == 16
     assert metadata["calibration"]["held_out_count"] == 4

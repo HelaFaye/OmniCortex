@@ -10,9 +10,9 @@ A fitted bridge contains:
 - `mu_a` and `mu_b`, the source and target centering vectors;
 - versioned metadata naming the source and target model IDs, architecture, layer index, layer count and hidden width;
 - optional immutable model revisions and SHA-256 fingerprints of both complete local model trees;
-- the SHA-256 of the exact calibration input file, text/train/held-out counts, ridge alpha, random seed and held-out R².
+- the SHA-256 of the exact calibration input file, plus separate SHA-256 fingerprints of the normalized training and held-out text subsets, the split encoding, counts, pooling procedure, ridge alpha, random seed and held-out R².
 
-The raw calibration texts and model weights are **not** included. The dataset fingerprint identifies the exact bytes used by the fit; it does not reveal the text or independently establish its license, quality or lack of overlap with another dataset.
+The raw calibration texts and model weights are **not** included. The dataset fingerprint identifies the exact input-file bytes. The training/held-out fingerprints hash canonical JSON arrays of the trimmed, non-empty text rows in each deterministic split. These hashes reveal neither the text nor its license, quality or possible overlap with another dataset.
 
 The bridge packer requires both model-tree fingerprints. A model tree must be a local Hugging Face snapshot containing `config.json` and safetensors or PyTorch weight files. The fitter and installer cross-check the snapshot architecture, hidden width and layer count against the model description/bridge metadata; supplied revisions must be immutable 40-character Hub commit SHAs. Fingerprinting hashes file paths, sizes and contents. Supplying `--model-a-fingerprint-dir` and `--model-b-fingerprint-dir` is still an operator assertion that those directories contain the same checkpoints that the fitter loaded. The fitter cannot independently observe weights inside a separate running model process.
 
