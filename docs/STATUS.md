@@ -3,6 +3,12 @@
 Where OmniCortex stands, what has and hasn't been checked, and what comes next. Updated 2026-12-04. The longer plan, phase by phase, is
 [ROADMAP.md](ROADMAP.md). The active v0.1.0 tag-and-publish sequence is tracked in [RELEASE_HANDOFF.md](RELEASE_HANDOFF.md).
 
+## Licensing decision — interim rights-reserved posture
+
+The maintainer selected an interim no-general-license posture rather than adopting a mismatched standard license. Interim-only PR [#29](https://github.com/HelaFaye/OmniCortex/pull/29) was closed as superseded. Draft PR [#30](https://github.com/HelaFaye/OmniCortex/pull/30) on `licensing/busl-1.1-draft` consolidates the interim notice and adds a draft Business Source License 1.1 proposal plus a preliminary rights-clearance audit. No root `LICENSE` file or source-file BSL headers are added.
+
+The proposal would permit Production Use under the Additional Use Grant for independent Personal Use or Organization Groups with annual worldwide consolidated Gross Receipts strictly below US$2 million. It counts grants and public funding, has no headcount test, and defines research/education non-production examples and new-organization measurement. The proposal is not effective, grants no additional permission, and is source-available rather than OSI-approved Open Source. The historical scope of the README's earlier MIT wording and any rights already granted by prior copies/releases remain unresolved; the interim notice does not purport to revoke them. The v0.1.0 release hold remains in place pending rights clearance and final license approval.
+
 ## Where things stand
 
 The published `main` history includes the LittleBit integration from PR #13,
