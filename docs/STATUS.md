@@ -469,5 +469,22 @@ compatibility every Monday and on manual dispatch. It resolves the latest
 version-sorted `b[0-9]*` tag (or a manually selected b-tag/full SHA) to a
 full commit SHA, builds that exact revision, verifies the resulting checkout,
 and runs the llama.cpp / Truth Probe integration tests. It does not auto-update
-the required pin. Exact-head CI for PR #34 is pending; this records the design
-and verified upstream reference, not a passing workflow result.
+the required pin.
+
+The upstream reference was rechecked against GitHub's `refs/tags/b13001`:
+it resolves to `fb8774a79f7138415cb6d48d5fc85c632bfcdc0f`. The exact-head
+test workflow [#47487380339](https://github.com/HelaFaye/OmniCortex/actions/runs/47487380339)
+completed successfully on `e1cc0325c9db66ba18ac61c80760beb1ca40739d` (attempt 2):
+pytest, pinned llama.cpp integration, Godot, Kivy and Browser UI all passed.
+The first Browser UI attempt failed in the advanced-options interaction; the
+single-job retry passed. The optional pinned mx CPU snapshot job was skipped
+under its configured conditions.
+
+Android run [#47487380355](https://github.com/HelaFaye/OmniCortex/actions/runs/47487380355)
+built the multi-ABI APK successfully. Its separate x86-64 emulator APK build
+and emulator self-test were still running at this status snapshot.
+
+The compatibility workflow's configuration regression tests passed, but no
+scheduled or manual compatibility run has completed yet. The separate
+upstream latest-tag build therefore remains unvalidated. Hosted CPU and
+emulator checks do not qualify MI50/gfx906 HIP, GPU offload or numerical parity.
