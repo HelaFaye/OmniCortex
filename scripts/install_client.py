@@ -78,7 +78,7 @@ def copy_client(plugin_dir: Path, install_dir: Path) -> Path:
 def write_install_metadata(install_dir: Path, godot_version: str = GODOT_VERSION) -> Path:
     path = install_dir / "client-install.json"
     metadata = {"schema_version": 1, "godot_version": godot_version}
-    path.write_text(json.dumps(metadata, indent=2) + "\\n", encoding="utf-8")
+    path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     return path
 
 
@@ -147,7 +147,7 @@ def make_shortcut(
         executable = macos / exe_name
         executable.write_text(
             "#!/bin/sh\n"
-            f"exec \"{python_executable}\" \"{entry}\" \"$@\"\n",
+            f"exec {shlex.quote(python_executable)} {shlex.quote(str(entry))} \"$@\"\n",
             encoding="utf-8",
         )
         executable.chmod(0o755)
