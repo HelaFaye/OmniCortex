@@ -24,12 +24,10 @@ def main(argv: list[str] | None = None) -> int:
         help="studio installs the local service and browser UI; client installs the Godot remote client; combined installs both",
     )
     parser.add_argument("--client-dir", help="override the per-user client install directory")
-    parser.add_argument("--godot-version", default=install_client.GODOT_VERSION, help="Godot stable release tag")
     parser.add_argument("--no-client-shortcut", action="store_true", help="do not add the client to the OS app menu")
     args, remaining = parser.parse_known_args(argv)
 
     client_args = ["--install-dir", args.client_dir] if args.client_dir else []
-    client_args += ["--godot-version", args.godot_version]
     if args.no_client_shortcut:
         client_args.append("--no-shortcut")
 
@@ -40,6 +38,11 @@ def main(argv: list[str] | None = None) -> int:
 
     # Preserve the Studio install's selected torch/extras/venv options. Once
     # Studio setup is complete, install the independent client without torch.
+    if "--check" in remaining:
+        result = installer.main(remaining)
+        if result:
+            return result
+        return install_client.main(["--check"] + client_args)
     result = installer.main(remaining)
     if result:
         return result
