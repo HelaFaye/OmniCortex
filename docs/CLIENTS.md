@@ -27,6 +27,25 @@ per-model llama-server settings, MCP servers, documents for chat, pairing,
 linked machines and adding remote hosts ([REMOTE.md](REMOTE.md)). These are
 set up once, not used from minute to minute.
 
+## Installation profiles
+
+The repository provides three source-checkout bootstrap profiles. Run them from the repository root with Python 3.10 or newer:
+
+```bash
+python scripts/install_product.py --profile studio
+python scripts/install_product.py --profile client
+python scripts/install_product.py --profile combined
+python scripts/install_product.py --profile client --check
+```
+
+- **`studio`** installs the local Studio service, browser UI and terminal tools. This is the default when the existing Windows, macOS or Linux double-click installer is run without extra arguments.
+- **`client`** copies only the Godot client project and its launcher to the current user's application-data directory. It does not install Studio, PyTorch, llama.cpp or model weights. The first launch downloads Godot `4.7.2-stable` from the official Godot GitHub release and verifies the asset against that release's `SHA512-SUMS.txt` before extraction.
+- **`combined`** runs the Studio installer first, then installs the independent Godot desktop client. Use `--yes --torch none` to choose the smaller CPU/llama.cpp Studio path; it still does not install model weights.
+
+The client runtime mapping follows `plugins/godot-client/get_godot.py`: Linux x86-64, ARM64 and ARMv7; Windows x64 and ARM64; and the universal macOS build for Intel and Apple silicon. Linux ARMv7 is supported through Godot's official linux.arm32 release asset; Windows x86 remains unsupported and is rejected rather than silently falling back. This is installer/runtime mapping, not physical board qualification.
+
+The existing double-click launchers accept the same profile argument. For example, run `Install OmniCortex.bat --profile client` on Windows, `./Install OmniCortex.command --profile combined` on macOS, or `./install-gui.sh --profile client` on Linux. Native `.deb`, AUR/PKGBUILD, MSI/MSIX, DMG and PKG packages are still separate work; these scripts run from a repository checkout.
+
 ## Client and server on different machines
 
 The Godot client and the terminal client are built to run on another

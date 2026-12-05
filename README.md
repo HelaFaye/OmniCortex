@@ -77,14 +77,10 @@ New to the terms (GGUF, CETT, H-Neurons, abstention, MCP…)? The
 
 ## Quick start
 
-Double-click the installer for your system: **Install OmniCortex.bat**
-(Windows), **Install OmniCortex.command** (macOS) or **install-gui.sh**
-(Linux). A wizard opens in your browser, checks the computer, picks the
-right PyTorch build for your GPU (or none), installs, and adds a shortcut
-([details](docs/GETTING_STARTED.md#the-short-way)). In a terminal:
+Double-click the installer for your system: **Install OmniCortex.bat** (Windows), **Install OmniCortex.command** (macOS), or **install-gui.sh** (Linux). This defaults to the Studio + browser UI install. For the Godot desktop client only, run `python scripts/install_product.py --profile client`; use `--profile combined` to install Studio and the desktop client. The Studio wizard checks the computer, picks the right PyTorch build for your GPU (or none), installs, and adds a shortcut ([details](docs/GETTING_STARTED.md#the-short-way)). In a terminal:
 
 ```bash
-python3 scripts/installer.py --yes   # or ./install.sh on Linux and macOS
+python3 scripts/install_product.py --profile studio --yes   # or ./install.sh for the full Linux/macOS setup
 ./omnicortex                        # or the shortcut: starts Studio and opens it in your browser
 ```
 
