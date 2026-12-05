@@ -98,9 +98,9 @@ The REA workflow is a controlled evaluation of whether a local model can describ
 - The re-describe workflow is intentionally separate from the fast test workflow because it has its own weekly/manual trigger, external target build, model download/serve runtime, and long timeout. Keep ordinary script tests in the existing test workflow; do not duplicate the expensive experiment on every unrelated change.
 - Use deterministic fake REA and model endpoints for unit tests. Only the scheduled/dispatch integration job should contact pinned external inputs; retain reports as evidence and do not claim repeatability across different models or quantizations without matched runs.
 
-## Branch-specific work focus: persistent-session and batched-serving benchmark
+## Persistent-session and batched-serving benchmark guidance
 
-This branch develops `scripts/session_bench.py` and the persistent-session workload described by `docs/SESSION_BENCH.md`; the active handoff is `docs/SESSION_BENCH_HANDOFF.md`. This is separate from the single-request parameter search in `engine_optimizer.py`.
+The persistent-session workload is implemented in `scripts/session_bench.py` and described by `docs/SESSION_BENCH.md`; its active qualification handoff is `docs/SESSION_BENCH_HANDOFF.md`. Keep this work separate from the single-request parameter search in `engine_optimizer.py`.
 
 - Keep the session benchmark as a fixed-workload, long-lived-server experiment. Preserve pinned session-to-slot assignment, server-rendered chat templates, request/token accounting, cache counters, and output-token identity. Do not merge its results into single-request optimizer scores.
 - Exact checkpoint resume requires the server's slot-save path and save/restore endpoints. Verify the actual binary's flags and live endpoint behavior before starting; fail closed when unsupported. Do not silently downgrade snapshot mode to transcript replay. Label legacy transcript replay as degraded and preserve snapshot mode in run identity.
