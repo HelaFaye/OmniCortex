@@ -188,3 +188,26 @@ def test_board_init_normalizes_explicit_commit_sha(tmp_path):
     info = gb.init(tmp_path / "board-explicit-pin", "someone/omnicortex", source_sha)
     workflow = (Path(info["board"]) / ".github" / "workflows" / "accept.yml").read_text()
     assert f"ref: {'b' * 40}" in workflow
+
+
+
+def test_update_workflow_preserves_board_keys_and_requires_an_immutable_sha(tmp_path, monkeypatch):
+    first_sha = "a" * 40
+    second_sha = "b" * 40
+    monkeypatch.setattr(gb, "_current_source_commit", lambda: first_sha)
+    info = gb.init(tmp_path / "existing-board", "someone/omnicortex")
+    board = Path(info["board"])
+    public_key = (board / "board.pub").read_text()
+    private_key = (board / "board.key").read_text()
+
+    result = gb.update_workflow(board, "someone/omnicortex", second_sha)
+    workflow = (board / ".github" / "workflows" / "accept.yml").read_text()
+    assert result["keys_unchanged"] is True
+    assert result["omnicortex_ref"] == second_sha
+    assert f"ref: {second_sha}" in workflow
+    assert (board / "board.pub").read_text() == public_key
+    assert (board / "board.key").read_text() == private_key
+
+    with pytest.raises(ValueError, match="immutable full 40-character commit SHA"):
+        gb.update_workflow(board, "someone/omnicortex", "main")
+    assert (board / ".github" / "workflows" / "accept.yml").read_text() == workflow
