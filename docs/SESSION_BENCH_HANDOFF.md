@@ -12,6 +12,125 @@
 **Fail-closed semantic-check gate:** `9eda64b6b7a5af07eab51605071ad11275ab8f4c`  
 **Roadmap:** [Phase 6: serving](ROADMAP.md#phase-6-serving)
 
+## 2026-12-04 continuation — PR #34 CPU-only CI hardening and log review
+
+**Verification base:** `ci/llamacpp-pinned-weekly-compat` at
+[`5c7c483d0dcb94af16fb3aa6a436d7b3b0b1cb64`](https://github.com/HelaFaye/OmniCortex/commit/5c7c483d0dcb94af16fb3aa6a436d7b3b0b1cb64).
+This branch was 15 commits ahead of `main` and 0 behind at inspection. PR
+[#34](https://github.com/HelaFaye/OmniCortex/pull/34) is still open and unmerged.
+
+### What was done in this workstream
+
+The PR branch pins the required upstream llama.cpp integration lane to
+`ggml-org/llama.cpp@fb8774a79f7138415cb6d48d5fc85c632bfcdc0f`, checks that the checkout
+and executable provenance match that immutable revision, keys the build cache to the source and local build
+inputs, and installs `gguf-py` editable from that exact checkout. The regression guard is
+`tests/test_llama_ci.py`.
+
+A separate scheduled/manual `.github/workflows/llama-compat.yml` resolves the newest version-sorted
+`b[0-9]*` tag (or accepts a reviewed b-tag/full commit SHA), resolves annotated tags to an immutable commit,
+rejects branch names, builds that selected SHA, verifies the resulting checkout SHA, and runs the llama.cpp
+integration plus Truth Probe tests. Its two GitHub Actions dependencies are pinned to verified action commit
+SHAs. This workflow is intentionally separate from the routine required test lane. Its live upstream build has
+not yet been run.
+
+The pinned mx snapshot integration is enabled on this PR branch and explicitly forces CPU mode:
+`OC_MX_EXPECT_GPU=0`, `OC_MX_TEST_NGL=0`. Hosted development and CI remain CPU-only. The
+gfx906/HIP procedure is deferred to an operator-run test on the physical MI50; the instructions are in
+[GFX906_INFERENCE_HANDOFF.md](GFX906_INFERENCE_HANDOFF.md).
+
+Related commits on the PR branch:
+- [`938a7b7`](https://github.com/HelaFaye/OmniCortex/commit/938a7b7d091c07395ad580bb018fdfa6b642bf9d)
+  — add concept-edit GGUF export and SAGE control-vector server-load tests to the pinned llama.cpp lane.
+- [`a59b10b`](https://github.com/HelaFaye/OmniCortex/commit/a59b10b7b6e04b3757a114d85e6db0f7dbe37046)
+  — separate CPU CI from later physical MI50 qualification in the gfx906 handoff.
+- [`7b54dd0`](https://github.com/HelaFaye/OmniCortex/commit/7b54dd0785873f0c675b25824ed701fc982b4dcb)
+  — align the roadmap with CPU-only CI and the deferred hardware gate.
+- [`5c7c483`](https://github.com/HelaFaye/OmniCortex/commit/5c7c483d0dcb94af16fb3aa6a436d7b3b0b1cb64)
+  — refresh status with the same boundary.
+
+### Exact-head verification
+
+Test workflow [#47492453844](https://github.com/HelaFaye/OmniCortex/actions/runs/47492453844)
+completed successfully on the verification base: **6/6 jobs succeeded**.
+
+| Job | Result |
+|---|---|
+| pytest | **1,025 passed, 34 skipped, 7 warnings** |
+| pinned llama.cpp | **25 passed, 2 optional Docker skips** |
+| pinned mx CPU slot snapshot | **11 passed** |
+| Playwright browser UI | **4 passed** |
+| Kivy desktop UI | **2 passed** |
+| Godot native UI | Job passed; UI/scene, 3D and fake-Studio smoke steps passed |
+
+Important execution details:
+- Pinned upstream llama.cpp source SHA: `fb8774a79f7138415cb6d48d5fc85c632bfcdc0f`.
+  The integration lane included `tests/test_llamacpp_integration.py`,
+  `tests/test_truth_probe.py`, `tests/test_concept_edit.py`, and
+  `tests/test_sage_edit.py`. Only the two `OC_DOCKER_IMAGE` container cases were skipped.
+  The exact build cache was restored; compilation was not repeated in this run.
+- Pinned mx source SHA: `557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08`.
+  CPU mode was enforced with `OC_MX_EXPECT_GPU=0` and `OC_MX_TEST_NGL=0`.
+  The exact cache was restored; compilation was not repeated in this run. Snapshot integration passed
+  11 tests, and artifact
+  [`mx-session-snapshot-47492453844`](https://github.com/HelaFaye/OmniCortex/actions/runs/47492453844/artifacts/15920858550)
+  was uploaded (865 bytes).
+- The pytest job's 34 skips are a mixture of real hardware, optional Docker, local llama binary, and optional
+  UI/dependency gates. Dedicated Kivy/Godot/browser and pinned llama/mx jobs supply the separate coverage noted
+  above. Do not treat the skip count as 34 unexplained regressions.
+- Pytest warnings: scalar conversion of a gradient-tracking tensor at
+  `tests/test_concept_edit.py:60`; Transformers `past_key_values` deprecation warnings (5 occurrences);
+  and a PyTorch protocol-4 restricted-unpickler warning in the malicious checkpoint test. The safe-load
+  negative test still passed; this is not evidence that hostile pickle loading succeeded.
+- Additional non-fatal messages: Node `punycode`/`url.parse()` deprecations, action runtime Node 20-to-24
+  migration warnings, a parallel pip-cache reservation race, and headless Godot V-Sync/ALSA fallback logs.
+  Kivy and Godot jobs both passed.
+
+Separate Android workflow [#47492453949](https://github.com/HelaFaye/OmniCortex/actions/runs/47492453949):
+the APK job succeeded; the emulator job was still in progress at the last inspection, executing its emulator
+self-test. It was deliberately left alone. Check its final job conclusion and artifacts before calling all
+cross-workflow validation complete.
+
+### Verdict and boundaries
+
+The required PR test workflow is green on the exact verification base. It is a successful CPU/software
+integration result; it is not a fresh source build in either pinned-cache job, not a live latest-upstream
+compatibility result, and not a physical MI50 qualification. PR #34 has not been merged. The Android workflow
+was still outstanding when this note was written. Do not say the whole PR is fully green until that Android
+emulator job has completed successfully.
+
+### Ordered next steps for the next engineer
+
+1. **Finish the currently running Android check first.** Inspect run
+   [#47492453949](https://github.com/HelaFaye/OmniCortex/actions/runs/47492453949), especially the emulator
+   self-test logs and uploaded artifacts. If it fails, identify whether the failure is in packaging, install,
+   launch or the app self-test; do not discard or overwrite the run.
+2. **Keep PR #34 unmerged until the maintainer decides.** The exact-head test workflow is green, but the
+   separate Android emulator job was still running and the live upstream-compatibility workflow has not been
+   exercised. Do not merge or retarget the PR without explicit authorization.
+3. **After the workflow is available on the default branch**, manually dispatch
+   [`llama-compat.yml`](../.github/workflows/llama-compat.yml) once with `llama_ref` empty to test
+   latest version-sorted b-tag selection. Record the selected tag and immutable SHA from the workflow summary,
+   confirm the checked-out SHA matches, and inspect the complete build and integration logs. This workflow
+   is a distinct compatibility experiment; do not silently change the required pinned llama.cpp revision.
+4. **Triage the non-blocking warnings in small changes.** First fix the assertion at
+   `tests/test_concept_edit.py:60` by detaching the tensor before scalar conversion. Then review the
+   Transformers cache API call sites before the announced 5.40.0 removal. Trace the Node
+   `punycode`/`url.parse()` deprecations to their dependency chain, and review action releases that support
+   the runner's Node 24 runtime before upgrading. The cache reservation race did not fail a job; only address
+   it if it recurs or causes real cache loss.
+5. **Keep hardware qualification separate.** Do not add a hosted MI50 requirement or set
+   `OC_MX_EXPECT_GPU=1` in CI. On the physical MI50 host, follow the staged preflight, HIP build,
+   `test-backend-ops`, ROCm-vs-CPU parity and strict GPU snapshot test in
+   [GFX906_INFERENCE_HANDOFF.md](GFX906_INFERENCE_HANDOFF.md). Keep multi-slot serving opt-in until the
+   physical correctness, session isolation and workload performance gates pass.
+
+This handoff refresh is on branch `handoff/ci-2026-12-04`, based on the verified PR #34 head above.
+It is a documentation-only continuation branch created so the live Android workflow on the PR branch would
+not be cancelled by a new PR-branch commit. The Android run remains attached to PR branch
+`ci/llamacpp-pinned-weekly-compat`; after it finishes, a maintainer can port these documentation changes to
+that branch if they choose.
+
 ## Live state and latest continuation
 
 - PR #12 merged into `main` on 2026-12-04 at [`d2bb584`](https://github.com/HelaFaye/OmniCortex/commit/d2bb584df721cd8181a5390dbe40047e5fe8c8e0). Merge parents are previous main `0bf0ef11f9e3b2d1fef5d1a3638ef7422e9f317d` and PR head `8a6bc48035357a592d82a608634ddd39a5e42d39`. Keep multi-slot serving opt-in until physical MI50/HIP correctness, semantic session isolation and target-workload performance are reviewed.
