@@ -247,7 +247,7 @@ report.
 `amd-gfx906-mx` profile and `mxxm-t/mx-llama.cpp`; it does not replace that engine or assume another gfx906
 engine's kernels are drop-in compatible. The ROCm build, backend-op parity executable, and Proxmox LXC deployment
 path are now wired and covered by simulated/CPU tests. Physical MI50 results are still required before a setting
-or performance claim is promoted.
+or performance claim is promoted. Routine development and hosted CI are deliberately CPU-only; see [GFX906_INFERENCE_HANDOFF.md](GFX906_INFERENCE_HANDOFF.md) for the deferred, operator-run MI50/HIP build, backend-op parity and GPU session-snapshot tests.
 
 **Why this is separate from training:** the current profile builds a gfx906-targeted HIP engine and enables
 `GGML_HIP_GRAPHS`, but [STATUS.md](STATUS.md) records the GPU path as untested on hardware. The existing
