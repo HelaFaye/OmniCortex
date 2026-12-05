@@ -427,3 +427,29 @@ Remaining work includes Godot TLS pairing/owner-device permission paths,
 rendered-pixel/hardware-GPU qualification, additional browser page-action
 journeys, physical Android qualification and real deployment testing. No
 hosted emulator or headless test qualifies physical hardware.
+
+## Audit trust-hardening implementation — 2026-12-04
+
+The audit follow-up is being applied on `fix/audit-trust-hardening-main`,
+branched from the current post-PR31 main tree
+[`efe75fdf`](https://github.com/HelaFaye/OmniCortex/commit/efe75fdf9e5d9d55aa19cc69721771a087cb72c8).
+It preserves PR #31's merged Concept Translation bridge sharing implementation.
+
+The branch addresses two verified trust gaps:
+- GitHub board verifier generation now requires a full immutable OmniCortex
+  source commit SHA, defaults to the exact local checkout commit, pins
+  GitHub Actions to immutable commit SHAs, disables credential persistence
+  on the source-only checkout, and uses a fixed Ubuntu runner. Existing board
+  keys remain unchanged when the verifier is updated.
+- Studio passes its configured TLS certificate to plugin processes. The
+  plugin API trusts that exact certificate for loopback HTTPS and keeps
+  certificate and IP-SAN verification enabled; missing or invalid trust
+  material fails closed.
+
+Targeted regression tests cover immutable source references, verifier updates
+without key rotation, certificate acceptance, unrelated-certificate
+rejection and bearer-token transport. CI results will be recorded after the
+exact PR head has completed its checks.
+
+Licensing/ownership clearance and physical accelerator qualification remain
+external acceptance gates; hosted CI cannot establish either.
