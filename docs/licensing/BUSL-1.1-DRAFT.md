@@ -97,13 +97,13 @@ These examples clarify the boundary of the Additional Use Grant only. They do no
 
 ### 2.2 Eligibility assessment
 
-Eligibility for the Additional Use Grant is assessed immediately before the first Production Use and again at the beginning of each subsequent fiscal year of the ultimate parent.
+Eligibility for the Additional Use Grant is assessed immediately before the first Production Use and again at the beginning of each subsequent fiscal year of the ultimate parent. Except for the material Organization Group changes described below, the eligibility determination applies for that fiscal year and is not recalculated solely because ordinary Gross Receipts fluctuate during the year.
 
 An additional assessment is required within thirty (30) days after a merger, acquisition, change of Control, or other event that materially changes the Organization Group. For thirty (30) calendar days after such an event, an Organization may continue only the Production Use already in operation immediately before the event, without materially expanding its production workload, while it completes the assessment and, if necessary, seeks a commercial license. No new production deployment may be initiated during that transition period unless separately licensed.
 
 If the assessment establishes that the Organization Group has Gross Receipts equal to or greater than US$2,000,000, Production Use after the applicable assessment or transition period is not covered by this Additional Use Grant. The Organization must obtain a separate written commercial license before continuing Production Use.
 
-If a later annual assessment establishes that the Organization Group's Gross Receipts are below the threshold, the Organization may again rely on this Additional Use Grant prospectively, subject to all other terms of BSL 1.1.
+If a later annual assessment establishes that the Organization Group's Gross Receipts are below the threshold, the Organization may rely on this Additional Use Grant prospectively only if its rights under BSL 1.1 have not previously been terminated. A later below-threshold assessment does not reinstate rights that have automatically terminated under the standard BSL 1.1 Terms. After such termination, the Organization must obtain a separate written commercial license or other written reinstatement from Licensor before using the Licensed Work.
 
 ### 2.3 No headcount restriction
 
@@ -134,8 +134,9 @@ This draft is not ready to become a root `LICENSE` file. Before adopting it, the
 8. Resolve the historical README statement "MIT, following upstream H-Neurons" and determine whether any earlier copies or releases received a valid license grant. A future BSL notice must not purport to revoke previously granted rights.
 9. Adopt a contributor agreement or contribution process that gives the project the rights required to distribute contributions under BSL and later under the Change License. Do not assume a public pull request assigns copyright.
 10. Have qualified software-licensing counsel review the Additional Use Grant, revenue accounting, new-organization measurement, production-use boundary, contributor terms, and Change License compatibility.
-11. Insert the actual version, Licensor, Licensed Work manifest reference, and version-specific Change Date into the final BSL file before any BSL distribution.
-12. Only after the above gates are met, replace the interim rights notice with the final BSL 1.1 license for the identified version and update release packaging to include the license and all required notices.
+11. Insert the actual version, Licensor, Licensed Work manifest reference, specific Change Date, and Change License into the final BSL file before any BSL distribution. Do not leave a formula or unresolved placeholder in the operative license. The Change Date must be no later than the fourth anniversary of first public distribution of that specific version.
+12. Include the unmodified BSL 1.1 text with its completed parameters conspicuously in each original or modified copy of the Licensed Work. Add source-file headers identifying the applicable Change Date and Change License as part of the versioned release procedure.
+13. Only after the above gates are met, replace the interim rights notice with the final BSL 1.1 license for the identified version and update release packaging to include the license and all required notices.
 
 ## 5. Drafting decisions and open legal questions
 
