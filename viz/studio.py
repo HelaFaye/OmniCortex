@@ -982,8 +982,8 @@ BUSY_PREFIX = "HOST BUSY:"
 
 
 def worker_target(wid: str | None) -> str | None:
-    """Which computer a worker runs on: "local", "host:<name>", or None (an endpoint)."""
-    if not wid or wid.startswith("ep:"):
+    """Which computer a worker runs on: "local", "host:<name>", or None (an inference endpoint)."""
+    if not wid or worker_kind(wid) == "endpoint":
         return None
     if worker_kind(wid) == "remote":
         return "host:" + wid.partition(LINK_SEP)[0]
@@ -3124,8 +3124,11 @@ def telemetry_snapshot():
 def worker_kind(wid):
     if wid.startswith("ep:"):
         return "endpoint"
-    if LINK_SEP in wid and wid.partition(LINK_SEP)[0] in {x["name"] for x in load_links()}:
-        return "remote"
+    if LINK_SEP in wid:
+        name = wid.partition(LINK_SEP)[0]
+        linked = next((x for x in load_links() if x["name"] == name), None)
+        if linked is not None:
+            return "endpoint" if linked.get("kind") == "openai" else "remote"
     return "local"
 
 
@@ -3150,12 +3153,13 @@ def all_workers():
                      "served": (h or {}).get("models")})
     for m in link_models():
         host = m.get("link")
-        ht = tel["hosts"].get(host) or {}
+        kind = worker_kind(m["id"])
+        ht = (tel["hosts"].get(host) or {}) if kind == "remote" else {}
         th = (ht.get("thermal") or {}) if isinstance(ht, dict) else {}
         source_kind = ("OmniCortex Remote" if m.get("owned_by", "").startswith("remote:") else
-                       "OpenAI-compatible endpoint" if m.get("owned_by", "").startswith("openai:") else
+                       "OpenAI-compatible inference endpoint" if kind == "endpoint" else
                        "linked Studio")
-        rows.append({"id": m["id"], "kind": "remote", "name": m.get("remote_id"), "host": host,
+        rows.append({"id": m["id"], "kind": kind, "name": m.get("remote_id"), "host": host,
                      "where": f"{host} ({source_kind})",
                      "status": "too hot" if th.get("tripped") else ("loaded" if m.get("loaded") else "available"),
                      "backend": m.get("backend")})
@@ -3209,12 +3213,18 @@ def work_queue():
 
 
 def worker_alive(wid):
+    kind = worker_kind(wid)
     if target_busy(worker_target(wid)):
         return False
     if wid.startswith("ep:"):
         h = TELEMETRY["health"].get(wid)
         return h is None or h["ok"]
-    if worker_kind(wid) == "remote":
+    if kind == "endpoint":
+        link_name = wid.partition(LINK_SEP)[0]
+        with LINKS["lock"]:
+            hit = LINKS["cache"].get(link_name)
+        return hit is None or hit[2] is None
+    if kind == "remote":
         th = ((TELEMETRY["hosts"].get(wid.partition(LINK_SEP)[0]) or {}).get("thermal") or {})
         return not th.get("tripped")
     return True

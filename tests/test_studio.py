@@ -1509,3 +1509,25 @@ def test_openai_endpoint_tokens_are_not_reflected_by_refresh_or_inference_errors
     with pytest.raises(RuntimeError) as stream_error:
         studio._upstream_stream(upstream, "/v1/chat/completions", {"model": "model"})
     assert token not in str(stream_error.value)
+
+
+def test_openai_endpoint_is_an_inference_worker_not_a_remote_host(studio_srv, remote_studio):
+    base, token, fingerprint = remote_studio
+    status, linked = call(studio_srv, "/api/links/endpoint", {
+        "name": "carbide", "url": base, "token": token, "fingerprint": fingerprint,
+    })
+    assert status == 200, linked
+
+    model_id = "carbide:big-gguf/big-70b-q4_k_m"
+    assert studio.worker_kind(model_id) == "endpoint"
+    assert studio.worker_target(model_id) is None
+
+    status, overview = call(studio_srv, "/api/workers/overview")
+    assert status == 200
+    (worker,) = [w for w in overview["workers"] if w["id"] == model_id]
+    assert worker["kind"] == "endpoint"
+    assert "OpenAI-compatible inference endpoint" in worker["where"]
+
+    status, page = call(studio_srv, "/workers")
+    assert status == 200
+    assert "w.kind==='endpoint'&&w.id.startsWith('ep:')" in page
