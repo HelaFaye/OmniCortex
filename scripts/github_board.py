@@ -567,6 +567,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # actions/checkout v6.0.3
+        with: {persist-credentials: false}
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
           repository: __NS_REPO__
@@ -580,10 +581,13 @@ jobs:
         env: {BOARD_KEY: '${{ secrets.BOARD_KEY }}', GITHUB_TOKEN: '${{ github.token }}'}
         run: python ns/scripts/github_board.py action --board . --issue ${{ github.event.issue.number }} --out /tmp/result.json
       - name: commit
+        env: {GH_TOKEN: '${{ github.token }}'}
         run: |
           if [ "$(python -c "import json;print(json.load(open('/tmp/result.json'))['status'])")" = verified ]; then
             git config user.name "board" && git config user.email "board@users.noreply.github.com"
-            git add -A cards profiles reports features board.json && git commit -m "submission #${{ github.event.issue.number }}" && git push
+            git add -A cards profiles reports features board.json && git commit -m "submission #${{ github.event.issue.number }}"
+            AUTH_HEADER=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0)
+            git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $AUTH_HEADER" push
           fi
       - name: answer
         env: {GH_TOKEN: '${{ github.token }}'}
@@ -598,10 +602,20 @@ jobs:
 def _current_source_commit() -> str:
     """Return the exact source checkout commit used to generate a new board verifier."""
     try:
+        dirty = subprocess.run(
+            ["git", "-C", str(ROOT), "status", "--porcelain", "--untracked-files=all"],
+            check=True, capture_output=True, text=True, timeout=5,
+        )
+        if dirty.stdout.strip():
+            raise ValueError(
+                "the OmniCortex source checkout is dirty; commit or remove local changes before generating a pinned verifier"
+            )
         result = subprocess.run(
             ["git", "-C", str(ROOT), "rev-parse", "--verify", "HEAD^{commit}"],
             check=True, capture_output=True, text=True, timeout=5,
         )
+    except ValueError:
+        raise
     except (OSError, subprocess.SubprocessError) as exc:
         raise ValueError(
             "cannot determine the current OmniCortex commit; pass --omnicortex-ref with a full 40-character commit SHA"
