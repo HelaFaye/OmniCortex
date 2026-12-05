@@ -1,5 +1,13 @@
 # Progress and plan
 
+## Product install profiles — PR #37 in progress
+
+Branch [`packaging/client-install-profiles`](https://github.com/HelaFaye/OmniCortex/tree/packaging/client-install-profiles) adds a common `scripts/install_product.py` selector with `studio`, `client`, and `combined` profiles. The existing Windows, macOS and Linux desktop launchers now route through it while retaining Studio as the default.
+
+The client-only profile copies the Godot project and launch/bootstrap helpers into per-user application data and creates an OS launcher without installing Studio, PyTorch, llama.cpp or model weights. Godot 4.7.2-stable is downloaded on first launch using the existing upstream SHA-512 manifest verification. The runtime mapping is Linux x86-64/ARM64, Windows x64/ARM64, and universal macOS. Linux ARMv7 and Windows x86 are explicitly rejected for this client profile.
+
+The combined profile runs the existing Studio installer and then installs the separate Godot client. These are still source-checkout bootstrap installers; no native `.deb`, AUR/PKGBUILD, MSI/MSIX, DMG or PKG package has been built. Armbian and Raspberry Pi OS physical installation/runtime remain unqualified. CI results will be recorded against the exact PR head after the new regression tests run.
+
 ## CPU-only validation and deferred MI50 qualification — PR #34 merged
 
 PR [#34](https://github.com/HelaFaye/OmniCortex/pull/34) merged on 2026-12-05 at [`6083fb0`](https://github.com/HelaFaye/OmniCortex/commit/6083fb05648f7e0f4b23f0884e4e02587be65050). Routine `tests.yml` llama.cpp integration is pinned to upstream `ggml-org/llama.cpp` tag `b13001`, resolved to immutable commit `fb8774a79f7138415cb6d48d5fc85c632bfcdc0f`. A separate weekly/manual `llama-compat.yml` workflow checks a selected upstream b-tag or full commit without automatically moving the required baseline.
