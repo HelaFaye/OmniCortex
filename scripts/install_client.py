@@ -18,7 +18,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "plugins" / "godot-client"
 GODOT_VERSION = "4.7.2-stable"
-GODOT_VERSION = "4.7.2-stable"
 
 # Keep these targets aligned with plugins/godot-client/get_godot.py. The
 # installer refuses targets for which that helper has no verified runtime.
