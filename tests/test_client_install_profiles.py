@@ -184,3 +184,12 @@ def test_combined_profile_rejects_unsupported_target_before_studio(monkeypatch, 
     assert calls == []
     assert "not supported on Windows x86" in capsys.readouterr().err
 
+def test_existing_bootstrap_launchers_use_profile_selector():
+    windows = (ROOT / "Install OmniCortex.bat").read_text(encoding="utf-8")
+    macos = (ROOT / "Install OmniCortex.command").read_text(encoding="utf-8")
+    linux = (ROOT / "install-gui.sh").read_text(encoding="utf-8")
+    assert "scripts\\install_product.py %*" in windows
+    assert 'scripts/install_product.py "$@"' in macos
+    assert 'scripts/install_product.py "$@"' in linux
+
+
