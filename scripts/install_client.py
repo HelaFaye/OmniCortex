@@ -7,6 +7,7 @@ plugins/godot-client/get_godot.py, which verifies the upstream SHA-512 manifest.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import platform
 import shutil
@@ -198,6 +199,8 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         entry = copy_client(PLUGIN, install_dir)
+        metadata = {"schema_version": 1, "godot_version": GODOT_VERSION}
+        (install_dir / "client-install.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
         if not args.no_shortcut:
             shortcut = make_shortcut(system, install_dir, sys.executable)
             print(f"Created {shortcut}")
