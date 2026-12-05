@@ -36,12 +36,24 @@ The setup the spec is written for:
 - bitsandbytes doesn't run on gfx906, so QLoRA isn't available there. `finetune.py` already refuses QLoRA on ROCm
   and says so.
 
-## Active qualification gates (2026-12-02)
+## Active qualification gates (2026-12-04)
 
 These are qualification work, not capabilities already fully qualified on `main`.
 The LittleBit integration scaffolding has merged; model-quality evidence and target
 hardware validation remain outstanding. The latest branch and CI state is tracked in
 [STATUS.md](STATUS.md).
+
+**CPU-only CI hardening — PR #34 (2026-12-04):** the exact PR-head test workflow
+[`#47492453844`](https://github.com/HelaFaye/OmniCortex/actions/runs/47492453844) passed all six jobs:
+pytest (1,025 passed / 34 skipped / 7 warnings), pinned llama.cpp integration (25 passed / 2 optional
+Docker skips), pinned mx CPU snapshot integration (11 passed), Playwright (4 passed), Kivy (2 passed),
+and Godot. See [SESSION_BENCH_HANDOFF.md](SESSION_BENCH_HANDOFF.md) for detailed log findings and
+next steps. This validates CPU/software paths only. The separate Android emulator run
+[`#47492453949`](https://github.com/HelaFaye/OmniCortex/actions/runs/47492453949) had its APK job
+passed but its emulator self-test still running at last inspection. The live latest-b-tag compatibility
+workflow also remains untested until it can be dispatched from the default branch. Neither state qualifies
+physical MI50/gfx906/HIP execution.
+
 
 **Merged serving implementation (updated 2026-12-04):** PR #12 merged into
 `main` at [`d2bb584`](https://github.com/HelaFaye/OmniCortex/commit/d2bb584df721cd8181a5390dbe40047e5fe8c8e0). Post-merge main workflow
