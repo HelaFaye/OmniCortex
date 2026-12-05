@@ -446,13 +446,36 @@ def _current_source_commit() -> str:
     return commit
 
 
+
+def _resolve_source_ref(oc_ref: str | None) -> str:
+    commit = _current_source_commit() if oc_ref is None else str(oc_ref).strip().lower()
+    if not COMMIT_RE.fullmatch(commit):
+        raise ValueError("--omnicortex-ref must be an immutable full 40-character commit SHA; branch and tag names are refused")
+    return commit
+
+
+def update_workflow(board: Path, oc_repo: str, oc_ref: str | None = None) -> dict:
+    """Refresh an existing board verifier without rotating its keys or following a moving branch."""
+    if not REPO_RE.fullmatch(oc_repo):
+        raise ValueError("--omnicortex-repo is owner/repo")
+    oc_ref = _resolve_source_ref(oc_ref)
+    board = Path(board)
+    if not board.is_dir() or not (board / "board.pub").is_file():
+        raise ValueError("expected an existing board directory with board.pub; this command does not initialize or rotate keys")
+    workflow = board / ".github" / "workflows" / "accept.yml"
+    workflow.parent.mkdir(parents=True, exist_ok=True)
+    temporary = workflow.with_suffix(".yml.tmp")
+    temporary.write_text(WORKFLOW.replace("__NS_REPO__", oc_repo).replace("__NS_REF__", oc_ref), encoding="utf-8")
+    os.replace(temporary, workflow)
+    return {"workflow": str(workflow), "keys_unchanged": True,
+            "omnicortex_repo": oc_repo, "omnicortex_ref": oc_ref}
+
+
 def init(board: Path, oc_repo: str, oc_ref: str | None = None) -> dict:
     """Create a board whose verifier is pinned to this checkout's exact commit (or an explicit immutable SHA)."""
     if not REPO_RE.fullmatch(oc_repo):
         raise ValueError("--omnicortex-repo is owner/repo")
-    oc_ref = _current_source_commit() if oc_ref is None else str(oc_ref).strip().lower()
-    if not COMMIT_RE.fullmatch(oc_ref):
-        raise ValueError("--omnicortex-ref must be an immutable full 40-character commit SHA; branch and tag names are refused")
+    oc_ref = _resolve_source_ref(oc_ref)
     board.mkdir(parents=True, exist_ok=True)
     priv, pub = keygen()
     (board / "board.pub").write_text(pub + "\n")
@@ -460,9 +483,7 @@ def init(board: Path, oc_repo: str, oc_ref: str | None = None) -> dict:
     kp.write_text(priv + "\n")
     os.chmod(kp, 0o600)
     (board / ".gitignore").write_text("board.key\n")
-    wf = board / ".github" / "workflows"
-    wf.mkdir(parents=True, exist_ok=True)
-    (wf / "accept.yml").write_text(WORKFLOW.replace("__NS_REPO__", oc_repo).replace("__NS_REF__", oc_ref))
+    update_workflow(board, oc_repo, oc_ref)
     for sub in ("cards", "profiles/pending", "profiles/accepted", "reports/hw"):
         (board / sub).mkdir(parents=True, exist_ok=True)
         (board / sub / ".keep").write_text("")
@@ -490,6 +511,10 @@ def main(argv=None) -> int:
     i.add_argument("board")
     i.add_argument("--omnicortex-repo", required=True, help="owner/repo whose TestQA bank verifies cards")
     i.add_argument("--omnicortex-ref", help="immutable 40-character source commit SHA (default: current Git HEAD)")
+    u = sub.add_parser("update-workflow", help="refresh an existing board verifier without rotating keys")
+    u.add_argument("board")
+    u.add_argument("--omnicortex-repo", required=True, help="owner/repo containing github_board.py")
+    u.add_argument("--omnicortex-ref", help="immutable 40-character source commit SHA (default: current Git HEAD)")
     s = sub.add_parser("submit", help="open the issue for a card")
     s.add_argument("--board", required=True, help="owner/repo")
     s.add_argument("--card", required=True)
@@ -507,6 +532,8 @@ def main(argv=None) -> int:
     try:
         if args.cmd == "init":
             print(json.dumps(init(Path(args.board), args.omnicortex_repo, args.omnicortex_ref), indent=1))
+        elif args.cmd == "update-workflow":
+            print(json.dumps(update_workflow(Path(args.board), args.omnicortex_repo, args.omnicortex_ref), indent=1))
         elif args.cmd == "submit":
             print(json.dumps(submit(args.board, json.loads(Path(args.card).read_text()),
                                     json.loads(Path(args.log).read_text()), args.token), indent=1))
