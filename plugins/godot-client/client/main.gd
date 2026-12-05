@@ -30,7 +30,11 @@ const Jewel := preload("res://widgets/jewel.gd")
 const EmotionGraph := preload("res://widgets/emotion_graph.gd")
 const NavGizmo := preload("res://widgets/nav_gizmo.gd")
 const ChatBox := preload("res://widgets/chat_box.gd")
-const EMO_PALETTE := ["#FF4D1A", "#3D8BFF", "#1D9E75", "#E7B65C", "#B07CFF", "#c9c9d2", "#5DCAA5", "#F28FAD"]
+# Stable by original emotion-vector lane index; mirrored in viz/emotion_palette.py.
+const EMO_PALETTE := [
+	"#FF4D1A", "#3D8BFF", "#1D9E75", "#E7B65C", "#B07CFF", "#C9C9D2",
+	"#3BC9DB", "#F783AC", "#A9E34B", "#9775FA", "#FF8787", "#74C0FC",
+]
 
 const DEFAULT_API := "http://127.0.0.1:7880"
 # Shared with the three.js client (viz/bloom.py); tests/test_bloom_demo.py keeps them equal.

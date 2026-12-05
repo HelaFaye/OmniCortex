@@ -70,6 +70,7 @@ import mcp_client as oc_mcp
 import context_compress as oc_compress
 import quant_select as oc_qsel
 import oc_pairing
+from emotion_palette import colors_for_indices
 import work_log as oc_work
 try:
     from hostcheck import Host, check as host_check
@@ -2638,10 +2639,8 @@ def emotions_reply(model, messages, text, lanes=6):
     E = len(r["names"])
     strength = [sum(abs(row[e]) for row in z) / len(z) for e in range(E)]
     keep = sorted(range(E), key=lambda e: -strength[e])[:max(1, min(int(lanes), 12))]
-    palette = ["#ff6b6b", "#4dabf7", "#ffd43b", "#69db7c", "#da77f2", "#ffa94d", "#3bc9db", "#f783ac",
-               "#a9e34b", "#9775fa", "#ff8787", "#74c0fc"]
     return {"layer": r["layer"], "tokens": r["tokens"][start:], "names": [r["names"][e] for e in keep],
-            "z": [[row[e] for e in keep] for row in z], "colors": palette[:len(keep)],
+            "z": [[row[e] for e in keep] for row in z], "colors": colors_for_indices(keep),
             "mean": [round(sum(row[e] for row in z) / len(z), 3) for e in keep],
             "top": r["top"][start:], "vectors_for": vec.model}
 

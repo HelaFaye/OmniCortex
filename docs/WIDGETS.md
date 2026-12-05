@@ -21,7 +21,9 @@ What it reads is the emotion track the decoding lab records
 ([FEATURES.md](FEATURES.md#watch-while-it-generates)): each emotion's z at
 each token.
 
-- **Colour** is the lane colours mixed by |z|²; an emotion below its mean is mixed in darker.
+- **Colour identity:** Studio and Godot share a 12-colour palette keyed by the emotion vector's original lane index (cycling after lane 12), not its current strength rank. Studio may display the strongest lanes first, but each lane keeps its original-index colour.
+- **Browser Bloom:** its emotion view uses the first six colours of that palette. Lane *k* uses colour *k mod 6* in both the emotion sparkline and the jewel's ribbon; lanes after the sixth reuse those six colours.
+- **Jewel colour mix:** the lane colours are mixed by |z|²; a negative z contributes the same hue darkened by 50%.
 - **Size and glow** follow the strongest |z|, full at 3.
 - **Motion** follows each emotion separately (below).
 - Values glide toward each token's numbers rather than jumping, so stepping or streaming reads as one motion.
