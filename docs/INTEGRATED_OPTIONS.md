@@ -317,19 +317,30 @@ is not a speed-up, and switching subjects on one GPU reloads the model.
 
 ## P2P feature exchange
 
-A feature pack shares what you found inside a model without sharing the model: a small zip of
-- H-neuron sets;
-- emotion vectors and steering directions (`.npy`);
-- SAE feature picks;
-- small control vectors;
-- steering and graph presets.
+A Feature pack shares single-model discoveries without sharing the model: H-neuron sets, emotion vectors and
+steering directions (`.npy`), SAE feature picks, small control vectors, and steering/graph presets. Its
+manifest names the base model (repository, architecture, layer count and width) and hashes every file. Build
+one with the **Feature pack** job or `feature_pack.py pack`. Send small packs over Connect's encrypted
+transfer or submit them inline to a review board (about 45 KB); the board verifies hashes and files them under
+`features/pending/`. Installation checks file hashes and the model shape/repository metadata. Shape matching
+is a compatibility check, not proof of identical checkpoint weights.
 
-Its manifest names the base model it was made on (repo, architecture, layer count, width) and the SHA-256 of
-every file. Build one with the **Feature pack** job or `feature_pack.py pack`. Share it either:
-- over Connect's encrypted transfer, like any file;
-- through a review board: an issue marked `omnicortex-feature-pack`, with the pack inline up to about 45 KB.
-  The board files it under `features/pending/` and lists it in `board.json`.
+**Fitted Concept Translation bridges use a separate `.ocbridge` artifact.** A bridge relates two models, not
+one: it stores `W`, both centering vectors, the source and target layer identities, architecture and widths,
+both full model-tree SHA-256 fingerprints, the calibration input's SHA-256, sample split, ridge settings and
+held-out R². It does not include model weights or calibration text. See
+[CONCEPT_BRIDGE_SHARING.md](CONCEPT_BRIDGE_SHARING.md) for fit, package, install and review-board commands. The
+Concept Translation plugin also exposes package and install actions as Studio Jobs; packaging emits the
+artifact SHA-256, and installation requires explicit local source and target snapshots.
 
-Installing checks every hash. A pack made on a model of another shape is refused, because neuron indices and
-directions mean nothing in a different network. A pack made on another repo of the same shape installs with a
-warning that it is probably a fine-tune of the same base, and to check it.
+The bridge installer re-hashes both local Hugging Face snapshots and refuses a mismatch. A same-shape model or
+a different fine-tune is not accepted as the same checkpoint. Small bridge artifacts (up to 24 KiB) can be
+embedded in a board issue. Larger ones must be public GitHub Release assets; the board stores and indexes only
+their URL, size, SHA-256 and validated manifest, rather than committing dense matrices into its Git tree.
+Existing review boards must refresh their generated verifier using `github_board.py update-workflow`; this
+updates only the workflow file and leaves the board's encryption keys untouched.
+
+Neither Feature-pack compatibility nor bridge fingerprint matching proves semantic equivalence across model
+revisions. A bridge's held-out R² measures activation prediction on its held-out calibration rows, not
+behavioural equivalence on every prompt or task.
+

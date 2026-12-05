@@ -1,19 +1,158 @@
 {
   "name": "concept-translation",
-  "version": "1.0",
+  "version": "1.1",
   "author": "OmniCortex",
   "default": true,
-  "description": "A bridge between two models' representations: fit a linear map from model A's layer to model B's on the same texts, then carry a concept direction (an emotion vector, an SAE feature, a steering vector) found in A over to B, with a held-out score that says how well the map holds.",
+  "description": "A bridge between two models' representations: fit a linear map from model A's layer to model B's on the same texts, then carry a concept direction found in A over to B. Versioned fits record both model identities, checkpoint fingerprints, calibration dataset SHA-256 and held-out score.",
   "jobs": [
-    {"kind": "fit", "title": "Concept translation: fit A → B", "script": "bridge.py",
-     "help": "Reads the same texts through both models (Hugging Face weights), pools each layer's residual stream per text, and fits a ridge map from A's layer to B's. Reports R² on held-out texts.",
-     "fields": [{"name": "model_a", "required": true}, {"name": "layer_a", "kind": "int", "required": true},
-                {"name": "model_b", "required": true}, {"name": "layer_b", "kind": "int", "required": true},
-                {"name": "texts", "required": true, "help": "a text file, one passage per line (a few hundred or more)"},
-                {"name": "alpha", "kind": "float", "default": 10.0}, {"name": "out", "required": true, "help": ".npz for the map"},
-                {"name": "device", "default": "auto"}]},
-    {"kind": "translate", "title": "Concept translation: carry a direction A → B", "script": "translate.py",
-     "help": "A direction in A's layer (.npy of A's width; an SAE decoder row, an emotion vector) mapped into B's layer, normalised, ready for B's steering.",
-     "fields": [{"name": "bridge", "required": true}, {"name": "vector", "required": true}, {"name": "out", "required": true}]}
+    {
+      "kind": "fit",
+      "title": "Concept translation: fit A → B",
+      "script": "bridge.py",
+      "help": "Reads the same texts through both Hugging Face models, pools each layer's residual stream per text, and fits a ridge map. Records the calibration file SHA-256, held-out R², split, alpha and seed. Supply both fingerprint directories to package a shareable bridge; those directories are operator assertions about the checkpoints loaded by the fitter.",
+      "fields": [
+        {
+          "name": "model_a",
+          "required": true
+        },
+        {
+          "name": "layer_a",
+          "kind": "int",
+          "required": true
+        },
+        {
+          "name": "model_b",
+          "required": true
+        },
+        {
+          "name": "layer_b",
+          "kind": "int",
+          "required": true
+        },
+        {
+          "name": "texts",
+          "required": true,
+          "help": "a text file, one passage per line (a few hundred or more)"
+        },
+        {
+          "name": "alpha",
+          "kind": "float",
+          "default": 10
+        },
+        {
+          "name": "seed",
+          "kind": "int",
+          "default": 0
+        },
+        {
+          "name": "model_b_fingerprint_dir",
+          "help": "local target HF snapshot directory to hash; must be the exact loaded checkpoint"
+        },
+        {
+          "name": "model_a_fingerprint_dir",
+          "help": "local source HF snapshot directory to hash; must be the exact loaded checkpoint"
+        },
+        {
+          "name": "model_b_revision",
+          "help": "optional immutable target model revision / Hub commit SHA"
+        },
+        {
+          "name": "model_a_revision",
+          "help": "optional immutable source model revision / Hub commit SHA"
+        },
+        {
+          "name": "storage_dtype",
+          "default": "float64",
+          "help": "float32 halves the matrix size; float64 is the default"
+        },
+        {
+          "name": "out",
+          "required": true,
+          "help": ".npz fit; both exact checkpoint fingerprints are required to package a shareable .ocbridge"
+        },
+        {
+          "name": "device",
+          "default": "auto"
+        }
+      ]
+    },
+    {
+      "kind": "translate",
+      "title": "Concept translation: carry a direction A → B",
+      "script": "translate.py",
+      "help": "A direction in A's layer (.npy of A's width; an SAE decoder row, an emotion vector) mapped into B's layer, normalised, ready for B's steering. Use the exact installed bridge .npz returned by concept_bridge_pack.py install.",
+      "fields": [
+        {
+          "name": "bridge",
+          "required": true
+        },
+        {
+          "name": "vector",
+          "required": true
+        },
+        {
+          "name": "out",
+          "required": true
+        }
+      ]
+    },
+    {
+      "kind": "package-bridge",
+      "title": "Concept Translation: package a community bridge",
+      "script": "package_bridge.py",
+      "help": "Wrap a provenance-complete fitted .npz in a SHA-256 checked .ocbridge artifact. Both source and target checkpoint fingerprints must be present; legacy fits without provenance must be refit first. Large artifacts should be uploaded as GitHub Release assets before submitting their URL to a community board.",
+      "fields": [
+        {
+          "name": "bridge",
+          "required": true,
+          "help": "versioned fitted Concept Translation .npz"
+        },
+        {
+          "name": "id",
+          "required": true,
+          "help": "stable lower-case bridge artifact ID"
+        },
+        {
+          "name": "title",
+          "help": "human-readable bridge title"
+        },
+        {
+          "name": "description",
+          "help": "short provenance/context note; do not include private calibration text"
+        },
+        {
+          "name": "out",
+          "required": true,
+          "help": "output .ocbridge path"
+        }
+      ]
+    },
+    {
+      "kind": "install-bridge",
+      "title": "Concept Translation: install a community bridge",
+      "script": "install_bridge.py",
+      "help": "Verify an .ocbridge and both exact local Hugging Face model snapshots before installing the fitted NPZ. Architecture, layer count, hidden width and complete model-tree SHA-256 must match for both source and target. This does not establish behavioural equivalence.",
+      "fields": [
+        {
+          "name": "artifact",
+          "required": true,
+          "help": "community .ocbridge file"
+        },
+        {
+          "name": "source_model_dir",
+          "required": true,
+          "help": "local source checkpoint snapshot"
+        },
+        {
+          "name": "target_model_dir",
+          "required": true,
+          "help": "local target checkpoint snapshot"
+        },
+        {
+          "name": "root",
+          "help": "optional install root; leave empty for the standard OmniCortex feature directory"
+        }
+      ]
+    }
   ]
 }
