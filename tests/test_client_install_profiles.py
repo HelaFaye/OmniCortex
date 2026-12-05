@@ -1,4 +1,5 @@
 """Regression tests for client-only and combined product installation profiles."""
+import json
 import sys
 from pathlib import Path
 
@@ -71,7 +72,7 @@ def test_copy_client_stages_only_runtime_project_and_bootstrap(tmp_path):
     assert not (install / "page").exists()
     metadata = client.write_install_metadata(install)
     assert metadata.is_file()
-    assert client.json.loads(metadata.read_text()) == {"schema_version": 1, "godot_version": client.GODOT_VERSION}
+    assert json.loads(metadata.read_text()) == {"schema_version": 1, "godot_version": client.GODOT_VERSION}
 
 
 def test_linux_shortcut_is_valid_and_points_to_installed_client(tmp_path):
@@ -87,7 +88,7 @@ def test_linux_shortcut_is_valid_and_points_to_installed_client(tmp_path):
     assert "[Desktop Entry]" in content
     assert '"\/usr\/bin\/python3"' not in content
     assert '"/usr/bin/python3"' in content
-    assert f'"{install}/open.py"' in content
+    assert f'"{install / "open.py"}"' in content
 
 
 def test_profile_dispatches_only_selected_products(monkeypatch):
@@ -107,3 +108,17 @@ def test_profile_dispatches_only_selected_products(monkeypatch):
     assert [name for name, _ in calls] == ["studio", "client"]
     assert calls[0][1] == ["--yes", "--torch", "none"]
     assert calls[1][1] == ["--install-dir", "/tmp/oc-client"]
+
+
+def test_installer_runtime_pin_matches_godot_downloader():
+    helper = (ROOT / "plugins" / "godot-client" / "get_godot.py").read_text(encoding="utf-8")
+    assert f'default="{client.GODOT_VERSION}"' in helper
+
+
+def test_combined_check_does_not_install(monkeypatch):
+    calls = []
+    monkeypatch.setattr(products.installer, "main", lambda args: calls.append(("studio", args)) or 0)
+    monkeypatch.setattr(products.install_client, "main", lambda args: calls.append(("client", args)) or 0)
+
+    assert products.main(["--profile", "combined", "--check"]) == 0
+    assert calls == [("studio", ["--check"]), ("client", ["--check"])]
