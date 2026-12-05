@@ -1,6 +1,13 @@
 # Progress and plan
 
-Where OmniCortex stands, what has and hasn't been checked, and what comes next. Updated 2026-12-04. The longer plan, phase by phase, is
+Where OmniCortex stands, what has and hasn't been checked, and what comes next. Updated 2026-12-04.
+
+## Licensing decision — interim rights-reserved posture
+
+The maintainer selected an interim no-general-license posture rather than adopting a mismatched standard license. PR work on `docs/interim-rights-reserved-notice` removes the broad README claim "MIT, following upstream H-Neurons", adds `docs/LICENSING.md`, and clarifies the v0.1.0 release notes. No root `LICENSE` file is added because no general project-wide software license is being granted at this stage.
+
+The interim notice preserves GitHub's platform-limited view/fork permissions and all independent third-party licenses. It does not activate the proposed US$10 million revenue threshold or grant commercial-use rights to organizations below it. The historical scope of the README's earlier MIT wording and any rights already granted by prior copies/releases remain unresolved; the notice does not purport to revoke them. Verify the pull request and obtain legal review before merging or publishing a release under this posture.
+ The longer plan, phase by phase, is
 [ROADMAP.md](ROADMAP.md). The active v0.1.0 tag-and-publish sequence is tracked in [RELEASE_HANDOFF.md](RELEASE_HANDOFF.md).
 
 ## Where things stand
