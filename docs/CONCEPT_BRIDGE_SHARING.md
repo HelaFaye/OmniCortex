@@ -69,12 +69,17 @@ Small artifacts (up to 24 KiB) can be embedded in a GitHub issue. Larger artifac
 
 ```bash
 python scripts/github_board.py update-workflow ./local-board \
-  --omnicortex-repo HelaFaye/OmniCortex --omnicortex-ref main
+  --omnicortex-repo HelaFaye/OmniCortex --omnicortex-ref <40-character-commit-sha>
 git -C ./local-board add .github/workflows/accept.yml
 git -C ./local-board commit -m "chore(board): enable Concept Translation bridge reviews"
 git -C ./local-board push
 ```
 The board issue records the asset download URL, exact byte count and whole-artifact SHA-256. Its workflow downloads the URL, allows only HTTPS GitHub Release URLs and their GitHub asset-CDN redirect hosts, checks the SHA-256 and full `.ocbridge` manifest, and writes a compact review record under `features/bridges/pending/`. External binaries remain Release assets.
+
+The verifier source must be pinned to a full immutable 40-character commit SHA.
+New boards use the exact commit of the local OmniCortex checkout; the update
+command rejects branch and tag names. The generated workflow also pins its
+GitHub Actions by commit SHA.
 
 Example for a large bridge, after creating a public Release and uploading the `.ocbridge` file:
 
