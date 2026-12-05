@@ -7190,7 +7190,11 @@ def main(argv=None):
     threading.Thread(target=decay_loop, daemon=True).start()
 
     scheme = "https" if tls else "http"
-    penv = {"OMNICORTEX_URL": f"{scheme}://127.0.0.1:{a.port}", **({"OMNICORTEX_TOKEN": STATE["token"]} if STATE.get("token") else {})}
+    penv = {
+        "OMNICORTEX_URL": f"{scheme}://127.0.0.1:{a.port}",
+        **({"OMNICORTEX_TOKEN": STATE["token"]} if STATE.get("token") else {}),
+        **({"OMNICORTEX_TLS_CERT": os.path.abspath(os.path.expanduser(a.tls_cert))} if tls else {}),
+    }
     plugins().env = penv                      # plugin checks, nodes and jobs can call Studio's API
     if STATE.get("jobs") is not None:
         STATE["jobs"].plugin_env = penv
