@@ -3134,8 +3134,11 @@ def all_workers():
         host = m.get("link")
         ht = tel["hosts"].get(host) or {}
         th = (ht.get("thermal") or {}) if isinstance(ht, dict) else {}
+        source_kind = ("OmniCortex Remote" if m.get("owned_by", "").startswith("remote:") else
+                       "OpenAI-compatible endpoint" if m.get("owned_by", "").startswith("openai:") else
+                       "linked Studio")
         rows.append({"id": m["id"], "kind": "remote", "name": m.get("remote_id"), "host": host,
-                     "where": f"{host} ({'OmniCortex Remote' if m.get('owned_by', '').startswith('remote:') else 'linked Studio'})",
+                     "where": f"{host} ({source_kind})",
                      "status": "too hot" if th.get("tripped") else ("loaded" if m.get("loaded") else "available"),
                      "backend": m.get("backend")})
     for r in rows:
