@@ -1,0 +1,106 @@
+"""Regression tests for client-only and combined product installation profiles."""
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import install_client as client  # noqa: E402
+import install_product as products  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    "system,machine,expected",
+    [
+        ("Linux", "x86_64", "linux.x86_64"),
+        ("Linux", "aarch64", "linux.arm64"),
+        ("Linux", "arm64", "linux.arm64"),
+        ("Windows", "amd64", "win64.exe"),
+        ("Windows", "x86_64", "win64.exe"),
+        ("Windows", "arm64", "windows_arm64.exe"),
+        ("Darwin", "x86_64", "macos.universal"),
+        ("Darwin", "arm64", "macos.universal"),
+    ],
+)
+def test_godot_runtime_matrix(system, machine, expected):
+    assert client.runtime_asset(system, machine) == expected
+
+
+@pytest.mark.parametrize(
+    "system,machine",
+    [
+        ("Linux", "armv7l"),
+        ("Windows", "x86"),
+        ("FreeBSD", "x86_64"),
+    ],
+)
+def test_unsupported_client_targets_fail_closed(system, machine):
+    assert client.runtime_asset(system, machine) is None
+
+
+def test_default_install_directories_are_per_user(tmp_path):
+    home = tmp_path / "home"
+    assert client.default_install_dir("Linux", home, {}) == home / ".local/share/omnicortex/client"
+    assert client.default_install_dir("Linux", home, {"XDG_DATA_HOME": str(tmp_path / "xdg")}) == \
+        tmp_path / "xdg/omnicortex/client"
+    assert client.default_install_dir("Windows", home, {"LOCALAPPDATA": str(tmp_path / "local")}) == \
+        tmp_path / "local/OmniCortex/Client"
+    assert client.default_install_dir("Darwin", home, {}) == \
+        home / "Library/Application Support/OmniCortex/Client"
+
+
+def test_copy_client_stages_only_runtime_project_and_bootstrap(tmp_path):
+    source = tmp_path / "plugin"
+    (source / "client").mkdir(parents=True)
+    (source / "client" / "project.godot").write_text("config_version=5\n")
+    (source / "client" / "main.gd").write_text("extends Node\n")
+    (source / "client" / ".godot").mkdir()
+    (source / "get_godot.py").write_text("# downloader\n")
+    (source / "open.py").write_text("# opener\n")
+    (source / "page").mkdir()
+    (source / "page" / "index.html").write_text("plugin UI")
+
+    install = tmp_path / "install"
+    entry = client.copy_client(source, install)
+    assert entry == install / "open.py"
+    assert (install / "client/project.godot").is_file()
+    assert (install / "client/main.gd").is_file()
+    assert not (install / "client/.godot").exists()
+    assert (install / "get_godot.py").is_file()
+    assert not (install / "page").exists()
+
+
+def test_linux_shortcut_is_valid_and_points_to_installed_client(tmp_path):
+    install = tmp_path / "client"
+    install.mkdir()
+    (install / "open.py").write_text("# opener\n")
+    home = tmp_path / "home"
+    desktop = client.make_shortcut(
+        "Linux", install, "/usr/bin/python3", home=home, environ={}
+    )
+    content = desktop.read_text()
+    assert desktop == home / ".local/share/applications/omnicortex-client.desktop"
+    assert "[Desktop Entry]" in content
+    assert '"\/usr\/bin\/python3"' not in content
+    assert '"/usr/bin/python3"' in content
+    assert f'"{install}/open.py"' in content
+
+
+def test_profile_dispatches_only_selected_products(monkeypatch):
+    calls = []
+    monkeypatch.setattr(products.installer, "main", lambda args: calls.append(("studio", args)) or 0)
+    monkeypatch.setattr(products.install_client, "main", lambda args: calls.append(("client", args)) or 0)
+
+    assert products.main(["--profile", "client", "--check"]) == 0
+    assert [name for name, _ in calls] == ["client"]
+
+    calls.clear()
+    assert products.main(["--profile", "studio", "--yes", "--torch", "none"]) == 0
+    assert [name for name, _ in calls] == ["studio"]
+
+    calls.clear()
+    assert products.main(["--profile", "combined", "--yes", "--torch", "none", "--client-dir", "/tmp/oc-client"]) == 0
+    assert [name for name, _ in calls] == ["studio", "client"]
+    assert calls[0][1] == ["--yes", "--torch", "none"]
+    assert calls[1][1] == ["--install-dir", "/tmp/oc-client", "--godot-version", client.GODOT_VERSION]
