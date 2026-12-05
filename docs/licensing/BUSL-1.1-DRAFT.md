@@ -41,7 +41,7 @@ This Additional Use Grant adds permission for the Production Use described above
 
 **Organization Group** means the Organization together with its ultimate parent, all entities that control it, all entities it controls, and all entities under common Control with it, assessed on a worldwide consolidated basis.
 
-**Gross Receipts** means the total worldwide gross receipts and other income received or recognized by an Organization Group from all sources during the applicable Measurement Period, before deduction of operating expenses, payroll, financing costs, income taxes, or other expenses.
+**Gross Receipts** means all worldwide gross receipts, revenue, grants, contributions, and other income of an Organization Group from all sources during the applicable Measurement Period, before deduction of operating expenses, payroll, financing costs, income taxes, or other expenses. Amounts are measured using the same accounting basis and consistently applied accounting principles used in the Organization Group's consolidated financial statements or, where those statements are unavailable, its official financial records. Under a cash basis, an amount is counted when received; under an accrual basis, an amount is counted when recognized as income. An amount must not be counted again in a later period merely because it is collected after it was recognized as income.
 
 Gross Receipts include, without limitation:
 
@@ -52,11 +52,11 @@ Gross Receipts include, without limitation:
 - Interest, dividends, rental income, royalties, and investment income; and
 - Other grants, receipts, and income from the Organization Group's activities.
 
-Grants, donations, contributions, and appropriations are included whether public or private, restricted or unrestricted, and whether the recipient is for-profit, nonprofit, educational, or governmental.
+Grants, donations, contributions, and appropriations are included whether public or private, restricted or unrestricted, and whether the recipient is for-profit, nonprofit, educational, or governmental. A grant or multi-year award is counted in the Measurement Period in which it is received under a cash-basis method or recognized as income under an accrual-basis method. A budget authorization or grant commitment that has not been received or recognized as income is not counted merely because it has been announced or approved.
 
-Gross Receipts exclude bona fide refunds and returns, sales or value-added taxes collected on behalf of a taxing authority, transactions between members of the same Organization Group to the extent eliminated in consolidated financial statements, proceeds of bona fide debt financing, proceeds from the issuance of equity securities or capital contributions, and funds received solely as an agent or custodian for another party where the Organization Group has no beneficial interest in or discretion over those funds. Amounts must not be counted more than once.
+Gross Receipts exclude bona fide refunds and returns, sales or value-added taxes collected on behalf of a taxing authority, transactions between members of the same Organization Group to the extent eliminated in consolidated financial statements, proceeds of bona fide debt financing, proceeds from the issuance of equity securities or capital contributions, and funds received solely as an agent or custodian for another party where the Organization Group has no beneficial interest in or discretion over those funds.
 
-Where consolidated financial statements are available, Gross Receipts will be determined from those statements and their supporting schedules, consistently applying the accounting principles used by the Organization Group. Where consolidated financial statements are unavailable, Gross Receipts will be determined by aggregating the relevant financial records of the Organization Group on a consistent basis.
+Where consolidated financial statements are available, Gross Receipts will be determined from those statements and their supporting schedules, consistently applying the accounting principles used by the Organization Group. Where consolidated financial statements are unavailable, Gross Receipts will be determined by aggregating the relevant official financial records of the Organization Group on a consistent basis.
 
 Amounts denominated in a currency other than United States dollars must be converted using a consistently applied, publicly available exchange-rate source for the applicable period. The specific source and convention remain subject to counsel review.
 
@@ -72,36 +72,38 @@ c. For a newly formed or newly controlled entity that is part of an Organization
 
 **Personal Use** means use by a natural person solely on that person's own behalf and for independent personal purposes, outside employment, contracting, professional, or business duties. Personal Use does not include use that is directed, commissioned, sponsored, funded, reimbursed, administered, operated, or otherwise conducted for the purposes or benefit of an Organization. An individual's Personal Use does not grant any rights to an employer or other Organization.
 
-**Production Use** means operating, deploying, or making the Licensed Work available as a regular or ongoing component of actual business, professional, governmental, nonprofit, educational, or institutional operations, including:
+**Production Use** means operating, deploying, or making the Licensed Work available as a regular or ongoing part of a live product, service, or operational workflow that performs or materially supports the Organization's actual business, professional, governmental, nonprofit, educational, or institutional functions, including:
 
-- Serving live inference, model, agent, API, automation, evaluation, or other application workloads in the ordinary course of operations;
+- Serving live inference, model, agent, API, automation, or application workloads used in the ordinary delivery of goods or services;
 - Providing the Licensed Work or its functionality as part of a live product, platform, hosted service, managed service, or service delivered to customers or other third parties;
-- Using the Licensed Work in recurring internal workflows or systems relied upon to perform an Organization's actual operational functions; or
-- Using outputs, classifications, recommendations, or other results generated through the Licensed Work to carry out actual operational actions or decisions.
+- Using the Licensed Work in recurring internal workflows that support ordinary business or institutional operations, rather than research, development, testing, or education; or
+- Using outputs, classifications, recommendations, or other results generated through the Licensed Work to make or implement operational decisions, provide live services, or carry out ordinary business or institutional functions.
 
 The following activities, by themselves, are non-production uses and remain permitted under the standard BSL 1.1 Terms, without regard to Organization Group Gross Receipts:
 
 - Development, implementation, integration, modification, debugging, maintenance, and software engineering;
 - Testing, quality assurance, staging, validation, and pre-release verification;
-- Proofs of concept, demonstrations, feasibility studies, and isolated pilots not relied upon for live operational activities;
-- Scientific, academic, industrial, and other research, including grant-funded research;
-- Model training, experimentation, evaluation, benchmarking, and comparative performance testing;
+- Proofs of concept, demonstrations, feasibility studies, and isolated pilots that are not relied upon to provide live services or perform ordinary operational functions;
+- Scientific, academic, and industrial research, including grant-funded research, laboratory research, and research conducted as an Organization's principal or ordinary activity;
+- Model training, experimentation, evaluation, benchmarking, and comparative performance testing conducted for research or development;
 - Security research, vulnerability assessment, and authorized security testing; and
-- Education, instruction, and independent personal experimentation.
+- Education, instruction, and independent personal experimentation, including use of the Licensed Work as a teaching or learning tool.
 
-The classification of a use depends on its actual purpose and operation, not merely the environment name, deployment label, whether the system is hosted or self-managed, whether money is charged, or whether real or synthetic data is used. A pilot, research, staging, or test deployment becomes Production Use if its outputs or functionality are materially relied upon to deliver live services, perform recurring operational functions, or make or implement actual operational decisions.
+Research does not become Production Use merely because it is recurring, grant-funded, central to an institution's mission, or used to produce research findings, publications, or further experiments. Teaching and learning activities do not become Production Use merely because they are part of an institution's regular educational program. By contrast, deployment for ordinary administrative, commercial, customer-service, student-administration, or other live operational functions is Production Use even when undertaken by a research, educational, nonprofit, or governmental Organization.
 
-These examples clarify the boundary of the additional production permission only. They do not restrict the non-production rights granted to everyone by the standard BSL 1.1 Terms.
+The classification of a use depends on its actual purpose and operation, not merely the environment name, deployment label, whether the system is hosted or self-managed, whether money is charged, or whether real or synthetic data is used. A pilot, research, staging, or test deployment constitutes Production Use if its outputs or functionality are materially relied upon to deliver live services or perform ordinary operational functions outside the conduct of research, development, testing, or instruction.
+
+These examples clarify the boundary of the Additional Use Grant only. They do not restrict the non-production rights granted to everyone by the standard BSL 1.1 Terms.
 
 ### 2.2 Eligibility assessment
 
 Eligibility for the Additional Use Grant is assessed immediately before the first Production Use and again at the beginning of each subsequent fiscal year of the ultimate parent.
 
-An additional assessment is required within thirty (30) days after a merger, acquisition, change of Control, or other event that materially changes the Organization Group. The receipts of the resulting Organization Group must be aggregated using the applicable Measurement Period.
+An additional assessment is required within thirty (30) days after a merger, acquisition, change of Control, or other event that materially changes the Organization Group. For thirty (30) calendar days after such an event, an Organization may continue only the Production Use already in operation immediately before the event, without materially expanding its production workload, while it completes the assessment and, if necessary, seeks a commercial license. No new production deployment may be initiated during that transition period unless separately licensed.
 
-If the assessment establishes that the Organization Group has Gross Receipts equal to or greater than US$2,000,000, further Production Use is not covered by this Additional Use Grant. The Organization must obtain a separate written commercial license before continuing Production Use.
+If the assessment establishes that the Organization Group has Gross Receipts equal to or greater than US$2,000,000, Production Use after the applicable assessment or transition period is not covered by this Additional Use Grant. The Organization must obtain a separate written commercial license before continuing Production Use.
 
-If a later assessment establishes that the Organization Group's Gross Receipts are below the threshold, the Organization may again rely on this Additional Use Grant, subject to all other terms of BSL 1.1.
+If a later annual assessment establishes that the Organization Group's Gross Receipts are below the threshold, the Organization may again rely on this Additional Use Grant prospectively, subject to all other terms of BSL 1.1.
 
 ### 2.3 No headcount restriction
 
@@ -115,6 +117,8 @@ The final distributed license must reproduce the standard Business Source Licens
 - [SPDX — BUSL-1.1 identifier and text](https://spdx.org/licenses/BUSL-1.1.html)
 
 The BSL 1.1 Covenants of Licensor require the Change License to be GPL version 2.0 or later, or a compatible license; require any Additional Use Grant not to impose additional restrictions on BSL's baseline grant; require a Change Date; and prohibit other modifications to the BSL text. Do not edit the standard Terms, Covenants, or Notice to accommodate this proposal.
+
+The standard BSL 1.1 Terms also provide that any use of the Licensed Work in violation of the License automatically terminates the recipient's rights under the License for the current and all other versions of the Licensed Work. The standard text does not provide a general notice-and-cure period. This is a material consequence of adopting BSL 1.1 and must be highlighted in any user-facing license summary.
 
 ## 4. Mandatory implementation and rights-clearance gates
 
@@ -149,12 +153,14 @@ The current policy choices reflected above are:
 Items still needing counsel or maintainer confirmation:
 
 - Whether debt proceeds, equity issuances, and capital contributions should be excluded as proposed.
-- How multi-year grants recognized in advance should be allocated across measurement periods.
-- The authoritative exchange-rate source and conversion convention for non-USD receipts.
-- Whether annualization of a partial first year is appropriate for all organization types.
-- The precise treatment of governmental budgets, university endowments, and restricted funds.
-- Whether a transition period should apply when an existing eligible Organization Group crosses the threshold.
-- Whether GPL-2.0-or-later is compatible with every source component included in the Licensed Work after the file-level audit.
+- Confirm the accounting basis for each category of grant or contribution and treatment of multi-year awards; the current draft counts the award when received on a cash basis or recognized as income on an accrual basis.
+- Select the authoritative exchange-rate source and conversion convention for non-USD receipts.
+- Confirm annualization of a partial first year for public bodies and other organizations with irregular funding cycles.
+- Confirm treatment of public budgets, appropriations, university endowments, and restricted funds; unfunded budget authority is not counted as a receipt merely because it was approved.
+- Review the proposed thirty-day limited transition after a merger, acquisition, or change of Control.
+- Confirm whether the proposed research and education examples draw the intended line between non-production research/instruction and live operational services.
+- Confirm the implications of BSL's automatic termination provision and whether the commercial-license process should offer an administratively clear path to resolve noncompliant production use.
+- Confirm that GPL-2.0-or-later is compatible with every source component included in the Licensed Work after the file-level audit.
 
 ---
 
