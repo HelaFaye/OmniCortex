@@ -9,6 +9,7 @@ Examples:
 from __future__ import annotations
 
 import argparse
+import platform
 import sys
 
 import install_client
@@ -38,6 +39,17 @@ def main(argv: list[str] | None = None) -> int:
         return installer.main(remaining)
     if args.profile == "client":
         return install_client.main(client_args + remaining)
+
+    # Check client support before installing Studio. Otherwise an unsupported
+    # target (for example Windows x86) could receive a partial combined install.
+    system, machine = platform.system(), platform.machine().lower()
+    if install_client.runtime_asset(system, machine) is None:
+        print(
+            f"The combined profile is not supported on {system} {machine}; "
+            "install Studio alone or use a supported client target.",
+            file=sys.stderr,
+        )
+        return 2
 
     # Preserve the Studio install's selected torch/extras/venv options. Once
     # Studio setup is complete, install the independent client without torch.
