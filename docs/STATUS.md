@@ -1,5 +1,13 @@
 # Progress and plan
 
+## CPU-only validation and deferred MI50 qualification — PR #34
+
+PR [#34](https://github.com/HelaFaye/OmniCortex/pull/34) remains open and unmerged. The pinned llama.cpp integration lane now also runs the concept-edit GGUF export and SAGE control-vector server-load tests. On implementation commit [`938a7b7`](https://github.com/HelaFaye/OmniCortex/commit/938a7b7d091c07395ad580bb018fdfa6b642bf9d), that lane passed **25 tests**, with only the two explicitly Docker-dependent checks skipped. The warnings were the existing test-side tensor scalar conversion and protocol-4 restricted-unpickler compatibility warning; neither caused a failure.
+
+The pinned mx session-snapshot CPU job is now enabled for this PR branch and explicitly sets `OC_MX_EXPECT_GPU=0` and `OC_MX_TEST_NGL=0`. Its hosted build is CPU-only. The general pytest and pinned upstream llama.cpp jobs also install CPU-only PyTorch and do not request HIP. No CI job in this workstream is intended to require an actual MI50.
+
+The later hardware-only acceptance procedure is recorded in [GFX906_INFERENCE_HANDOFF.md](GFX906_INFERENCE_HANDOFF.md): build the pinned mx engine with HIP and `test-backend-ops`, run ROCm-vs-CPU backend parity, then run `tests/test_session_bench_mx_integration.py` with `OC_MX_EXPECT_GPU=1`, a named MI50, positive layer offload and a qualification report path. These are operator-run tests for the physical host, deferred until the CPU/software integration is stable. Hosted CPU results do not qualify gfx906/HIP correctness, GPU offload, VRAM headroom, thermals or performance.
+
 Where OmniCortex stands, what has and hasn't been checked, and what comes next. Updated 2026-12-04. The longer plan, phase by phase, is
 [ROADMAP.md](ROADMAP.md). The active v0.1.0 tag-and-publish sequence is tracked in [RELEASE_HANDOFF.md](RELEASE_HANDOFF.md).
 
@@ -134,7 +142,7 @@ The **Checked** column says how far each piece has been verified:
 | Training guards ([RETRAINING.md](RETRAINING.md#guards-stay-close-to-the-base-stop-a-collapsing-run)) | `--kl-anchor` (KL to the base on replay rows, LoRA/QLoRA) and `--guard-every` (stops on collapsing diversity, rising abstention or empty replies, KL drift, NaN loss; exit 5) | CI on a tiny real model (LoRA); not on a real model at scale |
 | Acceptance gate ([ACCEPT_GATE.md](ACCEPT_GATE.md)) | One verdict (accept, review, reject) from the retrain gate, quantization fidelity and the adapter check; default and strict presets (truth probe within 0.02 AUROC) | CI; local on the Qwen2.5-1.5B fidelity report (results in the doc) |
 | Quick-start guides ([QUICKSTART.md](QUICKSTART.md)) | Six task-first paths, linked from Jobs and the help menu; each step opens its job filled in. The Docs tab adds a whole folder (a repository) | CI (every job link is checked against the job's fields) |
-| CI (`.github/workflows/tests.yml`, `binaries.yml`, `android.yml`, `re-describe.yml`) | CPU tests, llama.cpp integration, native binary matrix, Android APK/emulator self-test, and scheduled/dispatch REA evaluation | PR #18 exact-head run [#47118921822](https://github.com/HelaFaye/OmniCortex/actions/runs/47118921822) passed: pytest 855 passed, 33 skipped, 7 warnings; llama.cpp integration 17 passed, 2 skipped. Post-merge main run [#47120270205](https://github.com/HelaFaye/OmniCortex/actions/runs/47120270205) also passed: pytest 855 passed, 33 skipped, 7 warnings; llama.cpp integration 17 passed, 2 skipped. The later main push [#47123075638](https://github.com/HelaFaye/OmniCortex/actions/runs/47123075638), on PR #19's merge commit `be6fc8a`, also completed successfully. Main push #47116914678 had one intermittent RAG sidecar fixture failure; PR #18 hardens the test and both post-merge main runs are green. Check each independent binary, Android and scheduled workflow at its own current head. Windows x86 remains best-effort |
+| CI (`.github/workflows/tests.yml`, `binaries.yml`, `android.yml`, `re-describe.yml`) | CPU tests, llama.cpp integration, native binary matrix, Android APK/emulator self-test, and scheduled/dispatch REA evaluation | PR #18 exact-head run [#47118921822](https://github.com/HelaFaye/OmniCortex/actions/runs/47118921822) passed: pytest 855 passed, 33 skipped, 7 warnings; llama.cpp integration 17 passed, 2 skipped. Post-merge main run [#47120270205](https://github.com/HelaFaye/OmniCortex/actions/runs/47120270205) also passed: pytest 855 passed, 33 skipped, 7 warnings; llama.cpp integration 17 passed, 2 skipped. The later main push [#47123075638](https://github.com/HelaFaye/OmniCortex/actions/runs/47123075638), on PR #19's merge commit `be6fc8a`, also completed successfully. Main push #47116914678 had one intermittent RAG sidecar fixture failure; PR #18 hardens the test and both post-merge main runs are green. Check each independent binary, Android and scheduled workflow at its own current head. Windows x86 remains best-effort. PR #34 pins the required llama.cpp integration to upstream b13001 / fb8774a79f7138415cb6d48d5fc85c632bfcdc0f and adds a separate weekly/manual latest-b-tag compatibility workflow; this does not auto-update the required baseline |
 | Kivy client ([MOBILE_CLIENTS.md](MOBILE_CLIENTS.md)) | Python/Kivy app for Studio | `clients/kivy`: pairing by link or QR code with certificate pinning, model choice, streamed chat, the risk strip, the truth probe, the emotion jewel, Fix This Mistake, the review lookup. CI against a fake Studio over TLS; the real app driven on a virtual display against a fake Studio; `/api/emotions` on a tiny real model. CI builds the Android APK. Not yet against a real Studio or on a phone |
 | Session-aware serving benchmark ([SESSION_BENCH.md](SESSION_BENCH.md)) | Persistent `solo`/`switch`/`concurrent` sessions, per-slot exact snapshots, bounded process-restart resume, A/B/A output checks and pooled/weighted reporting | Post-merge main [run #47239109214](https://github.com/HelaFaye/OmniCortex/actions/runs/47239109214): pytest **978 passed, 34 skipped, 7 warnings**; Browser UI **1 passed**; generic llama.cpp **17 passed, 2 optional skips**; pinned mx CPU snapshot **11 passed**. Binary [run #47229039996](https://github.com/HelaFaye/OmniCortex/actions/runs/47229039996): **10/10 target jobs passed**. The mobile More → Jobs path is in open PR #24 and awaits exact-head CI. Physical MI50/HIP, GPU offload and target-workload qualification remain pending |
 
@@ -453,3 +461,45 @@ exact PR head has completed its checks.
 
 Licensing/ownership clearance and physical accelerator qualification remain
 external acceptance gates; hosted CI cannot establish either.
+
+
+## llama.cpp CI pinning and upstream compatibility — 2026-12-04
+
+PR [#34](https://github.com/HelaFaye/OmniCortex/pull/34) pins routine
+`tests.yml` llama.cpp integration to upstream `ggml-org/llama.cpp` commit
+`fb8774a79f7138415cb6d48d5fc85c632bfcdc0f`, verified from upstream tag
+`b13001` on 2026-12-04. The build is checked out by SHA; CI verifies that
+`HEAD` is exactly the pinned commit, and the cache key includes that source
+SHA and local build inputs.
+
+A separate `.github/workflows/llama-compat.yml` workflow checks upstream
+compatibility every Monday and on manual dispatch. It resolves the latest
+version-sorted `b[0-9]*` tag (or a manually selected b-tag/full SHA) to a
+full commit SHA, builds that exact revision, verifies the resulting checkout,
+and runs the llama.cpp / Truth Probe integration tests. It does not auto-update
+the required pin.
+
+The upstream reference was rechecked against GitHub's `refs/tags/b13001`:
+it resolves to `fb8774a79f7138415cb6d48d5fc85c632bfcdc0f`. The exact-head
+test workflow [#47487380339](https://github.com/HelaFaye/OmniCortex/actions/runs/47487380339)
+completed successfully on `e1cc0325c9db66ba18ac61c80760beb1ca40739d` (attempt 2):
+pytest, pinned llama.cpp integration, Godot, Kivy and Browser UI all passed.
+The first Browser UI attempt failed in the advanced-options interaction; the
+single-job retry passed. The optional pinned mx CPU snapshot job was skipped
+under its configured conditions.
+
+Android run [#47487380355](https://github.com/HelaFaye/OmniCortex/actions/runs/47487380355)
+built the multi-ABI APK successfully. Its separate x86-64 emulator APK build
+and emulator self-test were still running at this status snapshot.
+
+The compatibility workflow's configuration regression tests passed, but no
+scheduled or manual compatibility run has completed yet. The separate
+upstream latest-tag build therefore remains unvalidated. Hosted CPU and
+emulator checks do not qualify MI50/gfx906 HIP, GPU offload or numerical parity.
+
+The pinned llama.cpp integration install was additionally hardened on PR #34:
+the editable `gguf-py` installation is now mandatory (no ignored pip failure),
+and CI asserts that the imported `gguf` module originates inside the exact
+pinned `$HOME/llama.cpp/gguf-py` checkout. A regression test guards both
+conditions. The refreshed exact-head checks are running; results must be read
+from the latest PR head, not the earlier green attempt.
