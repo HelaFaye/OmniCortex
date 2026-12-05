@@ -448,7 +448,7 @@ const cellsNote = meta.mode!=='review' && meta.cells_note && meta.cells_note.sta
 const orderNote = meta.order==='weight' ? `x: neurons ordered by classifier weight, H-neurons at the left · y: layer` : `x: neuron index · y: layer`;
 
 // the emotion jewel (viz/widgets.py) at the right of the strip; click it to hide or show the lanes
-const EPAL = ['#FF4D1A','#3D8BFF','#1D9E75','#E7B65C','#B07CFF','#c9c9d2'];
+const EPAL = ['#FF4D1A','#3D8BFF','#1D9E75','#E7B65C','#B07CFF','#C9C9D2'];
 let jewel = null;
 if(meta.emotions){ const jc = document.getElementById('jewel'); jc.hidden = false;
   if(NSWidgets.store.get('graph_hidden', false)) spark.classList.add('off');
