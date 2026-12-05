@@ -1,5 +1,6 @@
 """Godot client: open it on this computer, connected to a Studio."""
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -20,7 +21,14 @@ if not g:
     if not downloader.is_file():
         raise SystemExit("Godot 4 not found and get_godot.py is missing; install Godot 4 manually")
     print("Godot 4 not found; downloading the pinned stable runtime with SHA-512 verification…", flush=True)
-    result = subprocess.run([sys.executable, str(downloader), "--folder", str(mine.parent)])
+    config = Path(__file__).resolve().with_name("client-install.json")
+    version = "4.7.2-stable"
+    if config.is_file():
+        try:
+            version = json.loads(config.read_text(encoding="utf-8")).get("godot_version", version)
+        except (OSError, json.JSONDecodeError):
+            raise SystemExit(f"Invalid client install metadata: {config}")
+    result = subprocess.run([sys.executable, str(downloader), "--version", version, "--folder", str(mine.parent)])
     if result.returncode:
         raise SystemExit(f"Godot download or checksum verification failed (exit {result.returncode})")
     if not mine.exists():
