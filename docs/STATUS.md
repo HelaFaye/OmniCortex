@@ -488,3 +488,10 @@ The compatibility workflow's configuration regression tests passed, but no
 scheduled or manual compatibility run has completed yet. The separate
 upstream latest-tag build therefore remains unvalidated. Hosted CPU and
 emulator checks do not qualify MI50/gfx906 HIP, GPU offload or numerical parity.
+
+The pinned llama.cpp integration install was additionally hardened on PR #34:
+the editable `gguf-py` installation is now mandatory (no ignored pip failure),
+and CI asserts that the imported `gguf` module originates inside the exact
+pinned `$HOME/llama.cpp/gguf-py` checkout. A regression test guards both
+conditions. The refreshed exact-head checks are running; results must be read
+from the latest PR head, not the earlier green attempt.
