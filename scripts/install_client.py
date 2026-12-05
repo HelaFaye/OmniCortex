@@ -90,7 +90,7 @@ def _ps_quote(value: str) -> str:
 
 def _desktop_escape(value: str) -> str:
     """Quote a path for a freedesktop .desktop Exec field."""
-    return '"' + value.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$").replace("`", "\\`") + '"'
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$").replace("`", "\\`").replace("%", "%%") + '"'
 
 
 def make_shortcut(
