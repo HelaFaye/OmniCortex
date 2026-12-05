@@ -1,9 +1,13 @@
 # Three ways to use Studio: web, terminal, Godot
 
-Studio is the server: it runs on the computer with the GPU and the models,
-and keeps the models, jobs, projects, review data and settings. Three clients
-use the same HTTP API, so what one can do the others can, wherever it
-affects your work:
+Studio is the workbench and control plane. It can run beside a local inference engine or on a separate
+computer, where it connects to remote inference endpoints and keeps the workbench's jobs, projects, review data
+and settings. Browser pages, Godot, Kivy/Android and terminal clients use the same Studio API.
+
+For a Proxmox-hosted inference deployment, keep the engine and gateway in the LXC and run the interactive Studio
+dashboard/client on a workstation or laptop. Studio can link an OpenAI-compatible gateway such as Carbide without
+installing the desktop client on Proxmox; see [CARBIDE.md](CARBIDE.md).
+
 
 | | web pages | terminal (`scripts/oc.py`) | Godot (`plugins/godot-client/client`) |
 |---|---|---|---|
@@ -20,6 +24,7 @@ affects your work:
 | setup: health check, requirements, build llama.cpp, restart | ✓ | ✓ `doctor`, `requirements`, `start-job --kind build_llama`, `restart` | ✓ |
 | labs | ✓ | `python viz/hub.py` | start, stop, open |
 | remote hosts (LM Studio, Ollama… without OmniCortex) | ✓ add, pair, send models | ✓ `remote-hosts`, `remote-call` | their models in the model list |
+| OpenAI-compatible inference endpoints (including Carbide) | ✓ verify and link | use the endpoint's URL and key with compatible tools | models appear as `name:model`; inference only |
 
 Edited only on the web pages (or their own command-line tools): workspace
 folders, ordered tool rules with argument regexes (`scripts/tool_rules.py`),
@@ -29,15 +34,22 @@ set up once, not used from minute to minute.
 
 ## Client and server on different machines
 
-The Godot client and the terminal client are built to run on another
-computer. Drawing the 3D views takes GPU time and memory that the model
-would otherwise use, so on a laptop with an integrated GPU, or a box that
-runs a big model, keep Studio there and look at it from elsewhere.
+Godot, Kivy/Android and the terminal client can run independently of Studio. The browser is simply the web client
+for the Studio instance you choose to run. For a Proxmox/Carbide deployment, Studio itself can run on the workstation:
+it links to the inference gateway, while the LXC remains headless. This keeps rendering and user interaction off the
+GPU server.
 
-1. On the GPU machine, start Studio for the network with a token and TLS
-   ([SECURITY.md](SECURITY.md)). Over a VPN such as Tailscale, plain HTTP is
-   possible with `--allow-plaintext`.
-2. On the other computer:
+1. On the inference machine, start the inference service. For Carbide, its gateway defaults to loopback; an external
+   Studio requires a deliberately configured TLS/VPN/reverse-proxy path, not a direct engine listener
+   ([CARBIDE.md](CARBIDE.md)).
+2. On the workstation, run OmniCortex Studio locally. Open **Link** and add an OpenAI-compatible inference endpoint:
+   enter a stable name, the gateway's HTTPS origin, and its client API token. Studio verifies `GET /v1/models`
+   before saving the endpoint. For a private/self-signed TLS certificate, provide its SHA-256 fingerprint.
+3. Pair Godot or Kivy/Android with that workstation's Studio when they need the broader OmniCortex client API.
+   A raw OpenAI-compatible endpoint is not a Studio pairing server.
+4. For a standalone OmniCortex worker instead of Carbide, the GPU machine can run OmniCortex Remote and Studio on
+   another computer pairs it through **Remote → Add a host**.
+
    - **Godot**: **Connect** → address, token, and the certificate file for
      a self-signed Studio; or **pair** with a link from Studio's **Link**
      panel. Connections are remembered.

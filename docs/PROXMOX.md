@@ -1,7 +1,22 @@
-# Proxmox: OmniCortex in a container, with the host's GPUs
+# Proxmox: headless inference and remote OmniCortex clients
 
-The Proxmox backend runs OmniCortex on a Proxmox VE host, inside an LXC container that has the host's GPUs. The
-container can run either the remote agent (Studio elsewhere uses this machine) or a whole Studio.
+Use Proxmox to host the **inference workload**, not the interactive desktop client. The normal topology is a
+headless LXC that receives the host's GPU device nodes and runs an inference backend; the OmniCortex dashboard,
+browser, Godot, Kivy/Android and terminal clients run on a separate workstation, laptop or phone.
+
+There are two distinct integration paths:
+
+- **OmniCortex Remote worker:** the LXC runs the Remote agent beside an existing local inference backend. A Studio
+  on another computer pairs with it through the Remote page. This is what `scripts/proxmox_lxc.py --role agent`
+  provisions.
+- **Carbide inference stack:** Carbide owns its own gateway and engine services, credentials, model policy and
+  systemd lifecycle. Deploy those from the Carbide repository; do not substitute OmniCortex Studio's standalone
+  launcher for Carbide's gateway/engine. See [CARBIDE.md](CARBIDE.md).
+
+The optional `--role studio` path runs an OmniCortex Studio process inside the container. It is a workbench service,
+not a Carbide engine installer; it does not create Carbide's gateway, provision its engine, or establish a secure
+external listener. Keep the user-facing dashboard outside Proxmox unless you deliberately want to host Studio
+there as a separate workbench service.
 
 The harness supports legacy and current hardware alike. The examples below are an AMD Instinct MI50 and an NVIDIA
 Tesla M10 on an RK3588 board, the hardest case. The same steps work for any AMD or NVIDIA GPU on any Proxmox host.
@@ -27,7 +42,7 @@ on the host, and the container gets the device nodes:
 On x86 servers with the IOMMU on, a VM with VFIO also works. The container is still simpler, and lets the host and
 other containers share the card.
 
-## Use
+## Use: headless worker in LXC, Studio elsewhere
 
 On the Proxmox host:
 
@@ -37,6 +52,13 @@ python scripts/amd_vbios.py --window-mib 1024  # Device Tree mode; change to 768
 python scripts/proxmox_lxc.py plan --ctid 101 --role agent --models /srv/models --rocm /opt/rocm
 python scripts/proxmox_lxc.py apply --ctid 101 --role agent --models /srv/models --rocm /opt/rocm --yes
 ```
+
+The worker role leaves the dashboard on a different computer. Install the inference backend in the container,
+verify its local API on loopback, then start the Remote agent. From the external Studio, use **Remote → Add a
+host** and pair the worker. Do not bind llama-server directly to the public network: the agent is its controlled
+access surface. If the LXC instead hosts Carbide, use Carbide's gateway/engine architecture and follow
+[CARBIDE.md](CARBIDE.md); its gateway is a different API and is linked from Studio's **Link** page as an
+OpenAI-compatible inference endpoint.
 
 `plan` prints everything and changes nothing:
 - the `pct set` commands for the device nodes, the ROCm mount and the models folder;
@@ -66,14 +88,15 @@ python scripts/proxmox_lxc.py check          # can this user open the GPU, is th
 python scripts/hw_profiles.py match          # the hardware profile for this GPU
 ```
 
-Then start the remote agent and pair it from Studio (Remote), or start Studio itself.
+For `--role agent`, start the Remote agent and pair it from Studio (Remote). For `--role studio`, start the separate Studio workbench service; that role does not install or supervise Carbide's inference engine.
 
 ### Roles
 
-- **agent** (default): the remote agent on port 47871. Studio on another computer uses this machine's GPU through
-  pairing, like any other remote host. This is the usual choice for a headless Proxmox box.
-- **studio**: a whole Studio on port 7870, bound to all interfaces. A non-loopback bind requires Studio's token and
-  TLS.
+- **agent** (default): the Remote agent on port 47871. External Studio uses this machine's inference backend
+  through pairing. This is the recommended OmniCortex-only role for a headless Proxmox compute node.
+- **studio**: the OmniCortex workbench service on port 7870, bound to all interfaces. It is optional; it is not the
+  inference engine and does not provision Carbide. A non-loopback bind requires Studio's token and TLS. A separate
+  desktop client can connect to it, but hosting Studio in Proxmox is not required.
 
 ## AMD: the MI50 and other Vega 20 cards
 
