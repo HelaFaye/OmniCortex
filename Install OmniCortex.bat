@@ -46,5 +46,5 @@ goto :eof
 
 :run
 echo Starting the OmniCortex installer in your browser (keep this window open)...
-"%PYEXE%" %PYARG% scripts\installer.py %*
+"%PYEXE%" %PYARG% scripts\install_product.py %*
 if errorlevel 1 pause
