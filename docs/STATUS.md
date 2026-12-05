@@ -1,5 +1,12 @@
 # Progress and plan
 
+## External inference endpoint linking and Carbide deployment boundary — in progress
+
+The user-facing client/workbench is intended to run outside Proxmox while the inference workload runs in a headless LXC. Carbide owns its inference gateway and engine; OmniCortex owns the dashboard/workbench. The integration branch `feat/openai-endpoint-links` adds owner-only linking for OpenAI-compatible inference endpoints: verify `GET /v1/models`, store the client credential in the protected links file, list remote models and proxy inference. It does not change Carbide's service bind, firewall, TLS/VPN exposure, or expose remote administration and GPU controls.
+
+The Carbide gateway template currently binds to loopback (`127.0.0.1:7869`); remote workstation access still needs an explicitly configured TLS listener, VPN route or trusted reverse proxy. MI50/ROCm runtime, Proxmox LXC operation, and remote Carbide network exposure are not qualified by OmniCortex's fixture tests. See [CARBIDE.md](CARBIDE.md), [CLIENTS.md](CLIENTS.md), and [PROXMOX.md](PROXMOX.md). Exact-head tests and CI status will be recorded after branch verification.
+
+
 ## CPU-only validation and deferred MI50 qualification — PR #34 merged
 
 PR [#34](https://github.com/HelaFaye/OmniCortex/pull/34) merged on 2026-12-05 at [`6083fb0`](https://github.com/HelaFaye/OmniCortex/commit/6083fb05648f7e0f4b23f0884e4e02587be65050). Routine `tests.yml` llama.cpp integration is pinned to upstream `ggml-org/llama.cpp` tag `b13001`, resolved to immutable commit `fb8774a79f7138415cb6d48d5fc85c632bfcdc0f`. A separate weekly/manual `llama-compat.yml` workflow checks a selected upstream b-tag or full commit without automatically moving the required baseline.
