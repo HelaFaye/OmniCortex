@@ -34,6 +34,7 @@ def test_godot_runtime_matrix(system, machine, expected):
     "system,machine",
     [
         ("Windows", "x86"),
+        ("Linux", "i686"),
         ("FreeBSD", "x86_64"),
     ],
 )
@@ -77,7 +78,7 @@ def test_copy_client_stages_only_runtime_project_and_bootstrap(tmp_path):
 
 
 def test_linux_shortcut_is_valid_and_points_to_installed_client(tmp_path):
-    install = tmp_path / "client"
+    install = tmp_path / "client%folder"
     install.mkdir()
     (install / "open.py").write_text("# opener\n")
     home = tmp_path / "home"
@@ -87,9 +88,56 @@ def test_linux_shortcut_is_valid_and_points_to_installed_client(tmp_path):
     content = desktop.read_text()
     assert desktop == home / ".local/share/applications/omnicortex-client.desktop"
     assert "[Desktop Entry]" in content
-    assert '"\/usr\/bin\/python3"' not in content
     assert '"/usr/bin/python3"' in content
-    assert f'"{install / "open.py"}"' in content
+    assert f'"{str(install / "open.py").replace("%", "%%")}"' in content
+
+
+def test_windows_shortcut_uses_per_user_start_menu_and_python(tmp_path):
+    install = tmp_path / "client"
+    install.mkdir()
+    (install / "open.py").write_text("# opener\n")
+    home = tmp_path / "home"
+    roaming = tmp_path / "roaming"
+    calls = []
+
+    class Result:
+        returncode = 0
+        stderr = ""
+
+    def runner(argv, **kwargs):
+        calls.append((argv, kwargs))
+        return Result()
+
+    shortcut = client.make_shortcut(
+        "Windows", install, r"C:\Python\python.exe",
+        home=home, environ={"APPDATA": str(roaming)}, runner=runner,
+    )
+    assert shortcut == roaming / "Microsoft/Windows/Start Menu/Programs/OmniCortex Client.lnk"
+    assert shortcut.parent.is_dir()
+    assert len(calls) == 1
+    command = calls[0][0]
+    assert command[:2] == ["powershell", "-NoProfile"]
+    assert "CreateShortcut" in command[-1]
+    assert "OmniCortex Client.lnk" in command[-1]
+    assert r"C:\Python\python.exe" in command[-1]
+    assert str(install / "open.py") in command[-1]
+
+
+def test_macos_shortcut_is_a_per_user_application_bundle(tmp_path):
+    install = tmp_path / "client"
+    install.mkdir()
+    (install / "open.py").write_text("# opener\n")
+    home = tmp_path / "home"
+    app = client.make_shortcut("Darwin", install, "/usr/bin/python3", home=home, environ={})
+    executable = app / "Contents/MacOS/OmniCortex Client"
+    plist = app / "Contents/Info.plist"
+    assert app == home / "Applications/OmniCortex Client.app"
+    assert plist.is_file()
+    assert "org.omnicortex.client" in plist.read_text()
+    assert executable.is_file()
+    assert executable.stat().st_mode & 0o111
+    assert "exec /usr/bin/python3" in executable.read_text()
+    assert str(install / "open.py") in executable.read_text()
 
 
 def test_profile_dispatches_only_selected_products(monkeypatch):
@@ -123,3 +171,16 @@ def test_combined_check_does_not_install(monkeypatch):
 
     assert products.main(["--profile", "combined", "--check"]) == 0
     assert calls == [("studio", ["--check"]), ("client", ["--check"])]
+
+
+def test_combined_profile_rejects_unsupported_target_before_studio(monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(products.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(products.platform, "machine", lambda: "x86")
+    monkeypatch.setattr(products.installer, "main", lambda args: calls.append(("studio", args)) or 0)
+    monkeypatch.setattr(products.install_client, "main", lambda args: calls.append(("client", args)) or 0)
+
+    assert products.main(["--profile", "combined", "--yes"]) == 2
+    assert calls == []
+    assert "not supported on Windows x86" in capsys.readouterr().err
+
