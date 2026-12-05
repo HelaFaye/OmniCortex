@@ -397,3 +397,27 @@ Remaining work includes Godot TLS pairing/owner-device permission paths,
 rendered-pixel/hardware-GPU qualification, additional browser page-action
 journeys, physical Android qualification and real deployment testing. No
 hosted emulator or headless test qualifies physical hardware.
+
+## Audit trust-hardening follow-up — 2026-12-04
+
+The current audit baseline is main commit
+[`8d642ffa`](https://github.com/HelaFaye/OmniCortex/commit/8d642ffa015bea57cc8fcb326429882a6f826ee4),
+which includes merged PR #32's cross-client emotion palette correction.
+Current-main test workflow [#47477006525](https://github.com/HelaFaye/OmniCortex/actions/runs/47477006525)
+passed all six jobs: pytest, Browser UI, llama.cpp integration, pinned mx CPU
+snapshot integration, Godot native UI, and Kivy desktop UI.
+
+The audit follow-up branch `fix/audit-trust-hardening` addresses two
+repository-level trust gaps:
+- GitHub community-board verifier workflows now pin the OmniCortex source to
+  a full immutable commit SHA, rather than a moving branch or tag. The
+  generated verifier pins its GitHub Actions by commit SHA, uses
+  `ubuntu-24.04`, and does not persist credentials in the read-only source
+  checkout. Existing board keys remain unchanged during verifier refresh.
+- Studio passes its configured TLS certificate to plugin processes. The
+  plugin API now trusts that exact certificate for loopback HTTPS and keeps
+  certificate and IP-SAN verification enabled; missing or invalid trust
+  material fails closed.
+
+Licensing/ownership clearance and physical accelerator qualification remain
+external acceptance gates. They cannot be established by hosted CI.
