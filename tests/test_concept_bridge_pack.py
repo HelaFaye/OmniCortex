@@ -5,6 +5,7 @@ import sys
 import zipfile
 import hashlib
 import importlib.util
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -190,7 +191,7 @@ def test_read_rejects_non_utf8_manifest_as_controlled_artifact_error():
 
 
 
-def test_studio_registers_bridge_package_and_install_jobs(tmp_path):
+def test_studio_registers_and_runs_bridge_package_and_install_jobs(tmp_path):
     manager = plugin_runtime.Plugins(
         [ROOT / "plugins"], tmp_path / "plugin-state.json",
         bundled=[ROOT / "plugins"],
@@ -207,7 +208,29 @@ def test_studio_registers_bridge_package_and_install_jobs(tmp_path):
     assert [field["name"] for field in install["fields"]] == [
         "artifact", "source_model_dir", "target_model_dir", "root"
     ]
-    assert Path(package["argv"][0]).is_file() and Path(install["argv"][0]).is_file()
+
+    fitted = tmp_path / "fitted.npz"
+    source, target = _snapshot(tmp_path, "studio-source", 3), _snapshot(tmp_path, "studio-target", 4)
+    fitted.write_bytes(_fit_npz(source, target))
+    artifact = tmp_path / "studio-bridge.ocbridge"
+    packaged = subprocess.run([
+        sys.executable, package["argv"][0], "--bridge", str(fitted),
+        "--id", "studio-bridge", "--title", "Studio bridge", "--out", str(artifact),
+    ], capture_output=True, text=True, timeout=30)
+    assert packaged.returncode == 0, packaged.stderr
+    assert artifact.is_file()
+    assert json.loads(packaged.stdout)["sha256"] == cb.sha256(artifact.read_bytes())
+
+    install_root = tmp_path / "installed-bridges"
+    installed = subprocess.run([
+        sys.executable, install["argv"][0], "--artifact", str(artifact),
+        "--source-model-dir", str(source), "--target-model-dir", str(target),
+        "--root", str(install_root),
+    ], capture_output=True, text=True, timeout=30)
+    assert installed.returncode == 0, installed.stderr
+    result = json.loads(installed.stdout)
+    assert Path(result["bridge"]).is_file()
+    assert Path(result["dir"]).parent == install_root
 
 
 def test_bridge_artifact_round_trip_and_exact_pair_install(tmp_path):
