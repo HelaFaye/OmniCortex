@@ -92,6 +92,21 @@ A board can also live in a GitHub repository, with no server to host:
 python scripts/github_board.py init ./my-board --omnicortex-repo OWNER/omnicortex
 ```
 
+The verifier checks out OmniCortex at the exact 40-character commit SHA of the
+local source checkout at initialization time. It does not follow `main` or
+another moving branch. When initializing from a source archive without Git
+metadata, provide `--omnicortex-ref <40-character-commit-sha>`. Existing
+boards can refresh their verifier without rotating either board key:
+
+```bash
+python scripts/github_board.py update-workflow ./my-board \
+  --omnicortex-repo OWNER/omnicortex --omnicortex-ref <40-character-commit-sha>
+```
+
+The source reference must be a full immutable commit SHA; branch and tag names
+are deliberately refused. The generated workflow also pins its GitHub Actions
+by full commit SHA.
+
 `init` writes these files:
 - `board.pub`, the board's public key;
 - `board.key`, its private key, git-ignored;
