@@ -35,7 +35,7 @@ The attached APK is named `omnicortex-0.1.0-arm64-v8a_armeabi-v7a-debug.apk`. `c
 The source-checkout installer profile foundation is now in [PR #37](https://github.com/HelaFaye/OmniCortex/pull/37):
 
 - `scripts/install_product.py --profile studio` retains the existing local Studio/service + browser UI installer.
-- `--profile client` stages the Godot remote desktop client per-user, without Studio, PyTorch, llama.cpp or model weights. First launch downloads the pinned Godot 4.7.2-stable runtime and verifies the official SHA-512 manifest.
+- `--profile client` stages the Godot remote desktop client per-user, without Studio, PyTorch, llama.cpp or model weights. First launch downloads the pinned Godot 4.7.2-stable runtime and verifies the official SHA-512 manifest. The launcher also enforces the project's Godot 4.7 minimum: stale cached/PATH runtimes are ignored in favor of the pinned download, while an explicitly configured older runtime fails clearly.
 - `--profile combined` installs Studio, then the separate Godot client.
 - Existing Windows, macOS and Linux GUI bootstrap launchers route to the profile selector and still default to `studio`.
 
@@ -45,8 +45,8 @@ Client runtime mappings: Linux x86-64/ARM64/ARMv7, Windows x64/ARM64, and univer
 |---|---|---|
 | Arch / EndeavourOS | Generic Linux launcher; studio/client/combined | No PKGBUILD/AUR package or repository |
 | Debian / Ubuntu | Generic Linux launcher; studio/client/combined | No .deb or APT repository |
-| Armbian | Generic Linux launcher; client profile only on ARM64 | No Armbian image/package; ARM board execution unqualified |
-| Raspberry Pi OS | Generic Linux launcher; client profile only on 64-bit ARM64 | No Pi image/package; 32-bit ARMv7 Godot client unsupported |
+| Armbian | Generic Linux launcher; client profile has upstream ARM64 and ARMv7 runtime mappings | No Armbian image/package; ARM board execution unqualified |
+| Raspberry Pi OS | Generic Linux launcher; client profile has upstream 64-bit ARM64 and 32-bit ARMv7 runtime mappings | No Pi image/package; physical Pi execution unqualified |
 | Windows | BAT launcher; studio/client/combined; tool ZIPs x64/x86/ARM64 | No MSI/MSIX; x86 Godot client unsupported |
 | macOS | COMMAND launcher; studio/client/combined; tool tarballs Intel/ARM64 | No signed/notarized DMG or PKG |
 
@@ -54,7 +54,7 @@ The profile installer runs from a repository checkout. It does not yet create po
 
 ## Ordered next work
 
-1. **Installer profile CI:** finish PR #37 exact-head checks, then test the client and combined profiles on clean Linux, Windows and macOS environments. Add target-specific checks for Start menu shortcuts and the macOS application launcher.
+1. **Installer profile CI:** finish PR #37 exact-head checks after the latest code changes. The suite now covers Linux desktop-entry escaping, mocked Windows Start Menu and macOS app-bundle creation, all GUI launcher profile pass-through, combined-profile preflight, Godot minimum-version selection, and the Studio fixture port collision. Still perform clean install/upgrade/uninstall and client-pairing runs on actual Windows/macOS hosts; Linux target checks should include an actual clean distro install.
 2. **Portable client bundle:** define a versioned, source-provenance-recorded bundle containing the Godot project, installer bootstrap, and client runtime downloader. Keep the Godot runtime separate until downloaded and checksum-verified.
 3. **Native Linux packages:** after dependency/licensing review, build Arch/Endeavour PKGBUILD, Debian/Ubuntu .deb, and architecture-aware ARM64 packaging for Armbian/Raspberry Pi OS. Decide whether armhf/ARMv7 should be Studio-only or unsupported.
 4. **Windows and macOS packaging:** choose signed MSI/MSIX and signed/notarized DMG/PKG or documented portable packages. No unsigned installer should be presented as a trusted release distribution.
