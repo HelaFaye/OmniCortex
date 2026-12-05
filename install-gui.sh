@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Install OmniCortex with the installer wizard in your browser (Linux; macOS works too).
-# The terminal-only installer is ./install.sh, or: python3 scripts/install_product.py --yes
+# Launch the selected OmniCortex install profile (Linux; macOS works too).
+# The default profile is Studio; pass --profile client or --profile combined for the remote client.
 cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
 ok() { "$1" -c 'import sys; sys.exit(0 if sys.version_info >= (3,10) else 1)' 2>/dev/null; }
 PY=""
@@ -20,4 +20,4 @@ fi
 if ! "$PY" -c 'import venv, ensurepip' 2>/dev/null; then
   echo "Python's venv module is missing. Install it with:"; hint python3-venv python3 python; exit 1
 fi
-exec "$PY" scripts/installer.py "$@"
+exec "$PY" scripts/install_product.py "$@"
