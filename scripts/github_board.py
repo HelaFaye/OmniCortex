@@ -27,6 +27,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import urllib.request
@@ -47,6 +48,7 @@ CARD_MAX = 50000
 MAX_PARTS = 40
 API = "https://api.github.com"
 REPO_RE = re.compile(r"[\w.-]+/[\w.-]+")
+COMMIT_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 
 
 # ================================================================ sealing
@@ -396,12 +398,16 @@ concurrency: board
 jobs:
   accept:
     if: (contains(github.event.issue.body, '<!-- omnicortex-card v1 -->') || contains(github.event.issue.body, '<!-- omnicortex-hw-profile v1 -->') || contains(github.event.issue.body, '<!-- omnicortex-hw-report v1 -->') || contains(github.event.issue.body, '<!-- omnicortex-feature-pack v1 -->')) && github.event.issue.state == 'open'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with: {repository: __NS_REPO__, ref: __NS_REF__, path: ns}
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          repository: __NS_REPO__
+          ref: __NS_REF__
+          path: ns
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with: {python-version: '3.12'}
       - run: pip install cryptography numpy
       - name: verify
@@ -423,11 +429,30 @@ jobs:
 """
 
 
-def init(board: Path, oc_repo: str, oc_ref: str = "main") -> dict:
-    """A new board repository's files, and its key pair. The private key goes in the repo's BOARD_KEY secret
-    and is written to board.key here for that; delete it once stored."""
+def _current_source_commit() -> str:
+    """Return the exact source checkout commit used to generate a new board verifier."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(ROOT), "rev-parse", "--verify", "HEAD^{commit}"],
+            check=True, capture_output=True, text=True, timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError(
+            "cannot determine the current OmniCortex commit; pass --omnicortex-ref with a full 40-character commit SHA"
+        ) from exc
+    commit = result.stdout.strip().lower()
+    if not COMMIT_RE.fullmatch(commit):
+        raise ValueError("the current OmniCortex checkout did not resolve to a full commit SHA")
+    return commit
+
+
+def init(board: Path, oc_repo: str, oc_ref: str | None = None) -> dict:
+    """Create a board whose verifier is pinned to this checkout's exact commit (or an explicit immutable SHA)."""
     if not REPO_RE.fullmatch(oc_repo):
         raise ValueError("--omnicortex-repo is owner/repo")
+    oc_ref = _current_source_commit() if oc_ref is None else str(oc_ref).strip().lower()
+    if not COMMIT_RE.fullmatch(oc_ref):
+        raise ValueError("--omnicortex-ref must be an immutable full 40-character commit SHA; branch and tag names are refused")
     board.mkdir(parents=True, exist_ok=True)
     priv, pub = keygen()
     (board / "board.pub").write_text(pub + "\n")
@@ -464,7 +489,7 @@ def main(argv=None) -> int:
     i = sub.add_parser("init", help="a new board repository's files and keys")
     i.add_argument("board")
     i.add_argument("--omnicortex-repo", required=True, help="owner/repo whose TestQA bank verifies cards")
-    i.add_argument("--omnicortex-ref", default="main")
+    i.add_argument("--omnicortex-ref", help="immutable 40-character source commit SHA (default: current Git HEAD)")
     s = sub.add_parser("submit", help="open the issue for a card")
     s.add_argument("--board", required=True, help="owner/repo")
     s.add_argument("--card", required=True)
