@@ -456,7 +456,7 @@ pinning and qualifying the actual engine revision rather than reimplementing tho
 | **Curiosity reviewer:** ranks what the scout found. With `manual_lock` on, a person approves each change | planned |
 | **Sandbox:** anything the scout brings in runs in Podman with `--network=none` | planned |
 | **Overnight orchestrator, promotion gate, systemd timer** | planned |
-| **Installer profiles** for the Studio server, client-only Godot desktop app, and combined install | partial: `scripts/install_product.py` dispatches `studio`, `client`, and `combined`; the client-only installer stages the Godot project per-user and bootstraps the SHA-512-verified Godot runtime on first launch for Linux x64/ARM64, Windows x64/ARM64, and universal macOS. Native `.deb`, AUR/PKGBUILD, MSI/MSIX, DMG/PKG and board-specific packages remain planned; physical ARM-board installs are not qualified |
+| **Installer profiles** for the Studio server, client-only Godot desktop app, and combined install | partial: `scripts/install_product.py` dispatches `studio`, `client`, and `combined`; the client-only installer stages the Godot project per-user and bootstraps the SHA-512-verified Godot runtime on first launch for Linux x64/ARM64/ARMv7, Windows x64/ARM64, and universal macOS. Native `.deb`, AUR/PKGBUILD, MSI/MSIX, DMG/PKG and board-specific packages remain planned; physical ARM-board installs are not qualified |
 
 ## Phase 10: dockable, resizable panels (the next interface update)
 
