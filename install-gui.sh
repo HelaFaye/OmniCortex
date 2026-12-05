@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install OmniCortex with the installer wizard in your browser (Linux; macOS works too).
-# The terminal-only installer is ./install.sh, or: python3 scripts/installer.py --yes
+# The terminal-only installer is ./install.sh, or: python3 scripts/install_product.py --yes
 cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
 ok() { "$1" -c 'import sys; sys.exit(0 if sys.version_info >= (3,10) else 1)' 2>/dev/null; }
 PY=""
