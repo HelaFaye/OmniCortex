@@ -28,7 +28,7 @@ The provenance content and digest were also reconstructed and checked: 306 bytes
 
 ### Release caveat found
 
-The attached APK is named `omnicortex-0.1.0-arm64-v8a_armeabi-v7a-debug.apk`. `clients/kivy/buildozer.spec` still declares `version = 0.1.0`. Although the APK build and emulator self-test passed, its embedded version label does not match tag v0.1.1. Do not replace the immutable release asset. Before the next Android package release, make Buildozer's version derive from the release tag or a single project version source and assert that the produced APK metadata matches it.
+The attached APK is named `omnicortex-0.1.0-arm64-v8a_armeabi-v7a-debug.apk`. `clients/kivy/buildozer.spec` still declares `version = 0.1.0`. Although the APK build and emulator self-test passed, both its filename and the source Buildozer spec still identify version 0.1.0, not tag v0.1.1. The APK's internal manifest version was not independently decoded in this inspection. Do not replace the immutable release asset. Before the next Android package release, make Buildozer's version derive from the release tag or a single project version source and assert the produced APK manifest metadata matches it.
 
 ## Current package/installer inventory
 
