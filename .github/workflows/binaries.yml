@@ -3,8 +3,8 @@
 # browser extension packages (docs/BROWSER_EXTENSION.md).
 # docs/BINARIES.md lists what each package holds and how to use it.
 #
-# Runs on tags v*, by hand (Actions -> binaries -> Run workflow, optionally pinning a llama.cpp ref), and on
-# pull requests that touch what it builds. A tag also attaches every package to the GitHub release.
+# Runs on tags v*, by hand (Actions -> binaries -> Run workflow, optionally overriding the qualified llama.cpp
+# pin), and on pull requests that touch what it builds. A tag also attaches every package to the GitHub release.
 name: binaries
 on:
   push:
@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       llama_ref:
-        description: "llama.cpp tag or commit (empty: latest)"
+        description: "llama.cpp tag or commit override (empty: qualified b13001 pin)"
         required: false
         default: ""
 permissions:
@@ -23,11 +23,75 @@ permissions:
 concurrency:
   group: binaries-${{ github.ref }}
   cancel-in-progress: true
-env:
-  LLAMA_REF: ${{ github.event.inputs.llama_ref }}
-
 jobs:
+  resolve-llama:
+    name: Resolve immutable llama.cpp source pin
+    runs-on: ubuntu-24.04
+    outputs:
+      ref: ${{ steps.pin.outputs.ref }}
+      sha: ${{ steps.pin.outputs.sha }}
+      label: ${{ steps.pin.outputs.label }}
+    steps:
+      - name: Resolve selected llama.cpp ref to a commit SHA
+        id: pin
+        env:
+          WANT: ${{ github.event.inputs.llama_ref }}
+          PINNED_LLAMA_REF: fb8774a79f7138415cb6d48d5fc85c632bfcdc0f
+          PINNED_LLAMA_TAG: b13001
+        run: |
+          # The default pin was qualified by the exact-head main integration run.
+          # Update this immutable SHA and its upstream tag together in a reviewed release-preparation change.
+          ref="$WANT"
+          if [ -z "$ref" ]; then ref="$PINNED_LLAMA_TAG"; fi
+          tmp="$RUNNER_TEMP/llama-ref"
+          git init "$tmp"
+          git -C "$tmp" remote add origin https://github.com/ggml-org/llama.cpp
+          git -C "$tmp" fetch --depth 1 origin "$ref"
+          sha=$(git -C "$tmp" rev-parse 'FETCH_HEAD^{commit}')
+          if [ -z "$WANT" ] && [ "$sha" != "$PINNED_LLAMA_REF" ]; then
+            echo "Default llama.cpp pin resolved unexpectedly: $sha" >&2
+            exit 1
+          fi
+          echo "requested ref: $ref"
+          echo "resolved commit: $sha"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "label=$ref" >> "$GITHUB_OUTPUT"
+
+  main-ci-gate:
+    name: Verify exact-commit main CI before release builds
+    needs: resolve-llama
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      tests_run_id: ${{ steps.verify.outputs.tests_run_id }}
+      android_run_id: ${{ steps.verify.outputs.android_run_id }}
+    steps:
+      - name: Require successful main tests and Android workflows for the tag commit
+        id: verify
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tests_run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=100" --jq '[.workflow_runs[] | select(.status == "completed" and .conclusion == "success") | .id] | .[0] // empty')
+          test -n "$tests_run" || { echo "No successful main test workflow for $GITHUB_SHA"; exit 1; }
+          android_run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=100" --jq '[.workflow_runs[] | select(.status == "completed" and .conclusion == "success") | .id] | .[0] // empty')
+          test -n "$android_run" || { echo "No successful main Android workflow for $GITHUB_SHA"; exit 1; }
+          echo "main tests run: $tests_run"
+          echo "main Android run: $android_run"
+          echo "tests_run_id=$tests_run" >> "$GITHUB_OUTPUT"
+          echo "android_run_id=$android_run" >> "$GITHUB_OUTPUT"
+      - name: No tagged-release gate for pull-request and manual preflight builds
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: echo "Non-tag build; exact-main release gate is not applicable."
+
   native:
+    needs: [resolve-llama, main-ci-gate]
+    env:
+      LLAMA_REF: ${{ needs.resolve-llama.outputs.ref }}
+      LLAMA_EXPECTED_SHA: ${{ needs.resolve-llama.outputs.sha }}
     name: ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -53,7 +117,11 @@ jobs:
         env:
           BACKEND: ${{ matrix.backend }}
           CMAKE_EXTRA: ${{ matrix.cmake }}
-        run: bash scripts/ci/build_unix.sh ${{ matrix.target }} "$LLAMA_REF"
+        run: |
+          bash scripts/ci/build_unix.sh ${{ matrix.target }} "$LLAMA_REF"
+          actual=$(git -C build/llama.cpp rev-parse HEAD)
+          echo "built llama.cpp commit: $actual"
+          test "$actual" = "$LLAMA_EXPECTED_SHA"
       - uses: actions/upload-artifact@v4
         with:
           name: omnicortex-${{ matrix.target }}
@@ -64,7 +132,11 @@ jobs:
   # failure here does not fail the run.
   container:
     name: ${{ matrix.target }}
+    needs: [resolve-llama, main-ci-gate]
     runs-on: ubuntu-24.04
+    env:
+      LLAMA_REF: ${{ needs.resolve-llama.outputs.ref }}
+      LLAMA_EXPECTED_SHA: ${{ needs.resolve-llama.outputs.sha }}
     continue-on-error: true
     strategy:
       fail-fast: false
@@ -88,6 +160,9 @@ jobs:
               git config --global --add safe.directory "*"
               bash scripts/ci/build_unix.sh ${{ matrix.target }} "'"$LLAMA_REF"'"'
           sudo chown -R "$USER" dist
+          actual=$(git -C build/llama.cpp rev-parse HEAD)
+          echo "built llama.cpp commit: $actual"
+          test "$actual" = "$LLAMA_EXPECTED_SHA"
       - uses: actions/upload-artifact@v4
         with:
           name: omnicortex-${{ matrix.target }}
@@ -95,7 +170,11 @@ jobs:
 
   windows:
     name: ${{ matrix.target }}
+    needs: [resolve-llama, main-ci-gate]
     runs-on: ${{ matrix.os }}
+    env:
+      LLAMA_REF: ${{ needs.resolve-llama.outputs.ref }}
+      LLAMA_EXPECTED_SHA: ${{ needs.resolve-llama.outputs.sha }}
     # 32-bit Windows, like the 32-bit Linux targets above, is best-effort in llama.cpp: a failure there
     # does not fail the run
     continue-on-error: ${{ matrix.best_effort == true }}
@@ -115,7 +194,11 @@ jobs:
           architecture: ${{ matrix.python_arch }}
       - name: build
         shell: pwsh
-        run: ./scripts/ci/build_windows.ps1 -Target ${{ matrix.target }} -Arch ${{ matrix.arch }} -Ref "$env:LLAMA_REF" -CMakeExtra "${{ matrix.cmake }}"
+        run: |
+          ./scripts/ci/build_windows.ps1 -Target ${{ matrix.target }} -Arch ${{ matrix.arch }} -Ref "$env:LLAMA_REF" -CMakeExtra "${{ matrix.cmake }}"
+          $actual = (git -C build/llama.cpp rev-parse HEAD).Trim()
+          Write-Host "built llama.cpp commit: $actual"
+          if ($actual -ne $env:LLAMA_EXPECTED_SHA) { throw "llama.cpp commit mismatch: $actual" }
       - uses: actions/upload-artifact@v4
         with:
           name: omnicortex-${{ matrix.target }}
@@ -123,6 +206,7 @@ jobs:
 
   extension:
     name: browser extension
+    needs: main-ci-gate
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -137,18 +221,63 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [native, container, windows, extension]
+    needs: [resolve-llama, main-ci-gate, native, container, windows, extension]
     runs-on: ubuntu-24.04
     permissions:
+      actions: read
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: {path: dist, merge-multiple: true}
-      - name: checksums
-        run: cd dist && sha256sum omnicortex-* > SHA256SUMS && cat SHA256SUMS
-      - name: attach to the release
-        env: {GH_TOKEN: "${{ github.token }}"}
+      - name: Download the Android APK from the matching successful main build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANDROID_RUN_ID: ${{ needs.main-ci-gate.outputs.android_run_id }}
         run: |
-          gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes "Binaries: see docs/BINARIES.md"
-          gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --clobber dist/*
+          android_run="$ANDROID_RUN_ID"
+          test -n "$android_run" || { echo "Missing validated main Android workflow run ID"; exit 1; }
+          mkdir -p dist/android
+          gh run download "$android_run" --repo "$GITHUB_REPOSITORY" --name omnicortex-android-apk --dir dist/android
+          apk_count=$(find dist/android -type f -name '*.apk' | wc -l)
+          test "$apk_count" -ge 1 || { find dist/android -type f -print; echo "No APK was found"; exit 1; }
+          find dist/android -type f -name '*.apk' -exec mv {} dist/ \;
+          rm -rf dist/android
+      - name: Record build provenance and checksums
+        env:
+          LLAMA_REQUESTED_REF: ${{ needs.resolve-llama.outputs.ref }}
+          LLAMA_PIN_LABEL: ${{ needs.resolve-llama.outputs.label }}
+          LLAMA_COMMIT: ${{ needs.resolve-llama.outputs.sha }}
+          ANDROID_RUN_ID: ${{ needs.main-ci-gate.outputs.android_run_id }}
+          TESTS_RUN_ID: ${{ needs.main-ci-gate.outputs.tests_run_id }}
+        run: |
+          cat > dist/BUILD_PROVENANCE.txt <<EOF
+          OmniCortex tag: $GITHUB_REF_NAME
+          OmniCortex commit: $GITHUB_SHA
+          llama.cpp requested ref: $LLAMA_REQUESTED_REF
+          llama.cpp pin label: $LLAMA_PIN_LABEL
+          llama.cpp commit: $LLAMA_COMMIT
+          Main tests workflow run: $TESTS_RUN_ID
+          Android workflow run: $ANDROID_RUN_ID
+          Binary workflow run: $GITHUB_RUN_ID
+          EOF
+          cd dist
+          sha256sum omnicortex-* BUILD_PROVENANCE.txt > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Attach release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          title="OmniCortex $tag"
+          notes_file="docs/BINARIES.md"
+          prerelease=()
+          if [ -f "docs/releases/$tag.md" ]; then
+            notes_file="docs/releases/$tag.md"
+          fi
+          if [ "$tag" = "v0.1.0" ]; then
+            title="OmniCortex v0.1.0 — Pre-alpha"
+            prerelease=(--prerelease)
+          fi
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$tag" -R "$GITHUB_REPOSITORY" --title "$title" --notes-file "$notes_file" "${prerelease[@]}"
+          gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber dist/*
