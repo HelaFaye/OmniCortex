@@ -1,7 +1,7 @@
 # Progress and plan
 
 Where OmniCortex stands, what has and hasn't been checked, and what comes next. Updated 2026-12-04. The longer plan, phase by phase, is
-[ROADMAP.md](ROADMAP.md).
+[ROADMAP.md](ROADMAP.md). The active v0.1.0 tag-and-publish sequence is tracked in [RELEASE_HANDOFF.md](RELEASE_HANDOFF.md).
 
 ## Where things stand
 
