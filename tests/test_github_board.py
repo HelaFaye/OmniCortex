@@ -173,7 +173,7 @@ def test_generated_board_verifier_uses_immutable_source_and_action_pins(tmp_path
     assert "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0" in workflow
     assert workflow.count("persist-credentials: false") == 2
     assert "github.actor != 'github-actions[bot]'" in workflow
-    assert 'env: {GH_TOKEN: '\''${{ github.token }}'\''}' in workflow
+    assert "GH_TOKEN: '${{ github.token }}'" in workflow
     assert "AUTH_HEADER=$(printf 'x-access-token:%s' \"$GH_TOKEN\" | base64 -w 0)" in workflow
     assert "ref: main" not in workflow
 
