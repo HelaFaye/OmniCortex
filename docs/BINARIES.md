@@ -63,23 +63,24 @@ pwsh scripts/ci/build_windows.ps1 -Target windows-x64 -Arch x64
 
 The release archives above are **supporting native tools**, not installable OmniCortex Studio distributions. They contain the llama.cpp executables and the `omnicortex-remote` agent. They do not contain a full Python Studio installation, model weights, or a separately installable desktop client. Studio itself is installed from the repository and launched as a local server with its browser UI.
 
-The repository currently has one bootstrap-install path per desktop OS family, not separate **client-only** and **client+server** product installers:
+The repository now has three source-checkout bootstrap profiles (`studio`, `client`, `combined`) selected by `scripts/install_product.py`. Existing double-click launchers default to `studio` and accept `--profile client` or `--profile combined`. These are per-user/script-based installs, not native package-manager products:
 
 | Platform family | Current bootstrap | Native package status |
 |---|---|---|
-| Arch Linux / EndeavourOS | `install-gui.sh` or `install.sh`; the installer recognizes Arch/Manjaro/EndeavourOS and prints `pacman` prerequisites | No `PKGBUILD`, AUR package, or distro-maintained repository |
-| Debian / Ubuntu | Same Linux bootstrap; prints `apt` prerequisites such as Python venv support | No `.deb` package or APT repository |
-| Armbian | Same generic Linux bootstrap where its Python and venv prerequisites are available | No Armbian-specific image or package; Linux ARM64/ARMv7 supporting tool bundles exist |
-| Raspberry Pi OS | Same generic Linux bootstrap | No Pi-specific image or package; Linux ARM64 and ARMv7 tool bundles exist. The ARMv7 build is best-effort |
-| Windows | `Install OmniCortex.bat` bootstraps Python and starts the browser installer | No MSI/MSIX installer. Release ZIPs are supporting tool bundles for x64, x86 and ARM64 |
-| macOS | `Install OmniCortex.command` bootstraps Python and starts the browser installer | No signed DMG/PKG installer. Release tarballs contain x64 and Apple-silicon supporting tool bundles |
+| Arch Linux / EndeavourOS | `install-gui.sh --profile studio|client|combined`; prints `pacman` prerequisites where needed | No `PKGBUILD`, AUR package, or distro-maintained repository |
+| Debian / Ubuntu | `install-gui.sh --profile studio|client|combined`; prints `apt` prerequisites such as Python venv support | No `.deb` package or APT repository |
+| Armbian | Same generic Linux bootstrap; Godot client only on ARM64 | No Armbian-specific image or package; ARMv7 client runtime is unsupported |
+| Raspberry Pi OS | Same generic Linux bootstrap; Godot client only on 64-bit ARM64 OS | No Pi-specific image or package; 32-bit ARMv7 client runtime is unsupported |
+| Windows | `Install OmniCortex.bat --profile studio|client|combined` | No MSI/MSIX installer. Release ZIPs are supporting tool bundles for x64, x86 and ARM64; Godot client supports x64/ARM64 only |
+| macOS | `Install OmniCortex.command --profile studio|client|combined` | No signed DMG/PKG installer. Godot client uses the universal runtime for Intel and Apple silicon |
 
 The bootstrap installers are scripts, not native package-manager packages. They create a Python virtual environment, install the OmniCortex application dependencies (and optionally PyTorch/extras), then create a launcher/shortcut where supported. Linux's generic script covers apt-, pacman-, dnf- and zypper-based systems; recognition of a distro is not the same as a distro-specific package or hardware qualification. On ARM boards, `--no-torch` is the smaller Studio/llama.cpp path when a suitable PyTorch wheel or GPU backend is unavailable.
 
 ### Client-only versus client+server
 
 - **Client+server:** the current repository installer installs the Studio application/service and its browser UI together on one host. The browser is the default UI; Studio runs locally and serves it over HTTP(S).
-- **Client-only desktop:** there is no separately published installer today. The Godot client and terminal client can connect to a Studio on another machine, but are distributed through the repository/add-on workflow rather than dedicated release installers. Godot requires Godot 4.7 or newer.
-- **Client-only Android:** v0.1.1 includes a Kivy debug APK that pairs with a Studio host. It is a sideloadable debug build, not a Play Store-signed package; its embedded package version currently says 0.1.0 even though the release tag is v0.1.1.
+- **Client-only desktop:** the `client` profile installs the Godot project and per-user launcher; first launch downloads Godot 4.7.2-stable and checks its official SHA-512 release manifest. Supported runtime targets are Linux x86-64/ARM64, Windows x64/ARM64, and universal macOS. It can connect to a Studio on another machine. This is a source-checkout installer profile, not a native package or a standalone exported Godot application.
+- **Combined:** the `combined` profile installs Studio first, then the separate Godot client launcher. The browser UI remains available as the local Studio UI.
+- **Client-only Android:** v0.1.1 includes a Kivy debug APK that pairs with a Studio host. It is a sideloadable debug build, not a Play Store-signed package; its filename and Buildozer spec still identify version 0.1.0, not release tag v0.1.1.
 
-There are no current `.deb`, `.rpm`, Arch/AUR, Flatpak, AppImage, MSI/MSIX, DMG or PKG deliverables. The generic scripts and native tool archives should not be described as those package formats. No OS-family-specific client-only / client+server package matrix has been published yet.
+There are still no current `.deb`, `.rpm`, Arch/AUR, Flatpak, AppImage, MSI/MSIX, DMG or PKG deliverables. The generic scripts and native tool archives should not be described as those package formats. The per-user profile installer is the foundation for subsequent portable bundles and native package targets, not their replacement.
