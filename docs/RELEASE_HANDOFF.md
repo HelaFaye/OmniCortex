@@ -2,6 +2,15 @@
 
 Updated 2026-12-04. This is the operational handoff for publishing the first OmniCortex pre-alpha release. The repository-wide progress record is [STATUS.md](STATUS.md); release asset contents and limitations are in [the release notes](releases/v0.1.0.md).
 
+## Licensing hold — release blocked pending rights clearance
+
+The interim posture in [LICENSING.md](LICENSING.md) grants no general project-wide permission to use OmniCortex-authored software outside GitHub. GitHub's platform view/fork permissions do not provide recipients with a general license to install, run, modify, or redistribute the release assets.
+
+**Do not create or push the `v0.1.0` tag or publish the binary/Android/extension assets while this interim posture is in effect.** A green CI run does not clear this licensing gate. Before publishing a usable release, obtain legal review of historical licensing and ownership, complete the third-party component inventory, and publish an express license or separate written terms that cover the specific source and artifacts being distributed. Retain all independent third-party licenses and required notices.
+
+This hold is independent of the technical CI gate below. Reassess this section only after the applicable rights and license documents are in place.
+
+
 ## Source and merge state
 
 - PR [#26](https://github.com/HelaFaye/OmniCortex/pull/26) is merged at `eb5246fde304bed6f2d1fd2eb832c9b14c19515c`.
