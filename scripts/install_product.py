@@ -26,6 +26,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--client-dir", help="override the per-user client install directory")
     parser.add_argument("--no-client-shortcut", action="store_true", help="do not add the client to the OS app menu")
     args, remaining = parser.parse_known_args(argv)
+    if sys.version_info < (3, 10):
+        print("OmniCortex installers require Python 3.10 or newer.", file=sys.stderr)
+        return 2
 
     client_args = ["--install-dir", args.client_dir] if args.client_dir else []
     if args.no_client_shortcut:
