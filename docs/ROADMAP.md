@@ -43,16 +43,16 @@ The LittleBit integration scaffolding has merged; model-quality evidence and tar
 hardware validation remain outstanding. The latest branch and CI state is tracked in
 [STATUS.md](STATUS.md).
 
-**CPU-only CI hardening — PR #34 (2026-12-04):** the exact PR-head test workflow
+**CPU-only CI hardening — PR #34 (2026-12-04):** exact-head test workflow
 [`#47492453844`](https://github.com/HelaFaye/OmniCortex/actions/runs/47492453844) passed all six jobs:
 pytest (1,025 passed / 34 skipped / 7 warnings), pinned llama.cpp integration (25 passed / 2 optional
 Docker skips), pinned mx CPU snapshot integration (11 passed), Playwright (4 passed), Kivy (2 passed),
-and Godot. See [SESSION_BENCH_HANDOFF.md](SESSION_BENCH_HANDOFF.md) for detailed log findings and
-next steps. This validates CPU/software paths only. The separate Android emulator run
-[`#47492453949`](https://github.com/HelaFaye/OmniCortex/actions/runs/47492453949) had its APK job
-passed but its emulator self-test still running at last inspection. The live latest-b-tag compatibility
-workflow also remains untested until it can be dispatched from the default branch. Neither state qualifies
-physical MI50/gfx906/HIP execution.
+and Godot. Android workflow
+[`#47492453949`](https://github.com/HelaFaye/OmniCortex/actions/runs/47492453949) also passed both jobs:
+the APK build and emulator self-test (**13 passed, 0 failed**). The Android artifact links and two non-failing
+runtime diagnostics are recorded in [SESSION_BENCH_HANDOFF.md](SESSION_BENCH_HANDOFF.md). The live
+latest-b-tag compatibility workflow remains untested until it can be dispatched from the default branch.
+Neither workflow qualifies physical MI50/gfx906/HIP execution.
 
 
 **Merged serving implementation (updated 2026-12-04):** PR #12 merged into
