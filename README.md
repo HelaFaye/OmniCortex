@@ -35,7 +35,7 @@ Prebuilt binaries for Windows, macOS and Linux (x64, x86, ARM64, ARM): [docs/BIN
 
 **Initial release:** `v0.1.0` (pre-alpha). See the [release notes](docs/releases/v0.1.0.md) for included packages, CI qualification, and known limitations.
 
-Progress, what has been checked on real hardware, and the plan: [docs/STATUS.md](docs/STATUS.md).
+Progress, what has been checked on real hardware, and the plan: [docs/STATUS.md](docs/STATUS.md). The current v0.1.0 tag-and-release sequence is in [docs/RELEASE_HANDOFF.md](docs/RELEASE_HANDOFF.md).
 
 ## What's in the box
 
