@@ -29,6 +29,8 @@ import os
 import re
 import sys
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 import zlib
 from pathlib import Path
@@ -41,6 +43,7 @@ MARK = "<!-- omnicortex-card v1 -->"
 MARK_PROFILE = "<!-- omnicortex-hw-profile v1 -->"      # a hardware support profile, for review (public: no sealing)
 MARK_REPORT = "<!-- omnicortex-hw-report v1 -->"        # "this profile worked / did not work for me"
 MARK_FEATURE = "<!-- omnicortex-feature-pack v1 -->"    # a feature pack (feature_pack.py), for review
+MARK_BRIDGE = "<!-- omnicortex-concept-bridge v1 -->"  # two-model Concept Translation artifact
 INFO = b"omnicortex-board-v1"
 PART = 60000                         # GitHub issue bodies and comments hold 65536 characters
 CARD_MAX = 50000
@@ -185,6 +188,137 @@ def accept_feature(board: Path, number: int, body: str) -> dict:
             "path": str(path.relative_to(board))}
 
 
+BRIDGE_INLINE_MAX = 24 * 1024
+BRIDGE_DOWNLOAD_MAX = 768 * 2**20
+_RELEASE_HOSTS = {"github.com", "release-assets.githubusercontent.com",
+                  "objects.githubusercontent.com", "github-releases.githubusercontent.com"}
+
+
+def _validate_release_asset_url(url: str, redirect: bool = False) -> str:
+    """Allow public HTTPS GitHub Release asset URLs only; redirect targets are tightly host-allowlisted."""
+    if not isinstance(url, str) or len(url) > 4096:
+        raise ValueError("release asset URL is missing or too long")
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "https" or parsed.username or parsed.password or parsed.port not in (None, 443):
+        raise ValueError("release assets must use a public HTTPS URL without credentials or a custom port")
+    host = (parsed.hostname or "").lower()
+    if redirect:
+        if host not in _RELEASE_HOSTS:
+            raise ValueError(f"refusing release-asset redirect to untrusted host {host!r}")
+        return url
+    if host != "github.com" or parsed.query or parsed.fragment:
+        raise ValueError("use the direct public GitHub release download URL, without query or fragment")
+    parts = [urllib.parse.unquote(x) for x in parsed.path.strip("/").split("/")]
+    if (len(parts) != 6 or parts[2:4] != ["releases", "download"] or
+            any(not x or x in (".", "..") or "/" in x or "\\\\" in x for x in parts) or
+            not parts[-1].lower().endswith(".ocbridge")):
+        raise ValueError("URL must be /OWNER/REPO/releases/download/TAG/ASSET.ocbridge")
+    return url
+
+
+class _ReleaseAssetRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _validate_release_asset_url(newurl, redirect=True)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def download_release_asset(url: str) -> bytes:
+    """Download a public GitHub Release asset with redirect and size limits."""
+    _validate_release_asset_url(url)
+    opener = urllib.request.build_opener(_ReleaseAssetRedirectHandler())
+    request = urllib.request.Request(url, headers={"User-Agent": "OmniCortex-community-bridge/1",
+                                                   "Accept": "application/octet-stream"})
+    with opener.open(request, timeout=90) as response:
+        _validate_release_asset_url(response.geturl(), redirect=True)
+        length = response.headers.get("Content-Length")
+        if length and int(length) > BRIDGE_DOWNLOAD_MAX:
+            raise ValueError("release asset exceeds the 768 MiB bridge limit")
+        data = response.read(BRIDGE_DOWNLOAD_MAX + 1)
+    if not data or len(data) > BRIDGE_DOWNLOAD_MAX:
+        raise ValueError("release asset is empty or exceeds the 768 MiB bridge limit")
+    return data
+
+
+def submit_bridge(repo: str, data: bytes, token: str, artifact_url: str | None = None) -> dict:
+    """Submit a verified bridge inline when small, or as a SHA-pinned public Release asset."""
+    import concept_bridge_pack
+    manifest, _ = concept_bridge_pack.read(data)
+    digest = hashlib.sha256(data).hexdigest()
+    doc = {"schema": "omnicortex-concept-bridge-submission/1", "artifact_sha256": digest,
+           "artifact_bytes": len(data), "manifest": manifest}
+    if len(data) <= BRIDGE_INLINE_MAX:
+        doc["artifact_b64"] = base64.b64encode(data).decode("ascii")
+    else:
+        if not artifact_url:
+            raise ValueError("large bridges belong on a public GitHub Release; pass --artifact-url and a .ocbridge release download URL")
+        _validate_release_asset_url(artifact_url)
+        remote = download_release_asset(artifact_url)
+        if hashlib.sha256(remote).hexdigest() != digest:
+            raise ValueError("the public Release asset does not match the selected local artifact SHA-256")
+        doc["artifact_url"] = artifact_url
+    source = manifest["bridge"]["source"]["model_id"]
+    target = manifest["bridge"]["target"]["model_id"]
+    title = f"concept bridge: {source} → {target} ({manifest['id']})"[:200]
+    mode = "inline" if "artifact_b64" in doc else "public GitHub Release asset"
+    t, body = plain_issue(MARK_BRIDGE, title, doc,
+                          f"A Concept Translation bridge submitted for community review. The board verifies the full artifact SHA-256, both model fingerprints, array dimensions and embedded manifest; the submission is stored in features/bridges/pending/. Artifact delivery: {mode}.")
+    return _open(repo, t, body, token)
+
+
+def accept_bridge(board: Path, number: int, body: str) -> dict:
+    """Verify bridge bytes and provenance; only external-asset metadata is committed to the board."""
+    import concept_bridge_pack
+    try:
+        doc = parse_plain(body, MARK_BRIDGE)
+        if doc.get("schema") != "omnicortex-concept-bridge-submission/1":
+            raise ValueError("unsupported bridge submission schema")
+        expected_sha = doc.get("artifact_sha256")
+        expected_bytes = doc.get("artifact_bytes")
+        if not isinstance(expected_sha, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_sha):
+            raise ValueError("artifact_sha256 must be a full SHA-256")
+        if isinstance(expected_bytes, bool) or not isinstance(expected_bytes, int) or not 1 <= expected_bytes <= BRIDGE_DOWNLOAD_MAX:
+            raise ValueError("artifact_bytes is outside the supported limit")
+        if "artifact_b64" in doc:
+            if "artifact_url" in doc:
+                raise ValueError("a bridge must use either inline data or an external URL, not both")
+            encoded = doc["artifact_b64"]
+            if not isinstance(encoded, str):
+                raise ValueError("artifact_b64 must be a string")
+            data = base64.b64decode(encoded, validate=True)
+            if len(data) > BRIDGE_INLINE_MAX:
+                raise ValueError("inline bridge submissions are limited to 24 KiB; use a GitHub Release asset")
+            artifact_url = None
+        elif "artifact_url" in doc:
+            artifact_url = _validate_release_asset_url(doc["artifact_url"])
+            data = download_release_asset(artifact_url)
+        else:
+            raise ValueError("bridge submission has neither artifact_b64 nor artifact_url")
+        if len(data) != expected_bytes or hashlib.sha256(data).hexdigest() != expected_sha:
+            raise ValueError("downloaded artifact size or SHA-256 does not match the issue submission")
+        manifest, _ = concept_bridge_pack.read(data)
+        if manifest != doc.get("manifest"):
+            raise ValueError("submitted manifest differs from the validated artifact manifest")
+    except Exception as exc:
+        return {"status": "rejected", "note": f"not a valid Concept Translation bridge: {type(exc).__name__}: {exc}"[:300]}
+
+    d = board / "features" / "bridges" / "pending"
+    d.mkdir(parents=True, exist_ok=True)
+    stem = f"{manifest['id']}@{int(number)}"
+    record = {"schema": "omnicortex-concept-bridge-review/1", "id": manifest["id"],
+              "title": manifest["title"], "manifest": manifest, "artifact_sha256": expected_sha,
+              "artifact_bytes": expected_bytes, "artifact_url": artifact_url, "_issue": int(number)}
+    if artifact_url is None:
+        artifact_path = d / f"{stem}.ocbridge"
+        artifact_path.write_bytes(data)
+        record["artifact_path"] = str(artifact_path.relative_to(board))
+    path = d / f"{stem}.json"
+    path.write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
+    rebuild(board)
+    delivery = "Release asset URL + SHA-256" if artifact_url else "small inline artifact"
+    return {"status": "verified", "note": f"bridge integrity and paired-model fingerprints are recorded; waiting for maintainer review in features/bridges/pending/ ({delivery})",
+            "path": str(path.relative_to(board))}
+
+
 def submit_report(repo: str, rep: dict, token: str) -> dict:
     t, b = plain_issue(MARK_REPORT, f"profile report: {rep['profile']} {rep['purpose']} "
                        f"{'worked' if rep['worked'] else 'did not work'}"[:200], rep,
@@ -288,6 +422,19 @@ def rebuild(board: Path) -> dict:
         feats[state] = [json.loads(f.read_text()) for f in sorted(d.glob("*.json"))] if d.is_dir() else []
     out["feature_packs"] = {k: [{x: m.get(x) for x in ("id", "title", "kind", "base", "_issue")} for m in v]
                             for k, v in feats.items()}
+    bridge_states = {}
+    for state in ("pending", "accepted"):
+        directory = board / "features" / "bridges" / state
+        bridge_states[state] = [json.loads(item.read_text(encoding="utf-8"))
+                                for item in sorted(directory.glob("*.json"))] if directory.is_dir() else []
+    out["concept_bridges"] = {
+        state: [{"id": item.get("id"), "title": item.get("title"),
+                 "artifact_sha256": item.get("artifact_sha256"),
+                 "artifact_bytes": item.get("artifact_bytes"), "artifact_url": item.get("artifact_url"),
+                 "bridge": item.get("manifest", {}).get("bridge"), "issue": item.get("_issue")}
+                for item in records]
+        for state, records in bridge_states.items()
+    }
     (board / "board.json").write_text(json.dumps(out, indent=1))
     return out
 
@@ -331,6 +478,8 @@ def accept(board: Path, number: int, body: str, comments: list[str], priv: str, 
         return accept_profile(board, number, body)
     if MARK_REPORT in (body or ""):
         return accept_report(board, number, body)
+    if MARK_BRIDGE in (body or ""):
+        return accept_bridge(board, number, body)
     if MARK_FEATURE in (body or ""):
         return accept_feature(board, number, body)
     import scoreboard_server as sb
@@ -365,7 +514,7 @@ def action(board: Path, number: int, out: Path) -> int:
     repo, token, priv = os.environ["GITHUB_REPOSITORY"], os.environ.get("GITHUB_TOKEN"), os.environ.get("BOARD_KEY")
     iss = _gh("GET", f"/repos/{repo}/issues/{number}", token)
     body = iss.get("body") or ""
-    if MARK_PROFILE in body or MARK_REPORT in body or MARK_FEATURE in body:
+    if MARK_PROFILE in body or MARK_REPORT in body or MARK_FEATURE in body or MARK_BRIDGE in body:
         res = accept(board, number, body, [], "")               # public submissions: nothing sealed
     elif not priv:
         res = {"status": "rejected", "note": "the board has no BOARD_KEY secret"}
@@ -395,7 +544,7 @@ permissions:
 concurrency: board
 jobs:
   accept:
-    if: (contains(github.event.issue.body, '<!-- omnicortex-card v1 -->') || contains(github.event.issue.body, '<!-- omnicortex-hw-profile v1 -->') || contains(github.event.issue.body, '<!-- omnicortex-hw-report v1 -->') || contains(github.event.issue.body, '<!-- omnicortex-feature-pack v1 -->')) && github.event.issue.state == 'open'
+    if: (contains(github.event.issue.body, '<!-- omnicortex-card v1 -->') || contains(github.event.issue.body, '<!-- omnicortex-hw-profile v1 -->') || contains(github.event.issue.body, '<!-- omnicortex-hw-report v1 -->') || contains(github.event.issue.body, '<!-- omnicortex-feature-pack v1 -->') || contains(github.event.issue.body, '<!-- omnicortex-concept-bridge v1 -->')) && github.event.issue.state == 'open'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -438,7 +587,8 @@ def init(board: Path, oc_repo: str, oc_ref: str = "main") -> dict:
     wf = board / ".github" / "workflows"
     wf.mkdir(parents=True, exist_ok=True)
     (wf / "accept.yml").write_text(WORKFLOW.replace("__NS_REPO__", oc_repo).replace("__NS_REF__", oc_ref))
-    for sub in ("cards", "profiles/pending", "profiles/accepted", "reports/hw"):
+    for sub in ("cards", "profiles/pending", "profiles/accepted", "reports/hw",
+                "features/bridges/pending", "features/bridges/accepted"):
         (board / sub).mkdir(parents=True, exist_ok=True)
         (board / sub / ".keep").write_text("")
     (board / "README.md").write_text(
@@ -470,6 +620,11 @@ def main(argv=None) -> int:
     s.add_argument("--card", required=True)
     s.add_argument("--log", required=True)
     s.add_argument("--token", default=os.environ.get("OC_GITHUB_TOKEN") or os.environ.get("GITHUB_TOKEN"))
+    sb = sub.add_parser("submit-bridge", help="submit a Concept Translation bridge for community review")
+    sb.add_argument("--board", required=True, help="owner/repo")
+    sb.add_argument("--artifact", required=True, help="validated .ocbridge file")
+    sb.add_argument("--artifact-url", help="public GitHub Release download URL for artifacts larger than 24 KiB")
+    sb.add_argument("--token", default=os.environ.get("OC_GITHUB_TOKEN") or os.environ.get("GITHUB_TOKEN"))
     a = sub.add_parser("action", help="(in the board's workflow) verify one issue")
     a.add_argument("--board", required=True)
     a.add_argument("--issue", type=int, required=True)
@@ -485,6 +640,9 @@ def main(argv=None) -> int:
         elif args.cmd == "submit":
             print(json.dumps(submit(args.board, json.loads(Path(args.card).read_text()),
                                     json.loads(Path(args.log).read_text()), args.token), indent=1))
+        elif args.cmd == "submit-bridge":
+            result = submit_bridge(args.board, Path(args.artifact).read_bytes(), args.token, args.artifact_url)
+            print(json.dumps(result, indent=1))
         elif args.cmd == "action":
             return action(Path(args.board), args.issue, Path(args.out))
         elif args.cmd == "rebuild":
