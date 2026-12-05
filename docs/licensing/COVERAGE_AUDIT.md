@@ -48,7 +48,7 @@ The BSL draft therefore limits its proposed Licensed Work to material the Licens
 3. MariaDB's adoption FAQ expressly explains that BSL and GPL are incompatible before the Change Date when combined in a single covered work, because BSL's production-use limitation is not permitted by GPL. This makes source-level and artifact-level boundaries important, not cosmetic.
 4. The BSL applies separately for each version. A Change Date no later than the fourth anniversary of first public distribution must be recorded for each version.
 5. BSL 1.1's standard Terms, Covenants, and Notice must not be rewritten. Only the permitted parameter fields and an Additional Use Grant that does not impose extra restrictions may be supplied.
-6. BSL 1.1 provides that any use of the Licensed Work in violation of the License automatically terminates the recipient's rights for the current and all other versions. The standard text does not provide a general notice-and-cure period; do not import a cure period from a custom-license draft.
+6. BSL 1.1 provides that any use of the Licensed Work in violation of the License automatically terminates the recipient's rights for the current and all other versions. The standard text does not provide a general notice-and-cure period; do not import a cure period from a custom-license draft. A later below-threshold revenue assessment does not itself reinstate rights after termination.
 
 ## Required follow-up, in order
 
