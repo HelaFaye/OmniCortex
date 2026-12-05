@@ -14,6 +14,9 @@ def test_required_llamacpp_ci_uses_the_reviewed_immutable_commit() -> None:
     assert 'key: llama-${{ env.LLAMA_CPP_REF }}-' in workflow
     assert '--ref "$LLAMA_CPP_REF"' in workflow
     assert 'test "$actual" = "$LLAMA_CPP_REF"' in workflow
+    assert 'python -m pip install -e "$HOME/llama.cpp/gguf-py"' in workflow
+    assert "not the pinned llama.cpp checkout" in workflow
+    assert "pip install -e ~/llama.cpp/gguf-py || true" not in workflow
     assert "git ls-remote --tags" not in workflow
     assert "github.event.inputs.llama_ref" not in workflow
 
