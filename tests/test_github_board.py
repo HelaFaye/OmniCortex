@@ -172,6 +172,7 @@ def test_generated_board_verifier_uses_immutable_source_and_action_pins(tmp_path
     assert workflow.count("actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10") == 2
     assert "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0" in workflow
     assert "persist-credentials: false" in workflow
+    assert "github.actor != 'github-actions[bot]'" in workflow
     assert "ref: main" not in workflow
 
 
