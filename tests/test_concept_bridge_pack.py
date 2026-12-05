@@ -184,7 +184,7 @@ def test_fitter_checks_snapshot_config_and_requires_immutable_revisions(tmp_path
 def test_read_rejects_non_utf8_manifest_as_controlled_artifact_error():
     invalid = io.BytesIO()
     with zipfile.ZipFile(invalid, "w", compression=zipfile.ZIP_STORED) as archive:
-        archive.writestr("manifest.json", b"\\xff")
+        archive.writestr("manifest.json", b"\xff")
         archive.writestr("bridge.npz", b"not reached")
     with pytest.raises(cb.BridgePackError, match="invalid .ocbridge ZIP"):
         cb.read(invalid.getvalue())

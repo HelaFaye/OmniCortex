@@ -9,6 +9,36 @@ The maintainer selected an interim no-general-license posture rather than adopti
 
 The proposal would permit Production Use under the Additional Use Grant for independent Personal Use or Organization Groups with annual worldwide consolidated Gross Receipts strictly below US$2 million. It counts grants and public funding, has no headcount test, and defines research/education non-production examples and new-organization measurement. The proposal is not effective, grants no additional permission, and is source-available rather than OSI-approved Open Source. The documentation PR's exact-head test workflow [#47469154910](https://github.com/HelaFaye/OmniCortex/actions/runs/47469154910) passed. Historical README licensing scope and rights potentially granted by earlier copies/releases remain unresolved; the interim notice does not purport to revoke them. A source-only v0.1.0 WIP prerelease without a project license is authorized, subject to exact-main CI; the installable/binary release remains held pending rights clearance and artifact-level notices.
 
+## Concept Translation bridge sharing — PR #31 in progress
+
+PR [#31](https://github.com/HelaFaye/OmniCortex/pull/31) adds a separate, provenance-checked
+`.ocbridge` artifact for fitted Concept Translation bridges. It deliberately does not change the
+single-model Feature-pack format. The artifact preserves the fitted `W`, `mu_a`, and `mu_b`
+arrays and records both model identities, layer/architecture/dimension metadata, checkpoint-tree
+SHA-256 fingerprints, the raw calibration-file SHA-256, deterministic training/held-out text-subset
+fingerprints, the split encoding, pooling procedure, fit parameters, storage dtype, and held-out R².
+Neither model weights nor calibration text are distributed.
+
+The fitter cross-checks the supplied local Hugging Face snapshot's config architecture, hidden width,
+and layer count against the loaded model description. The packer and installer verify both complete
+snapshot trees; the installer refuses either model if its fingerprint or declared dimensions differ.
+Fingerprint directory arguments remain an operator assertion that the snapshot is the checkpoint
+actually loaded by the fitter. Checkpoint identity and held-out activation R² do not prove behavioural
+or semantic equivalence across prompts or revisions.
+
+The Concept Translation plugin exposes **Package a community bridge** and **Install a community
+bridge** as Studio Jobs. The community board accepts artifacts up to 24 KiB inline; larger artifacts
+are public GitHub Release assets referenced by URL, byte count, and SHA-256, so dense matrices are
+not committed into the board repository. Board submissions are integrity-checked and placed into
+pending maintainer review, not auto-endorsed. Existing boards can refresh their generated workflow
+without rotating their encryption keys.
+
+At this status snapshot, PR #31 is open and not merged. Exact-head Actions run
+[47473983722](https://github.com/HelaFaye/OmniCortex/actions/runs/47473983722) is testing
+`17dc0cd4557d4988195304db74355de97e26fbe2`; Kivy, Godot, and llama.cpp have passed, while
+pytest and the Playwright browser journey are still running. Branch updates cancel superseded runs,
+so use the latest run associated with PR #31 when checking its final status.
+
 ## Where things stand
 
 The published `main` history includes the LittleBit integration from PR #13,
