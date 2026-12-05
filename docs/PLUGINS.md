@@ -164,8 +164,14 @@ A value the request already sets is kept. When two plugins set the same key, the
 `"friction": {"max_words", "bias", "min_replies"}` adds the semantic-friction logit bias (`scripts/friction.py`).
 
 Checks, graph nodes and the plugin's jobs run with `OMNICORTEX_URL` (Studio on this computer) and, when Studio
-has a token, `OMNICORTEX_TOKEN`. `scripts/plugin_api.py` uses them: `plugin_api.chat(model, messages)` and
-`plugin_api.call(path, body)`. Other jobs never see the token.
+has a token, `OMNICORTEX_TOKEN`. For local HTTPS, Studio also supplies
+`OMNICORTEX_TLS_CERT`, the path to its configured certificate. The helper
+`scripts/plugin_api.py` trusts that exact certificate for loopback requests
+and retains normal certificate and IP-subject-alternative-name verification;
+it refuses an HTTPS loopback request when the certificate is missing or
+cannot be loaded. It does not disable TLS verification. The helper exposes
+`plugin_api.chat(model, messages)` and `plugin_api.call(path, body)`. Other
+jobs never receive the plugin token or certificate path.
 
 ## Defaults, widgets, themes and downloads
 

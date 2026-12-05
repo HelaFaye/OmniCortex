@@ -27,6 +27,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import urllib.error
@@ -50,6 +51,7 @@ CARD_MAX = 50000
 MAX_PARTS = 40
 API = "https://api.github.com"
 REPO_RE = re.compile(r"[\w.-]+/[\w.-]+")
+COMMIT_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 
 
 # ================================================================ sealing
@@ -562,22 +564,30 @@ concurrency: board
 jobs:
   accept:
     if: (contains(github.event.issue.body, '<!-- omnicortex-card v1 -->') || contains(github.event.issue.body, '<!-- omnicortex-hw-profile v1 -->') || contains(github.event.issue.body, '<!-- omnicortex-hw-report v1 -->') || contains(github.event.issue.body, '<!-- omnicortex-feature-pack v1 -->') || contains(github.event.issue.body, '<!-- omnicortex-concept-bridge v1 -->')) && github.event.issue.state == 'open' && github.actor != 'github-actions[bot]'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with: {repository: __NS_REPO__, ref: __NS_REF__, path: ns}
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # actions/checkout v6.0.3
+        with: {persist-credentials: false}
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          repository: __NS_REPO__
+          ref: __NS_REF__
+          path: ns
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # actions/setup-python v7.1.0
         with: {python-version: '3.12'}
       - run: pip install cryptography numpy
       - name: verify
         env: {BOARD_KEY: '${{ secrets.BOARD_KEY }}', GITHUB_TOKEN: '${{ github.token }}'}
         run: python ns/scripts/github_board.py action --board . --issue ${{ github.event.issue.number }} --out /tmp/result.json
       - name: commit
+        env: {GH_TOKEN: '${{ github.token }}'}
         run: |
           if [ "$(python -c "import json;print(json.load(open('/tmp/result.json'))['status'])")" = verified ]; then
             git config user.name "board" && git config user.email "board@users.noreply.github.com"
-            git add -A cards profiles reports features board.json && git commit -m "submission #${{ github.event.issue.number }}" && git push
+            git add -A cards profiles reports features board.json && git commit -m "submission #${{ github.event.issue.number }}"
+            AUTH_HEADER=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0)
+            git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $AUTH_HEADER" push
           fi
       - name: answer
         env: {GH_TOKEN: '${{ github.token }}'}
@@ -589,13 +599,45 @@ jobs:
 """
 
 
-def update_workflow(board: Path, oc_repo: str, oc_ref: str = "main") -> dict:
-    """Refresh an existing board's action workflow without touching its key pair or board data."""
+def _current_source_commit() -> str:
+    """Return the exact source checkout commit used to generate a new board verifier."""
+    try:
+        dirty = subprocess.run(
+            ["git", "-C", str(ROOT), "status", "--porcelain", "--untracked-files=all"],
+            check=True, capture_output=True, text=True, timeout=5,
+        )
+        if dirty.stdout.strip():
+            raise ValueError(
+                "the OmniCortex source checkout is dirty; commit or remove local changes before generating a pinned verifier"
+            )
+        result = subprocess.run(
+            ["git", "-C", str(ROOT), "rev-parse", "--verify", "HEAD^{commit}"],
+            check=True, capture_output=True, text=True, timeout=5,
+        )
+    except ValueError:
+        raise
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError(
+            "cannot determine the current OmniCortex commit; pass --omnicortex-ref with a full 40-character commit SHA"
+        ) from exc
+    commit = result.stdout.strip().lower()
+    if not COMMIT_RE.fullmatch(commit):
+        raise ValueError("the current OmniCortex checkout did not resolve to a full commit SHA")
+    return commit
+
+
+def _resolve_source_ref(oc_ref: str | None) -> str:
+    commit = _current_source_commit() if oc_ref is None else str(oc_ref).strip().lower()
+    if not COMMIT_RE.fullmatch(commit):
+        raise ValueError("--omnicortex-ref must be an immutable full 40-character commit SHA; branch and tag names are refused")
+    return commit
+
+
+def update_workflow(board: Path, oc_repo: str, oc_ref: str | None = None) -> dict:
+    """Refresh an existing board's verifier, pinned to an immutable source commit, without changing its keys or data."""
     if not REPO_RE.fullmatch(oc_repo):
         raise ValueError("--omnicortex-repo is owner/repo")
-    if (not isinstance(oc_ref, str) or not re.fullmatch(r"[A-Za-z0-9._/-]{1,128}", oc_ref)
-            or ".." in oc_ref or oc_ref.startswith(("-", "/"))):
-        raise ValueError("--omnicortex-ref must be a safe branch, tag or commit ref")
+    oc_ref = _resolve_source_ref(oc_ref)
     board = Path(board)
     if not board.is_dir() or not (board / "board.pub").is_file():
         raise ValueError("expected an existing board directory with board.pub; this command does not initialize or rotate keys")
@@ -607,11 +649,11 @@ def update_workflow(board: Path, oc_repo: str, oc_ref: str = "main") -> dict:
     return {"workflow": str(workflow), "keys_unchanged": True, "omnicortex_repo": oc_repo, "omnicortex_ref": oc_ref}
 
 
-def init(board: Path, oc_repo: str, oc_ref: str = "main") -> dict:
-    """A new board repository's files, and its key pair. The private key goes in the repo's BOARD_KEY secret
-    and is written to board.key here for that; delete it once stored."""
+def init(board: Path, oc_repo: str, oc_ref: str | None = None) -> dict:
+    """Create a board whose verifier is pinned to this checkout's exact commit (or an explicit immutable SHA)."""
     if not REPO_RE.fullmatch(oc_repo):
         raise ValueError("--omnicortex-repo is owner/repo")
+    oc_ref = _resolve_source_ref(oc_ref)
     board.mkdir(parents=True, exist_ok=True)
     priv, pub = keygen()
     (board / "board.pub").write_text(pub + "\n")
@@ -649,7 +691,7 @@ def main(argv=None) -> int:
     i = sub.add_parser("init", help="a new board repository's files and keys")
     i.add_argument("board")
     i.add_argument("--omnicortex-repo", required=True, help="owner/repo whose TestQA bank verifies cards")
-    i.add_argument("--omnicortex-ref", default="main")
+    i.add_argument("--omnicortex-ref", help="immutable 40-character source commit SHA (default: current Git HEAD)")
     s = sub.add_parser("submit", help="open the issue for a card")
     s.add_argument("--board", required=True, help="owner/repo")
     s.add_argument("--card", required=True)
@@ -667,7 +709,7 @@ def main(argv=None) -> int:
     u = sub.add_parser("update-workflow", help="refresh an existing board's verifier workflow without changing keys")
     u.add_argument("board")
     u.add_argument("--omnicortex-repo", required=True, help="owner/repo containing github_board.py")
-    u.add_argument("--omnicortex-ref", default="main")
+    u.add_argument("--omnicortex-ref", help="immutable 40-character source commit SHA (default: current Git HEAD)")
     r = sub.add_parser("rebuild", help="regenerate board.json from cards/")
     r.add_argument("board")
     f = sub.add_parser("fetch", help="print a board's board.json")

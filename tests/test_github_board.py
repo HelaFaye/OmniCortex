@@ -158,3 +158,52 @@ def test_measure_weights_history(tmp_path):
     h = mw.remember(r, tmp_path / "h.json")
     h = mw.remember(r, tmp_path / "h.json")
     assert len(h) == 2 and h[-1]["weights"] == r["weights"]
+
+
+
+def test_generated_board_verifier_uses_immutable_source_and_action_pins(tmp_path, monkeypatch):
+    source_sha = "a" * 40
+    monkeypatch.setattr(gb, "_current_source_commit", lambda: source_sha)
+    info = gb.init(tmp_path / "board-pinned", "someone/omnicortex")
+    workflow = (Path(info["board"]) / ".github" / "workflows" / "accept.yml").read_text()
+
+    assert f"ref: {source_sha}" in workflow
+    assert "runs-on: ubuntu-24.04" in workflow
+    assert workflow.count("actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10") == 2
+    assert "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0" in workflow
+    assert workflow.count("persist-credentials: false") == 2
+    assert "github.actor != 'github-actions[bot]'" in workflow
+    assert "GH_TOKEN: '${{ github.token }}'" in workflow
+    assert "AUTH_HEADER=$(printf 'x-access-token:%s' \"$GH_TOKEN\" | base64 -w 0)" in workflow
+    assert "ref: main" not in workflow
+
+
+@pytest.mark.parametrize("ref", ["main", "master", "v1.2.3", "HEAD", "1234567", "../main", ""])
+def test_board_init_rejects_mutable_or_malformed_source_refs_before_writing(tmp_path, ref):
+    board = tmp_path / "invalid-board"
+    with pytest.raises(ValueError, match="immutable full 40-character commit SHA"):
+        gb.init(board, "someone/omnicortex", ref)
+    assert not board.exists()
+
+
+def test_board_init_normalizes_explicit_commit_sha(tmp_path):
+    source_sha = "B" * 40
+    info = gb.init(tmp_path / "board-explicit-pin", "someone/omnicortex", source_sha)
+    workflow = (Path(info["board"]) / ".github" / "workflows" / "accept.yml").read_text()
+    assert f"ref: {'b' * 40}" in workflow
+
+
+
+def test_current_source_commit_refuses_dirty_checkout(monkeypatch):
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(argv)
+        if "status" in argv:
+            return gb.subprocess.CompletedProcess(argv, 0, stdout=" M scripts/github_board.py\n", stderr="")
+        raise AssertionError("dirty worktree must fail before resolving HEAD")
+
+    monkeypatch.setattr(gb.subprocess, "run", fake_run)
+    with pytest.raises(ValueError, match="source checkout is dirty"):
+        gb._current_source_commit()
+    assert len(calls) == 1
