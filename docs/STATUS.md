@@ -1,7 +1,7 @@
 # Progress and plan
 
 Where OmniCortex stands, what has and hasn't been checked, and what comes next. Updated 2026-12-04. The longer plan, phase by phase, is
-[ROADMAP.md](ROADMAP.md).
+[ROADMAP.md](ROADMAP.md). The active v0.1.0 tag-and-publish sequence is tracked in [RELEASE_HANDOFF.md](RELEASE_HANDOFF.md).
 
 ## Where things stand
 
@@ -33,7 +33,7 @@ The merged work arrived through:
 - **#20** (merged 2026-12-03): feature-branch base-sync requirements and LittleBit provenance boundaries;
 - **#13** (merged 2026-12-03): pinned LittleBit QAT integration, model/dataset provenance, preliminary comparison tools, Studio jobs, and browser UI CI. This merges the implementation scaffolding only; model-pair and hardware qualification remain open.
 - **#12** (merged 2026-12-04): persistent-session and batched-decode benchmark, exact slot snapshots and bounded resume, pinned mx CPU integration, Proxmox LXC readiness checks, and a real-browser Studio journey. The merge does not qualify physical MI50/HIP or target-workload performance.
-- **#26** (merged 2026-12-04 at `eb5246f`): cross-client UI regression expansion, browser Jobs-form interaction coverage, expanded Kivy and Godot journeys, and PR-aware Android workflow cancellation. Exact PR-head tests and Android runs passed; post-merge main tests passed. The first post-merge Android emulator build hit Maven Central HTTP 429 rate limiting before the emulator self-test, and the main APK job was still running at this status snapshot.
+- **#26** (merged 2026-12-04 at `eb5246f`): cross-client UI regression expansion, browser Jobs-form interaction coverage, expanded Kivy and Godot journeys, and PR-aware Android workflow cancellation. Exact PR-head tests and Android runs passed; post-merge main tests passed. The first post-merge Android emulator build hit Maven Central HTTP 429 rate limiting before the emulator self-test, and the main APK job was still running at this status snapshot. The later PR #27 Android workflow passed both APK build and emulator self-test after serializing the build jobs and sharing Gradle cache; see the v0.1.0 release handoff.
 
 PR #12 merged into `main` on 2026-12-04 at [`d2bb584`](https://github.com/HelaFaye/OmniCortex/commit/d2bb584df721cd8181a5390dbe40047e5fe8c8e0). The merge commit has
 parents `0bf0ef11f9e3b2d1fef5d1a3638ef7422e9f317d` (previous `main`) and
@@ -66,6 +66,7 @@ Physical MI50/HIP and target-workload qualification remain outstanding.
 | [#13 — LittleBit quantization workflow](https://github.com/HelaFaye/OmniCortex/pull/13) | `feat/littlebit-integration` | Merged 2026-12-03; merge commit [`3f8e587`](https://github.com/HelaFaye/OmniCortex/commit/3f8e587f9800082478b67791807fb24aed174f05); exact PR-head run [#47218195430](https://github.com/HelaFaye/OmniCortex/actions/runs/47218195430) passed | Adds pinned LittleBit QAT, immutable model and prepared-tokenized-dataset provenance, next-token fidelity, paired TestQA, frozen HF Truth Probe transfer and a fail-closed three-lane candidate assessment. The assessment remains review-only pending HF H-Neuron/CETT plus stronger base/probe provenance. No real model-pair run; the 30-row truth set remains operator-asserted disjoint. BF16-only upstream training excludes MI50/gfx906. |
 | [#25 — Proxmox LXC planner input validation](https://github.com/HelaFaye/OmniCortex/pull/25) | `fix/proxmox-input-validation` | **Merged** 2026-12-04 at [`6850603`](https://github.com/HelaFaye/OmniCortex/commit/68506031cbddec04c45827a81b71408a0fdb2be8); exact-head run [#47242951451](https://github.com/HelaFaye/OmniCortex/actions/runs/47242951451) passed | Rejects multiline/malformed CPU sets, invalid TCP ports and GIDs, and comma/control-bearing Proxmox mount sources; regression tests passed in the 993-test suite. Simulated tests only; physical Proxmox/MI50 remains unqualified. |
 | [#24 — accessible mobile More navigation](https://github.com/HelaFaye/OmniCortex/pull/24) | `test/mobile-nav-more-ui` | **Merged** 2026-12-04 at [`50b6cfa`](https://github.com/HelaFaye/OmniCortex/commit/50b6cfac0bb34229803904aeb24eb325d1436944); exact-head run [#47246075695](https://github.com/HelaFaye/OmniCortex/actions/runs/47246075695) and post-merge main run [#47268550779](https://github.com/HelaFaye/OmniCortex/actions/runs/47268550779) passed | More is a native keyboard-operable button with expanded-state semantics, Escape focus return and outside-click dismissal; Playwright covers keyboard and pointer navigation to Jobs. |
+| [#27 — v0.1.0 pre-alpha release preparation](https://github.com/HelaFaye/OmniCortex/pull/27) | `release/v0.1.0-pre-alpha` | **Merged** 2026-12-04 at [`86434c8`](https://github.com/HelaFaye/OmniCortex/commit/86434c8c2f3d2e67849fece3cddd6907c406ee15); PR-head tests [#47442978176](https://github.com/HelaFaye/OmniCortex/actions/runs/47442978176), Android [#47442978190](https://github.com/HelaFaye/OmniCortex/actions/runs/47442978190), and binaries [#47442978233](https://github.com/HelaFaye/OmniCortex/actions/runs/47442978233) passed | Adds the immutable llama.cpp `b13001` pin check, exact-tagged-main CI gate, same-commit Android APK attachment, provenance and checksums. Main push tests [#47453820899](https://github.com/HelaFaye/OmniCortex/actions/runs/47453820899) and Android [#47453820908](https://github.com/HelaFaye/OmniCortex/actions/runs/47453820908) were still running at this handoff snapshot; do not tag until both pass on the final source commit. |
 
 Each area has its own document.
 
@@ -379,9 +380,13 @@ marker before pointer interaction. This revision retests the explicit checkbox
 label path after hydration rather than masking it with scripted state changes.
 The Godot fake-Studio app journey has passed 52 checks with zero failures on
 commit `1b2e971`; the synthetic 3D smoke passed 20 checks with zero failures.
-Cross-client CI has passed on the exact PR head and post-merge main tests. The post-merge Android
-emulator build still needs a clean retry after the Maven Central 429 failure; until then,
-the exact main Android workflow is not a release-qualified pass.
+Cross-client CI has passed on the exact PR head and post-merge main tests. The first post-merge Android
+emulator build on PR #26's merge commit failed during Gradle dependency resolution after repeated Maven Central
+HTTP 429 responses. PR #27 then serialized the APK and emulator builds and shared Gradle dependencies; its exact-head
+Android run passed both jobs and the emulator self-test. After PR #27 merged as `86434c8`, fresh `main` push runs
+[#47453820899](https://github.com/HelaFaye/OmniCortex/actions/runs/47453820899) (tests) and
+[#47453820908](https://github.com/HelaFaye/OmniCortex/actions/runs/47453820908) (Android) started for that exact
+commit and were still running at this handoff snapshot. The release tag remains blocked until both finish successfully.
 Remaining work includes Godot TLS pairing/owner-device permission paths,
 rendered-pixel/hardware-GPU qualification, additional browser page-action
 journeys, physical Android qualification and real deployment testing. No
