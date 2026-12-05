@@ -17,6 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "plugins" / "godot-client"
 GODOT_VERSION = "4.7.2-stable"
+GODOT_VERSION = "4.7.2-stable"
 
 # Keep these targets aligned with plugins/godot-client/get_godot.py. The
 # installer refuses targets for which that helper has no verified runtime.
@@ -181,7 +182,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     install_dir = (args.install_dir or default_install_dir()).expanduser()
-    print(f"Godot runtime: 4.7.2-stable ({asset}); downloaded and SHA-512-verified on first launch")
+    print(f"Godot runtime: {GODOT_VERSION} ({asset}); downloaded and SHA-512-verified on first launch")
     print(f"Client files: {install_dir}")
     print(f"Python launcher: {sys.executable}")
     if not args.no_shortcut:
