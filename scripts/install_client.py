@@ -186,7 +186,7 @@ def main(argv: list[str] | None = None) -> int:
     if asset is None:
         print(
             "No verified Godot runtime mapping exists for this OS/architecture. "
-            "Supported targets are Linux x86-64/ARM64, Windows x64/ARM64, and universal macOS.",
+            "Supported targets are Linux x86-64/ARM64/ARMv7, Windows x64/ARM64, and universal macOS.",
             file=sys.stderr,
         )
         return 2
