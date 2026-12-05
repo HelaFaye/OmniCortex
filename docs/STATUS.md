@@ -7,10 +7,14 @@ PR [#34](https://github.com/HelaFaye/OmniCortex/pull/34) remains open and unmerg
 [`5c7c483d0dcb94af16fb3aa6a436d7b3b0b1cb64`](https://github.com/HelaFaye/OmniCortex/commit/5c7c483d0dcb94af16fb3aa6a436d7b3b0b1cb64),
 15 commits ahead of `main` and 0 behind it.
 
-The exact-head test workflow [#47492453844](https://github.com/HelaFaye/OmniCortex/actions/runs/47492453844)
-completed successfully on that SHA: **all 6 jobs passed**. Detailed job logs were inspected.
+Both exact-head GitHub Actions workflows completed successfully on that SHA:
 
-| Job | Observed result |
+- Test workflow [#47492453844](https://github.com/HelaFaye/OmniCortex/actions/runs/47492453844):
+  **6/6 jobs passed**. Detailed job logs were inspected.
+- Android workflow [#47492453949](https://github.com/HelaFaye/OmniCortex/actions/runs/47492453949):
+  **2/2 jobs passed** (APK build and emulator self-test).
+
+| Test workflow job | Observed result |
 |---|---|
 | pytest | **1,025 passed, 34 skipped, 7 warnings** in 287.50 s |
 | pinned llama.cpp integration | **25 passed, 2 skipped** in 29.35 s |
@@ -33,6 +37,26 @@ this run is not fresh-build evidence and is not gfx906/HIP qualification. Its sa
 uploaded as artifact
 [`mx-session-snapshot-47492453844`](https://github.com/HelaFaye/OmniCortex/actions/runs/47492453844/artifacts/15920858550).
 
+The separate Android run built and uploaded the debug APK artifact
+[`omnicortex-android-apk`](https://github.com/HelaFaye/OmniCortex/actions/runs/47492453949/artifacts/15921069662)
+(38,903,261 bytes; SHA-256 of the artifact ZIP:
+`d753c666d36adc6ca6f675f8df6f857a2aa31749e957987c2a36ca2656b1dcbc)). The emulator job booted its
+x86_64 Android emulator, ran `tests/android/run_selftest.sh`, and uploaded
+[`omnicortex-android-emulator-run`](https://github.com/HelaFaye/OmniCortex/actions/runs/47492453949/artifacts/15921544417)
+(436,045 bytes; artifact ZIP SHA-256:
+`e5b96b6d3a6072bed0b540fcf3af2a90c0e9049d7167b84f5ec5454fc5cd3273)). The runtime self-test ended with
+**13 passed, 0 failed**. Covered checks included pairing, model listing/selection, streamed chat, risk,
+truth-probe and emotion displays, correction cancel/save, review, new-chat navigation, QR scanner interaction,
+saved-pairing restart and unpair.
+
+Two Android runtime observations remain worth reviewing even though the self-test passed:
+- Kivy logged `Error when copying logo directory` with `Permission denied` while copying bundled icon files
+  into the app's `.kivy/icon` directory. The 13-check self-test continued and passed; verify whether the
+  copy failure is an expected read-only bundle condition or a packaging/runtime defect.
+- The QR scanner interaction returned a Google Play services “scanner is still downloading” fallback. The
+  self-test counted this as a successful scanner response, but this does not establish that the scanner module
+  finished downloading or that a subsequent real QR scan succeeds on a fully provisioned device.
+
 The 34 pytest skips are environment/optional-path gates (GPU, local llama binaries, optional Docker, missing
 optional packages and UI dependencies); several have separate dedicated CI jobs. Do not collapse them into
 a statement that the suite only ran 1,025 tests without coverage from the other jobs. The two Docker-only skips
@@ -49,20 +73,15 @@ The 7 pytest warnings were:
 Non-blocking runner/dependency messages also appeared: Node `punycode` and `url.parse()` deprecations,
 the GitHub Actions Node 20-to-24 migration warning for the currently used action versions, an occasional
 non-fatal pip-cache reservation race between parallel jobs, and Godot's headless V-Sync/ALSA fallback messages.
-The Godot job passed and fell back to its dummy audio driver; no product failure was reported.
-
-The separate Android workflow
-[#47492453949](https://github.com/HelaFaye/OmniCortex/actions/runs/47492453949) is not complete as of
-this status snapshot: its APK job passed, while the emulator job was still running its self-test. Leave that
-run untouched and inspect its final logs/artifact before declaring Android validation complete.
+The Godot job passed and fell back to its dummy audio driver; no product test failed.
 
 Routine hosted CI remains CPU-only. No result above proves MI50/gfx906 HIP compilation, backend numerical
 parity, GPU layer offload, target-device memory headroom, thermals, or serving performance. The operator-run
 procedure remains in [GFX906_INFERENCE_HANDOFF.md](GFX906_INFERENCE_HANDOFF.md).
 
 The separate scheduled/manual upstream compatibility workflow
-[`llama-compat.yml`](../.github/workflows/llama-compat.yml) was not executed by test run #47492453844.
-Its live newest-tag resolution/build remains unvalidated; see the continuation handoff for the next step.
+[`llama-compat.yml`](../.github/workflows/llama-compat.yml) was not executed by these exact-head PR
+workflows. Its live newest-tag resolution/build remains unvalidated; see the continuation handoff for the next step.
 
 Where OmniCortex stands, what has and hasn't been checked, and what comes next. Updated 2026-12-04. The longer plan, phase by phase, is
 [ROADMAP.md](ROADMAP.md). The active v0.1.0 tag-and-publish sequence is tracked in [RELEASE_HANDOFF.md](RELEASE_HANDOFF.md).
