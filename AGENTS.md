@@ -65,6 +65,8 @@ Applies to forks and to copied/vendored code, submodules, patches, generated cod
 - Verify referenced files, commands, workflow names, branch names, and dependency versions against the current tree before recording them. At the end of substantial work, include any AGENTS.md maintenance in the diff review and handoff/progress note.
 
 ## Project-specific rules
+
+- Product installer entry point: use `python scripts/install_product.py --profile studio|client|combined`; the existing double-click launchers default to `studio` and pass through `--profile`. Keep the client runtime target map in `scripts/install_client.py` synchronized with `plugins/godot-client/get_godot.py`; the installer must reject unsupported OS/architectures. `tests/test_client_install_profiles.py` runs through the existing pytest workflow. Source-checkout profiles are not native `.deb`, AUR, MSI/MSIX, DMG or PKG packages.
 - Generated Studio form help for long fields must not insert or remove normal-flow content during focus/blur; use a non-layout-affecting overlay so adjacent pointer targets do not move during a click. Keep generated boolean controls as one wrapping label around the native checkbox and visible text, with help icons outside the label; browser tests must exercise both label and native-input pointer paths after focusing and blurring a long-help field. When recording pointer hit targets, call `elementFromPoint()` only when both event client coordinates are finite; `input`/`change` events have no pointer coordinates.
 
 OmniCortex is a cross-platform LLM research/workbench project spanning model analysis, activation tooling, LoRA/GGUF export, serving, routing, and repeatable hardware benchmarks.
