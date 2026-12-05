@@ -11,6 +11,7 @@ import json
 import os
 import platform
 import shutil
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -72,6 +73,13 @@ def copy_client(plugin_dir: Path, install_dir: Path) -> Path:
     shutil.copy2(plugin_dir / "get_godot.py", install_dir / "get_godot.py")
     shutil.copy2(plugin_dir / "open.py", install_dir / "open.py")
     return install_dir / "open.py"
+
+
+def write_install_metadata(install_dir: Path, godot_version: str = GODOT_VERSION) -> Path:
+    path = install_dir / "client-install.json"
+    metadata = {"schema_version": 1, "godot_version": godot_version}
+    path.write_text(json.dumps(metadata, indent=2) + "\\n", encoding="utf-8")
+    return path
 
 
 def _ps_quote(value: str) -> str:
