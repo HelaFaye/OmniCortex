@@ -25,11 +25,11 @@ The current proposal is:
 - Research, development, testing, staging, evaluation, benchmarking, education, and security assessment remain non-production uses when not relied upon for live operational work.
 - Each version would change to GPL-2.0-or-later no later than four years after first public distribution under BSL 1.1.
 
-The US$2,000,000 threshold and all other proposed terms remain draft policy only until a final BSL license expressly applies to an identified version. The current draft also defines cash- versus accrual-basis treatment, annualization for groups operating less than twelve months, and a limited thirty-day transition after a material Organization Group change. These details remain subject to accounting and legal review.
+The US$2,000,000 threshold and all other proposed terms remain draft policy only until a final BSL license expressly applies to an identified version. The proposal is source-available, not an Open Source license or OSI-approved license. Eligibility is assessed annually except for material group changes; later revenue eligibility does not reinstate rights automatically terminated by a prior violation. The current draft also defines cash- versus accrual-basis treatment, annualization for groups operating less than twelve months, and a limited thirty-day transition after a material Organization Group change. These details remain subject to accounting and legal review.
 
 ## Important BSL 1.1 consequence
 
-The standard BSL 1.1 Terms state that any use of the Licensed Work in violation of the License automatically terminates the recipient's rights under the License for the current and all other versions. The standard text does not include a general notice-and-cure period. This consequence is one reason the Additional Use Grant and eligibility process require careful legal review. See the [official BSL 1.1 text](https://mariadb.com/bsl11/).
+The standard BSL 1.1 Terms state that any use of the Licensed Work in violation of the License automatically terminates the recipient's rights under the License for the current and all other versions. The standard text does not include a general notice-and-cure period. A later change in revenue eligibility does not itself reinstate terminated rights. These consequences are one reason the Additional Use Grant and eligibility process require careful legal review. See the [official BSL 1.1 text](https://mariadb.com/bsl11/).
 
 ## Public GitHub repository permissions
 
