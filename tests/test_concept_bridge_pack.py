@@ -380,18 +380,19 @@ def test_update_board_workflow_does_not_rotate_keys(tmp_path):
     private_key = (board / "board.key").read_text()
     workflow = board / ".github" / "workflows" / "accept.yml"
     workflow.write_text("old workflow without bridge marker")
-    result = gb.update_workflow(board, "HelaFaye/OmniCortex", "main")
+    result = gb.update_workflow(board, "HelaFaye/OmniCortex", "c" * 40)
     assert result["keys_unchanged"] is True
     assert (board / "board.pub").read_text() == public_key
     assert (board / "board.key").read_text() == private_key
     assert gb.MARK_BRIDGE in workflow.read_text()
+    assert f"ref: {'c' * 40}" in workflow.read_text()
     assert "github.actor != 'github-actions[bot]'" in workflow.read_text()
 
 
 def test_update_board_workflow_rejects_unsafe_source_ref(tmp_path):
     board_info = gb.init(tmp_path / "bad-ref-board", "example/omnicortex")
-    with pytest.raises(ValueError, match="safe branch"):
-        gb.update_workflow(Path(board_info["board"]), "example/omnicortex", "main\nrun: unsafe")
+    with pytest.raises(ValueError, match="immutable full 40-character commit SHA"):
+        gb.update_workflow(Path(board_info["board"]), "example/omnicortex", "main")
 
 def test_release_asset_url_rejects_non_github_and_path_traversal():
     for url in (
