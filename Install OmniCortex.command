@@ -17,5 +17,5 @@ if [[ -z "$PY" ]]; then
   read -r -p "Press Return to close."
   exit 1
 fi
-echo "Starting the OmniCortex installer in your browser (keep this window open)..."
+echo "Starting OmniCortex installation (keep this window open)..."
 exec "$PY" scripts/install_product.py "$@"
