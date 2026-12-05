@@ -1,9 +1,14 @@
 """Fit a linear map from model A's layer to model B's (ridge regression on mean-pooled residual streams).
 
-Pooled per text, so the two tokenizers never have to agree on tokens. The map is centred: W @ (h_a - mu_a) + mu_b.
-R² on a held-out fifth of the texts says how much of B's layer A's explains: below about 0.3 the translation is
-mostly noise. The same skeleton maps SAE or transcoder codes: encode both sides with their dictionaries first."""
+Pooled per text, so the two tokenizers never have to agree on tokens. The map is centred:
+W @ (h_a - mu_a) + mu_b. R² on a held-out fifth of the texts measures how much of B's
+layer A's explains. The NPZ records a calibration-file hash and model snapshot fingerprints
+when local snapshot directories are supplied; no calibration text is copied into the artifact.
+"""
+from __future__ import annotations
+
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -18,49 +23,127 @@ def pooled(model_id, layer, texts, device="auto"):
     M = IV.load(model_id, device, "float32")
     torch = M.torch
     out = []
-    for t in texts:
-        ids = M.encode(t)[:, :512]
-        with IV.Hooks(M) as H:
-            H.on("resid_post", layer, key="h")
+    for text in texts:
+        ids = M.encode(text)[:, :512]
+        with IV.Hooks(M) as hooks:
+            hooks.on("resid_post", layer, key="h")
             with torch.no_grad():
                 M.m(ids)
-            out.append(H.grab["h"][0].float().mean(0).cpu().numpy())
-    return np.stack(out), M.describe()
+            out.append(hooks.grab["h"][0].float().mean(0).cpu().numpy())
+    description = M.describe()
+    config = getattr(M.m.config, "text_config", M.m.config)
+    description["architecture"] = str(getattr(config, "model_type", type(config).__name__))
+    return np.stack(out), description
 
 
 def fit(A, B, alpha=10.0, seed=0):
+    if A.ndim != 2 or B.ndim != 2 or len(A) != len(B):
+        raise ValueError("A and B must be rank-2 arrays with the same number of rows")
+    if len(A) < 20:
+        raise ValueError("at least 20 paired calibration texts are required")
+    if not np.isfinite(alpha) or alpha <= 0:
+        raise ValueError("alpha must be finite and greater than zero")
     n = len(A)
     idx = np.random.default_rng(seed).permutation(n)
     test, train = idx[: max(1, n // 5)], idx[max(1, n // 5):]
     mu_a, mu_b = A[train].mean(0), B[train].mean(0)
     Xa, Xb = A[train] - mu_a, B[train] - mu_b
-    W = np.linalg.solve(Xa.T @ Xa + alpha * np.eye(A.shape[1]), Xa.T @ Xb).T       # [d_b, d_a]
+    W = np.linalg.solve(Xa.T @ Xa + alpha * np.eye(A.shape[1]), Xa.T @ Xb).T  # [d_b, d_a]
     pred = (A[test] - mu_a) @ W.T + mu_b
     ss_res = ((B[test] - pred) ** 2).sum()
     ss_tot = ((B[test] - B[test].mean(0)) ** 2).sum()
     return W, mu_a, mu_b, float(1 - ss_res / max(ss_tot, 1e-12))
 
 
+def _model_fingerprint(model_info: dict, explicit_dir: str | None) -> dict:
+    """Hash an exact local snapshot; a supplied directory is an operator assertion about the loaded model."""
+    candidates = [explicit_dir, model_info.get("resolved_name"), model_info.get("requested_name")]
+    directory = next((Path(p).expanduser() for p in candidates if p and Path(p).expanduser().is_dir()), None)
+    if directory is None:
+        return {"weight_tree_sha256": None, "fingerprint_file_count": None, "fingerprint_bytes": None,
+                "fingerprint_source": None}
+    import littlebit
+    result = littlebit.fingerprint_directory(directory)
+    return {"weight_tree_sha256": result["tree_sha256"], "fingerprint_file_count": result["file_count"],
+            "fingerprint_bytes": result["total_bytes"],
+            "fingerprint_source": "operator-supplied" if explicit_dir else "resolved-local-path"}
+
+
+def _display_model_id(model_id: str) -> str:
+    path = Path(model_id).expanduser()
+    return path.name if path.is_dir() else str(model_id)
+
+
 def main(argv=None):
-    ap = argparse.ArgumentParser()
-    for k in ("model_a", "model_b", "texts", "out"):
-        ap.add_argument("--" + k.replace("_", "-"), required=True)
-    ap.add_argument("--layer-a", type=int, required=True)
-    ap.add_argument("--layer-b", type=int, required=True)
-    ap.add_argument("--alpha", type=float, default=10.0)
-    ap.add_argument("--device", default="auto")
-    a = ap.parse_args(argv)
-    texts = [l.strip() for l in Path(a.texts).read_text(encoding="utf-8").splitlines() if l.strip()]
+    parser = argparse.ArgumentParser()
+    for key in ("model_a", "model_b", "texts", "out"):
+        parser.add_argument("--" + key.replace("_", "-"), required=True)
+    parser.add_argument("--layer-a", type=int, required=True)
+    parser.add_argument("--layer-b", type=int, required=True)
+    parser.add_argument("--alpha", type=float, default=10.0)
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--model-a-revision", help="immutable model revision (for example a Hub commit SHA)")
+    parser.add_argument("--model-b-revision", help="immutable model revision (for example a Hub commit SHA)")
+    parser.add_argument("--model-a-fingerprint-dir", help="local snapshot directory for exact model-tree SHA-256")
+    parser.add_argument("--model-b-fingerprint-dir", help="local snapshot directory for exact model-tree SHA-256")
+    parser.add_argument("--device", default="auto")
+    args = parser.parse_args(argv)
+
+    text_path = Path(args.texts)
+    raw_texts = text_path.read_bytes()
+    texts = [line.strip() for line in raw_texts.decode("utf-8").splitlines() if line.strip()]
     if len(texts) < 20:
         raise SystemExit("give at least 20 texts (a few hundred for a usable map)")
-    A, da = pooled(a.model_a, a.layer_a, texts, a.device)
-    B, db = pooled(a.model_b, a.layer_b, texts, a.device)
-    W, mu_a, mu_b, r2 = fit(A, B, a.alpha)
-    np.savez(a.out, W=W, mu_a=mu_a, mu_b=mu_b, meta=json.dumps({"a": a.model_a, "layer_a": a.layer_a, "b": a.model_b,
-                                                               "layer_b": a.layer_b, "r2": r2, "texts": len(texts)}))
-    print(json.dumps({"r2_held_out": round(r2, 4), "d_a": A.shape[1], "d_b": B.shape[1], "out": a.out,
-                      "verdict": "usable" if r2 >= 0.3 else "weak: more texts, closer layers, or a lower alpha"}))
+    A, info_a = pooled(args.model_a, args.layer_a, texts, args.device)
+    B, info_b = pooled(args.model_b, args.layer_b, texts, args.device)
+    if not 0 <= args.layer_a < int(info_a["n_layers"]):
+        raise SystemExit(f"layer A {args.layer_a} is outside 0..{int(info_a['n_layers']) - 1}")
+    if not 0 <= args.layer_b < int(info_b["n_layers"]):
+        raise SystemExit(f"layer B {args.layer_b} is outside 0..{int(info_b['n_layers']) - 1}")
+    if A.shape[1] != int(info_a["d_model"]) or B.shape[1] != int(info_b["d_model"]):
+        raise SystemExit("captured residual widths do not match the loaded model descriptions")
+
+    W, mu_a, mu_b, r2 = fit(A, B, args.alpha, args.seed)
+    n_test = max(1, len(texts) // 5)
+    n_train = len(texts) - n_test
+    source = {
+        "model_id": _display_model_id(args.model_a), "revision": args.model_a_revision,
+        "architecture": info_a["architecture"], "layer": args.layer_a,
+        "n_layers": int(info_a["n_layers"]), "hidden_width": int(A.shape[1]),
+        **_model_fingerprint(info_a, args.model_a_fingerprint_dir),
+    }
+    target = {
+        "model_id": _display_model_id(args.model_b), "revision": args.model_b_revision,
+        "architecture": info_b["architecture"], "layer": args.layer_b,
+        "n_layers": int(info_b["n_layers"]), "hidden_width": int(B.shape[1]),
+        **_model_fingerprint(info_b, args.model_b_fingerprint_dir),
+    }
+    metadata = {
+        "schema": "omnicortex-concept-translation/1",
+        "method": "ridge",
+        "source": source,
+        "target": target,
+        "calibration": {
+            "dataset_sha256": hashlib.sha256(raw_texts).hexdigest(),
+            "text_count": len(texts), "train_count": n_train, "held_out_count": n_test,
+        },
+        "validation": {"metric": "held_out_r2", "score": r2, "alpha": args.alpha, "seed": args.seed},
+    }
+    np.savez(args.out, W=W, mu_a=mu_a, mu_b=mu_b, meta=json.dumps(metadata, sort_keys=True))
+    print(json.dumps({
+        "r2_held_out": round(r2, 4), "d_a": A.shape[1], "d_b": B.shape[1],
+        "out": args.out,
+        "source_weight_tree_sha256": source["weight_tree_sha256"],
+        "target_weight_tree_sha256": target["weight_tree_sha256"],
+        "shareable": bool(source["weight_tree_sha256"] and target["weight_tree_sha256"]),
+        "verdict": "usable" if r2 >= 0.3 else "weak: more texts, closer layers, or a lower alpha",
+        "next_step": "python scripts/concept_bridge_pack.py pack --bridge " + args.out +
+                     " --id my-bridge --out my-bridge.ocbridge" if source["weight_tree_sha256"] and
+                     target["weight_tree_sha256"] else
+                     "supply both --model-*-fingerprint-dir values to create a shareable artifact",
+    }))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
