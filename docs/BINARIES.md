@@ -67,12 +67,12 @@ The repository now has three source-checkout bootstrap profiles (`studio`, `clie
 
 | Platform family | Current bootstrap | Native package status |
 |---|---|---|
-| Arch Linux / EndeavourOS | `install-gui.sh --profile studio|client|combined`; prints `pacman` prerequisites where needed | No `PKGBUILD`, AUR package, or distro-maintained repository |
-| Debian / Ubuntu | `install-gui.sh --profile studio|client|combined`; prints `apt` prerequisites such as Python venv support | No `.deb` package or APT repository |
+| Arch Linux / EndeavourOS | `install-gui.sh --profile studio\|client\|combined`; prints `pacman` prerequisites where needed | No `PKGBUILD`, AUR package, or distro-maintained repository |
+| Debian / Ubuntu | `install-gui.sh --profile studio\|client\|combined`; prints `apt` prerequisites such as Python venv support | No `.deb` package or APT repository |
 | Armbian | Same generic Linux bootstrap; Godot client only on ARM64 | No Armbian-specific image or package; ARMv7 client runtime is unsupported |
 | Raspberry Pi OS | Same generic Linux bootstrap; Godot client only on 64-bit ARM64 OS | No Pi-specific image or package; 32-bit ARMv7 client runtime is unsupported |
-| Windows | `Install OmniCortex.bat --profile studio|client|combined` | No MSI/MSIX installer. Release ZIPs are supporting tool bundles for x64, x86 and ARM64; Godot client supports x64/ARM64 only |
-| macOS | `Install OmniCortex.command --profile studio|client|combined` | No signed DMG/PKG installer. Godot client uses the universal runtime for Intel and Apple silicon |
+| Windows | `Install OmniCortex.bat --profile studio\|client\|combined` | No MSI/MSIX installer. Release ZIPs are supporting tool bundles for x64, x86 and ARM64; Godot client supports x64/ARM64 only |
+| macOS | `Install OmniCortex.command --profile studio\|client\|combined` | No signed DMG/PKG installer. Godot client uses the universal runtime for Intel and Apple silicon |
 
 The bootstrap installers are scripts, not native package-manager packages. They create a Python virtual environment, install the OmniCortex application dependencies (and optionally PyTorch/extras), then create a launcher/shortcut where supported. Linux's generic script covers apt-, pacman-, dnf- and zypper-based systems; recognition of a distro is not the same as a distro-specific package or hardware qualification. On ARM boards, `--no-torch` is the smaller Studio/llama.cpp path when a suitable PyTorch wheel or GPU backend is unavailable.
 
