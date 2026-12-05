@@ -132,7 +132,19 @@ jobs:
         run: |
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -r requirements.txt pytest sentencepiece
-          python -m pip install -e ~/llama.cpp/gguf-py || true
+          python -m pip install -e "$HOME/llama.cpp/gguf-py"
+          python - <<'PY'
+          from pathlib import Path
+          import gguf
+
+          expected = (Path.home() / "llama.cpp" / "gguf-py").resolve()
+          actual = Path(gguf.__file__).resolve()
+          if not actual.is_relative_to(expected):
+              raise SystemExit(
+                  f"gguf imported from {actual}, not the pinned llama.cpp checkout {expected}"
+              )
+          print(f"Using pinned llama.cpp GGUF package: {actual}")
+          PY
           python -m pip freeze | grep -iE "^(torch|transformers|tokenizers|sentencepiece)==" | tee .test-cache-key
       - uses: actions/cache@v4
         with:
