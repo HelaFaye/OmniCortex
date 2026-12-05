@@ -427,3 +427,28 @@ Remaining work includes Godot TLS pairing/owner-device permission paths,
 rendered-pixel/hardware-GPU qualification, additional browser page-action
 journeys, physical Android qualification and real deployment testing. No
 hosted emulator or headless test qualifies physical hardware.
+
+
+## llama.cpp CI pinning and upstream compatibility — 2026-12-04
+
+The regular required `tests.yml` llama.cpp integration lane is being fixed to
+upstream `ggml-org/llama.cpp` commit
+`fb8774a79f7138415cb6d48d5fc85c632bfcdc0f`. The upstream API confirms that
+tag `b13001` points directly to this commit; the commit and tag were checked
+against upstream on 2026-12-04. The source build is checked out by SHA and CI
+asserts the resulting `HEAD` equals that SHA before running integration tests.
+The cache identity includes the immutable source SHA and local build inputs.
+
+A separate `.github/workflows/llama-compat.yml` workflow checks upstream
+compatibility every Monday and on manual dispatch. It resolves the newest
+version-sorted `b[0-9]*` tag (or an explicitly supplied b-tag/full SHA) to a
+full commit SHA, builds that exact revision, verifies the checkout SHA, and
+runs the same llama.cpp / Truth Probe integration tests. It does not update the
+required PR baseline automatically. This schedule is deliberately separate
+from PR CI so ordinary pull requests remain deterministic and do not rebuild
+against moving upstream code.
+
+The workflow-level regression tests guard the immutable required pin, SHA
+verification, version-tag selection, schedule, and action SHA pins. Exact-head
+CI for this branch is pending; this entry records design and provenance, not a
+claim that the proposed workflow has passed.
