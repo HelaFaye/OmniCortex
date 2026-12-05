@@ -88,6 +88,7 @@ jobs:
         run: echo "Non-tag build; exact-main release gate is not applicable."
 
   native:
+    if: ${{ github.ref != 'refs/tags/v0.1.0' }}
     needs: [resolve-llama, main-ci-gate]
     env:
       LLAMA_REF: ${{ needs.resolve-llama.outputs.ref }}
@@ -131,6 +132,7 @@ jobs:
   # (QEMU emulates ARM, so that one is slow). llama.cpp keeps these working on a best-effort basis, so a
   # failure here does not fail the run.
   container:
+    if: ${{ github.ref != 'refs/tags/v0.1.0' }}
     name: ${{ matrix.target }}
     needs: [resolve-llama, main-ci-gate]
     runs-on: ubuntu-24.04
@@ -169,6 +171,7 @@ jobs:
           path: dist/omnicortex-${{ matrix.target }}.tar.gz
 
   windows:
+    if: ${{ github.ref != 'refs/tags/v0.1.0' }}
     name: ${{ matrix.target }}
     needs: [resolve-llama, main-ci-gate]
     runs-on: ${{ matrix.os }}
@@ -205,6 +208,7 @@ jobs:
           path: dist/omnicortex-${{ matrix.target }}.zip
 
   extension:
+    if: ${{ github.ref != 'refs/tags/v0.1.0' }}
     name: browser extension
     needs: main-ci-gate
     runs-on: ubuntu-24.04
@@ -219,8 +223,27 @@ jobs:
           name: omnicortex-extension
           path: dist/omnicortex-extension-*.zip
 
+  source-only-wip-release:
+    name: Publish v0.1.0 source-only WIP prerelease
+    if: ${{ github.ref == 'refs/tags/v0.1.0' }}
+    needs: [main-ci-gate]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish source-only prerelease without a project license
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$tag" -R "$GITHUB_REPOSITORY" \
+              --title "OmniCortex v0.1.0 — WIP (source only; no license)" \
+              --notes-file docs/releases/v0.1.0.md --prerelease
+
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref != 'refs/tags/v0.1.0' }}
     needs: [resolve-llama, main-ci-gate, native, container, windows, extension]
     runs-on: ubuntu-24.04
     permissions:
