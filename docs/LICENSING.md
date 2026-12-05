@@ -1,7 +1,7 @@
 # Interim licensing status and proposed BSL terms
 
 **Current status:** interim notice; no general project-wide software license is yet in effect  
-**Draft proposal:** Business Source License 1.1 with a US$2,000,000 Gross Receipts threshold for additional production-use permission  
+**Draft proposal:** Business Source License 1.1 with a US$2,000,000 worldwide consolidated Gross Receipts threshold for the Additional Use Grant's Production Use permission  
 **Last reviewed:** 2026-12-04
 
 ## Current permissions
@@ -25,7 +25,11 @@ The current proposal is:
 - Research, development, testing, staging, evaluation, benchmarking, education, and security assessment remain non-production uses when not relied upon for live operational work.
 - Each version would change to GPL-2.0-or-later no later than four years after first public distribution under BSL 1.1.
 
-The US$2,000,000 threshold and all other proposed terms remain draft policy only until a final BSL license expressly applies to an identified version.
+The US$2,000,000 threshold and all other proposed terms remain draft policy only until a final BSL license expressly applies to an identified version. The current draft also defines cash- versus accrual-basis treatment, annualization for groups operating less than twelve months, and a limited thirty-day transition after a material Organization Group change. These details remain subject to accounting and legal review.
+
+## Important BSL 1.1 consequence
+
+The standard BSL 1.1 Terms state that any use of the Licensed Work in violation of the License automatically terminates the recipient's rights under the License for the current and all other versions. The standard text does not include a general notice-and-cure period. This consequence is one reason the Additional Use Grant and eligibility process require careful legal review. See the [official BSL 1.1 text](https://mariadb.com/bsl11/).
 
 ## Public GitHub repository permissions
 
