@@ -69,8 +69,8 @@ The repository now has three source-checkout bootstrap profiles (`studio`, `clie
 |---|---|---|
 | Arch Linux / EndeavourOS | `install-gui.sh --profile studio\|client\|combined`; prints `pacman` prerequisites where needed | No `PKGBUILD`, AUR package, or distro-maintained repository |
 | Debian / Ubuntu | `install-gui.sh --profile studio\|client\|combined`; prints `apt` prerequisites such as Python venv support | No `.deb` package or APT repository |
-| Armbian | Same generic Linux bootstrap; Godot client only on ARM64 | No Armbian-specific image or package; ARMv7 client runtime is unsupported |
-| Raspberry Pi OS | Same generic Linux bootstrap; Godot client only on 64-bit ARM64 OS | No Pi-specific image or package; 32-bit ARMv7 client runtime is unsupported |
+| Armbian | Same generic Linux bootstrap; Godot client on ARM64 and ARMv7 | No Armbian-specific image or package; physical board qualification remains pending |
+| Raspberry Pi OS | Same generic Linux bootstrap; Godot client on 64-bit ARM64 and 32-bit ARMv7 OS | No Pi-specific image or package; physical board qualification remains pending |
 | Windows | `Install OmniCortex.bat --profile studio\|client\|combined` | No MSI/MSIX installer. Release ZIPs are supporting tool bundles for x64, x86 and ARM64; Godot client supports x64/ARM64 only |
 | macOS | `Install OmniCortex.command --profile studio\|client\|combined` | No signed DMG/PKG installer. Godot client uses the universal runtime for Intel and Apple silicon |
 
@@ -79,7 +79,7 @@ The bootstrap installers are scripts, not native package-manager packages. They 
 ### Client-only versus client+server
 
 - **Client+server:** the current repository installer installs the Studio application/service and its browser UI together on one host. The browser is the default UI; Studio runs locally and serves it over HTTP(S).
-- **Client-only desktop:** the `client` profile installs the Godot project and per-user launcher; first launch downloads Godot 4.7.2-stable and checks its official SHA-512 release manifest. Supported runtime targets are Linux x86-64/ARM64, Windows x64/ARM64, and universal macOS. It can connect to a Studio on another machine. This is a source-checkout installer profile, not a native package or a standalone exported Godot application.
+- **Client-only desktop:** the `client` profile installs the Godot project and per-user launcher; first launch downloads Godot 4.7.2-stable and checks its official SHA-512 release manifest. Supported runtime targets are Linux x86-64/ARM64/ARMv7, Windows x64/ARM64, and universal macOS. It can connect to a Studio on another machine. This is a source-checkout installer profile, not a native package or a standalone exported Godot application.
 - **Combined:** the `combined` profile installs Studio first, then the separate Godot client launcher. The browser UI remains available as the local Studio UI.
 - **Client-only Android:** v0.1.1 includes a Kivy debug APK that pairs with a Studio host. It is a sideloadable debug build, not a Play Store-signed package; its filename and Buildozer spec still identify version 0.1.0, not release tag v0.1.1.
 
