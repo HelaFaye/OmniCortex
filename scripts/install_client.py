@@ -26,6 +26,8 @@ RUNTIME_ASSETS = {
     ("Linux", "x86_64"): "linux.x86_64",
     ("Linux", "aarch64"): "linux.arm64",
     ("Linux", "arm64"): "linux.arm64",
+    ("Linux", "armv7l"): "linux.arm32",
+    ("Linux", "armv7"): "linux.arm32",
     ("Windows", "amd64"): "win64.exe",
     ("Windows", "x86_64"): "win64.exe",
     ("Windows", "arm64"): "windows_arm64.exe",
