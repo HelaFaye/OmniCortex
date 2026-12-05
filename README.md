@@ -193,6 +193,8 @@ pip install pytest && python -m pytest -q
 Set `OC_TEST_CACHE=~/.cache/omnicortex-tests` to build the tiny test models once and reuse them; CI caches that
 folder. With `OC_LLAMA` pointing at a llama.cpp build with cett-dump, the llama.cpp integration tests run too.
 
-## Licence
+## Licensing status
 
-MIT, following upstream H-Neurons.
+**No general project-wide software license is currently granted for OmniCortex-authored material.** The repository is public for inspection on GitHub; GitHub's Terms of Service permit viewing and forking through GitHub, but those platform permissions are not a general license for use or redistribution outside GitHub.
+
+Third-party components remain subject to their own licenses. The earlier wording "MIT, following upstream H-Neurons" was too broad to establish that the entire repository is MIT-licensed; it is withdrawn as a project-wide license statement, without purporting to revoke rights that may already have been validly granted for earlier versions. See [the interim licensing notice](docs/LICENSING.md) for the current scope and qualifications.
