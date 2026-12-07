@@ -108,7 +108,7 @@ def test_registry_term_lookup_is_exact_but_does_not_assign_vector_identity():
     joy = ER.lookup_term("  HAPPY  ")
     assert joy["id"] == "oc:emotion:joy"
     assert ER.lookup_term("joyfulness")["id"] == "oc:emotion:joy"
-    assert ER.lookup_term("on\\u00a0edge")["id"] == "oc:emotion:anxiety"
+    assert ER.lookup_term("on edge")["id"] == "oc:emotion:anxiety"
     assert ER.lookup_term("happy!") is None
     assert ER.lookup_term("joyous") is None
     assert ER.lookup_term("anxious anger") is None
@@ -218,8 +218,10 @@ def test_optional_file_hash_checks_verify_actual_artifacts(tmp_path):
     mapping["measurement"]["dataset_sha256"] = ER.fingerprint_path(dataset)
     ER.validate_mapping(mapping, vectors_path=vector_file, checkpoint_dir=checkpoint, dataset_path=dataset)
 
+    wrong_vector_file = tmp_path / "does-not-match"
+    wrong_vector_file.write_bytes(b"different vector artifact")
     with pytest.raises(ValueError, match="artifact SHA-256"):
-        ER.validate_mapping(mapping, vectors_path=tmp_path / "does-not-match")
+        ER.validate_mapping(mapping, vectors_path=wrong_vector_file)
 
 
 def test_fingerprint_tree_is_stable_and_rejects_symlinks(tmp_path):

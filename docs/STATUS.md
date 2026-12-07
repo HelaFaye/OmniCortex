@@ -1,6 +1,11 @@
 # Progress and plan
 
 ## Emotion registry and versioned mapping foundation — 2026-12-07
+The first exact-head pytest run exposed two defects in the new tests (an escaped rather than actual NBSP input,
+and a hash-mismatch assertion using a nonexistent file). Both fixtures have been corrected; the follow-up exact-head
+CI run is the acceptance gate. No existing product/client integration tests failed in that run.
+
+
 
 Started on `feat/emotion-registry-mapping-schema`, based on `main` at
 `dfdd97cfd1757ac85f1c73b04240a4d08fe9c829`. This is the first interoperability layer after PR #32's
