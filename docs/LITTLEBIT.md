@@ -295,3 +295,10 @@ model-family breadth, CUDA/ROCm numerical correctness or target-hardware perform
 The tests for this aggregator use synthetic reports. The first CI tests exercise the wrapper, checkpoint
 metadata validation, packed-key structure, input provenance and deterministic accounting. They do not run
 LittleBit training or establish numerical correctness on CUDA, ROCm, MI50, ARM, or any model family.
+
+
+---
+
+## GGUF input bridge exploration
+
+The experimental feat/littlebit-gguf-exploration branch starts with a single-file dense Qwen3 Q6_K GGUF. It adds a metadata-only inspector and a guarded GGUF-to-Transformers safetensors import path, described in [LITTLEBIT_GGUF.md](LITTLEBIT_GGUF.md). This is a dequantization bridge into the existing LittleBit trainer, not direct GGUF training and not recovery of the original pre-quantized weights. No real model conversion, LittleBit training, quality result or hardware qualification is claimed until the branch's handoff checks are completed. Qwen3-MoE, Qwen3-VL, Qwen4 and DeepSeek-V4 remain out of scope for this first prototype.

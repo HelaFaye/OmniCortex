@@ -1,0 +1,101 @@
+# LittleBit input from GGUF: Qwen3 Q6_K exploration
+
+**Status: experimental branch prototype.** The initial target is a single-file, dense Qwen3 GGUF whose GGUF file type is MOSTLY_Q6_K.
+
+## Why import through a checkpoint?
+
+LittleBit's published workflow starts from a Transformers model. It patches exact torch.nn.Linear modules into LittleBitLinear, initializes latent factors from the source weights, and uses a teacher/student training loop. The current OmniCortex wrapper delegates to that upstream workflow; it does not accept GGUF as a training input.
+
+The bridge therefore has two explicit stages:
+
+1. **GGUF → Transformers checkpoint.** Transformers imports the Q6_K tensor payloads, dequantizes them to a selected floating-point dtype, maps GGUF tensor names into Qwen3 parameters, and writes a sharded safetensors checkpoint plus tokenizer and a source manifest.
+2. **Transformers checkpoint → LittleBit.** The existing scripts/littlebit.py train command consumes that intermediate directory. The pinned LittleBit trainer uses the converted model as both its student initialization and teacher source.
+
+This is not a reversible conversion. A Q6_K GGUF has already discarded precision relative to its original BF16/FP16 source. Dequantization only reconstructs the Q6_K approximation; LittleBit training then approximates that already-quantized model.
+
+## Initial support boundary
+
+The prototype deliberately supports only:
+
+- general.architecture = qwen3;
+- general.file_type = MOSTLY_Q6_K;
+- a single-file GGUF (split.count absent or 1);
+- the standard dense Qwen3 Transformers architecture.
+
+It explicitly rejects Qwen3-MoE, Qwen3-VL, Qwen4, DeepSeek-V4 and split GGUFs. They need their own tensor map and converted-module coverage. Do not infer compatibility from the fact that an engine can serve those files.
+
+LittleBit upstream's documented supported-model list includes Qwen3, but that statement does not prove every Qwen3 derivative, GGUF tensor layout, or exported tokenizer is compatible. The converter verifies the returned model type and fails closed if Transformers reports missing, unexpected or shape-mismatched model weights (except the tied lm_head.weight case).
+
+## Inspect the source without dequantizing it
+
+The inspection pass reads metadata and the GGUF tensor table only. It does not materialize tensor payloads.
+
+    python scripts/littlebit_gguf.py inspect --gguf ~/models/Qwen3-8B-Q6_K.gguf
+    python scripts/littlebit_gguf.py inspect --gguf ~/models/Qwen3-8B-Q6_K.gguf --json
+
+Check the architecture, file type, split count and tensor-type distribution before attempting conversion. The input is expected to report qwen3, MOSTLY_Q6_K, one file, and a substantial Q6_K tensor set.
+
+## Convert to an HF safetensors checkpoint
+
+Run in a dedicated environment containing PyTorch, Accelerate, Transformers with Qwen3 GGUF import support, and the gguf-py package from the same pinned llama.cpp checkout as the importer:
+
+    python scripts/littlebit_gguf.py convert \
+      --gguf ~/models/Qwen3-8B-Q6_K.gguf \
+      --out ~/models/derived/Qwen3-8B-from-Q6_K \
+      --dtype bfloat16
+
+The default output dtype is BF16 because the pinned LittleBit trainer hard-codes BF16 training. float16 and float32 are available for import diagnostics, but do not change the upstream trainer's BF16 requirement. Conversion runs on CPU and requires enough RAM and disk for a full dequantized model; the peak memory requirement is substantially larger than the Q6_K file.
+
+The implementation checks that the installed Transformers GGUF importer registers qwen3. This matters because released Transformers builds have differed in their GGUF architecture mappings. The investigation checked the mapping at huggingface/transformers@4d3c8dcf9064055d92f5ff36b6b5e25706cb79c0; the converter does not claim that every released version contains it. A missing Qwen3 mapping is a hard error, not a fallback to partially initialized parameters.
+
+The generated directory contains:
+
+- config.json, tokenizer files and one or more .safetensors shards;
+- omnicortex-gguf-source-manifest.json, including the input GGUF SHA-256, file type, tensor-type inventory, Transformers version, dtype, tokenizer vocabulary hash and output shard sizes.
+
+No pickle-based .bin weights are written. The existing LittleBit training wrapper fingerprints all files in this intermediate directory, so its own provenance record binds the GGUF source manifest as well as the converted weights.
+
+## Train LittleBit from the converted snapshot
+
+Use the existing wrapper and the already-pinned, clean SamsungLabs/LittleBit checkout:
+
+    python scripts/littlebit.py train \
+      --upstream ~/src/LittleBit \
+      --python ~/venvs/littlebit/bin/python \
+      --model-id ~/models/derived/Qwen3-8B-from-Q6_K \
+      --dataset c4_wiki \
+      --save-dir runs/littlebit-from-q6k \
+      --f-name qwen3-8b-q6k-littlebit2 \
+      --num-gpus 1 --eff-bit 0.5 --residual true --use-itq true \
+      --trust-remote-code
+
+The existing security acknowledgement remains required because the pinned upstream training entry point sets trust_remote_code=True, even though the Qwen3 architecture itself is expected to be provided by Transformers. Review the model/tokenizer assets and run only in an appropriately isolated, credential-minimized environment.
+
+The trainer loads the converted snapshot as both student and teacher. This explores how well LittleBit can approximate the Q6_K model; it does not distill from an independent higher-precision teacher. A future extension could accept a separately verified BF16/FP16 teacher, but that is a distinct experiment and must record separate source-model hashes.
+
+## Evaluation sequence
+
+For the first paired comparison, use the converted Q6_K-derived HF directory as --reference, because that is the actual source of the LittleBit training run:
+
+    python scripts/littlebit_fidelity.py \
+      --upstream ~/src/LittleBit \
+      --reference ~/models/derived/Qwen3-8B-from-Q6_K \
+      --littlebit runs/littlebit-from-q6k/qwen3-8b-q6k-littlebit2 \
+      --texts qa/littlebit-fidelity.txt \
+      --out runs/littlebit-q6k-fidelity \
+      --device auto --max-tokens 1024 \
+      --trust-remote-code
+
+Then run paired TestQA and Truth Probe transfer, followed by scripts/littlebit_acceptance.py. The current acceptance aggregator deliberately remains review until HF H-Neuron/CETT drift and stronger base/probe provenance are available. The starter corpus and 30-row Truth Probe holdout are smoke inputs, not promotion-sized benchmarks.
+
+Keep a separate evaluation against the original, higher-precision HF checkpoint when one is available. That comparison quantifies the combined Q6_K + LittleBit quality loss. Do not combine those two reference comparisons into one score.
+
+## What this prototype does not establish
+
+- No real Qwen3 Q6_K file has been imported or trained in this branch yet.
+- Conversion correctness on the actual GGUF, tokenizer parity, greedy token-ID parity and next-token distributions remain to be demonstrated.
+- It does not establish LittleBit numerical correctness or performance on CUDA, ROCm, MI50/gfx906, CPU inference or ARM.
+- The current pinned LittleBit trainer still requires a BF16-capable accelerator; MI50/gfx906 remains blocked by the upstream BF16 hard-code.
+- No support is claimed for Qwen3-MoE, Qwen3-VL, Qwen4, DeepSeek-V4 or arbitrary GGUF architectures.
+
+See LITTLEBIT_GGUF_HANDOFF.md for the branch status and ordered next steps.

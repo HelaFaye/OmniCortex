@@ -89,6 +89,8 @@ so use the latest run associated with PR #31 when checking its final status.
 
 ## Where things stand
 
+The experimental branch feat/littlebit-gguf-exploration investigates a Qwen3 Q6_K GGUF input bridge; it is not merged and has no real-model result yet. See [LITTLEBIT_GGUF_HANDOFF.md](LITTLEBIT_GGUF_HANDOFF.md).
+
 The published `main` history includes the LittleBit integration from PR #13,
 merged on 2026-12-03 at [`3f8e587`](https://github.com/HelaFaye/OmniCortex/commit/3f8e587f9800082478b67791807fb24aed174f05). PR #11 merged into
 `e42d0cb` on 2026-12-02; PR #14 added restricted SAGE checkpoint loading and
