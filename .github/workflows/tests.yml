@@ -110,21 +110,25 @@ jobs:
       - name: Download exact Qwen3-0.6B Q6_K GGUF
         run: |
           python - <<'PY'
+          import hashlib
           import os
           from pathlib import Path
           from huggingface_hub import hf_hub_download
           root = Path(os.environ["RUNNER_TEMP"]) / "qwen3-gguf-source"
-          path = hf_hub_download(
+          path = Path(hf_hub_download(
               repo_id=os.environ["GGUF_MODEL_REPO"],
               filename=os.environ["GGUF_MODEL_FILE"],
               revision=os.environ["GGUF_MODEL_REVISION"],
               local_dir=root,
-          )
-          print(f"Downloaded GGUF: {path}")
+          ))
+          digest = hashlib.file_digest(path.open("rb"), "sha256").hexdigest()
+          expected = os.environ["GGUF_MODEL_SHA256"]
+          if digest != expected:
+              raise SystemExit(f"GGUF SHA-256 mismatch: expected={expected}, actual={digest}")
+          print(f"Downloaded and SHA-256 verified GGUF: {path} ({digest})")
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
               env.write(f"GGUF_PATH={path}\n")
           PY
-          echo "$GGUF_MODEL_SHA256  $GGUF_PATH" | sha256sum --check
       - name: Inspect actual Q6_K source
         run: |
           mkdir -p artifacts/littlebit-gguf-smoke
