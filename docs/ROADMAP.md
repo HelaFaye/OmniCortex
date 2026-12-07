@@ -124,6 +124,10 @@ operator acknowledgement, not sandboxing. The upstream trainer hard-codes
 BF16 for student/teacher training and saved parameters. MI50/gfx906 training
 remains blocked pending a reviewed, numerically validated FP16/FP32 adaptation.
 
+### LittleBit from GGUF (exploration, 2026-12-07)
+
+A separate experimental branch, feat/littlebit-gguf-exploration, starts with dense Qwen3 Q6_K. The proposed path dequantizes GGUF into an HF safetensors snapshot, then uses the existing LittleBit trainer. This is not recovery of original HF weights and the resulting LittleBit model is trained from a Q6_K-derived teacher. The branch has not yet imported a real model. Qwen3-MoE, Qwen3-VL, Qwen4 and DeepSeek-V4 require their own tensor coverage, tokenizer/config checks and parity tests before support can be claimed. See [LITTLEBIT_GGUF.md](LITTLEBIT_GGUF.md) and [LITTLEBIT_GGUF_HANDOFF.md](LITTLEBIT_GGUF_HANDOFF.md).
+
 | Qualification item | Current status |
 |---|---|
 | Upstream pin, license and attribution | pinned; external, CC BY-NC 4.0 |
@@ -384,10 +388,6 @@ pinning and qualifying the actual engine revision rather than reimplementing tho
 | **Multi-turn items:** a fact given early, asked about later; a correction mid-conversation that must stick | planned |
 | **Memory check before running:** `vram_budget` for the model, the context and the KV type; refuse with the numbers rather than running out of memory | partial (the job exists; the link to TestQA is planned) |
 | **Telemetry overhead:** tokens per second with and without each probe, at long context | planned |
-
-### LittleBit from GGUF (exploration, 2026-12-07)
-
-A separate experimental branch, feat/littlebit-gguf-exploration, starts with dense Qwen3 Q6_K. The proposed path dequantizes GGUF into an HF safetensors snapshot, then uses the existing LittleBit trainer. This is not recovery of original HF weights and the resulting LittleBit model is trained from a Q6_K-derived teacher. The branch has not yet imported a real model. Qwen3-MoE, Qwen3-VL, Qwen4 and DeepSeek-V4 require their own tensor coverage, tokenizer/config checks and parity tests before support can be claimed. See [LITTLEBIT_GGUF.md](LITTLEBIT_GGUF.md) and [LITTLEBIT_GGUF_HANDOFF.md](LITTLEBIT_GGUF_HANDOFF.md).
 
 ## Phase 5: better teaching data
 
