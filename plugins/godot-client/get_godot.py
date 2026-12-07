@@ -19,7 +19,8 @@ if not a.version.replace(".", "").replace("-", "").isalnum():
 system, machine = platform.system(), platform.machine().lower()
 v = a.version
 asset = {("Linux", "x86_64"): f"Godot_v{v}_linux.x86_64.zip", ("Linux", "aarch64"): f"Godot_v{v}_linux.arm64.zip",
-         ("Linux", "arm64"): f"Godot_v{v}_linux.arm64.zip", ("Windows", "amd64"): f"Godot_v{v}_win64.exe.zip",
+         ("Linux", "arm64"): f"Godot_v{v}_linux.arm64.zip", ("Linux", "armv7l"): f"Godot_v{v}_linux.arm32.zip",
+         ("Linux", "armv7"): f"Godot_v{v}_linux.arm32.zip", ("Windows", "amd64"): f"Godot_v{v}_win64.exe.zip",
          ("Windows", "x86_64"): f"Godot_v{v}_win64.exe.zip", ("Windows", "arm64"): f"Godot_v{v}_windows_arm64.exe.zip",
          }.get((system, machine)) or (f"Godot_v{v}_macos.universal.zip" if system == "Darwin" else None)
 if not asset:

@@ -1,67 +1,67 @@
-# v0.1.0 pre-alpha release handoff
+# Release handoff — v0.1.1 completed
 
-Updated 2026-12-04. This is the operational handoff for publishing the first OmniCortex pre-alpha release. The repository-wide progress record is [STATUS.md](STATUS.md); release asset contents and limitations are in [the release notes](releases/v0.1.0.md).
+Updated 2026-12-05. This document records the completed v0.1.1 binary pre-alpha release and the next release-engineering work. The canonical release notes are [releases/v0.1.1.md](releases/v0.1.1.md); project status is [STATUS.md](STATUS.md), package boundaries are [BINARIES.md](BINARIES.md), and hardware qualification is [GFX906_INFERENCE_HANDOFF.md](GFX906_INFERENCE_HANDOFF.md).
 
-## v0.1.0 WIP publication authorized — source only, no license
+## Completed release — do not retag or rebuild
 
-The maintainer has explicitly authorized a **source-only GitHub prerelease** for `v0.1.0` without adopting a project license. This changes the earlier hold only for an immutable source snapshot. It does not grant a general permission to install, run, modify, or redistribute OmniCortex-authored materials outside the limited rights provided by GitHub's platform terms and applicable law.
+- Release: [OmniCortex v0.1.1 — Pre-alpha](https://github.com/HelaFaye/OmniCortex/releases/tag/v0.1.1)
+- Tag: `v0.1.1`
+- Tag and `main` at publication: `6083fb05648f7e0f4b23f0884e4e02587be65050`
+- PR #34 merged into this commit on 2026-12-05.
+- Release published as a prerelease; not a draft.
+- Binary workflow [#47499792504](https://github.com/HelaFaye/OmniCortex/actions/runs/47499792504) completed successfully.
 
-The tag workflow has a dedicated `v0.1.0` path that publishes the GitHub prerelease and skips every compiled/package deliverable. Do not attach or publish platform bundles, the Android APK, browser-extension packages, PyInstaller artifacts, build provenance, or checksums for this WIP.
+### Exact-source CI
 
-**The binary/usable-release hold remains in place.** The preliminary coverage audit still has unresolved ownership, upstream-derived code, GPL boundary, third-party package, and artifact-notice findings. A source-only snapshot does not resolve those findings or grant permission to use the code. No root `LICENSE` or source-file BSL headers are added. The BSL proposal and coverage audit remain documentation drafts only.
+- Main tests [#47496014442](https://github.com/HelaFaye/OmniCortex/actions/runs/47496014442): all six jobs passed on the exact tagged SHA (pytest, pinned llama.cpp integration, Godot, Kivy desktop, Browser UI and pinned mx CPU slot snapshot).
+- Android [#47496014418](https://github.com/HelaFaye/OmniCortex/actions/runs/47496014418): multi-ABI debug APK build and emulator self-test both passed on the exact tagged SHA.
+- Binary workflow: immutable llama.cpp resolver and exact-main gate passed; all nine native archives, both browser extension packages, and release upload completed successfully.
+- The pinned llama.cpp ref was `b13001`, resolved and built as immutable commit `fb8774a79f7138415cb6d48d5fc85c632bfcdc0f`.
 
-The `v0.1.0` tag may be created only from a current `main` commit after both `tests.yml` and `android.yml` push workflows complete successfully for that exact SHA. The Android run is a CI gate only; no APK is released. Full binary release requires a separate rights-clearance decision and matching artifact-level notices.
+### Published assets and integrity
 
-## Source and merge state
+The GitHub release has 14 uploaded assets: nine native archives (Linux x64/x86/ARM64/ARMv7, macOS x64/ARM64, Windows x64/x86/ARM64), the Android debug APK, Chromium and Firefox extension ZIPs, `BUILD_PROVENANCE.txt`, and `SHA256SUMS`.
 
-- PR [#26](https://github.com/HelaFaye/OmniCortex/pull/26) and release-preparation PR [#27](https://github.com/HelaFaye/OmniCortex/pull/27) are merged.
-- Licensing documentation PR [#30](https://github.com/HelaFaye/OmniCortex/pull/30) is merged at [`c9b2971`](https://github.com/HelaFaye/OmniCortex/commit/c9b2971110065623c33c31afaf02efefdae228c8). Its BSL proposal remains non-operative.
-- The source-only WIP release procedure is defined in `.github/workflows/binaries.yml` and these release notes.
-- At the last pre-release inspection, `main` was `9aba7bf4f7f9dca3d7a6447bfc6b6a1644b0d978`; no `v0.1.0` tag or GitHub release existed. Re-read `main` immediately before tagging because this commit is expected to advance.
+The release upload job downloaded ten successful Actions artifacts (nine native-platform build artifacts plus one browser-extension artifact; the Android APK came from the exact-main Android run), generated the provenance and checksum files, then ran `sha256sum -c SHA256SUMS`. All 13 entries were reported `OK` before attachment. GitHub's uploaded asset metadata exposes a SHA-256 digest for every release asset. Reconstructing the expected checksum-manifest bytes from the twelve `omnicortex-*` asset digests plus the provenance digest produced 1,252 bytes and SHA-256 `79db6f5477373d4886952258f8614fe8a0f9e175759cef0878ac0d45d7ac867b`, exactly matching the published `SHA256SUMS` asset digest. This verifies consistency between the uploaded files' server-side digest metadata and the published manifest. The release binaries were not independently downloaded to a workstation for a second local `sha256sum -c` run.
 
-## Verified PR-head qualification
+The provenance content and digest were also reconstructed and checked: 306 bytes, SHA-256 `ddcc4bde9843a23c9a8d2270596ccdade4521ded4fc873d284b21849f0f70dd0`. It records source SHA `6083fb05648f7e0f4b23f0884e4e02587be65050`, tests run `47496014442`, Android run `47496014418`, and binary run `47499792504`.
 
-All three PR #27 workflows passed on exact head `a4fe4cd889b81e567bb9feeb3eb3fae8edbb7240`:
+### Release caveat found
 
-- [Tests #47442978176](https://github.com/HelaFaye/OmniCortex/actions/runs/47442978176): 993 passed, 34 skipped, 7 warnings; Browser UI, Godot native UI, Kivy desktop UI, llama.cpp integration and the pinned mx CPU snapshot lane reported successful/skipped according to their configured optionality.
-- [Android #47442978190](https://github.com/HelaFaye/OmniCortex/actions/runs/47442978190): multi-ABI APK build and x86-64 emulator APK build passed; the Android 13 emulator self-test passed. The debug APK and emulator report artifacts were uploaded.
-- [Binaries #47442978233](https://github.com/HelaFaye/OmniCortex/actions/runs/47442978233): all 10 matrix targets completed successfully, including the best-effort Linux ARMv7 QEMU target; browser extension packaging passed. The default llama.cpp tag `b13001` resolved to and each platform build verified immutable commit `fb8774a79f7138415cb6d48d5fc85c632bfcdc0f`.
+The attached APK is named `omnicortex-0.1.0-arm64-v8a_armeabi-v7a-debug.apk`. `clients/kivy/buildozer.spec` still declares `version = 0.1.0`. Although the APK build and emulator self-test passed, both its filename and the source Buildozer spec still identify version 0.1.0, not tag v0.1.1. The APK's internal manifest version was not independently decoded in this inspection. Do not replace the immutable release asset. Before the next Android package release, make Buildozer's version derive from the release tag or a single project version source and assert the produced APK manifest metadata matches it.
 
-The first post-merge Android attempt on PR #26's merge commit failed during Gradle resolution after Maven Central returned HTTP 429 responses; its emulator self-test never started. PR #27 serializes APK and emulator jobs and shares the Gradle dependency cache; the exact PR-head Android run above passed.
+## Current package/installer inventory
 
-## Exact-main WIP release gate
+The source-checkout installer profile foundation is now in [PR #37](https://github.com/HelaFaye/OmniCortex/pull/37):
 
-The tag-triggered `binaries` workflow checks the tagged commit against successful `tests.yml` and `android.yml` push workflows on `main`. Both runs must have `head_sha == GITHUB_SHA`. Do not create the tag until both workflows are completed successfully on the exact current `main` SHA.
+- `scripts/install_product.py --profile studio` retains the existing local Studio/service + browser UI installer.
+- `--profile client` stages the Godot remote desktop client per-user, without Studio, PyTorch, llama.cpp or model weights. First launch downloads the pinned Godot 4.7.2-stable runtime and verifies the official SHA-512 manifest. The launcher also enforces the project's Godot 4.7 minimum: stale cached/PATH runtimes are ignored in favor of the pinned download, while an explicitly configured older runtime fails clearly.
+- `--profile combined` installs Studio, then the separate Godot client.
+- Existing Windows, macOS and Linux GUI bootstrap launchers route to the profile selector and still default to `studio`.
 
-For exactly `v0.1.0`, the workflow skips `native`, `container`, `windows`, and `extension` build jobs and uses the `source-only-wip-release` job to publish a prerelease with no uploaded assets. GitHub's generated source archives are the only release downloads. All other `v*` tags retain the existing binary-release pipeline and its separate rights/notice requirements.
+Client runtime mappings: Linux x86-64/ARM64/ARMv7, Windows x64/ARM64, and universal macOS (Intel/Apple silicon). Linux ARMv7 maps to Godot's official `linux.arm32` asset. Windows x86 remains unsupported by this runtime mapping. This is not physical ARM-board qualification.
 
-The `android.yml` push trigger includes changes to `.github/workflows/binaries.yml` and `docs/releases/**`; the WIP release-policy commit touches both so the exact new main SHA receives the required Android workflow run.
+| Platform | Source-checkout profile | Native package status |
+|---|---|---|
+| Arch / EndeavourOS | Generic Linux launcher; studio/client/combined | No PKGBUILD/AUR package or repository |
+| Debian / Ubuntu | Generic Linux launcher; studio/client/combined | No .deb or APT repository |
+| Armbian | Generic Linux launcher; client profile has upstream ARM64 and ARMv7 runtime mappings | No Armbian image/package; ARM board execution unqualified |
+| Raspberry Pi OS | Generic Linux launcher; client profile has upstream 64-bit ARM64 and 32-bit ARMv7 runtime mappings | No Pi image/package; physical Pi execution unqualified |
+| Windows | BAT launcher; studio/client/combined; tool ZIPs x64/x86/ARM64 | No MSI/MSIX; x86 Godot client unsupported |
+| macOS | COMMAND launcher; studio/client/combined; tool tarballs Intel/ARM64 | No signed/notarized DMG or PKG |
 
-## Tag and publish
+The profile installer runs from a repository checkout. It does not yet create portable release archives, native package-manager packages, signed desktop installers, or standalone exported Godot applications. The Android debug APK remains a separate client-only artifact and pairs with an independently hosted Studio. See [BINARIES.md](BINARIES.md).
 
-Once exact-main tests and Android are both green and `main` has not advanced, create the annotated tag from a local checkout:
+## Ordered next work
 
-```sh
-git fetch origin main
-git switch main
-git pull --ff-only
-git rev-parse HEAD
-git ls-remote --tags origin refs/tags/v0.1.0
-git tag -a v0.1.0 -m "OmniCortex v0.1.0 — WIP (source only; no license)"
-git push origin v0.1.0
-```
+1. **Installer profile CI — PR #37:** the previous exact-head run [#47508348384](https://github.com/HelaFaye/OmniCortex/actions/runs/47508348384) passed all five executed jobs; full pytest reported 1,055 passed, 34 skipped and 7 warnings. The optional mx CPU snapshot job was skipped by its PR trigger. A native-host matrix has now been added to the existing tests workflow for Ubuntu 24.04 x86-64, Windows Server 2025 x64 and macOS 26 ARM64. `tests/native_client_install_smoke.py` installs twice into an isolated temporary user profile, checks the generated native launcher (desktop entry, Start Menu shortcut via PowerShell COM, or macOS app bundle), downloads the pinned Godot 4.7.2-stable runtime and requires the official SHA-512 match, verifies the installed launcher's runtime resolver, then runs headless project import and UI smoke. Merge only after the exact new PR-head run passes. This does not qualify Windows ARM64, Linux ARM64/ARMv7, physical ARM boards, upgrade/uninstall lifecycle, client pairing, or native package formats.
+2. **Portable client bundle:** define a versioned, source-provenance-recorded bundle containing the Godot project, installer bootstrap, and client runtime downloader. Keep the Godot runtime separate until downloaded and checksum-verified.
+3. **Native Linux packages:** after dependency/licensing review, build Arch/Endeavour PKGBUILD, Debian/Ubuntu .deb, and architecture-aware ARM64 packaging for Armbian/Raspberry Pi OS. Decide whether armhf/ARMv7 should be Studio-only or unsupported.
+4. **Windows and macOS packaging:** choose signed MSI/MSIX and signed/notarized DMG/PKG or documented portable packages. No unsigned installer should be presented as a trusted release distribution.
+5. **Package validation:** clean install/upgrade/uninstall tests in VMs or target images for each OS/architecture; test client-only pairing against a separate Studio host and combined local operation separately. ARM hardware validation is distinct from CI builds and QEMU.
+6. **Android versioning:** replace the static Buildozer version with a version supplied from the release tag/project version and add a CI assertion against APK manifest metadata.
+7. **Release workflow:** preserve immutable source refs and exact-main tests/Android gates. Avoid making best-effort 32-bit/QEMU jobs block required release uploads after required artifacts are ready.
+8. **Rights and notices:** continue ownership/provenance/GPL-boundary and artifact-level third-party notice clearance. v0.1.1 publication did not create a general license or activate the draft BSL grant.
+9. **Hardware qualification:** run the operator-only MI50/gfx906 HIP build, backend-op parity and GPU session-snapshot procedure; hosted CPU and emulator checks are not substitutes.
 
-The `git ls-remote` command must show no existing tag ref. Confirm `git rev-parse HEAD` matches the SHA with successful exact-main test and Android workflows immediately before creating the tag.
-
-After pushing the tag:
-
-1. Confirm the `binaries` workflow starts for `refs/tags/v0.1.0` and the exact-main gate resolves both successful run IDs for that SHA.
-2. Confirm `source-only-wip-release` succeeds and GitHub shows **OmniCortex v0.1.0 — WIP (source only; no license)** as a prerelease.
-3. Confirm no uploaded binary, Android, extension, provenance, or checksum assets are attached. GitHub's generated source archives are expected.
-4. Record the tag SHA, exact-main CI run IDs, and release URL here and in `docs/STATUS.md`.
-
-Do not use the normal binary release job for this version. Full binary packaging requires a separate release decision after the outstanding rights and artifact-level notice work is complete.
-
-## Qualification boundaries
-
-The Android deliverable is a debug APK, not a Play Store-signed release. Hosted CI and its emulator do not qualify a physical Android device or real Studio pairing. Physical MI50/gfx906 ROCm/HIP, GPU offload and numerical parity, Orange Pi/Proxmox deployment, and sustained target workload remain unqualified. The published release notes must retain these limitations.
+Do not create another tag, modify v0.1.1 assets, infer a license grant, or claim physical hardware qualification as part of this closeout.

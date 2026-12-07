@@ -39,6 +39,44 @@ solution table is not the current design and must not be copied as-is.
 
 The review also identified session retention and multi-sequence decode as a separate qualification opportunity. The current Quartz main branch has architecture-state prefix snapshots and chunked prefill, but the inspected code does not establish a multi-session batched-decode implementation. Strata documents both per-slot conversation retention and batched decode; use those as a design/test reference, not as an assumption about mx-llama.cpp.
 
+## CPU-only development gate and deferred MI50 qualification
+
+Routine development and hosted CI are CPU-only until the software, exporter, server integration and test suite are stable. The `tests.yml` pytest and pinned upstream llama.cpp jobs install CPU-only PyTorch and build llama.cpp without HIP. The pinned mx session-snapshot job is explicitly forced to `OC_MX_EXPECT_GPU=0` and `OC_MX_TEST_NGL=0`; it is enabled on the active pinned-llama PR so the real CPU save/restart/restore test runs there. Do not add a hosted job that expects an MI50 or a ROCm device. A skipped optional GPU test is not a qualification result.
+
+Keep the real-device checks below as a later, operator-run acceptance gate. Run them only after CPU CI is green and the target host's ROCm/MI50 preflight is complete. They must not be used to block routine CPU development.
+
+### Later: build and run the gfx906 tests on the MI50 host
+
+Use an isolated checkout/build directory and the reviewed mx commit. First capture the installed ROCm/host state as described in Stage 0; do not upgrade ROCm as part of this test.
+
+```bash
+scripts/build_llama_tools.sh --backend hip --backend-ops \
+  --repo https://github.com/mxxm-t/mx-llama.cpp \
+  --dir "$HOME/mx-llama.cpp-qualified" \
+  --ref 557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08 \
+  --portable \
+  --cmake "-DAMDGPU_TARGETS=gfx906 -DGGML_HIP_GRAPHS=ON -DGGML_HIP_RCCL=OFF"
+```
+
+Before running inference, inspect the built `test-backend-ops --help`, then run its supported ROCm backend selection against the MI50 and CPU reference. Preserve the full output and verify that the test actually enumerated and exercised the GPU; zero discovered GPU devices is a failure, not a pass. Run the repository's `mi50-arm/scripts/gpu-parity.sh` against `ROCm0` where that companion repository/tooling is installed, retaining its report.
+
+The existing session-snapshot integration test has a strict GPU mode. It requires the pinned mx checkout, its own server binary, positive layer offload, a named MI50 device, HIP toolchain version output and a writable qualification report. Run it only on the real MI50 host:
+
+```bash
+export OC_MX_LLAMA="$HOME/mx-llama.cpp-qualified"
+export OC_MX_LLAMA_SERVER="$OC_MX_LLAMA/build/bin/llama-server"
+export OC_MX_EXPECT_GPU=1
+export OC_MX_EXPECT_GPU_DEVICE=MI50
+export OC_MX_TEST_NGL=99
+export OC_MX_QUALIFICATION_REPORT="$PWD/artifacts/mi50-session-snapshot.json"
+python -m pytest -q -rs tests/test_session_bench_mx_integration.py
+```
+
+This test must pass both uninterrupted and process-restarted snapshot runs, confirm that GPU layers were actually offloaded in both server logs, and compare exact greedy token IDs across the two paths. Retain the JSON report, server logs, build/source identity and host manifest. This is a small functional gate, not a long-context, thermal, throughput or production-readiness qualification; those remain later stages in this handoff.
+
+Do not set `OC_MX_EXPECT_GPU=1` in hosted CI. The normal CPU lane uses `OC_MX_EXPECT_GPU=0` and `OC_MX_TEST_NGL=0` explicitly.
+
+---
 ## 2. Stage 0 — capture the machine and current baseline
 
 Start on the actual MI50 host. Do not install or upgrade ROCm until the currently working environment is recorded.

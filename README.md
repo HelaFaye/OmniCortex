@@ -33,9 +33,9 @@ name. For an existing install:
 
 Prebuilt binaries for Windows, macOS and Linux (x64, x86, ARM64, ARM): [docs/BINARIES.md](docs/BINARIES.md).
 
-**Initial release:** `v0.1.0` (pre-alpha). See the [release notes](docs/releases/v0.1.0.md) for included packages, CI qualification, and known limitations.
+**Latest release:** [`v0.1.1` — pre-alpha](https://github.com/HelaFaye/OmniCortex/releases/tag/v0.1.1). See the [release notes](docs/releases/v0.1.1.md) for deliverables, CI qualification, packaging boundaries and known limitations. The earlier [`v0.1.0` source-only WIP](docs/releases/v0.1.0.md) remains a historical snapshot.
 
-Progress, what has been checked on real hardware, and the plan: [docs/STATUS.md](docs/STATUS.md). The current v0.1.0 tag-and-release sequence is in [docs/RELEASE_HANDOFF.md](docs/RELEASE_HANDOFF.md).
+Progress, what has been checked on real hardware, and the plan: [docs/STATUS.md](docs/STATUS.md). Release state and the next packaging work are tracked in [docs/RELEASE_HANDOFF.md](docs/RELEASE_HANDOFF.md).
 
 ## What's in the box
 
@@ -77,14 +77,10 @@ New to the terms (GGUF, CETT, H-Neurons, abstention, MCP…)? The
 
 ## Quick start
 
-Double-click the installer for your system: **Install OmniCortex.bat**
-(Windows), **Install OmniCortex.command** (macOS) or **install-gui.sh**
-(Linux). A wizard opens in your browser, checks the computer, picks the
-right PyTorch build for your GPU (or none), installs, and adds a shortcut
-([details](docs/GETTING_STARTED.md#the-short-way)). In a terminal:
+Double-click the installer for your system: **Install OmniCortex.bat** (Windows), **Install OmniCortex.command** (macOS), or **install-gui.sh** (Linux). This defaults to the Studio + browser UI install. For the Godot desktop client only, run `python scripts/install_product.py --profile client`; use `--profile combined` to install Studio and the desktop client. The Studio wizard checks the computer, picks the right PyTorch build for your GPU (or none), installs, and adds a shortcut ([details](docs/GETTING_STARTED.md#the-short-way)). In a terminal:
 
 ```bash
-python3 scripts/installer.py --yes   # or ./install.sh on Linux and macOS
+python3 scripts/install_product.py --profile studio --yes   # or ./install.sh for the full Linux/macOS setup
 ./omnicortex                        # or the shortcut: starts Studio and opens it in your browser
 ```
 
