@@ -480,6 +480,44 @@ the risk strip) can be:
 | **Keyboard and screen readers:** every panel reachable and movable without a mouse | planned |
 | **Tests:** a browser test that docks, resizes, reloads and finds the layout kept | planned |
 
+## Phase 11: shared results, community statistics and recommendations (base)
+
+**Status: planned**, from the requests of 2026-12-03, audited against `main` at `81b117e` on 2026-12-07.
+
+**Always base, never add-ons** (decided 2026-12-03):
+- recommended engines;
+- retraining and fine-tuning;
+- H-neurons;
+- activation statistics;
+- benchmarking;
+- issue reporting.
+
+Since 2026-12-07, retraining, the H-Neuron pipeline, the neuron review, SWE-bench/LiveBench and sharing results are
+marked base in `viz/addons.py`: listed on the Add-ons page, never removable ([ADDONS.md](ADDONS.md)).
+
+**What exists today** (audited, not run end to end here):
+- **Cards:** `scripts/score_cards.py` makes a card per model and setup ([SHARING.md](SHARING.md)). A card holds:
+  - the GGUF hash;
+  - the variant: H-neuron set and scale, LoRA, engine options and sampling;
+  - coarse hardware;
+  - TestQA right/wrong/declined per subject;
+  - measured speed.
+- **Board:** a scoreboard can be a GitHub repository (`github:OWNER/REPO`). A submission is an issue, and a
+  generated verifier workflow re-grades it and commits the verified card.
+- **OmniCortex's own repository** has no board yet: no issue template, no verifier workflow.
+- **Browser extension:** it reads boards and Studios and shows every statistic, but it doesn't rank them by
+  hardware ([BROWSER_EXTENSION.md](BROWSER_EXTENSION.md)).
+
+| Item | Status |
+|---|---|
+| **A board on OmniCortex's own repository:** issue template, verifier workflow, card store. Needs the maintainer's decision on moderation, labels and whether verified cards are committed to this repo or a separate data repo | planned (decision needed) |
+| **Cards with more than TestQA:** the other benchmarks (SWE-bench, LiveBench, re-describe), the neuron review's activation and hallucination statistics (per layer, per subject), skill results, and the git commit of the OmniCortex that measured them; each with its sample size | planned |
+| **CS SCRAW: community-sourced, statistically common recommended activation weights.** A scheduled job every day at 08:00 UTC (03:00 EST; 04:00 while the US is on daylight time, since GitHub's cron is UTC only). Per model and variant, it gathers verified cards' H-neuron scales and their measured effect on hallucination and accuracy. It publishes the recommendation with its confidence interval and sample count, only where enough independent hardware and users agree. Studio offers it as a suggestion, never applies it silently, and the acceptance gate checks it like any change | planned |
+| **Extension ranks by your hardware:** statistics measured on this computer's detected hardware come first, then a hardware watch list kept in its settings, then the rest, each marked with its hardware | planned |
+| **REA with an H-neuron-edited model:** run `re-describe` on the base model and on the same model with its H-neurons suppressed, matched in everything else, to see whether made-up file names and confident wrong answers drop. Needs an H-neuron classifier for the CI model | planned |
+
+**Reviewed 2026-12-07:** turnstone and the 30 arXiv papers, under *Engines and models to add* below.
+
 ## Engines and models to add
 
 ### Radiance
@@ -553,6 +591,62 @@ Electron apps, .NET assemblies and websites. Its native decompilation goes throu
 | **REA as a ready-made connector** in Settings → Connectors, with its setup steps | planned |
 | **An agent loop:** the model asks REA for views over MCP instead of reading a fixed digest | planned |
 | **Native targets:** Ghidra in CI, a C or Rust program newer than the model | planned |
+
+### Turnstone (reviewed 2026-12-07)
+
+[Turnstone](https://github.com/turnstonelabs/turnstone) (Apache-2.0) was reviewed at commit `20ee62d`. It is a
+self-hosted harness for tool-using agents: shell, file, search, web and planning tools over OpenAI-compatible
+servers (llama.cpp, vLLM), Anthropic or Gemini, with terminal and browser interfaces, a cluster dashboard,
+MCP, skills, personas, memory and optional RBAC/SSO/audit. It drives an agent; REA gives an agent evidence. The two
+are complementary.
+
+**What it does that OmniCortex lacks, read from its docs and code:**
+- **A judge for each tool call** (`docs/judge.md`). An instant rule tier classifies risk. An LLM tier with read-only
+  tools then gives a verdict, confidence and recommendation. The verdict is advisory. An opt-in mode auto-approves
+  only on a completed LLM `approve` at or above a confidence bar (default 0.95), and fails closed on a timeout, an
+  error or a low confidence. Every verdict is stored "for audit and future calibration".
+- **Agent-behaviour evals** (`docs/eval.md`). A case has a prompt, optional setup files, and `expected_actions`
+  (tool names and exact arguments). Scoring uses `exact`, `ordered_subset` (the default) or `subset` matching,
+  over `n_runs` runs. A separate optimizer edits the prompt and tool descriptions by a UCB tree search over
+  variants. It depends on the eval, never the other way round.
+- **Deferred tools** (`turnstone/core/tool_search.py`). Past a tool-count threshold, tools are hidden behind a
+  `tool_search` function. Local models get a client-side BM25 index.
+
+**OmniCortex today:** `scripts/permissions.py` allows, asks or denies each action by rule. `scripts/mcp_client.py`
+exposes every connected MCP tool to chat, with per-server `autoApprove`. `scripts/judge_agreement.py` measures two
+answer judges against each other (Cohen's kappa). Nothing evaluates which tools a model calls.
+
+| Item | Decision | Status |
+|---|---|---|
+| **Tool-call behaviour cases as a benchmark kind:** turnstone's case shape (prompt, setup files, expected actions, the three match modes, n runs), run against a local model with OmniCortex's permissions and MCP tools. Results go on a card per model, H-neuron settings included, so the effect of an edit on tool use is measured, not assumed. Fake tools in unit tests | adopt (base: benchmarking) | planned |
+| **An advisory judge for tool calls that ask:** the rule tier comes from `permissions.py`, the model tier from a configured judge endpoint. The verdict is shown beside the approval prompt and stored. Auto-approval only fails closed, is opt-in per profile, and never overrides a deny rule. Before anyone relies on it, `judge_agreement.py` reports its agreement with the user's own past decisions | adopt, advisory first | planned |
+| **Deferred MCP tools with a BM25 `tool_search`** past a threshold, since small local models lose accuracy when dozens of tool schemas fill their context. The tool-call cases above measure whether it helps | adopt, measured | planned |
+| **Prompt optimizer by tree search** | defer: OmniCortex tunes weights and engines, not prompts; revisit after the tool-call cases exist | — |
+| **Cluster dashboard, RBAC/SSO, personas, chat channels** | reject for now: Carbide and Studio's remote hosts cover serving; OmniCortex is a single-user workbench | — |
+
+### arXiv papers (reviewed 2026-12-07)
+
+The 30 papers listed on 2026-12-03 were read from their arXiv abstracts only, through arXiv's export API, not as
+full texts. Their results are the authors' claims and have not been reproduced here. Most of them are about
+LLM agents writing or tuning GPU kernels. OmniCortex doesn't write kernels; it pins and qualifies an engine
+(phase 3A). So most of them bear on how OmniCortex measures and searches, not on what it builds.
+
+| Paper | What it reports | Decision for OmniCortex |
+|---|---|---|
+| [2610.36623](https://arxiv.org/abs/2610.36623) God Does Not Play Dice: batch invariance | Kernels that aren't batch-invariant change a request's output with the batch it shares; 19 violations among 83 released artifacts | **adopt:** the session benchmark's greedy equality between a session alone and batched (phase 3A acceptance gate) is this check. Add a case that batches one fixed request with different neighbours and compares token IDs |
+| [2609.22220](https://arxiv.org/abs/2609.22220) Measuring the Checker | Mutation analysis scores a benchmark's correctness checker by the share of injected faults it catches | **adopt:** mutation tests for OmniCortex's own graders (re-describe, TestQA, the acceptance gate): known-wrong answers and reports that each must reject |
+| [2607.16241](https://arxiv.org/abs/2607.16241) KernelBench-Verified | Models game weak baselines and narrow test inputs to inflate speedups | **adopt as a rule:** A/B against the strongest settings of the same engine, and keep output-fidelity checks beside every speed claim (already in the measurement contract) |
+| [2609.30057](https://arxiv.org/abs/2609.30057) KREX | Shares GPUs between agents and keeps only the timing-sensitive regions exclusive | **adopt:** a per-GPU lock around measured regions in `engine_optimizer.py` and the benchmarks, so a concurrent job cannot skew a timing |
+| [2608.02611](https://arxiv.org/abs/2608.02611) KernelBrain; [2606.12563](https://arxiv.org/abs/2606.12563) Arbor; [2610.24291](https://arxiv.org/abs/2610.24291) principle-level local optima | Screen many candidates cheaply and spend full budget on survivors; search trees with backtracking; optimizers plateau inside one family of ideas | **consider:** a cheap screening pass in `engine_optimizer.py` (short requests) before full trials, and report which options its trials actually varied |
+| [2611.34584](https://arxiv.org/abs/2611.34584) Routing and cache retention for multi-turn inference | Routing, admission and KV eviction for agent sessions with gaps between turns | **consider** for phase 6 and the session benchmark's retention arms; theory, not yet a recipe |
+| [2611.25813](https://arxiv.org/abs/2611.25813) MTP drafting | One shared multi-token-prediction drafting head | **watch:** follow the pinned engine's MTP support; compare against the matching non-speculative path as the contract requires |
+| [2608.20711](https://arxiv.org/abs/2608.20711) AsmEvo | Agent edits compiled AMDGPU code objects, verified for functional equivalence | **watch:** the only paper aimed at AMD binaries; gfx906 is not claimed. Not for OmniCortex unless kernel work starts |
+| [2609.10550](https://arxiv.org/abs/2609.10550) Optimizing inference across the deployment stack | Published speed numbers are measured under incomparable conditions | supports the provenance rules already in place; no change |
+| [2611.32975](https://arxiv.org/abs/2611.32975) Roofline intensity estimated by LLMs | Off-the-shelf models estimate arithmetic intensity from source and compiler output | no change |
+| [2607.28824](https://arxiv.org/abs/2607.28824) NUMA multi-partition GPUs | Data access patterns of LLM kernels on partitioned GPUs | no change: MI50 is not partitioned |
+| [2611.19292](https://arxiv.org/abs/2611.19292) Weight-space programming | A model writes every weight of a small network by hand, with no training | no change; out of scope |
+| [2611.19061](https://arxiv.org/abs/2611.19061) LLMs for AI infrastructure | A survey | reference only |
+| Agentic kernel generation and tuning: [2606.26758](https://arxiv.org/abs/2606.26758) EGG, [2606.26453](https://arxiv.org/abs/2606.26453) KernelPro, [2607.24762](https://arxiv.org/abs/2607.24762) Kernel Forge, [2606.17518](https://arxiv.org/abs/2606.17518) SpecGen, [2607.14541](https://arxiv.org/abs/2607.14541) Atrex-Bench, [2608.21157](https://arxiv.org/abs/2608.21157) HIERA, [2610.03226](https://arxiv.org/abs/2610.03226) D2K-Bench, [2610.36576](https://arxiv.org/abs/2610.36576) learning what to profile, [2611.04331](https://arxiv.org/abs/2611.04331) Warpline, [2610.20980](https://arxiv.org/abs/2610.20980) Little Dragon, [2609.33074](https://arxiv.org/abs/2609.33074) KernelZero, [2607.17979](https://arxiv.org/abs/2607.17979) harness engineering, [2609.36800](https://arxiv.org/abs/2609.36800) AI as a compiler, [2611.03517](https://arxiv.org/abs/2611.03517) Ask, Don't Equip, [2609.30059](https://arxiv.org/abs/2609.30059) KernelOPT | Agents that generate, profile and tune CUDA/Triton/PTX kernels, mostly on NVIDIA | no change: OmniCortex qualifies a pinned engine instead of writing kernels. Two common lessons are already its rules: a harness that enforces correctness before timing (2607.17979), and model-level gains over kernel microbenchmarks (2609.30059, 2607.14541) |
 
 ## More automated tests in CI
 

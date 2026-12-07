@@ -1,5 +1,29 @@
 # Progress and plan
 
+## Turnstone and 30 arXiv papers reviewed — 2026-12-07
+
+Reviewed turnstone at `20ee62d` and the abstracts of the 30 arXiv papers listed on 2026-12-03. The arXiv abstracts came
+through `export.arxiv.org`, because `arxiv.org` itself isn't reachable from this environment. The full papers were
+not read and no result was reproduced. Decisions are in ROADMAP under *Engines and models to add*.
+
+Planned, not started:
+- tool-call behaviour cases as a benchmark kind;
+- an advisory judge for tool calls that ask;
+- deferred MCP tools behind a BM25 search;
+- a batch-invariance case in the session benchmark;
+- mutation tests for OmniCortex's graders;
+- a per-GPU lock around measured regions.
+
+Documentation only; no code changed.
+
+## Base parts can't be removed — 2026-12-07
+
+Retraining, the H-Neuron pipeline, the neuron review (activation and hallucination statistics), SWE-bench/LiveBench
+and sharing results are now base in `viz/addons.py` (`base: True`). The Add-ons page lists them as *part of the base*
+with no Remove button, the API refuses removing them, and a configuration that removed one earlier is ignored. Tests:
+`tests/test_addons.py`. ROADMAP phase 11 plans the shared results, the CS SCRAW job and the extension's hardware
+ranking.
+
 ## External inference endpoint linking and Carbide deployment boundary — in progress
 
 The user-facing client/workbench is intended to run outside Proxmox while the inference workload runs in a headless LXC. Carbide owns its inference gateway and engine; OmniCortex owns the dashboard/workbench. The integration branch `feat/openai-endpoint-links` adds owner-only linking for OpenAI-compatible inference endpoints: verify `GET /v1/models`, store the client credential in the protected links file, list remote models and proxy inference. It does not change Carbide's service bind, firewall, TLS/VPN exposure, or expose remote administration and GPU controls.
