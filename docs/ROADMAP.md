@@ -515,7 +515,7 @@ HIP under Apache-2.0. It was reviewed on 2026-11-24, at commit `f1113ee`.
 | Step | Status |
 |---|---|
 | **Reviewed:** what it serves, its cards, its API, LoRA, internals | done |
-| **As a remote endpoint:** document using a running Radiance as `URL@model` in TestQA, the gate and Studio's remote hosts. This needs no code, since its API is OpenAI's; check it against a CPU build with a small model | planned |
+| **As a remote endpoint:** link a running Radiance or other OpenAI-compatible service through Studio's Link page, then use its namespaced models in chat and compatible tools; retain a separate endpoint-specific TestQA gate and evidence | partial; generic OpenAI-compatible endpoint linking is implemented on branch `feat/openai-endpoint-links` with HTTPS/credential validation and model discovery, but the Radiance-specific TestQA gate and CPU verification remain outstanding |
 | **As a Studio engine:** start `radiance --config` from a generated YAML, list `.rad` files as models, and map adapter hot-swap onto its `/v1/load_lora_adapter` | planned |
 | **Fidelity from logprobs:** a KL estimate from top-k logprobs, so `.rad` quants can be compared on an endpoint; say in the report that it is an estimate | planned |
 | **Hardware profiles:** RDNA3, RDNA4 and Strix Halo with Radiance as an engine choice; gfx906 marked as unsupported | planned |

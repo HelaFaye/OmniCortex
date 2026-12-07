@@ -34,6 +34,7 @@ import argparse
 import hashlib
 import hmac
 import http.client
+import ipaddress
 import json
 import os
 import re
@@ -297,6 +298,61 @@ def request(base: str, method: str, path: str, body: dict | None = None, token: 
     if r.status >= 400:
         raise RuntimeError(f"{base}{path}: HTTP {r.status}: {out.get('error', out)}")
     return out
+
+
+def validate_openai_endpoint(name: str, url: str, token: str = "", fingerprint: str = "") -> dict:
+    """Validate a user-supplied OpenAI-compatible endpoint before saving its credential.
+
+    Remote endpoints must use HTTPS. Plain HTTP is accepted only for loopback
+    development endpoints, never for a token sent across a network.
+    """
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,31}", name):
+        raise ValueError("endpoint name must start with a letter or digit and use only letters, digits, '.', '_' or '-' (32 characters max)")
+    if not isinstance(url, str) or len(url) > 2048 or any(ord(c) < 32 or ord(c) == 127 for c in url):
+        raise ValueError("endpoint URL is invalid")
+    u = urllib.parse.urlsplit(url.strip())
+    try:
+        port = u.port
+    except ValueError:
+        raise ValueError("endpoint URL has an invalid port") from None
+    if u.scheme.lower() not in ("https", "http") or not u.hostname:
+        raise ValueError("endpoint URL must use https:// (http:// is allowed only for loopback)")
+    if u.username is not None or u.password is not None or u.query or u.fragment:
+        raise ValueError("endpoint URL must not contain credentials, a query or a fragment")
+    if u.path not in ("", "/"):
+        raise ValueError("endpoint URL must be the API origin only, without a path")
+    if port is not None and not 1 <= port <= 65535:
+        raise ValueError("endpoint URL port must be between 1 and 65535")
+    # Do not resolve a caller-supplied DNS name to decide whether cleartext HTTP is local:
+    # DNS rebinding could change the destination after this validation.
+    http_loopback = (u.hostname.lower() == "localhost")
+    if not http_loopback:
+        try:
+            http_loopback = ipaddress.ip_address(u.hostname).is_loopback
+        except ValueError:
+            http_loopback = False
+    if u.scheme.lower() == "http" and not http_loopback:
+        raise ValueError("remote inference endpoints require HTTPS; plain HTTP is allowed only on localhost or a loopback IP")
+    if not isinstance(token, str) or len(token) > 4096 or any(ord(c) < 33 or ord(c) > 126 for c in token):
+        raise ValueError("endpoint API token must be printable ASCII and at most 4096 characters")
+    fp = (fingerprint or "").replace(":", "").strip().lower()
+    if fp and not re.fullmatch(r"[0-9a-f]{64}", fp):
+        raise ValueError("TLS fingerprint must be a SHA-256 fingerprint (64 hexadecimal characters)")
+    base = urllib.parse.urlunsplit((u.scheme.lower(), u.netloc, "", "", ""))
+    return {"name": name, "url": base, "token": token, "fingerprint": fp, "kind": "openai"}
+
+
+def probe_openai_endpoint(endpoint: dict, timeout: float = 8) -> list[str]:
+    """Verify that an endpoint serves an OpenAI-compatible /v1/models response."""
+    payload = request(endpoint["url"], "GET", "/v1/models", token=endpoint["token"],
+                      fingerprint=endpoint.get("fingerprint", ""), timeout=timeout)
+    data = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(data, list):
+        raise ValueError("endpoint returned an invalid /v1/models response (expected a data list)")
+    models = [m["id"] for m in data if isinstance(m, dict) and isinstance(m.get("id"), str) and m["id"]]
+    if not models:
+        raise ValueError("endpoint returned no models from /v1/models")
+    return models
 
 
 def claim(link: str, name: str) -> dict:

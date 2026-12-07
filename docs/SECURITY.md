@@ -142,6 +142,8 @@ interpretation of generated model/profile paths; it is not a sandbox for the eva
   chats and document search (no jobs, load flags, downloads, MCP tools, pairing or links)
 - [x] pairing links carry the TLS certificate fingerprint; claims and every linked-host request pin it
 - [x] linked-host tokens in a 0600 file; pairing refused when the host has no token
+- [x] owner-only OpenAI-compatible endpoint linking; remote HTTP is rejected, HTTPS supports system CA validation or a pinned SHA-256 certificate fingerprint, and the submitted token is never returned by the API
+- [x] generic inference endpoints are verified through `/v1/models`; only OpenAI-compatible inference routes are proxied, and link management cannot invoke remote host-administration routes
 
 **Still open / by design**
 - Peer identity on WebRTC is proven by comparing the verification code, not by

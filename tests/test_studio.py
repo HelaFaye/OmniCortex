@@ -1373,3 +1373,166 @@ def test_paired_devices_and_fix_this_mistake(studio_srv, tmp_path, monkeypatch):
     code, r = as_(dev["token"], "/api/emotions", {"model": CODER, "messages": pair["messages"], "text": "5"})
     assert code == 400 and "no emotion vectors set" in r["error"]
     assert as_(dev["token"], "/api/jobs", {})[0] == 403                       # still no administration
+
+
+def test_openai_endpoint_link_connects_external_inference_without_sharing_studio_admin(
+    studio_srv, remote_studio
+):
+    base, token, fingerprint = remote_studio
+    code, result = call(studio_srv, "/api/links/endpoint", {
+        "name": "carbide", "url": base, "token": token, "fingerprint": fingerprint,
+    })
+    assert code == 200, result
+    assert result["name"] == "carbide"
+    assert result["models"] == ["big-gguf/big-70b-q4_k_m"]
+    assert token not in json.dumps(result)
+
+    _, connection_state = call(studio_srv, "/api/devices")
+    (saved_link_info,) = [x for x in connection_state["links"] if x["name"] == "carbide"]
+    assert saved_link_info["kind"] == "openai" and saved_link_info["models"] == 1
+
+    links_path = Path(studio.STATE["links_path"])
+    saved = json.loads(links_path.read_text())["links"]
+    (link,) = saved
+    assert link["kind"] == "openai" and link["url"] == base
+    assert link["token"] == token and link["fingerprint"] == fingerprint
+    assert oct(links_path.stat().st_mode & 0o777) == "0o600"
+
+    _, models = call(studio_srv, "/v1/models")
+    endpoint_models = [m for m in models["data"] if m.get("owned_by") == "openai:carbide"]
+    assert len(endpoint_models) == 1
+    model_id = endpoint_models[0]["id"]
+    assert model_id == "carbide:big-gguf/big-70b-q4_k_m"
+
+    streamed = sse_chat(studio_srv, {"model": model_id, "messages": [{"role": "user", "content": "hello"}]})
+    answer = "".join(e["choices"][0]["delta"].get("content", "") for e in streamed if "choices" in e)
+    assert answer.startswith("model=") and "big" in answer
+
+    for path, body in [
+        ("/api/trace", {"model": model_id, "messages": [], "text": "a claim"}),
+        ("/api/emotions", {"model": model_id, "messages": [], "text": "a reply"}),
+        ("/api/truth", {"model": model_id, "messages": [], "text": "a reply"}),
+    ]:
+        status, payload = call(studio_srv, path, body)
+        assert status == 400 and "inference only" in payload["error"]
+
+    status, duplicate = call(studio_srv, "/api/links/endpoint", {
+        "name": "carbide", "url": base, "token": token, "fingerprint": fingerprint,
+    })
+    assert status == 409 and "already exists" in duplicate["error"]
+
+    # The owner sees the endpoint form on the Link page.
+    status, page = call(studio_srv, "/link")
+    assert status == 200 and "Link an OpenAI-compatible inference endpoint" in page
+
+    # Link management remains owner-only when Studio authentication is enabled.
+    studio.STATE["token"] = "owner-secret-token"
+    try:
+        status, denied = call(studio_srv, "/api/links/endpoint", {
+            "name": "other", "url": base, "token": token, "fingerprint": fingerprint,
+        })
+        assert status == 401
+    finally:
+        studio.STATE["token"] = None
+
+
+def test_openai_endpoint_validation_rejects_unsafe_urls_and_fingerprints():
+    import oc_pairing
+
+    assert oc_pairing.validate_openai_endpoint(
+        "local", "http://127.0.0.1:7869", "test-key"
+    )["url"] == "http://127.0.0.1:7869"
+    assert oc_pairing.validate_openai_endpoint(
+        "local-hostname", "http://localhost:7869", "test-key"
+    )["url"] == "http://localhost:7869"
+    for name, url, token, fingerprint in (
+        ("../bad", "https://pve.example:7869", "x", ""),
+        ("bad", "http://pve.example:7869", "x", ""),
+        ("bad", "http://localhost.attacker.invalid:7869", "x", ""),
+        ("bad", "https://user:secret@pve.example:7869", "x", ""),
+        ("bad", "https://pve.example:7869/path", "x", ""),
+        ("bad", "https://pve.example:7869?key=secret", "x", ""),
+        ("bad", "https://pve.example:7869", "x", "not-a-fingerprint"),
+    ):
+        with pytest.raises(ValueError):
+            oc_pairing.validate_openai_endpoint(name, url, token, fingerprint)
+
+
+
+
+def test_openai_endpoint_probe_error_never_echoes_client_token(studio_srv, monkeypatch):
+    import oc_pairing
+
+    token = "unique-client-secret-never-return-this"
+    def hostile_probe(_endpoint):
+        raise RuntimeError("upstream error reflected Authorization: Bearer " + token)
+
+    monkeypatch.setattr(oc_pairing, "probe_openai_endpoint", hostile_probe)
+    status, response = call(studio_srv, "/api/links/endpoint", {
+        "name": "untrusted", "url": "https://gateway.example:7869", "token": token,
+    })
+    assert status == 502
+    assert token not in json.dumps(response)
+    assert "endpoint verification failed" in response["error"]
+
+
+def test_openai_endpoint_tokens_are_not_reflected_by_refresh_or_inference_errors(monkeypatch):
+    import oc_pairing
+
+    token = "unique-endpoint-token-not-for-client-output"
+
+    class HostileResponse:
+        status = 401
+        def read(self, _limit=None):
+            return ("Authorization echoed: " + token).encode()
+        def close(self):
+            pass
+
+    def hostile_request(*_args, **kwargs):
+        if kwargs.get("stream"):
+            return HostileResponse()
+        raise RuntimeError("upstream echoed Authorization: Bearer " + token)
+
+    monkeypatch.setattr(studio, "load_links", lambda: [{
+        "name": "carbide", "url": "https://gateway.example:7869", "token": token,
+        "fingerprint": "", "kind": "openai",
+    }])
+    monkeypatch.setitem(studio.LINKS["cache"], "carbide", (0, [], None))
+    monkeypatch.setattr(oc_pairing, "request", hostile_request)
+
+    studio.link_models(refresh=True)
+    cached_error = studio.LINKS["cache"]["carbide"][2]
+    assert "unavailable" in cached_error
+    assert token not in cached_error
+
+    upstream = {"base": "https://gateway.example:7869", "token": token,
+                "fingerprint": "", "name": "carbide", "kind": "openai"}
+    with pytest.raises(RuntimeError) as nonstream_error:
+        studio._proxy("/v1/chat/completions", {"model": "model"}, upstream=upstream)
+    assert token not in str(nonstream_error.value)
+
+    with pytest.raises(RuntimeError) as stream_error:
+        studio._upstream_stream(upstream, "/v1/chat/completions", {"model": "model"})
+    assert token not in str(stream_error.value)
+
+
+def test_openai_endpoint_is_an_inference_worker_not_a_remote_host(studio_srv, remote_studio):
+    base, token, fingerprint = remote_studio
+    status, linked = call(studio_srv, "/api/links/endpoint", {
+        "name": "carbide", "url": base, "token": token, "fingerprint": fingerprint,
+    })
+    assert status == 200, linked
+
+    model_id = "carbide:big-gguf/big-70b-q4_k_m"
+    assert studio.worker_kind(model_id) == "endpoint"
+    assert studio.worker_target(model_id) is None
+
+    status, overview = call(studio_srv, "/api/workers/overview")
+    assert status == 200
+    (worker,) = [w for w in overview["workers"] if w["id"] == model_id]
+    assert worker["kind"] == "endpoint"
+    assert "OpenAI-compatible inference endpoint" in worker["where"]
+
+    status, page = call(studio_srv, "/workers")
+    assert status == 200
+    assert "w.kind==='endpoint'&&w.id.startsWith('ep:')" in page

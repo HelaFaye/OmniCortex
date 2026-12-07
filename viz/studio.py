@@ -982,8 +982,8 @@ BUSY_PREFIX = "HOST BUSY:"
 
 
 def worker_target(wid: str | None) -> str | None:
-    """Which computer a worker runs on: "local", "host:<name>", or None (an endpoint)."""
-    if not wid or wid.startswith("ep:"):
+    """Which computer a worker runs on: "local", "host:<name>", or None (an inference endpoint)."""
+    if not wid or worker_kind(wid) == "endpoint":
         return None
     if worker_kind(wid) == "remote":
         return "host:" + wid.partition(LINK_SEP)[0]
@@ -1405,12 +1405,15 @@ def link_models(refresh: bool = False) -> list[dict]:
             else:
                 r = oc_pairing.request(ln["url"], "GET", "/v1/models", token=ln["token"],
                                        fingerprint=ln.get("fingerprint", ""), timeout=5)
-                ms = [{"id": f"{ln['name']}{LINK_SEP}{m['id']}", "object": "model", "owned_by": f"link:{ln['name']}",
+                owner = f"openai:{ln['name']}" if ln.get("kind") == "openai" else f"link:{ln['name']}"
+                ms = [{"id": f"{ln['name']}{LINK_SEP}{m['id']}", "object": "model", "owned_by": owner,
                        "remote_id": m["id"], "link": ln["name"], "vision": m.get("vision", False)}
                       for m in r.get("data", []) if m.get("id") != "auto"]
             err = None
         except Exception as e:
-            ms, err = [], f"{type(e).__name__}: {e}"[:200]
+            ms = []
+            err = ("OpenAI-compatible endpoint is unavailable or returned an invalid /v1/models response"
+                   if ln.get("kind") == "openai" else f"{type(e).__name__}: {e}"[:200])
         with LINKS["lock"]:
             LINKS["cache"][ln["name"]] = (time.time(), ms, err)
         out += ms
@@ -1427,14 +1430,26 @@ def link_target(model_id: str | None):
         return None
     if ln.get("kind") == "agent":
         return {**remote().upstream(ln), "name": name}, rid
-    return {"base": ln["url"], "token": ln["token"], "fingerprint": ln.get("fingerprint", ""), "name": name}, rid
+    return {"base": ln["url"], "token": ln.get("token", ""), "fingerprint": ln.get("fingerprint", ""),
+            "name": name, "kind": ln.get("kind", "studio")}, rid
 
 
 def _upstream_stream(upstream: dict, path: str, payload: dict):
-    r = oc_pairing.request(upstream["base"], "POST", path, payload, token=upstream["token"],
-                           fingerprint=upstream["fingerprint"], timeout=900, stream=True)
+    try:
+        r = oc_pairing.request(upstream["base"], "POST", path, payload, token=upstream["token"],
+                               fingerprint=upstream["fingerprint"], timeout=900, stream=True)
+    except Exception:
+        if upstream.get("kind") == "openai":
+            raise RuntimeError("OpenAI-compatible inference endpoint request failed; check endpoint availability, TLS and client permissions") from None
+        raise
     if r.status >= 400:
-        raise RuntimeError(f"linked host: HTTP {r.status}: {r.read()[:300].decode(errors='replace')}")
+        status = r.status
+        if upstream.get("kind") == "openai":
+            r.close()
+            raise RuntimeError(f"OpenAI-compatible inference endpoint returned HTTP {status}") from None
+        body = r.read()[:300].decode(errors="replace")
+        r.close()
+        raise RuntimeError(f"linked host: HTTP {status}: {body}")
     return r
 
 
@@ -2159,8 +2174,13 @@ def _proxy(path, payload, stream_to=None, hold_done=False, upstream=None, meas=N
     if upstream is not None:
         # a linked host's model: same OpenAI API, its device token, its pinned certificate
         if stream_to is None:
-            return oc_pairing.request(upstream["base"], "POST", path, payload, token=upstream["token"],
-                                      fingerprint=upstream["fingerprint"], timeout=900)
+            try:
+                return oc_pairing.request(upstream["base"], "POST", path, payload, token=upstream["token"],
+                                          fingerprint=upstream["fingerprint"], timeout=900)
+            except Exception:
+                if upstream.get("kind") == "openai":
+                    raise RuntimeError("OpenAI-compatible inference endpoint request failed; check endpoint availability, TLS and client permissions") from None
+                raise
         opener = lambda: _upstream_stream(upstream, path, payload)  # noqa: E731
     else:
         if not server_running():
@@ -3104,8 +3124,11 @@ def telemetry_snapshot():
 def worker_kind(wid):
     if wid.startswith("ep:"):
         return "endpoint"
-    if LINK_SEP in wid and wid.partition(LINK_SEP)[0] in {x["name"] for x in load_links()}:
-        return "remote"
+    if LINK_SEP in wid:
+        name = wid.partition(LINK_SEP)[0]
+        linked = next((x for x in load_links() if x["name"] == name), None)
+        if linked is not None:
+            return "endpoint" if linked.get("kind") == "openai" else "remote"
     return "local"
 
 
@@ -3130,10 +3153,14 @@ def all_workers():
                      "served": (h or {}).get("models")})
     for m in link_models():
         host = m.get("link")
-        ht = tel["hosts"].get(host) or {}
+        kind = worker_kind(m["id"])
+        ht = (tel["hosts"].get(host) or {}) if kind == "remote" else {}
         th = (ht.get("thermal") or {}) if isinstance(ht, dict) else {}
-        rows.append({"id": m["id"], "kind": "remote", "name": m.get("remote_id"), "host": host,
-                     "where": f"{host} ({'OmniCortex Remote' if m.get('owned_by', '').startswith('remote:') else 'linked Studio'})",
+        source_kind = ("OmniCortex Remote" if m.get("owned_by", "").startswith("remote:") else
+                       "OpenAI-compatible inference endpoint" if kind == "endpoint" else
+                       "linked Studio")
+        rows.append({"id": m["id"], "kind": kind, "name": m.get("remote_id"), "host": host,
+                     "where": f"{host} ({source_kind})",
                      "status": "too hot" if th.get("tripped") else ("loaded" if m.get("loaded") else "available"),
                      "backend": m.get("backend")})
     for r in rows:
@@ -3186,12 +3213,18 @@ def work_queue():
 
 
 def worker_alive(wid):
+    kind = worker_kind(wid)
     if target_busy(worker_target(wid)):
         return False
     if wid.startswith("ep:"):
         h = TELEMETRY["health"].get(wid)
         return h is None or h["ok"]
-    if worker_kind(wid) == "remote":
+    if kind == "endpoint":
+        link_name = wid.partition(LINK_SEP)[0]
+        with LINKS["lock"]:
+            hit = LINKS["cache"].get(link_name)
+        return hit is None or hit[2] is None
+    if kind == "remote":
         th = ((TELEMETRY["hosts"].get(wid.partition(LINK_SEP)[0]) or {}).get("thermal") or {})
         return not th.get("tripped")
     return True
@@ -4615,6 +4648,38 @@ class Handler(BaseHTTPRequestHandler):
                 LINKS["cache"].pop(name, None)
             return self._json(200, {"name": name, "models": [m["id"] for m in link_models(refresh=True)
                                                              if m["link"] == name]})
+        if self.path == "/api/links/endpoint":
+            try:
+                endpoint = oc_pairing.validate_openai_endpoint(
+                    str(req.get("name", "")), str(req.get("url", "")),
+                    str(req.get("token", "")), str(req.get("fingerprint", "")))
+            except ValueError as e:
+                return self._json(400, {"error": str(e)})
+            links = load_links()
+            if any(x.get("name") == endpoint["name"] for x in links):
+                return self._json(409, {"error": "a link with that name already exists; unlink it before adding a replacement"})
+            try:
+                model_ids = oc_pairing.probe_openai_endpoint(endpoint)
+            except Exception:
+                # A hostile endpoint could echo the Authorization header in its error body.
+                # Never reflect remote response content from the probe into the Studio API.
+                return self._json(502, {"error": "endpoint verification failed; check the HTTPS certificate, client token and /v1/models response"})
+            endpoint["added"] = time.time()
+            links.append(endpoint)
+            try:
+                save_links(links)
+            except OSError:
+                return self._json(500, {"error": "endpoint verified but its credential could not be saved"})
+            # Populate the same cache that the Link page uses for its model count/status.
+            cached_models = [
+                {"id": f"{endpoint['name']}{LINK_SEP}{model_id}", "object": "model",
+                 "owned_by": f"openai:{endpoint['name']}", "remote_id": model_id,
+                 "link": endpoint["name"], "vision": False}
+                for model_id in model_ids
+            ]
+            with LINKS["lock"]:
+                LINKS["cache"][endpoint["name"]] = (time.time(), cached_models, None)
+            return self._json(200, {"name": endpoint["name"], "models": model_ids, "kind": "openai"})
         if self.path == "/api/links/remove":
             name = str(req.get("name", ""))
             save_links([x for x in load_links() if x["name"] != name])
@@ -5938,6 +6003,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"devices": STATE["devices"].list(),
                                     "policy": STATE["devices"].policy.describe(),
                                     "links": [{"name": x["name"], "url": x["url"],
+                                               "kind": x.get("kind", "studio"),
                                                "pinned": bool(x.get("fingerprint")),
                                                "expires": x.get("expires"),
                                                "error": (LINKS["cache"].get(x["name"]) or (0, [], None))[2],
@@ -6414,7 +6480,7 @@ border-radius:6px;border:1px solid #6f93ff;background:#6f93ff;color:#0b0b0a;curs
             if self.path.startswith("/api/plugins/"):
                 return self._plugins_post()
             if self.path in ("/api/pair/start", "/api/devices/revoke", "/api/devices/update", "/api/links/add",
-                             "/api/links/remove"):
+                             "/api/links/endpoint", "/api/links/remove"):
                 return self._pairing_post()
             if self.path in ("/v1/chat/completions", "/v1/completions", "/v1/embeddings"):
                 return self._v1(self.path)
@@ -6462,7 +6528,8 @@ border-radius:6px;border:1px solid #6f93ff;background:#6f93ff;color:#0b0b0a;curs
                 # this computer's dependencies against a linked host's (scripts/dep_snapshot.py)
                 import dep_snapshot
                 req = self._read()
-                ln = next((x for x in load_links() if x["name"] == req.get("link") and x.get("kind") != "agent"), None)
+                ln = next((x for x in load_links() if x["name"] == req.get("link")
+                           and x.get("kind") not in ("agent", "openai")), None)
                 if ln is None:
                     return self._json(404, {"error": "no such linked Studio"})
                 try:
@@ -6659,8 +6726,11 @@ border-radius:6px;border:1px solid #6f93ff;background:#6f93ff;color:#0b0b0a;curs
                 text = str(req.get("text") or "")
                 if not text.strip():
                     return self._json(400, {"error": "nothing to check"})
+                target = link_target(ref) if ref and LINK_SEP in ref else None
+                if target and target[0].get("kind") == "openai":
+                    return self._json(400, {"error": "this OpenAI-compatible endpoint exposes inference only; reply tracing is not part of its API"})
                 if ref and LINK_SEP in ref and ref.partition(LINK_SEP)[0] not in [h["name"] for h in remote().hosts()] \
-                        and link_target(ref) is not None:
+                        and target is not None:
                     return self._json(400, {"error": "checks of a linked Studio's models run in that Studio"})
                 if ref and LINK_SEP in ref and link_target(ref) is not None:
                     try:
@@ -6692,8 +6762,12 @@ border-radius:6px;border:1px solid #6f93ff;background:#6f93ff;color:#0b0b0a;curs
                 ref, text = req.get("model"), str(req.get("text") or "")
                 if not text.strip():
                     return self._json(400, {"error": "nothing to check"})
-                if ref and LINK_SEP in ref and link_target(ref) is not None:
-                    return self._json(400, {"error": "emotion checks of a linked Studio's models run in that Studio"})
+                target = link_target(ref) if ref and LINK_SEP in ref else None
+                if target is not None:
+                    reason = ("this OpenAI-compatible endpoint exposes inference only; emotion analysis is not part of its API"
+                              if target[0].get("kind") == "openai"
+                              else "emotion checks of a linked Studio's models run in that Studio")
+                    return self._json(400, {"error": reason})
                 model = find_model(ref) if ref and ref != "auto" else PROC["model"]
                 if model is None:
                     return self._json(404, {"error": "no such model"})
@@ -6708,8 +6782,12 @@ border-radius:6px;border:1px solid #6f93ff;background:#6f93ff;color:#0b0b0a;curs
                 ref, text = req.get("model"), str(req.get("text") or "")
                 if not text.strip():
                     return self._json(400, {"error": "nothing to check"})
-                if ref and LINK_SEP in ref and link_target(ref) is not None:
-                    return self._json(400, {"error": "truth checks of a linked Studio's models run in that Studio"})
+                target = link_target(ref) if ref and LINK_SEP in ref else None
+                if target is not None:
+                    reason = ("this OpenAI-compatible endpoint exposes inference only; truth probing is not part of its API"
+                              if target[0].get("kind") == "openai"
+                              else "truth checks of a linked Studio's models run in that Studio")
+                    return self._json(400, {"error": reason})
                 model = find_model(ref) if ref and ref != "auto" else PROC["model"]
                 if model is None:
                     return self._json(404, {"error": "no such model"})

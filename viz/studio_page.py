@@ -54,11 +54,20 @@ LINK_PAGE = r"""<!doctype html><meta charset="utf-8"><meta name="viewport" conte
  <div id="policy" class="note" style="margin-top:.3rem"></div>
  <div id="pairout" style="margin-top:.6rem"></div></div>
 <div class="card"><h2>Paired devices</h2><div id="devs" class="note">loading…</div></div>
-<div class="card"><h2>Use another machine's models here</h2>
+<div class="card"><h2>Link another OmniCortex Studio</h2>
  <div class="note">On the other machine's Studio, open Connect → Devices → Create pairing link, and paste it here. Its models then appear in this Studio's model picker and its <code>/v1</code> API as <code>name:model</code>; requests are served by that machine.</div>
  <div class="row"><div><label>Pairing link from the other Studio</label><input id="lnk" placeholder="https://host:7870/pair#c=…&fp=…"></div>
- <div style="max-width:200px"><label>Name here</label><input id="lname" placeholder="gpu-box"></div><button class="pri" id="add">Link</button></div>
- <div id="addmsg" class="note" style="margin-top:.4rem"></div>
+ <div style="max-width:200px"><label>Name here</label><input id="lname" placeholder="gpu-box"></div><button class="pri" id="add">Link Studio</button></div>
+ <div id="addmsg" class="note" style="margin-top:.4rem"></div></div>
+<div class="card"><h2>Link an OpenAI-compatible inference endpoint</h2>
+ <div class="note">Use this for Carbide's gateway or another inference-only API. Studio verifies <code>GET /v1/models</code> before saving. The bearer token is stored in this Studio's protected links file and is never returned by the API. Remote endpoints must use HTTPS; plain HTTP is accepted only for loopback testing.</div>
+ <div class="row"><div style="max-width:220px"><label>Connection name</label><input id="epname" maxlength="32" placeholder="carbide"></div>
+ <div><label>API origin (no path)</label><input id="epurl" type="url" placeholder="https://carbide.example:7869"></div></div>
+ <div class="row"><div><label>Bearer token / API key</label><input id="eptoken" type="password" autocomplete="new-password" placeholder="Paste the client API token"></div>
+ <div><label>TLS certificate SHA-256 fingerprint <span class="note">(optional)</span></label><input id="epfp" placeholder="64 hexadecimal characters; blank uses system CA trust"></div>
+ <button class="pri" id="epadd" disabled>Verify and link</button></div>
+ <div id="epmsg" class="note" style="margin-top:.4rem" aria-live="polite"></div>
+ <div class="note">Inference-only endpoints provide model listing and chat/completions. They do not provide Studio pairing, host administration, GPU telemetry, Truth Probe, H-Neuron tracing or emotion endpoints unless the remote service implements those separately.</div>
  <div id="links" style="margin-top:.6rem"></div></div>
 </main>
 <script>
@@ -80,14 +89,15 @@ function renderPolicy(pol){ policy=pol; const keep=$('#access').value;
   $('#policy').textContent=`Host policy: temporary access up to ${pol.max_ttl}`+(pol.allow_persistent?'; persistent allowed.':'; persistent pairing is disabled on this host.'); }
 $('#access').onchange=()=>{ $('#customBox').style.display=$('#access').value==='custom'?'':'none'; };
 async function load(){ const r=await fetch('/api/devices'); const j=await r.json();
-  if(!r.ok){ $('#devs').innerHTML='<span class="err">'+esc(j.error)+'</span>'; $('#start').disabled=true; $('#add').disabled=true; return; }
+  if(!r.ok){ $('#devs').innerHTML='<span class="err">'+esc(j.error)+'</span>'; $('#start').disabled=true; $('#add').disabled=true; $('#epadd').disabled=true; return; }
   renderPolicy(j.policy);
+  $('#epadd').disabled=false;
   $('#devs').innerHTML=j.devices.length?'<table><tr><th>device</th><th>paired</th><th>last seen</th><th>access</th><th></th></tr>'+j.devices.map(d=>`<tr><td>${esc(d.name)}</td><td>${when(d.created)}</td><td>${when(d.last_seen)}</td><td>${accessCell(d)}</td><td style="white-space:nowrap"><select data-u="${esc(d.id)}"><option value="">change…</option>${policy.allow_persistent&&!d.persistent?'<option value="persistent">make persistent</option>':''}${policy.presets.map(p=>`<option value="${p}">${d.persistent?'expire in':d.expired?'renew for':'reset to'} ${p}</option>`).join('')}</select> <button data-r="${esc(d.id)}">Revoke</button></td></tr>`).join('')+'</table>':'No paired devices.';
   document.querySelectorAll('[data-r]').forEach(b=>b.onclick=async()=>{ if(confirm('Revoke this device? It loses access immediately.')){ await post('/api/devices/revoke',{id:b.dataset.r}); load(); } });
   document.querySelectorAll('[data-u]').forEach(sel=>sel.onchange=async()=>{ const v=sel.value; if(!v) return;
     const r=await post('/api/devices/update', v==='persistent'?{id:sel.dataset.u,persistent:true}:{id:sel.dataset.u,persistent:false,ttl:v});
     if(!r.ok) alert((await r.json()).error); load(); });
-  $('#links').innerHTML=j.links.length?'<table><tr><th>name</th><th>host</th><th>access</th><th>models</th><th></th></tr>'+j.links.map(l=>`<tr><td>${esc(l.name)}</td><td><code>${esc(l.url)}</code> ${l.pinned?'🔒 pinned':''}</td><td>${l.expires?accessCell({expires:l.expires,expired:l.expires<Date.now()/1000}):'persistent'}</td><td>${l.error?'<span class="err">'+esc(l.error)+'</span>':l.models}</td><td><button data-l="${esc(l.name)}">Unlink</button></td></tr>`).join('')+'</table>':'';
+  $('#links').innerHTML=j.links.length?'<table><tr><th>name</th><th>kind</th><th>host</th><th>access</th><th>models</th><th></th></tr>'+j.links.map(l=>`<tr><td>${esc(l.name)}</td><td>${l.kind==='openai'?'OpenAI API':'Studio'}</td><td><code>${esc(l.url)}</code> ${l.pinned?'🔒 pinned':''}</td><td>${l.kind==='openai'?'API credential':l.expires?accessCell({expires:l.expires,expired:l.expires<Date.now()/1000}):'persistent'}</td><td>${l.error?'<span class="err">'+esc(l.error)+'</span>':l.models}</td><td><button data-l="${esc(l.name)}">Unlink</button></td></tr>`).join('')+'</table>':'';
   document.querySelectorAll('[data-l]').forEach(b=>b.onclick=async()=>{ await post('/api/links/remove',{name:b.dataset.l}); load(); }); }
 $('#start').onclick=async()=>{ const r=await post('/api/pair/start',accessChoice()); const j=await r.json();
   const grants=j.persistent?'persistent access (until revoked)':`temporary access for ${Math.round(j.access_seconds/3600*10)/10} h after pairing`;
@@ -95,6 +105,19 @@ $('#start').onclick=async()=>{ const r=await post('/api/pair/start',accessChoice
   if(r.ok) $('#cp').onclick=()=>navigator.clipboard.writeText(j.link); };
 $('#add').onclick=async()=>{ $('#addmsg').textContent='pairing…'; const r=await post('/api/links/add',{link:$('#lnk').value.trim(),name:$('#lname').value.trim()||'remote',device_name:location.host});
   const j=await r.json(); $('#addmsg').innerHTML=r.ok?`<span class="ok">Linked ${esc(j.name)}: ${j.models.length} models.</span>`:'<span class="err">'+esc(j.error)+'</span>'; if(r.ok){ $('#lnk').value=''; } load(); };
+$('#epadd').onclick=async()=>{
+  const b=$('#epadd'); b.disabled=true; $('#epmsg').textContent='Checking HTTPS and verifying /v1/models…';
+  try{
+    const r=await post('/api/links/endpoint',{name:$('#epname').value.trim(),url:$('#epurl').value.trim(),
+      token:$('#eptoken').value,fingerprint:$('#epfp').value.trim()});
+    const j=await r.json();
+    if(!r.ok) throw new Error(j.error||('HTTP '+r.status));
+    $('#eptoken').value='';
+    $('#epmsg').innerHTML='<span class="ok">Verified and linked '+esc(j.name)+': '+j.models.length+' model(s).</span>';
+    load();
+  }catch(e){ $('#epmsg').innerHTML='<span class="err">'+esc(e.message)+'</span>'; }
+  finally{ $('#eptoken').value=''; b.disabled=false; }
+};
 load();
 </script>"""
 
