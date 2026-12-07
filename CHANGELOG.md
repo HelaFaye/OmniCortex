@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Planned (reviews)
+
+- Turnstone and 30 arXiv papers reviewed; what to adopt is in [docs/ROADMAP.md](docs/ROADMAP.md#turnstone-reviewed-2026-12-07).
+
 ### Changed (base parts)
 
 - Retraining, the H-Neuron pipeline, the neuron review, SWE-bench/LiveBench and sharing results are part of

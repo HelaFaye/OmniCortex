@@ -1,5 +1,21 @@
 # Progress and plan
 
+## Turnstone and 30 arXiv papers reviewed — 2026-12-07
+
+Reviewed turnstone at `20ee62d` and the abstracts of the 30 arXiv papers listed on 2026-12-03. The arXiv abstracts came
+through `export.arxiv.org`, because `arxiv.org` itself isn't reachable from this environment. The full papers were
+not read and no result was reproduced. Decisions are in ROADMAP under *Engines and models to add*.
+
+Planned, not started:
+- tool-call behaviour cases as a benchmark kind;
+- an advisory judge for tool calls that ask;
+- deferred MCP tools behind a BM25 search;
+- a batch-invariance case in the session benchmark;
+- mutation tests for OmniCortex's graders;
+- a per-GPU lock around measured regions.
+
+Documentation only; no code changed.
+
 ## Base parts can't be removed — 2026-12-07
 
 Retraining, the H-Neuron pipeline, the neuron review (activation and hallucination statistics), SWE-bench/LiveBench
