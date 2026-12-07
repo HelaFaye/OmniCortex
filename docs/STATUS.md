@@ -89,6 +89,8 @@ so use the latest run associated with PR #31 when checking its final status.
 
 ## Where things stand
 
+The experimental branch [feat/littlebit-gguf-exploration](https://github.com/HelaFaye/OmniCortex/tree/feat/littlebit-gguf-exploration) investigates a Qwen3 Q6_K GGUF input bridge; it is not merged. Existing deterministic pytest, Linux/Windows, browser, Godot, Kivy and llama.cpp checks passed. The real-model CI lane verified and inspected a pinned Qwen3-0.6B Q6_K file and loaded/dequantized all 311 tensors, but its first safetensors serialization attempt failed because Transformers retained a non-serializable GGUF quantizer. The converter now requests explicit GGUF dequantization and fails closed if quantizer state remains; corrected CI is pending. No LittleBit training, model-fidelity result or accelerator qualification is claimed. See [LITTLEBIT_GGUF_HANDOFF.md](LITTLEBIT_GGUF_HANDOFF.md).
+
 The published `main` history includes the LittleBit integration from PR #13,
 merged on 2026-12-03 at [`3f8e587`](https://github.com/HelaFaye/OmniCortex/commit/3f8e587f9800082478b67791807fb24aed174f05). PR #11 merged into
 `e42d0cb` on 2026-12-02; PR #14 added restricted SAGE checkpoint loading and
