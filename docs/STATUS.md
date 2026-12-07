@@ -1,5 +1,40 @@
 # Progress and plan
 
+## Emotion registry and versioned mapping foundation — 2026-12-07
+
+The next exact-head increment now runs the real `scripts/emotions.py build` path on CPU using `Qwen/Qwen3-0.6B` at immutable revision `167b8104f88905a951069f5f95f9776908da5f68`. It verifies `model.safetensors` SHA-256 `f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b`, extracts hidden states across all 28 layers, and checks the `[28, 4, 1024]` output tensor plus held-out metric plumbing using a 16-story synthetic dataset (3 training + 1 held-out example for each of four emotions). It does not gate on or claim scientific meaning for tiny-corpus accuracy. The dedicated exact-head CI result is pending.
+
+The pinned Qwen3-4B Q6_K smoke passed on exact branch head `d47288af6cbf6ba2ff2ac9201a8f04484549f6f3` in [CI run #47918118517](https://github.com/HelaFaye/OmniCortex/actions/runs/47918118517). The official GGUF at `Qwen/Qwen3-4B-GGUF@a9a60d009fa7ff9606305047c2bf77ac25dbec49` matched SHA-256 `8a08533841623c2a689763b9318d8e27b3e052ad5b38015d4be4c04fa96f68a3`; GGUF metadata contained 253 Q6_K tensors; the pinned CPU `llama-server` returned the required chat-completion marker. The dedicated Qwen pytest reported **1 passed in 29.22s**. The existing llama.cpp integration suite reported **25 passed, 2 skipped**. Its JSON report is uploaded as artifact `qwen3-q6-smoke-47918118517` (retained through 2027-01-06). This validates GGUF loading and CPU chat inference only; it is not emotion-vector extraction or mapping-quality validation. At the time this note was written, the other full-suite jobs (pytest, Browser UI and macOS installer) were still running; Kivy, Godot, Linux/Windows installers had passed and the optional mx snapshot job was skipped.
+The initial exact-head run exposed two test-fixture defects (an escaped rather than actual NBSP input and a hash-mismatch assertion using a nonexistent file). Both were corrected. Exact-head CI run [#47916190196](https://github.com/HelaFaye/OmniCortex/actions/runs/47916190196) at `45b0e3a46b5d10e5694e6e791332e945c7f98e5a` then passed: pytest, llama.cpp integration, Browser UI, Kivy UI, Godot UI, and all three native installer targets. The optional pinned mx snapshot job was skipped by its existing branch condition.
+
+
+
+Started on `feat/emotion-registry-mapping-schema`, based on `main` at
+`dfdd97cfd1757ac85f1c73b04240a4d08fe9c829`. This is the first interoperability layer after PR #32's
+lane-palette parity and PR #31's Concept Translation bridge-sharing infrastructure.
+
+Added a provisional emotion vocabulary with stable `oc:emotion:<slug>` IDs, explicit aliases,
+synonym terms, typed semantic relationships and identity colors. Exact term lookup is vocabulary search only;
+it does not identify a vector from its label. Only an explicit, community-accepted mapping can assign a
+canonical ID and identity color. Added the versioned
+`omnicortex-emotion-mapping/1` JSON Schema and a standard-library validator/CLI. A mapping binds the
+source model revision and checkpoint tree, exact vector artifact, dataset, sample counts, selected layer,
+every source label, proposed canonical relation/confidence, supporting and counterexample sample hashes,
+tool provenance, scientific verification state and community-review state. Unknown labels remain
+unmapped with no canonical identity color.
+
+The existing 12-color lane-index palette and Studio/Godot/Browser Bloom behavior are unchanged. The
+unified-review schema and existing self-reported emotion extras are also unchanged: no new aggregation is
+performed. Community submission/review plumbing, registry promotion, client consumption and comparable
+cross-model summaries remain future steps. The seed vocabulary is editorial scaffolding, not a validated
+psychological ontology or evidence of model-to-model semantic equivalence.
+
+The exact registry digest is pinned in each mapping artifact. Draft, pending, rejected and superseded
+mapping entries remain unmapped in client-facing identity resolution. Optional validator arguments can verify the
+actual `emotions.pt`, model snapshot tree and measurement dataset bytes; structural validation alone does
+not independently establish those external bytes. Targeted tests are added to the existing pytest suite.
+Exact-head CI status and the final PR head will be recorded after publishing this branch.
+
 ## Turnstone and 30 arXiv papers reviewed — 2026-12-07
 
 Reviewed turnstone at `20ee62d` and the abstracts of the 30 arXiv papers listed on 2026-12-03. The arXiv abstracts came

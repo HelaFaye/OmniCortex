@@ -33,6 +33,7 @@ jobs:
     timeout-minutes: 40
     env:
       OC_SESSION_BENCH_ARTIFACT_DIR: ${{ github.workspace }}/session-bench-artifacts
+      QWEN3_EMOTION_MODEL_REVISION: 167b8104f88905a951069f5f95f9776908da5f68
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -52,7 +53,31 @@ jobs:
         with:
           path: .test-cache
           key: tiny-models-${{ hashFiles('tests/tiny_models.py', '.test-cache-key') }}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface/hub
+          key: qwen3-emotion-builder-${{ env.QWEN3_EMOTION_MODEL_REVISION }}
+      - name: Run real Qwen3 Hugging Face/PyTorch emotion-vector build on CPU
+        env:
+          OC_RUN_EMOTION_MODEL_INTEGRATION: "1"
+          OC_EMOTION_MODEL_REPORT: artifacts/emotion-builder-qwen3-0.6b.json
+          HF_HUB_DISABLE_PROGRESS_BARS: "1"
+          HF_HUB_DISABLE_TELEMETRY: "1"
+          OMP_NUM_THREADS: "2"
+          MKL_NUM_THREADS: "2"
+        run: |
+          mkdir -p artifacts
+          python -m pytest -q -s -p no:cacheprovider tests/test_emotions_model_integration.py
+      - name: Upload Qwen3 emotion-builder report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emotion-builder-qwen3-0.6b-${{ github.run_id }}
+          path: artifacts/emotion-builder-qwen3-0.6b.json
+          if-no-files-found: ignore
+          retention-days: 30
       - name: pytest
+        if: always()
         run: python -m pytest -q -p no:cacheprovider -rs tests
       - name: Upload resumable session benchmark results
         if: always()
@@ -104,6 +129,8 @@ jobs:
     env:
       # Verified upstream tag b13001, resolved to this immutable commit on 2026-12-04.
       LLAMA_CPP_REF: fb8774a79f7138415cb6d48d5fc85c632bfcdc0f
+      # Official Qwen3-4B Q6_K GGUF file revision, not a floating model branch.
+      QWEN3_GGUF_REV: a9a60d009fa7ff9606305047c2bf77ac25dbec49
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -131,7 +158,7 @@ jobs:
       - name: install
         run: |
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install -r requirements.txt pytest sentencepiece
+          python -m pip install -r requirements.txt pytest sentencepiece huggingface_hub
           python -m pip install -e "$HOME/llama.cpp/gguf-py"
           python - <<'PY'
           from pathlib import Path
@@ -148,6 +175,10 @@ jobs:
           python -m pip freeze | grep -iE "^(torch|transformers|tokenizers|sentencepiece)==" | tee .test-cache-key
       - uses: actions/cache@v4
         with:
+          path: ~/.cache/huggingface/hub
+          key: qwen3-4b-q6-${{ env.QWEN3_GGUF_REV }}
+      - uses: actions/cache@v4
+        with:
           path: .test-cache
           key: tiny-models-llama-${{ hashFiles('tests/tiny_models.py', '.test-cache-key') }}
       - name: integration tests
@@ -161,6 +192,23 @@ jobs:
             tests/test_truth_probe.py \
             tests/test_concept_edit.py \
             tests/test_sage_edit.py
+      - name: Run pinned Qwen3-4B Q6_K GGUF inference smoke
+        env:
+          OC_LLAMA: ~/llama.cpp
+          OC_QWEN3_Q6: "1"
+          OC_QWEN3_Q6_REPORT: artifacts/qwen3-q6-smoke.json
+          HF_HUB_DISABLE_PROGRESS_BARS: "1"
+        run: |
+          mkdir -p artifacts
+          python -m pytest -q -s -p no:cacheprovider tests/test_qwen3_q6_integration.py
+      - name: Upload Qwen3 Q6_K smoke report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen3-q6-smoke-${{ github.run_id }}
+          path: artifacts/qwen3-q6-smoke.json
+          if-no-files-found: ignore
+          retention-days: 30
 
 
   mx-session-snapshot:
