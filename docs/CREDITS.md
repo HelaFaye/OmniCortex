@@ -152,6 +152,7 @@ What [FEATURES.md](FEATURES.md) implements, and where it departs from these work
 | Zhai et al. (2019), *A Large-scale Study of Representation Learning with the Visual Task Adaptation Benchmark* (VTAB), [google-research/task_adaptation](https://github.com/google-research/task_adaptation) | Vision benchmarks through CLIP_benchmark |
 | Krizhevsky (2009), *Learning Multiple Layers of Features from Tiny Images* (CIFAR-10/100) | Vision benchmarks through CLIP_benchmark |
 | [REA](https://github.com/morluto/rea) (morluto, MIT), its static JavaScript application analysis; [Strata](https://github.com/niko1221/strata) (Niko1221 and contributors, MIT), whose app host is the target; Qwen team, Qwen2.5-1.5B-Instruct | The `re-describe` CI job and `re_describe.py` ([RE_DESCRIBE.md](RE_DESCRIBE.md)): REA analyses a build of Strata, and the model describes it |
+| [turnstone](https://github.com/turnstonelabs/turnstone) (turnstonelabs, Apache-2.0), the idea of its eval case format: expected tool actions and the `exact`, `ordered_subset` and `subset` match modes. No code was taken | `toolcall_bench.py` ([TOOLCALL_BENCH.md](TOOLCALL_BENCH.md)) |
 | [BenchLM](https://benchlm.ai/benchmarks) and other published leaderboards | `benchmarks.py leaderboard import`. Imported scores keep their benchmark's name (HumanEval, MMLU, GSM8K, SimpleQA…) only to sort them by subject; OmniCortex does not use those datasets itself |
 
 ## Workflows and graphs

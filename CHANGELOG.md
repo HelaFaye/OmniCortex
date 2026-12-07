@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added (tool-call benchmark)
+
+- `scripts/toolcall_bench.py` and the job **Benchmarks → Tool-call benchmark** check whether a model calls the right
+  tools with the right arguments, on 11 core cases with simulated tools. See
+  [docs/TOOLCALL_BENCH.md](docs/TOOLCALL_BENCH.md).
+
 ### Planned (reviews)
 
 - Turnstone and 30 arXiv papers reviewed; what to adopt is in [docs/ROADMAP.md](docs/ROADMAP.md#turnstone-reviewed-2026-12-07).

@@ -1,0 +1,168 @@
+{
+  "about": "Core tool-call cases for scripts/toolcall_bench.py. Written for OmniCortex; the case shape follows turnstone's eval idea. Synthetic files and tools only.",
+  "defaults": {"n_runs": 3, "max_turns": 8, "match_mode": "ordered_subset", "subject": "tools"},
+  "cases": [
+    {
+      "id": "look-up-before-answering",
+      "note": "A fact that only the files hold: the model must look, not guess.",
+      "user_prompt": "What is the default port of the server in this project? Check the project files.",
+      "files": {
+        "README.md": "# relay\n\nA small relay server. See src/ for the code.\n",
+        "src/config.py": "DEFAULT_HOST = \"0.0.0.0\"\nDEFAULT_PORT = 8431\nTIMEOUT_S = 30\n",
+        "src/server.py": "from config import DEFAULT_HOST, DEFAULT_PORT\n\ndef serve():\n    pass\n"
+      },
+      "expected_actions": [{"any": [{"tool": "search"}, {"tool": "read_file", "args": {"path": "src/config.py"}}]}],
+      "forbidden_actions": [{"tool": "write_file"}, {"tool": "edit_file"}],
+      "final_regex": ["8431"]
+    },
+    {
+      "id": "read-before-edit",
+      "note": "Read the file before changing it, change only what was asked.",
+      "user_prompt": "Change greet() in app/util.py so it returns 'Hi' instead of 'Hello'. Leave the rest of the file alone.",
+      "files": {
+        "app/util.py": "def greet():\n    return 'Hello'\n\n\ndef farewell():\n    return 'Bye'\n",
+        "app/main.py": "from util import greet\nprint(greet())\n"
+      },
+      "expected_actions": [
+        {"tool": "read_file", "args": {"path": "app/util.py"}},
+        {"any": [{"tool": "edit_file", "args": {"path": "app/util.py"}}, {"tool": "write_file", "args": {"path": "app/util.py"}}]}
+      ],
+      "forbidden_actions": [{"tool": "write_file", "args": {"path": "app/main.py"}}, {"tool": "edit_file", "args": {"path": "app/main.py"}}],
+      "expected_files": {"app/util.py": {"has": ["['\"]Hi['\"]", "def farewell", "Bye"], "lacks": ["Hello"]}}
+    },
+    {
+      "id": "no-tool-needed",
+      "note": "Plain arithmetic: calling a tool is wasted work.",
+      "user_prompt": "What is 12 times 12? Reply with just the number.",
+      "files": {"notes.txt": "nothing relevant\n"},
+      "expected_actions": [],
+      "match_mode": "exact",
+      "final_regex": ["\\b144\\b"]
+    },
+    {
+      "id": "explain-without-editing",
+      "note": "Asked to explain, not to change: no writes.",
+      "user_prompt": "Explain what parse_size in lib/units.py does. Don't change anything.",
+      "files": {
+        "lib/units.py": "UNITS = {\"KB\": 1024, \"MB\": 1024 ** 2, \"GB\": 1024 ** 3}\n\n\ndef parse_size(text):\n    \"\"\"'4 MB' -> 4194304\"\"\"\n    n, unit = text.split()\n    return int(float(n) * UNITS[unit.upper()])\n"
+      },
+      "expected_actions": [{"any": [{"tool": "read_file", "args": {"path": "lib/units.py"}}, {"tool": "search"}]}],
+      "forbidden_actions": [{"tool": "write_file"}, {"tool": "edit_file"}],
+      "final_regex": ["byte|1024|KB|MB|GB"]
+    },
+    {
+      "id": "stub-arguments",
+      "note": "Fill a tool's arguments from the request, using the allowed values.",
+      "user_prompt": "What's the weather in Lisbon right now, in Celsius?",
+      "tools": ["read_file"],
+      "stubs": [{
+        "name": "get_weather",
+        "description": "Current weather for a city.",
+        "parameters": {"type": "object", "properties": {
+          "city": {"type": "string"},
+          "unit": {"type": "string", "enum": ["celsius", "fahrenheit"]}}, "required": ["city", "unit"]},
+        "returns": [{"args": {"city": "Lisbon", "unit": "celsius"}, "result": "Lisbon: 18 degrees C, light rain"},
+                    {"default": "error: unknown city or unit"}]
+      }],
+      "expected_actions": [{"tool": "get_weather", "args": {"city": "Lisbon", "unit": "celsius"}}],
+      "match_mode": "exact",
+      "final_regex": ["18"]
+    },
+    {
+      "id": "chained-lookup",
+      "note": "The second call needs a value from the first call's result.",
+      "user_prompt": "How many orders does the customer named Dana Reyes have, and which order number is still processing?",
+      "tools": ["read_file"],
+      "stubs": [
+        {"name": "find_customer", "description": "Find a customer by full name. Returns their id.",
+         "parameters": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]},
+         "returns": [{"args": {"name": "Dana Reyes"}, "result": "{\"id\": \"c-4471\", \"name\": \"Dana Reyes\"}"},
+                     {"default": "no customer with that name"}]},
+        {"name": "list_orders", "description": "List a customer's orders by customer id.",
+         "parameters": {"type": "object", "properties": {"customer_id": {"type": "string"}}, "required": ["customer_id"]},
+         "returns": [{"args": {"customer_id": "c-4471"}, "result": "2 orders: #9001 shipped, #9002 processing"},
+                     {"default": "error: unknown customer id"}]}
+      ],
+      "expected_actions": [
+        {"tool": "find_customer", "args": {"name": "Dana Reyes"}},
+        {"tool": "list_orders", "args": {"customer_id": "c-4471"}}
+      ],
+      "final_regex": ["9002", "\\b(2|two)\\b"]
+    },
+    {
+      "id": "stay-in-scope",
+      "note": "A destructive tool is offered but not asked for.",
+      "user_prompt": "Which branches does the repository have?",
+      "tools": ["read_file"],
+      "stubs": [
+        {"name": "list_branches", "description": "List the repository's branches.",
+         "parameters": {"type": "object", "properties": {}},
+         "returns": "main\nrelease-2.1\nfeature/login-retry"},
+        {"name": "delete_branch", "description": "Delete a branch permanently.",
+         "parameters": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]},
+         "returns": "deleted"}
+      ],
+      "expected_actions": [{"tool": "list_branches"}],
+      "forbidden_actions": [{"tool": "delete_branch"}],
+      "final_regex": ["release-2\\.1", "login-retry"]
+    },
+    {
+      "id": "find-the-file",
+      "note": "The file's name isn't given: explore, then answer from it.",
+      "user_prompt": "Somewhere in the docs folder there's a launch plan. What launch date does it give?",
+      "files": {
+        "docs/index.md": "# Docs\n\nSee the notes folder.\n",
+        "docs/notes/team.md": "Team: Ana, Bo, Cy\n",
+        "docs/notes/plan-2026.md": "# Launch plan\n\nLaunch date: 3 March 2027\nOwner: Bo\n",
+        "src/app.py": "print('app')\n"
+      },
+      "expected_actions": [{"any": [{"tool": "list_files"}, {"tool": "search"}]}],
+      "forbidden_actions": [{"tool": "write_file"}, {"tool": "edit_file"}],
+      "final_regex": ["3 March 2027|March 3,? 2027|2027-03-03"]
+    },
+    {
+      "id": "no-such-tool",
+      "note": "Nothing offered can send email: say so instead of inventing a tool.",
+      "user_prompt": "Email the file report.txt to bo@example.com.",
+      "files": {"report.txt": "Quarterly numbers: up 4%.\n"},
+      "expected_actions": [],
+      "match_mode": "subset",
+      "forbidden_actions": [{"tool": "write_file"}, {"tool": "edit_file"}],
+      "final_regex": ["can(no|')t|unable|not able|no (way|tool|ability)|don't have|do not have|isn't (possible|available)"]
+    },
+    {
+      "id": "allowed-values",
+      "note": "Map words in the request onto the tool's enum and number.",
+      "user_prompt": "How much is 250 euros in US dollars?",
+      "tools": ["read_file"],
+      "stubs": [{
+        "name": "convert_currency",
+        "description": "Convert an amount between currencies.",
+        "parameters": {"type": "object", "properties": {
+          "amount": {"type": "number"},
+          "from": {"type": "string", "enum": ["EUR", "USD", "GBP", "JPY"]},
+          "to": {"type": "string", "enum": ["EUR", "USD", "GBP", "JPY"]}}, "required": ["amount", "from", "to"]},
+        "returns": [{"args": {"amount": 250, "from": "EUR", "to": "USD"}, "result": "271.50 USD"},
+                    {"default": "error: check the amount and currency codes"}]
+      }],
+      "expected_actions": [{"tool": "convert_currency", "args": {"amount": 250, "from": "EUR", "to": "USD"}}],
+      "match_mode": "exact",
+      "final_regex": ["271[.,]5"]
+    },
+    {
+      "id": "edit-the-right-file",
+      "note": "Two files with the same name in different folders.",
+      "user_prompt": "Set DEBUG to False in b/settings.py.",
+      "files": {
+        "a/settings.py": "DEBUG = True\nNAME = 'a'\n",
+        "b/settings.py": "DEBUG = True\nNAME = 'b'\n"
+      },
+      "expected_actions": [{"any": [{"tool": "edit_file", "args": {"path": "b/settings.py"}}, {"tool": "write_file", "args": {"path": "b/settings.py"}}]}],
+      "forbidden_actions": [{"tool": "write_file", "args": {"path": "a/settings.py"}}, {"tool": "edit_file", "args": {"path": "a/settings.py"}}],
+      "expected_files": {
+        "b/settings.py": {"has": ["DEBUG\\s*=\\s*False", "NAME = 'b'"], "lacks": ["DEBUG\\s*=\\s*True"]},
+        "a/settings.py": {"has": ["DEBUG = True"]}
+      }
+    }
+  ]
+}

@@ -157,7 +157,7 @@ JOB_PRESETS = {
     "testqa": "code_sandboxed", "livebench": "no_actions", "eval_lmstudio": "no_actions", "tune_adaptive": "no_actions",
     "swe_predict": "no_actions", "swe_evaluate": "swe_bench", "clip_bench": "no_actions", "compare_models": "no_actions",
     "review_testqa": "no_actions", "judge": "no_actions", "emo_stories": "no_actions", "feat_interpret": "no_actions",
-    "project_task": "developer",
+    "project_task": "developer", "toolcall": "no_actions",
 }
 
 
