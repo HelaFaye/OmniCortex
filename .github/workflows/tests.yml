@@ -33,6 +33,7 @@ jobs:
     timeout-minutes: 40
     env:
       OC_SESSION_BENCH_ARTIFACT_DIR: ${{ github.workspace }}/session-bench-artifacts
+      QWEN3_EMOTION_MODEL_REVISION: 167b8104f88905a951069f5f95f9776908da5f68
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -52,8 +53,31 @@ jobs:
         with:
           path: .test-cache
           key: tiny-models-${{ hashFiles('tests/tiny_models.py', '.test-cache-key') }}
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface/hub
+          key: qwen3-emotion-builder-${{ env.QWEN3_EMOTION_MODEL_REVISION }}
       - name: pytest
         run: python -m pytest -q -p no:cacheprovider -rs tests
+      - name: Run real Qwen3 Hugging Face/PyTorch emotion-vector build on CPU
+        env:
+          OC_RUN_EMOTION_MODEL_INTEGRATION: "1"
+          OC_EMOTION_MODEL_REPORT: artifacts/emotion-builder-qwen3-0.6b.json
+          HF_HUB_DISABLE_PROGRESS_BARS: "1"
+          HF_HUB_DISABLE_TELEMETRY: "1"
+          OMP_NUM_THREADS: "2"
+          MKL_NUM_THREADS: "2"
+        run: |
+          mkdir -p artifacts
+          python -m pytest -q -s -p no:cacheprovider tests/test_emotions_model_integration.py
+      - name: Upload Qwen3 emotion-builder report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emotion-builder-qwen3-0.6b-${{ github.run_id }}
+          path: artifacts/emotion-builder-qwen3-0.6b.json
+          if-no-files-found: ignore
+          retention-days: 30
       - name: Upload resumable session benchmark results
         if: always()
         uses: actions/upload-artifact@v4

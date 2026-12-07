@@ -106,6 +106,27 @@ is a submitter-supplied estimate, not a calibrated probability. At least one sup
 required for any mapped concept; counterexamples are retained rather than hidden. Unknown concepts use
 `canonical_id: null`, `relation: unmapped` and confidence zero.
 
+## Real-model emotion-builder smoke
+
+The pytest workflow also runs `scripts/emotions.py build` against the official
+`Qwen/Qwen3-0.6B` Hugging Face checkpoint on CPU, independently of the GGUF serving test above.
+
+- Immutable repository revision: `167b8104f88905a951069f5f95f9776908da5f68`
+- `model.safetensors` SHA-256: `f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b`
+- Source checkpoint format: BF16 safetensors, loaded by the builder in FP32 for CPU execution
+- Dataset: 16 generated stories over `happy`, `sad`, `afraid` and `angry`; three training and one held-out story per label
+- Build scope: all 28 decoder layers, no neutral-dialogue denoising in this first smoke
+
+The test verifies the exact checkpoint revision and weight digest, runs the actual hidden-state extraction in
+`scripts/emotions.py build`, checks that `emotions.pt` and `emotions.json` are written, safely loads the
+tensor artifact through `scripts/safe_load.py`, checks the expected `[28, 4, 1024]` vector shape, finite
+values and held-out metric fields, and uploads a provenance-bearing report.
+
+This is an end-to-end pipeline smoke, not a meaningful emotion-classification benchmark: the corpus is tiny
+and synthetic, and no accuracy threshold is used. The denoising branch, broader story-generation quality,
+larger models, quantized HF checkpoints, and target-GPU execution remain separate validation work. This CPU
+test does not qualify MI50/ROCm.
+
 ## Qwen3 Q6_K CI smoke and scope
 
 The existing `.github/workflows/tests.yml` llama.cpp integration job includes a pinned CPU runtime smoke for
