@@ -1,0 +1,112 @@
+# Emotion identities and mapping artifacts
+
+This document describes the first interoperability layer for model-local emotion vectors. It deliberately
+separates **what a model calls a vector**, **which community concept a researcher proposes it corresponds
+to**, and **whether that proposal has been checked or reviewed**.
+
+## Registry
+
+The provisional registry is `data/emotions/registry.json`, schema
+`omnicortex-emotion-registry/1`, version `1.0.0`. Each concept has:
+
+- a stable `oc:emotion:<slug>` identifier;
+- a display label, explicit aliases and explicit synonym terms;
+- typed concept relationships (for example `related_to` or `contrasts_with`);
+- an identity color, plus a short definition and curation state.
+
+The initial entries are a **seed vocabulary**, not a validated universal ontology. They are open to
+maintainer correction. A registry version and its exact file SHA-256 are recorded in every mapping so that
+a later registry edit cannot silently change what an old mapping means.
+
+Lookup is intentionally conservative:
+
+```bash
+python scripts/emotion_registry.py validate-registry
+python scripts/emotion_registry.py resolve "happy"
+python scripts/emotion_registry.py resolve "model-specific state"
+```
+
+Only a case-insensitive, Unicode-normalized, whitespace-normalized exact match against a concept label,
+alias or synonym resolves. Punctuation is retained; there is no fuzzy match, embedding match, or automatic
+semantic inference. An unknown model-specific label remains visible as its original source label with no
+canonical ID and no identity color. Consumers may still use the vector's lane-index color for that
+unmapped label.
+
+## Identity colors are not lane colors
+
+`identity_color` identifies a canonical registry concept and can eventually be reused across clients.
+The existing `viz/emotion_palette.py` palette identifies positions in a model's emotion-vector array.
+Those positions can change between vector artifacts and are not semantic identities.
+
+Keep both dimensions available:
+
+- mapped concept: canonical ID and registry identity color;
+- unmapped vector: local source label and lane-index color.
+
+Do not replace the lane palette with registry colors, derive an identity from a lane index, or recolor an
+unmapped vector as though its label were canonical. The seed registry's identity colors are intentionally
+separate from the current lane colors.
+
+## Versioned mapping artifact
+
+The JSON Schema is `data/emotions/mapping.schema.json`, schema
+`omnicortex-emotion-mapping/1`. One mapping describes exactly one source model's emotion-vector artifact
+and covers every source label by index. Its required provenance includes:
+
+- model ID, immutable 40-character model revision (or an explicit local fingerprint revision),
+  architecture and checkpoint-tree SHA-256;
+- the exact `emotions.pt` SHA-256, vector format, ordered labels, available layers and selected layer;
+- measurement source, method, metric and unit, dataset SHA-256, sample count, sample unit,
+  and train/held-out counts;
+- an explicit target registry version and SHA-256;
+- one proposed mapping per vector label, including canonical ID (or null), relation, confidence,
+  supporting example references and counterexample references;
+- creation tool/version and timestamp, plus independent verification and community-review states.
+
+Example validation:
+
+```bash
+python scripts/emotion_registry.py validate-mapping runs/emotions/model/mapping.json
+python scripts/emotion_registry.py validate-mapping runs/emotions/model/mapping.json \
+  --vectors runs/emotions/model/emotions.pt \
+  --checkpoint-dir /models/model-snapshot \
+  --dataset runs/emotions/stories
+```
+
+Without the optional file arguments, validation checks schema invariants and the pinned registry digest,
+not the bytes of files held elsewhere. With them, the CLI hashes those exact files/directories and compares
+them. Directory fingerprints use `omnicortex-tree-sha256/1`: sorted relative UTF-8 paths, file sizes and
+SHA-256 file digests; symlinks are rejected. A single dataset file uses its raw SHA-256.
+
+Mapping evidence references samples by ID and SHA-256; raw stories, chats, prompts and private datasets do
+not belong in a public mapping artifact. This first format intentionally does not accept free-text excerpts.
+Researchers should retain the underlying evidence privately and share only references they are entitled
+to publish.
+
+## Evidence and moderation are different
+
+The default mapping states are:
+
+- `verification.status = unverified`: submitted claims and hashes have not been independently checked;
+- `community_review.status = draft`: local working copy, not submitted for review.
+
+Verification can advance to `provenance_checked`, `locally_reproduced` or
+`independently_reproduced`. Community review is separately `pending`, `accepted`, `rejected` or
+`superseded`. An accepted community submission is a moderation decision, not proof that two models'
+internal representations or behaviour are equivalent.
+
+A mapped relation of `equivalent`, `near_synonym` or `related` records the submitter's proposal. Confidence
+is a submitter-supplied estimate, not a calibrated probability. At least one supporting sample reference is
+required for any mapped concept; counterexamples are retained rather than hidden. Unknown concepts use
+`canonical_id: null`, `relation: unmapped` and confidence zero.
+
+## Comparison policy and scope
+
+A matching canonical ID is a vocabulary link, not permission to combine activation values. Future unified
+review work must preserve each source separately and compare/aggregate only when model/vector revision,
+measurement definition, dataset and sample-unit provenance make the measurements genuinely comparable.
+The current lookup schema and its self-reported emotion extras are unchanged by this foundation.
+
+This increment does not yet implement community emotion submissions, board verification workflows, canonical
+registry promotion, Studio/Godot/Browser Bloom/extension consumption, or cross-model aggregation. Those are
+subsequent stages built on this versioned contract.

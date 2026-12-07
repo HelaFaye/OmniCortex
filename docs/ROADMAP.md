@@ -481,6 +481,28 @@ the risk strip) can be:
 | **Tests:** a browser test that docks, resizes, reloads and finds the layout kept | planned |
 
 ## Phase 11: shared results, community statistics and recommendations (base)
+### Emotion interoperability: registry, mappings and comparable evidence
+
+**Status: partial foundation.** The first layer adds the provisional
+`data/emotions/registry.json` and versioned `omnicortex-emotion-mapping/1` contract
+(`data/emotions/mapping.schema.json`), with exact-match lookup and provenance validation
+(`scripts/emotion_registry.py`). It preserves model-local source labels, pins the registry revision,
+requires one mapping per vector label, and keeps scientific verification separate from community
+moderation. Identity colors are distinct from vector-lane colors.
+
+| Item | Status |
+|---|---|
+| Stable canonical IDs, labels, explicit aliases/synonyms and typed concept relationships | partial: provisional seed vocabulary; requires maintainer review and community governance |
+| Stable identity colors plus unknown-label fallback | done in the registry/lookup contract; not yet consumed by clients |
+| Versioned per-model mapping schema with checkpoint, vector artifact, dataset, sample-count, evidence and verification provenance | foundation done; no mapping authoring workflow yet |
+| Community mapping submission, integrity checks and pending/accepted review lifecycle | planned; extend the existing Concept Translation board patterns rather than duplicate them |
+| Unified-review representation of sources side by side with compatibility-aware aggregation | planned; current self-reported emotion extras remain unchanged and must not be treated as comparable |
+| Studio, Godot, Browser Bloom and extension use of mapped IDs/colors while retaining lane colors for unmapped vectors | planned |
+
+A label match is not proof that two models encode the same representation. Mappings are explicit proposals;
+their confidence is not calibrated, accepted community review is not scientific verification, and no
+activation values may be aggregated solely because they share a canonical ID.
+
 
 **Status: planned**, from the requests of 2026-12-03, audited against `main` at `81b117e` on 2026-12-07.
 

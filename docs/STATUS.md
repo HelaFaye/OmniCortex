@@ -1,5 +1,30 @@
 # Progress and plan
 
+## Emotion registry and versioned mapping foundation — 2026-12-07
+
+Started on `feat/emotion-registry-mapping-schema`, based on `main` at
+`dfdd97cfd1757ac85f1c73b04240a4d08fe9c829`. This is the first interoperability layer after PR #32's
+lane-palette parity and PR #31's Concept Translation bridge-sharing infrastructure.
+
+Added a provisional, exact-match emotion registry with stable `oc:emotion:<slug>` IDs, explicit aliases,
+synonym terms, typed semantic relationships and identity colors. Added the versioned
+`omnicortex-emotion-mapping/1` JSON Schema and a standard-library validator/CLI. A mapping binds the
+source model revision and checkpoint tree, exact vector artifact, dataset, sample counts, selected layer,
+every source label, proposed canonical relation/confidence, supporting and counterexample sample hashes,
+tool provenance, scientific verification state and community-review state. Unknown labels remain
+unmapped with no canonical identity color.
+
+The existing 12-color lane-index palette and Studio/Godot/Browser Bloom behavior are unchanged. The
+unified-review schema and existing self-reported emotion extras are also unchanged: no new aggregation is
+performed. Community submission/review plumbing, registry promotion, client consumption and comparable
+cross-model summaries remain future steps. The seed vocabulary is editorial scaffolding, not a validated
+psychological ontology or evidence of model-to-model semantic equivalence.
+
+The exact registry digest is pinned in each mapping artifact. Optional validator arguments can verify the
+actual `emotions.pt`, model snapshot tree and measurement dataset bytes; structural validation alone does
+not independently establish those external bytes. Targeted tests are added to the existing pytest suite.
+Exact-head CI status and the final PR head will be recorded after publishing this branch.
+
 ## Turnstone and 30 arXiv papers reviewed — 2026-12-07
 
 Reviewed turnstone at `20ee62d` and the abstracts of the 30 arXiv papers listed on 2026-12-03. The arXiv abstracts came

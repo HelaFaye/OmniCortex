@@ -71,6 +71,8 @@ Applies to forks and to copied/vendored code, submodules, patches, generated cod
 
 OmniCortex is a cross-platform LLM research/workbench project spanning model analysis, activation tooling, LoRA/GGUF export, serving, routing, and repeatable hardware benchmarks.
 
+- Emotion-vector labels and indices are model-local, not canonical identities. Use `scripts/emotion_registry.py` for explicit exact-match registry resolution; never infer cross-model equivalence from matching labels or fuzzy similarity. Keep `data/emotions/registry.json` identity colors separate from `viz/emotion_palette.py` lane-index colors. Do not aggregate emotion measurements without compatible model/vector, dataset, metric and sample-unit provenance.
+
 - Read `docs/ROADMAP.md`, `docs/STATUS.md`, relevant architecture docs, and the active benchmark/handoff record before changing scope. Keep roadmap, status/progress, and engineer handoff aligned; update them at the end of each work turn when work advances.
 - Preserve benchmark provenance: exact model/checkpoint hash, tokenizer, quantization, context length, prompt set, backend, runtime/build commit, hardware, environment, flags, warm-up, preload, and per-run measurements. Distinguish cold start, preload, prompt processing, and generation.
 - For resumable benchmarks, resume from an exact session snapshot and verify its identity before continuing. Retain every preload record; account for preload cost only once, and report the weighted aggregate using the actual measured denominators rather than treating each resumed segment as a fresh preload. Make this visible in the report.
