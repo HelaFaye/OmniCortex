@@ -46,6 +46,8 @@ Run in a dedicated environment containing PyTorch, Accelerate, Transformers with
 
 The default output dtype is BF16 because the pinned LittleBit trainer hard-codes BF16 training. float16 and float32 are available for import diagnostics, but do not change the upstream trainer's BF16 requirement. Conversion runs on CPU and requires enough RAM and disk for a full dequantized model; the peak memory requirement is substantially larger than the Q6_K file.
 
+The importer requests `GgufConfig(dequantize=True)`: Transformers expands GGUF blocks into ordinary dense floating-point parameters and removes its temporary GGUF quantizer state before the model is saved. The converter verifies that no quantizer object or quantization config remains before serialization. This avoids attempting to save a still-quantized GGUF model.
+
 The implementation checks that the installed Transformers GGUF importer registers qwen3. This matters because released Transformers builds have differed in their GGUF architecture mappings. The investigation checked the mapping at huggingface/transformers@4d3c8dcf9064055d92f5ff36b6b5e25706cb79c0; the converter does not claim that every released version contains it. A missing Qwen3 mapping is a hard error, not a fallback to partially initialized parameters.
 
 The generated directory contains:
@@ -111,7 +113,7 @@ Keep a separate evaluation against the original, higher-precision HF checkpoint 
 
 ## What this prototype does not establish
 
-- No real Qwen3 Q6_K file has been imported or trained in this branch yet.
+- A real Qwen3-0.6B Q6_K file was inspected in CI and all 311 GGUF tensors were dequantized and loaded by Transformers. The first serialization attempt exposed that the importer retained a non-serializable GGUF quantizer; the explicit `dequantize=True` fix is now being tested. A complete safetensors export, reload and forward pass are not yet confirmed.
 - Conversion correctness on the actual GGUF, tokenizer parity, greedy token-ID parity and next-token distributions remain to be demonstrated.
 - It does not establish LittleBit numerical correctness or performance on CUDA, ROCm, MI50/gfx906, CPU inference or ARM.
 - The current pinned LittleBit trainer still requires a BF16-capable accelerator; MI50/gfx906 remains blocked by the upstream BF16 hard-code.

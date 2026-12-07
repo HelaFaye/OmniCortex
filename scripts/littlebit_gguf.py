@@ -171,6 +171,7 @@ def _load_transformers_stack():
         import transformers
         from transformers import AutoModelForCausalLM, AutoTokenizer
         from transformers.modeling_gguf_pytorch_utils import GGUF_SUPPORTED_ARCHITECTURES
+        from transformers.utils.quantization_config import GgufConfig
     except Exception as exc:
         raise LittleBitGGUFError(
             "the selected Python environment needs PyTorch, Accelerate, Transformers "
@@ -188,7 +189,7 @@ def _load_transformers_stack():
             "the exploration was checked against "
             "huggingface/transformers@4d3c8dcf9064055d92f5ff36b6b5e25706cb79c0"
         )
-    return torch, transformers, AutoModelForCausalLM, AutoTokenizer
+    return torch, transformers, AutoModelForCausalLM, AutoTokenizer, GgufConfig
 
 
 def _dtype(torch, name: str):
@@ -241,7 +242,7 @@ def convert_gguf(
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
         raise LittleBitGGUFError(f"output directory must be new or empty: {output}")
 
-    torch, transformers, AutoModelForCausalLM, AutoTokenizer = _load_transformers_stack()
+    torch, transformers, AutoModelForCausalLM, AutoTokenizer, GgufConfig = _load_transformers_stack()
     dtype = _dtype(torch, dtype_name)
     source_stat = source.stat()
     source_sha256 = _sha256(source)
@@ -266,6 +267,7 @@ def convert_gguf(
             device_map={"": "cpu"},
             low_cpu_mem_usage=True,
             output_loading_info=True,
+            quantization_config=GgufConfig(dequantize=True),
             local_files_only=True,
             trust_remote_code=False,
         )
@@ -282,6 +284,15 @@ def convert_gguf(
             f"GGUF importer returned model_type={getattr(config, 'model_type', None)!r}, not 'qwen3'"
         )
     _verify_loading_info(loading_info, bool(getattr(config, "tie_word_embeddings", False)))
+    if getattr(model, "is_quantized", False) or hasattr(model, "hf_quantizer"):
+        raise LittleBitGGUFError(
+            "Transformers did not complete GGUF dequantization; refusing to serialize a model "
+            "that still carries quantizer state"
+        )
+    if getattr(config, "quantization_config", None) is not None:
+        raise LittleBitGGUFError(
+            "dequantized Qwen3 config still contains quantization_config; refusing ambiguous output"
+        )
 
     vocab = tokenizer.get_vocab()
     if not isinstance(vocab, dict) or not vocab:
@@ -323,7 +334,7 @@ def convert_gguf(
             "tensor_types": report["tensor_types"],
         },
         "conversion": {
-            "method": "Transformers native GGUF import followed by safe HF save_pretrained",
+            "method": "Transformers GGUF import with GgufConfig(dequantize=True), followed by safe HF save_pretrained",
             "transformers_version": getattr(transformers, "__version__", "unknown"),
             "dtype": dtype_name,
             "device": "cpu",

@@ -39,12 +39,14 @@ pytest and the existing llama.cpp, browser, Godot, Kivy and Linux/Windows instal
 jobs passed. The macOS ARM64 installer was queued at the last inspection. Those
 checks did not use a real GGUF file.
 
-A dedicated real-model CI lane is now added to the branch. It downloads the
-0.6B Qwen3 Q6_K fixture at pinned HF revision `5110e2f`, checks its SHA-256,
-uses the reviewed Transformers source revision and pinned llama.cpp GGUF package,
-then performs metadata inspection, BF16 conversion, saved-checkpoint reload and
-a CPU forward pass. The new lane's result must be recorded after the new exact
-head completes; no success is claimed yet.
+A dedicated real-model CI lane downloads the 0.6B Qwen3 Q6_K fixture at pinned HF
+revision `5110e2f`, checks its SHA-256, and uses the reviewed Transformers source
+revision plus pinned llama.cpp GGUF package. CI confirmed the fixture is dense
+Qwen3 MOSTLY_Q6_K and that Transformers dequantizes and loads all 311 tensors.
+The first attempt failed at serialization because the GGUF quantizer still marked
+the model non-serializable. The importer is now being changed to request
+`GgufConfig(dequantize=True)` and to reject residual quantizer state before save;
+the corrected exact-head CI result is pending.
 
 
 At handoff creation, code is not yet run against a real Qwen3 Q6_K file, and no model-quality or accelerator qualification is claimed. The deterministic tests cover metadata inventory, architecture/quantization/split rejection and loading-info guards only. CI must run on the exact branch head after the files are committed.
