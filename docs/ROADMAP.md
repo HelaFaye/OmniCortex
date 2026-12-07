@@ -485,8 +485,9 @@ the risk strip) can be:
 
 **Status: partial foundation.** The first layer adds the provisional
 `data/emotions/registry.json` and versioned `omnicortex-emotion-mapping/1` contract
-(`data/emotions/mapping.schema.json`), with exact-match lookup and provenance validation
-(`scripts/emotion_registry.py`). It preserves model-local source labels, pins the registry revision,
+(`data/emotions/mapping.schema.json`), with exact registry-term search, explicit mapping application and provenance validation
+(`scripts/emotion_registry.py`). Term search never maps a model vector by spelling alone; only community-accepted
+mapping entries receive canonical IDs/colors. It preserves model-local source labels, pins the registry revision,
 requires one mapping per vector label, and keeps scientific verification separate from community
 moderation. Identity colors are distinct from vector-lane colors.
 

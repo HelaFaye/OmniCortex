@@ -18,19 +18,25 @@ The initial entries are a **seed vocabulary**, not a validated universal ontolog
 maintainer correction. A registry version and its exact file SHA-256 are recorded in every mapping so that
 a later registry edit cannot silently change what an old mapping means.
 
-Lookup is intentionally conservative:
+Registry vocabulary lookup is intentionally conservative, but it is **not** a model-vector mapping:
 
 ```bash
 python scripts/emotion_registry.py validate-registry
-python scripts/emotion_registry.py resolve "happy"
-python scripts/emotion_registry.py resolve "model-specific state"
+python scripts/emotion_registry.py lookup-term "happy"
+python scripts/emotion_registry.py lookup-term "model-specific state"
 ```
 
 Only a case-insensitive, Unicode-normalized, whitespace-normalized exact match against a concept label,
-alias or synonym resolves. Punctuation is retained; there is no fuzzy match, embedding match, or automatic
-semantic inference. An unknown model-specific label remains visible as its original source label with no
-canonical ID and no identity color. Consumers may still use the vector's lane-index color for that
-unmapped label.
+alias or synonym returns a vocabulary entry. Punctuation is retained; there is no fuzzy match, embedding
+match, or automatic semantic inference. This lookup is useful for searching the registry; it must never be
+applied directly to a model's source labels to assign canonical identity. Two models can use the same
+spelling for different learned directions.
+
+A model-local vector remains unmapped unless a versioned mapping artifact explicitly binds its exact source
+label and index. Use `map-label` to inspect an explicit proposal. Draft, pending, rejected and superseded
+mapping entries do not receive a canonical ID or identity color; only a community-accepted entry does.
+Unknown and unaccepted labels retain their original source label with no identity color. Consumers may
+still use the vector's lane-index color for that local vector.
 
 ## Identity colors are not lane colors
 

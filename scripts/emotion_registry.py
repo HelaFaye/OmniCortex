@@ -94,7 +94,7 @@ def validate_registry(registry: dict) -> None:
         errors.append(f"schema must be {REGISTRY_SCHEMA}")
     if not _text(registry.get("version"), 32):
         errors.append("version must be a non-empty string")
-    if registry.get("status") not in {"seed", "curated"}:
+    if not isinstance(registry.get("status"), str) or registry.get("status") not in {"seed", "curated"}:
         errors.append("status must be seed or curated")
     if registry.get("color_semantics") != "identity_color identifies a registry concept; it is not a vector-lane index color.":
         errors.append("color_semantics must distinguish identity colors from vector-lane colors")
@@ -119,7 +119,7 @@ def validate_registry(registry: dict) -> None:
             ids.add(cid)
         if not _text(concept.get("label"), 128):
             errors.append(f"{prefix}.label must be non-empty")
-        if concept.get("curation_status") not in {"seed", "reviewed", "canonical", "deprecated"}:
+        if not isinstance(concept.get("curation_status"), str) or concept.get("curation_status") not in {"seed", "reviewed", "canonical", "deprecated"}:
             errors.append(f"{prefix}.curation_status is invalid")
         if not _text(concept.get("definition"), 1000):
             errors.append(f"{prefix}.definition must be non-empty")
@@ -163,16 +163,17 @@ def validate_registry(registry: dict) -> None:
                 errors.append(f"concepts[{index}] relationship must be an object")
                 continue
             kind, target = edge.get("type"), edge.get("target_id")
-            if kind not in RELATIONSHIPS:
+            if not isinstance(kind, str) or kind not in RELATIONSHIPS:
                 errors.append(f"concepts[{index}] has unsupported relationship type {kind!r}")
-            if target not in ids:
+            if not isinstance(target, str) or target not in ids:
                 errors.append(f"concepts[{index}] relationship target does not exist: {target!r}")
             if target == concept.get("id"):
                 errors.append(f"concepts[{index}] cannot relate to itself")
-            edge_key = (kind, target)
-            if edge_key in seen_edges:
+            edge_key = (kind, target) if isinstance(kind, str) and isinstance(target, str) else None
+            if edge_key is not None and edge_key in seen_edges:
                 errors.append(f"concepts[{index}] repeats relationship {edge_key}")
-            seen_edges.add(edge_key)
+            if edge_key is not None:
+                seen_edges.add(edge_key)
     if errors:
         raise ValueError("; ".join(errors))
 
@@ -187,28 +188,51 @@ def load_registry(path: str | Path | None = None) -> dict:
     return registry
 
 
-def resolve_label(label: str, registry: dict | None = None) -> dict | None:
-    """Return the exact canonical concept or None; never infer from fuzzy similarity."""
-    if not isinstance(label, str) or not label.strip():
+def lookup_term(term: str, registry: dict | None = None) -> dict | None:
+    """Find a registry vocabulary term; this does not map any model-local vector."""
+    if not isinstance(term, str) or not term.strip():
         return None
     registry = registry if registry is not None else load_registry()
     validate_registry(registry)
-    key = normalize_term(label)
+    key = normalize_term(term)
     for concept in registry["concepts"]:
         terms = [concept["label"], *concept["aliases"], *concept["synonyms"]]
-        if any(normalize_term(term) == key for term in terms):
+        if any(normalize_term(candidate) == key for candidate in terms):
             return concept
     return None
 
 
-def display_identity(label: str, registry: dict | None = None) -> dict:
-    """Mapped labels receive identity metadata; unmapped labels retain their local label and no identity color."""
-    source_label = str(label).strip()
-    concept = resolve_label(source_label, registry)
-    if concept is None:
-        return {"mapped": False, "canonical_id": None, "label": source_label, "identity_color": None}
+def unmapped_identity(label: str) -> dict:
+    """Keep a model-local label visible without inferring a canonical identity from its spelling."""
+    return {"mapped": False, "canonical_id": None, "label": str(label).strip(), "identity_color": None}
+
+
+def map_source_label(label: str, source_index: int, mapping: dict,
+                     registry_path: str | Path | None = None) -> dict:
+    """Apply one explicit mapping; only community-accepted entries receive canonical identity colors."""
+    validate_mapping(mapping, registry_path)
+    labels = mapping["source"]["emotion_vectors"]["labels"]
+    if type(source_index) is not int or not 0 <= source_index < len(labels):
+        raise ValueError("source_index is outside the mapping's emotion-vector labels")
+    item = mapping["mappings"][source_index]
+    if label != item["source_label"] or label != labels[source_index]:
+        raise ValueError("source label does not match the exact mapped vector index")
+    if item["canonical_id"] is None:
+        return {**unmapped_identity(label), "community_review": mapping["community_review"]["status"],
+                "verification": mapping["verification"]["status"], "relation": "unmapped", "confidence": 0.0}
+    review_status = mapping["community_review"]["status"]
+    verification_status = mapping["verification"]["status"]
+    if review_status != "accepted":
+        return {"mapped": False, "canonical_id": None, "proposed_canonical_id": item["canonical_id"],
+                "label": str(label).strip(), "identity_color": None, "community_review": review_status,
+                "verification": verification_status, "relation": item["relation"],
+                "confidence": item["confidence"]}
+    concept = next(entry for entry in load_registry(registry_path)["concepts"]
+                   if entry["id"] == item["canonical_id"])
     return {"mapped": True, "canonical_id": concept["id"], "label": concept["label"],
-            "identity_color": concept["identity_color"]}
+            "identity_color": concept["identity_color"], "community_review": review_status,
+            "verification": verification_status, "relation": item["relation"],
+            "confidence": item["confidence"]}
 
 
 def _mapping_errors(mapping: dict, registry: dict, registry_sha256: str) -> list[str]:
@@ -292,7 +316,7 @@ def _mapping_errors(mapping: dict, registry: dict, registry_sha256: str) -> list
     counts_valid = all(type(value) is int and value > 0 for value in (sample_count, train_count, held_out_count))
     if not counts_valid or train_count + held_out_count != sample_count:
         errors.append("measurement counts must be positive integers and train_count + held_out_count must equal sample_count")
-    if measurement.get("sample_unit") not in {"story", "dialogue", "prompt", "example", "document", "token", "other"}:
+    if not isinstance(measurement.get("sample_unit"), str) or measurement.get("sample_unit") not in {"story", "dialogue", "prompt", "example", "document", "token", "other"}:
         errors.append("measurement.sample_unit is unsupported")
     raw_mappings = mapping.get("mappings")
     if not isinstance(raw_mappings, list) or not raw_mappings:
@@ -312,9 +336,9 @@ def _mapping_errors(mapping: dict, registry: dict, registry_sha256: str) -> list
             errors.append(f"{prefix}.source_index must equal its vector index")
         canonical_id = item.get("canonical_id")
         relation = item.get("relation")
-        if relation not in MAPPING_RELATIONS:
+        if not isinstance(relation, str) or relation not in MAPPING_RELATIONS:
             errors.append(f"{prefix}.relation is unsupported")
-        if canonical_id is not None and canonical_id not in concept_ids:
+        if canonical_id is not None and (not isinstance(canonical_id, str) or canonical_id not in concept_ids):
             errors.append(f"{prefix}.canonical_id is not in the pinned registry")
         if canonical_id is None:
             if relation != "unmapped":
@@ -351,12 +375,12 @@ def _mapping_errors(mapping: dict, registry: dict, registry_sha256: str) -> list
         if not _text(provenance.get("tool"), 160) or not _text(provenance.get("tool_version"), 80):
             errors.append("provenance.tool and tool_version must be non-empty")
     verification = mapping.get("verification")
-    if not isinstance(verification, dict) or verification.get("status") not in VERIFICATION_STATES:
+    if not isinstance(verification, dict) or not isinstance(verification.get("status"), str) or verification.get("status") not in VERIFICATION_STATES:
         errors.append("verification.status is unsupported")
     elif verification["status"] != "unverified" and not _timestamp(verification.get("checked_at")):
         errors.append("verified mappings require verification.checked_at with timezone")
     review = mapping.get("community_review")
-    if not isinstance(review, dict) or review.get("status") not in REVIEW_STATES:
+    if not isinstance(review, dict) or not isinstance(review.get("status"), str) or review.get("status") not in REVIEW_STATES:
         errors.append("community_review.status is unsupported")
     elif review["status"] in {"accepted", "rejected"}:
         if not _text(review.get("reviewer"), 160) or not _timestamp(review.get("reviewed_at")):
@@ -406,24 +430,33 @@ def main(argv=None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     check = sub.add_parser("validate-registry", help="validate the canonical emotion registry")
     check.add_argument("--registry")
-    resolve = sub.add_parser("resolve", help="resolve one exact label, or return an unmapped identity")
-    resolve.add_argument("label")
-    resolve.add_argument("--registry")
+    term = sub.add_parser("lookup-term", help="look up a registry vocabulary term; does not map a model vector")
+    term.add_argument("term")
+    term.add_argument("--registry")
     mapping = sub.add_parser("validate-mapping", help="validate a mapping against the exact local registry revision")
     mapping.add_argument("path")
     mapping.add_argument("--registry")
     mapping.add_argument("--vectors", help="optional emotions.pt file to hash and verify")
     mapping.add_argument("--checkpoint-dir", help="optional local model snapshot to fingerprint and verify")
     mapping.add_argument("--dataset", help="optional dataset file/directory to hash and verify")
+    apply = sub.add_parser("map-label", help="apply an explicit mapping to one source vector label and index")
+    apply.add_argument("--mapping", required=True)
+    apply.add_argument("--source-label", required=True)
+    apply.add_argument("--source-index", required=True, type=int)
+    apply.add_argument("--registry")
     args = parser.parse_args(argv)
     try:
         if args.command == "validate-registry":
             registry = load_registry(args.registry)
             result = {"valid": True, "schema": registry["schema"], "version": registry["version"],
                       "concepts": len(registry["concepts"]), "status": registry["status"]}
-        elif args.command == "resolve":
-            result = display_identity(args.label, load_registry(args.registry))
-        else:
+        elif args.command == "lookup-term":
+            concept = lookup_term(args.term, load_registry(args.registry))
+            result = {"matched": concept is not None, "concept": concept,
+                      "note": "registry vocabulary lookup only; it does not identify any model-local vector"}
+        elif args.command == "map-label":
+            result = map_source_label(args.source_label, args.source_index, _json(args.mapping), args.registry)
+        elif args.command == "validate-mapping":
             validate_mapping(_json(args.path), args.registry, vectors_path=args.vectors,
                              checkpoint_dir=args.checkpoint_dir, dataset_path=args.dataset)
             result = {"valid": True, "mapping": args.path,

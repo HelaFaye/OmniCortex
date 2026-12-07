@@ -6,8 +6,10 @@ Started on `feat/emotion-registry-mapping-schema`, based on `main` at
 `dfdd97cfd1757ac85f1c73b04240a4d08fe9c829`. This is the first interoperability layer after PR #32's
 lane-palette parity and PR #31's Concept Translation bridge-sharing infrastructure.
 
-Added a provisional, exact-match emotion registry with stable `oc:emotion:<slug>` IDs, explicit aliases,
-synonym terms, typed semantic relationships and identity colors. Added the versioned
+Added a provisional emotion vocabulary with stable `oc:emotion:<slug>` IDs, explicit aliases,
+synonym terms, typed semantic relationships and identity colors. Exact term lookup is vocabulary search only;
+it does not identify a vector from its label. Only an explicit, community-accepted mapping can assign a
+canonical ID and identity color. Added the versioned
 `omnicortex-emotion-mapping/1` JSON Schema and a standard-library validator/CLI. A mapping binds the
 source model revision and checkpoint tree, exact vector artifact, dataset, sample counts, selected layer,
 every source label, proposed canonical relation/confidence, supporting and counterexample sample hashes,
@@ -20,7 +22,8 @@ performed. Community submission/review plumbing, registry promotion, client cons
 cross-model summaries remain future steps. The seed vocabulary is editorial scaffolding, not a validated
 psychological ontology or evidence of model-to-model semantic equivalence.
 
-The exact registry digest is pinned in each mapping artifact. Optional validator arguments can verify the
+The exact registry digest is pinned in each mapping artifact. Draft, pending, rejected and superseded
+mapping entries remain unmapped in client-facing identity resolution. Optional validator arguments can verify the
 actual `emotions.pt`, model snapshot tree and measurement dataset bytes; structural validation alone does
 not independently establish those external bytes. Targeted tests are added to the existing pytest suite.
 Exact-head CI status and the final PR head will be recorded after publishing this branch.

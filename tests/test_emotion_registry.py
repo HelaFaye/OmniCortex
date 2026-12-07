@@ -104,24 +104,45 @@ def test_seed_registry_has_stable_ids_unique_terms_and_identity_colors():
     assert identity_colors.isdisjoint(lane_colors)
 
 
-def test_exact_alias_and_synonym_resolution_is_unicode_and_whitespace_normalized():
-    joy = ER.resolve_label("  HAPPY  ")
+def test_registry_term_lookup_is_exact_but_does_not_assign_vector_identity():
+    joy = ER.lookup_term("  HAPPY  ")
     assert joy["id"] == "oc:emotion:joy"
-    assert ER.resolve_label("joyfulness")["id"] == "oc:emotion:joy"
-    assert ER.resolve_label("on\u00a0edge")["id"] == "oc:emotion:anxiety"
-    assert ER.resolve_label("happy!") is None
-    assert ER.resolve_label("joyous") is None
-    assert ER.resolve_label("anxious anger") is None
+    assert ER.lookup_term("joyfulness")["id"] == "oc:emotion:joy"
+    assert ER.lookup_term("on\\u00a0edge")["id"] == "oc:emotion:anxiety"
+    assert ER.lookup_term("happy!") is None
+    assert ER.lookup_term("joyous") is None
+    assert ER.lookup_term("anxious anger") is None
+    assert ER.unmapped_identity("happy")["mapped"] is False
 
 
 def test_unmapped_labels_keep_source_text_without_canonical_color():
-    got = ER.display_identity("model-specific activation")
+    got = ER.unmapped_identity("model-specific activation")
     assert got == {
         "mapped": False,
         "canonical_id": None,
         "label": "model-specific activation",
         "identity_color": None,
     }
+
+
+def test_only_explicit_community_accepted_mapping_assigns_identity_color():
+    mapping = sample_mapping()
+    proposed = ER.map_source_label("calm", 0, mapping)
+    assert proposed["mapped"] is False
+    assert proposed["canonical_id"] is None
+    assert proposed["proposed_canonical_id"] == "oc:emotion:calmness"
+    assert proposed["identity_color"] is None
+
+    mapping["community_review"] = {
+        "status": "accepted", "reviewer": "maintainer", "reviewed_at": "2026-12-07T19:00:00Z"
+    }
+    accepted = ER.map_source_label("calm", 0, mapping)
+    assert accepted["mapped"] is True
+    assert accepted["canonical_id"] == "oc:emotion:calmness"
+    assert accepted["identity_color"] == ER.lookup_term("calm")["identity_color"]
+
+    with pytest.raises(ValueError, match="exact mapped vector index"):
+        ER.map_source_label("anxious", 0, mapping)
 
 
 def test_registry_rejects_colliding_terms_and_dangling_relationships():
@@ -217,16 +238,25 @@ def test_fingerprint_tree_is_stable_and_rejects_symlinks(tmp_path):
         ER.fingerprint_tree(tree)
 
 
-def test_cli_resolve_and_validate_mapping(tmp_path):
+def test_cli_term_lookup_mapping_application_and_validation(tmp_path):
     mapping_path = tmp_path / "mapping.json"
     mapping_path.write_text(json.dumps(sample_mapping()), encoding="utf-8")
     script = ROOT / "scripts" / "emotion_registry.py"
     result = subprocess.run(
-        [sys.executable, str(script), "resolve", "unknown-lane"],
+        [sys.executable, str(script), "lookup-term", "unknown-lane"],
         capture_output=True, text=True, timeout=10,
     )
     assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout)["mapped"] is False
+    assert json.loads(result.stdout)["matched"] is False
+
+    result = subprocess.run(
+        [sys.executable, str(script), "map-label", "--mapping", str(mapping_path),
+         "--source-label", "calm", "--source-index", "0"],
+        capture_output=True, text=True, timeout=10,
+    )
+    assert result.returncode == 0, result.stderr
+    applied = json.loads(result.stdout)
+    assert applied["mapped"] is False and applied["proposed_canonical_id"] == "oc:emotion:calmness"
 
     result = subprocess.run(
         [sys.executable, str(script), "validate-mapping", str(mapping_path)],
