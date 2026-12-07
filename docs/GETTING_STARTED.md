@@ -30,7 +30,9 @@ double-click the installer for your system:
 | macOS | `Install OmniCortex.command` | right-click → Open the first time (it is a downloaded script); needs Python 3.10+ from python.org or Homebrew, since the built-in one is 3.9 |
 | Linux | `install-gui.sh` | it prints the package to install if Python's venv module is missing |
 
-The installer opens in your browser:
+The default profile is Studio + browser UI. The same checkout also supports a client-only desktop profile and a combined Studio + desktop-client profile. The existing double-click launchers accept a `--profile` argument; for example, `Install OmniCortex.bat --profile client` or `./install-gui.sh --profile combined`. The Godot desktop client downloads its pinned runtime on first launch and verifies the official SHA-512 manifest. It currently supports Linux x86-64/ARM64/ARMv7, Windows x64/ARM64, and universal macOS; Windows x86 is not supported by this client runtime.
+
+The Studio installer opens in your browser:
 1. **This computer**: the system, Python, GPUs and free space, and anything
    peculiar about them. It checks for:
    - the Microsoft Store's Python;
@@ -57,9 +59,10 @@ stop, or opens these help pages inside Studio.
 Terminal instead:
 
 ```bash
-python3 scripts/installer.py --yes            # the same, with the recommended choices
-python3 scripts/installer.py --check          # what it found and would do; installs nothing
-python3 scripts/installer.py --yes --torch none
+python3 scripts/install_product.py --profile studio --yes --torch none
+python3 scripts/install_product.py --profile client
+python3 scripts/install_product.py --profile combined --yes --torch none
+python3 scripts/install_product.py --profile client --check
 ./install.sh                                  # the original Linux/macOS script, still supported
 ```
 

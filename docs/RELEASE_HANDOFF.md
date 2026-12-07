@@ -32,27 +32,36 @@ The attached APK is named `omnicortex-0.1.0-arm64-v8a_armeabi-v7a-debug.apk`. `c
 
 ## Current package/installer inventory
 
-There are generic bootstrap scripts for Windows, macOS and Linux, but no OS-native client-only or client+server installer families:
+The source-checkout installer profile foundation is now in [PR #37](https://github.com/HelaFaye/OmniCortex/pull/37):
 
-| Platform | What exists now | What is not published |
+- `scripts/install_product.py --profile studio` retains the existing local Studio/service + browser UI installer.
+- `--profile client` stages the Godot remote desktop client per-user, without Studio, PyTorch, llama.cpp or model weights. First launch downloads the pinned Godot 4.7.2-stable runtime and verifies the official SHA-512 manifest. The launcher also enforces the project's Godot 4.7 minimum: stale cached/PATH runtimes are ignored in favor of the pinned download, while an explicitly configured older runtime fails clearly.
+- `--profile combined` installs Studio, then the separate Godot client.
+- Existing Windows, macOS and Linux GUI bootstrap launchers route to the profile selector and still default to `studio`.
+
+Client runtime mappings: Linux x86-64/ARM64/ARMv7, Windows x64/ARM64, and universal macOS (Intel/Apple silicon). Linux ARMv7 maps to Godot's official `linux.arm32` asset. Windows x86 remains unsupported by this runtime mapping. This is not physical ARM-board qualification.
+
+| Platform | Source-checkout profile | Native package status |
 |---|---|---|
-| Arch / EndeavourOS | Generic Linux installer; pacman prerequisite hints | PKGBUILD/AUR package, separate client/server variants |
-| Debian / Ubuntu | Generic Linux installer; apt prerequisite hints | .deb/APT repo, separate client/server variants |
-| Armbian | Generic Linux installer; Linux ARM64/ARMv7 supporting tool archives | Armbian image or dedicated package/installer |
-| Raspberry Pi OS | Generic Linux installer; Linux ARM64/ARMv7 supporting tool archives | Pi-specific image or dedicated package/installer |
-| Windows | `Install OmniCortex.bat` bootstrap; ZIP tool bundles x64/x86/ARM64 | MSI/MSIX and separate client/server installers |
-| macOS | `Install OmniCortex.command` bootstrap; x64/ARM64 tool tarballs | Signed DMG/PKG and separate client/server installers |
+| Arch / EndeavourOS | Generic Linux launcher; studio/client/combined | No PKGBUILD/AUR package or repository |
+| Debian / Ubuntu | Generic Linux launcher; studio/client/combined | No .deb or APT repository |
+| Armbian | Generic Linux launcher; client profile has upstream ARM64 and ARMv7 runtime mappings | No Armbian image/package; ARM board execution unqualified |
+| Raspberry Pi OS | Generic Linux launcher; client profile has upstream 64-bit ARM64 and 32-bit ARMv7 runtime mappings | No Pi image/package; physical Pi execution unqualified |
+| Windows | BAT launcher; studio/client/combined; tool ZIPs x64/x86/ARM64 | No MSI/MSIX; x86 Godot client unsupported |
+| macOS | COMMAND launcher; studio/client/combined; tool tarballs Intel/ARM64 | No signed/notarized DMG or PKG |
 
-The current root installer sets up the Python Studio application and browser UI on one machine. The Godot and terminal clients can connect to a remote Studio, but there are no dedicated published desktop-client-only installers. The Android debug APK is client-only and pairs with a separate Studio host. See [BINARIES.md](BINARIES.md).
+The profile installer runs from a repository checkout. It does not yet create portable release archives, native package-manager packages, signed desktop installers, or standalone exported Godot applications. The Android debug APK remains a separate client-only artifact and pairs with an independently hosted Studio. See [BINARIES.md](BINARIES.md).
 
 ## Ordered next work
 
-1. **Android versioning:** replace the static Buildozer version with a version supplied from the release tag/project version and add a CI assertion against APK manifest metadata.
-2. **Define product package profiles:** explicitly specify a client-only desktop package (Godot client, and whether the terminal client is bundled), a Studio/server package, and a combined local client+server installer. Do not call the current llama-tools/remote-agent archives any of these.
-3. **Add native package targets only after deciding the support contract:** Arch/Endeavour (PKGBUILD/package repository), Debian/Ubuntu (deb/repository), Armbian/Raspberry Pi OS (arm64 and armhf/armv7 package variants), Windows (signed MSI/MSIX or documented portable bundle), macOS (signed/notarized DMG/PKG or documented portable bundle). Keep package architecture and OS/ABI requirements explicit.
-4. **Package validation:** install/uninstall/upgrade tests on clean target images or VMs for each supported distro and architecture; test client-only pairing against a separate Studio host and combined local operation separately. ARM hardware testing is distinct from QEMU build success.
-5. **Release workflow:** preserve immutable source refs and exact-main tests/Android gates. Avoid making best-effort 32-bit/QEMU jobs block the required release upload after required artifacts are ready, but retain and report their outcome accurately.
-6. **Rights and notices:** continue the ownership/provenance/GPL-boundary and artifact-level third-party notice audit. v0.1.1 publication did not create a general license or activate the draft BSL grant.
-7. **Hardware qualification:** run the operator-only MI50/gfx906 HIP build, backend-op parity and GPU session-snapshot procedure; hosted CPU and emulator checks are not substitutes.
+1. **Installer profile CI — PR #37:** the previous exact-head run [#47508348384](https://github.com/HelaFaye/OmniCortex/actions/runs/47508348384) passed all five executed jobs; full pytest reported 1,055 passed, 34 skipped and 7 warnings. The optional mx CPU snapshot job was skipped by its PR trigger. A native-host matrix has now been added to the existing tests workflow for Ubuntu 24.04 x86-64, Windows Server 2025 x64 and macOS 26 ARM64. `tests/native_client_install_smoke.py` installs twice into an isolated temporary user profile, checks the generated native launcher (desktop entry, Start Menu shortcut via PowerShell COM, or macOS app bundle), downloads the pinned Godot 4.7.2-stable runtime and requires the official SHA-512 match, verifies the installed launcher's runtime resolver, then runs headless project import and UI smoke. Merge only after the exact new PR-head run passes. This does not qualify Windows ARM64, Linux ARM64/ARMv7, physical ARM boards, upgrade/uninstall lifecycle, client pairing, or native package formats.
+2. **Portable client bundle:** define a versioned, source-provenance-recorded bundle containing the Godot project, installer bootstrap, and client runtime downloader. Keep the Godot runtime separate until downloaded and checksum-verified.
+3. **Native Linux packages:** after dependency/licensing review, build Arch/Endeavour PKGBUILD, Debian/Ubuntu .deb, and architecture-aware ARM64 packaging for Armbian/Raspberry Pi OS. Decide whether armhf/ARMv7 should be Studio-only or unsupported.
+4. **Windows and macOS packaging:** choose signed MSI/MSIX and signed/notarized DMG/PKG or documented portable packages. No unsigned installer should be presented as a trusted release distribution.
+5. **Package validation:** clean install/upgrade/uninstall tests in VMs or target images for each OS/architecture; test client-only pairing against a separate Studio host and combined local operation separately. ARM hardware validation is distinct from CI builds and QEMU.
+6. **Android versioning:** replace the static Buildozer version with a version supplied from the release tag/project version and add a CI assertion against APK manifest metadata.
+7. **Release workflow:** preserve immutable source refs and exact-main tests/Android gates. Avoid making best-effort 32-bit/QEMU jobs block required release uploads after required artifacts are ready.
+8. **Rights and notices:** continue ownership/provenance/GPL-boundary and artifact-level third-party notice clearance. v0.1.1 publication did not create a general license or activate the draft BSL grant.
+9. **Hardware qualification:** run the operator-only MI50/gfx906 HIP build, backend-op parity and GPU session-snapshot procedure; hosted CPU and emulator checks are not substitutes.
 
 Do not create another tag, modify v0.1.1 assets, infer a license grant, or claim physical hardware qualification as part of this closeout.

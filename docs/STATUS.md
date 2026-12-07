@@ -1,5 +1,15 @@
 # Progress and plan
 
+## Product install profiles — PR #37 in progress
+
+Branch [`packaging/client-install-profiles`](https://github.com/HelaFaye/OmniCortex/tree/packaging/client-install-profiles) adds a common `scripts/install_product.py` selector with `studio`, `client`, and `combined` profiles. The existing Windows, macOS and Linux desktop launchers now route through it while retaining Studio as the default.
+
+The client-only profile copies the Godot project and launch/bootstrap helpers into per-user application data and creates an OS launcher without installing Studio, PyTorch, llama.cpp or model weights. Godot 4.7.2-stable is downloaded on first launch using the existing upstream SHA-512 manifest verification. The runtime mapping is Linux x86-64/ARM64/ARMv7, Windows x64/ARM64, and universal macOS. The Linux ARMv7 entry uses the official Godot 4.7.2 linux.arm32 release asset. Windows x86 is explicitly rejected because there is no matching Godot runtime asset. Physical board installs remain unqualified.
+
+The combined profile preflights client platform support before changing the machine, then runs the existing Studio installer and installs the separate Godot client. `open.py` now enforces Godot 4.7+: an explicitly configured older binary is rejected, while stale cached/PATH binaries fall through to the pinned 4.7.2-stable download and SHA-512 verification. All three desktop GUI bootstraps now route through the profile selector; the Linux launcher had still been invoking the legacy Studio-only entry point and is corrected here. Windows Start Menu and macOS app-bundle generation are covered with mocked host APIs, not real Windows/macOS install runs. The Linux `.desktop` launcher escapes `%` field codes, and unsupported combined targets fail before Studio installation.
+
+The first full exact-head test attempt exposed a pre-existing race in `tests/test_studio.py`: its free backend port could be selected again by the later ephemeral Studio HTTP listener. The fixture now binds Studio first and selects an adjacent-free backend/embedding pair that excludes the listener port. The branch's exact-head CI is being rerun after these code and regression-test changes. Merge only after the latest head's required checks finish successfully. These remain source-checkout bootstrap installers; no native `.deb`, AUR/PKGBUILD, MSI/MSIX, DMG or PKG package has been built. Armbian and Raspberry Pi OS physical installation/runtime remain unqualified.
+
 ## CPU-only validation and deferred MI50 qualification — PR #34 merged
 
 PR [#34](https://github.com/HelaFaye/OmniCortex/pull/34) merged on 2026-12-05 at [`6083fb0`](https://github.com/HelaFaye/OmniCortex/commit/6083fb05648f7e0f4b23f0884e4e02587be65050). Routine `tests.yml` llama.cpp integration is pinned to upstream `ggml-org/llama.cpp` tag `b13001`, resolved to immutable commit `fb8774a79f7138415cb6d48d5fc85c632bfcdc0f`. A separate weekly/manual `llama-compat.yml` workflow checks a selected upstream b-tag or full commit without automatically moving the required baseline.
@@ -487,3 +497,12 @@ The release remains a prerelease and is experimental. It does not qualify physic
 3. Prevent best-effort 32-bit/QEMU jobs from unnecessarily delaying publication once required artifacts are safely available; preserve their reported outcomes.
 4. Continue rights/provenance and artifact-notice clearance. Do not describe the release as licensed or production-ready.
 5. Run physical MI50/gfx906 HIP/backend-op parity and GPU session-snapshot tests using the operator procedure; hosted CPU CI is not a substitute.
+
+
+## Installer-profile native-host qualification — PR #37 (2026-12-05)
+
+PR #37 adds a native-host smoke matrix to the existing `.github/workflows/tests.yml` rather than creating a duplicate workflow. The matrix covers Ubuntu 24.04 x86-64, Windows Server 2025 x64, and macOS 26 ARM64.
+
+`tests/native_client_install_smoke.py` performs a clean client-only installation into a temporary user profile on each host, inspects the generated Linux desktop entry / Windows Start Menu shortcut / macOS application bundle, repeats the installation to check idempotence, downloads the pinned Godot 4.7.2-stable runtime and requires the upstream SHA-512 match, invokes the installed launcher's Godot version resolver, then runs a headless editor import and the client UI smoke test against the installed project.
+
+This matrix is native OS evidence for those three runner architectures only. It does not qualify Windows ARM64, Linux ARM64/ARMv7, physical Raspberry Pi/Armbian hardware, native package formats, upgrade/uninstall lifecycle, or real client-to-Studio pairing. Record the exact PR-head workflow result here after the matrix completes.
