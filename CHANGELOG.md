@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed (base parts)
+
+- Retraining, the H-Neuron pipeline, the neuron review, SWE-bench/LiveBench and sharing results are part of
+  OmniCortex's base. They're still listed on the Add-ons page, but they can't be removed, and an earlier removal is
+  ignored ([docs/ADDONS.md](docs/ADDONS.md#base-parts-listed-with-the-add-ons)).
+
 ### Improved (LittleBit training reproducibility)
 
 - LittleBit training resolves Hugging Face model IDs to immutable Hub commit snapshots (or fingerprints a local model directory), passes the snapshot path to upstream, and hashes every input file.

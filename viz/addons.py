@@ -51,6 +51,10 @@ MAX_FILES = 5000
 #   needs: Python packages it uses (shown, so you know what removing it saves)
 # Not here, so always present: chat, models, jobs, settings, setup, permissions, help, vision, remote hosts,
 # model transfer and device pairing.
+#   base: True marks a part of OmniCortex's base that is listed with the add-ons (so its pages, jobs and needs are
+#   shown in one place) but cannot be removed: retraining, the H-Neuron pipeline, the neuron review (activation and
+#   hallucination statistics), benchmarking, and sharing results (issue reporting). A config that removed one before
+#   it became base is ignored for it.
 BUILTIN = {
     "decoding_lab": {"title": "Decoding lab", "desc": "A Hugging Face model behind an OpenAI-compatible API with "
                      "decoding variants (SLED, steering, random projections), the logit lens, and live watching of "
@@ -63,7 +67,7 @@ BUILTIN = {
                  "needs": ["torch", "transformers"], "docs": "FEATURES.md"},
     "graphs": {"title": "Graphs", "desc": "Node graphs that screen, verify and route model inputs and outputs.",
                "paths": ["/graphs", "/api/graphs"], "nav": ["/graphs"], "docs": "GRAPHS.md"},
-    "review": {"title": "Neuron review", "desc": "How neurons behave across tests and checked replies, by subject and "
+    "review": {"title": "Neuron review", "base": True, "desc": "How neurons behave across tests and checked replies, by subject and "
                "over time.", "paths": ["/review", "/api/review"], "nav": ["/review"], "jobs": ["group:Review"],
                "requires": ["hneurons"], "docs": "REVIEW.md"},
     "projects": {"title": "Projects and workers", "desc": "The director: plans from a description, worker models, "
@@ -79,18 +83,18 @@ BUILTIN = {
                "paths": ["/system", "/api/system"], "nav": ["/system"], "docs": "SYSTEM.md"},
     "automation": {"title": "Automation and Home Assistant", "desc": "Power and activity rules, and the Home "
                    "Assistant connection.", "paths": ["/api/automation"], "docs": "SYSTEM.md"},
-    "retraining": {"title": "Retraining", "desc": "Deficit datasets, fine-tuning (SFT, DPO, QLoRA), retrain cycles, "
+    "retraining": {"title": "Retraining", "base": True, "desc": "Deficit datasets, fine-tuning (SFT, DPO, QLoRA), retrain cycles, "
                    "concept edits and merges.", "jobs": ["group:Retrain", "group:Merge"],
                    "needs": ["torch", "transformers", "peft", "trl", "bitsandbytes"], "docs": "RETRAINING.md"},
-    "benchmarks": {"title": "SWE-bench and LiveBench", "desc": "SWE-bench predictions, the Docker evaluation harness, "
+    "benchmarks": {"title": "SWE-bench and LiveBench", "base": True, "desc": "SWE-bench predictions, the Docker evaluation harness, "
                    "training data from it, and LiveBench.",
                    "jobs": ["swe_predict", "swe_evaluate", "swe_import", "swe_train", "livebench"],
                    "needs": ["datasets", "swebench", "docker"], "docs": "BENCHMARKS.md"},
-    "hneurons": {"title": "H-Neuron pipeline", "desc": "Collect, label, extract, classify, tune and export "
+    "hneurons": {"title": "H-Neuron pipeline", "base": True, "desc": "Collect, label, extract, classify, tune and export "
                  "hallucination neurons; analysis and tuning jobs; the hallucination check node.",
                  "jobs": ["group:H-Neurons", "group:Analysis", "group:Tuning"], "nodes": ["hallucination_check"],
                  "docs": "PIPELINE.md"},
-    "sharing": {"title": "Sharing results", "desc": "Publish model results to a scoreboard.",
+    "sharing": {"title": "Sharing results", "base": True, "desc": "Publish model results to a scoreboard.",
                 "paths": ["/api/settings/sharing"], "docs": "SHARING.md"},
 }
 
@@ -108,13 +112,15 @@ class Builtins:
         self._load, self._save = load, save                      # () -> list, list -> None
 
     def off(self) -> set:
-        return {x for x in self._load() or [] if x in BUILTIN}
+        return {x for x in self._load() or [] if x in BUILTIN and not BUILTIN[x].get("base")}
 
     def set(self, name: str, installed: bool, with_dependents: bool = False) -> list:
         """Remove or reinstall one. Removing an add-on others need is refused unless with_dependents, which
         removes them too; reinstalling brings back what it needs. -> every add-on changed."""
         if name not in BUILTIN:
             raise AddonError(f"no built-in add-on {name!r}")
+        if not installed and BUILTIN[name].get("base"):
+            raise AddonError(f"{BUILTIN[name]['title']} is part of OmniCortex's base and cannot be removed")
         off = self.off()
         if installed:
             todo, changed = [name], []
@@ -174,7 +180,7 @@ class Builtins:
 
     def list(self) -> list:
         off = self.off()
-        return [{"name": k, "kind": "built-in", "installed": k not in off, **{x: v.get(x) for x in ("title", "desc", "docs")},
+        return [{"name": k, "kind": "built-in", "base": bool(v.get("base")), "installed": k not in off, **{x: v.get(x) for x in ("title", "desc", "docs")},
                  "requires": v.get("requires", []), "needed_by": sorted(self.dependents(k)), "needs": v.get("needs", []),
                  "adds": {"pages": v.get("nav", []), "jobs": v.get("jobs", []), "services": v.get("services", []),
                           "nodes": v.get("nodes", [])}} for k, v in BUILTIN.items()]

@@ -1,5 +1,13 @@
 # Progress and plan
 
+## Base parts can't be removed — 2026-12-07
+
+Retraining, the H-Neuron pipeline, the neuron review (activation and hallucination statistics), SWE-bench/LiveBench
+and sharing results are now base in `viz/addons.py` (`base: True`). The Add-ons page lists them as *part of the base*
+with no Remove button, the API refuses removing them, and a configuration that removed one earlier is ignored. Tests:
+`tests/test_addons.py`. ROADMAP phase 11 plans the shared results, the CS SCRAW job and the extension's hardware
+ranking.
+
 ## External inference endpoint linking and Carbide deployment boundary — in progress
 
 The user-facing client/workbench is intended to run outside Proxmox while the inference workload runs in a headless LXC. Carbide owns its inference gateway and engine; OmniCortex owns the dashboard/workbench. The integration branch `feat/openai-endpoint-links` adds owner-only linking for OpenAI-compatible inference endpoints: verify `GET /v1/models`, store the client credential in the protected links file, list remote models and proxy inference. It does not change Carbide's service bind, firewall, TLS/VPN exposure, or expose remote administration and GPU controls.

@@ -50,8 +50,8 @@ async function load(){ A=await api('/api/addons');
       b.adds.services.length?'labs: '+b.adds.services.join(', '):'', b.adds.nodes.length?'graph nodes: '+b.adds.nodes.join(', '):''].filter(Boolean).map(esc).join(' · ')}</span>
     ${b.requires.length?`<span class="note">needs the ${esc(b.requires.map(r=>(A.builtin.find(x=>x.name===r)||{}).title||r).join(', '))} add-on</span>`:''}
     ${b.needs.length?`<span class="note">uses ${esc(b.needs.join(', '))}</span>`:''}
-    <div class="row"><span class="tag ${b.installed?'on':'off'}">${b.installed?'installed':'removed'}</span>${b.docs?`<a class="note" href="/help/${esc(b.docs.replace('.md',''))}">docs</a>`:''}<span style="flex:1"></span>
-    <button data-bi="${b.name}" data-to="${b.installed?0:1}" class="${b.installed?'bad':'pri'}">${b.installed?'Remove':'Reinstall'}</button></div></div>`).join('');
+    <div class="row"><span class="tag ${b.installed?'on':'off'}">${b.base?'part of the base':b.installed?'installed':'removed'}</span>${b.docs?`<a class="note" href="/help/${esc(b.docs.replace('.md',''))}">docs</a>`:''}<span style="flex:1"></span>
+    ${b.base?'':`<button data-bi="${b.name}" data-to="${b.installed?0:1}" class="${b.installed?'bad':'pri'}">${b.installed?'Remove':'Reinstall'}</button>`}</div></div>`).join('');
   document.querySelectorAll('[data-bi]').forEach(x=>x.onclick=async()=>{ const on=x.dataset.to==='1', name=x.dataset.bi;
     if(!on&&!confirm('Remove this part of Studio? Its pages and jobs go until you reinstall it; your data stays.')) return;
     const title=n=>(A.builtin.find(b=>b.name===n)||{}).title||n;

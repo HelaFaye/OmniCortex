@@ -24,16 +24,11 @@ package off removes its page from *Extras* at once; when no add-on adds a page, 
 | Decoding lab | the decoding lab job (SLED, steering, random projections, live watching), random-projection fitting, the logit lens | torch, transformers |
 | Features and emotions | `/features`, the Interpret jobs, the emotion and feature screen nodes | the decoding lab |
 | Graphs | `/graphs` and its API | |
-| Neuron review | `/review`, the Review jobs | the H-Neuron pipeline |
 | Projects and workers | `/projects`, `/workers`, the director | |
 | Labs and 3D views | the live viewer, 3D replay, pipeline dashboard and the quantization and sweep labs; the view jobs | |
 | Documents (RAG) | document collections, the document search and grounding nodes | |
 | System monitor | `/system` | |
 | Automation and Home Assistant | power and activity rules, the Home Assistant connection | |
-| Retraining | the Retrain and Merge jobs | torch, transformers, peft, trl, bitsandbytes |
-| SWE-bench and LiveBench | SWE-bench prediction, evaluation, import and training data; LiveBench | datasets, swebench, Docker |
-| H-Neuron pipeline | the H-Neurons, Analysis and Tuning jobs, the hallucination check node | |
-| Sharing results | publishing to the scoreboard | |
 
 An add-on another one needs cannot be removed alone: Studio offers to remove
 both (removing the decoding lab removes Features too). Reinstalling an add-on
@@ -42,6 +37,23 @@ brings back what it needs.
 **Always part of Studio:** chat, models, jobs, settings, setup, permissions and
 help, and also vision (CLIP neurons, mmproj, vision benchmarks), remote hosts and
 model transfer (the transfer lab stays on the Lab page), and device pairing.
+
+## Base parts listed with the add-ons
+
+These are part of OmniCortex's base and can't be removed. They're listed on the Add-ons page beside the built-in
+add-ons, so their pages, jobs and Python packages show in one place, marked *part of the base*. A configuration
+that removed one of them before it became base is ignored for it.
+
+| part | what it holds | needs |
+|---|---|---|
+| Neuron review | `/review`, the Review jobs | the H-Neuron pipeline |
+| Retraining | the Retrain and Merge jobs | torch, transformers, peft, trl, bitsandbytes |
+| SWE-bench and LiveBench | SWE-bench prediction, evaluation, import and training data; LiveBench | datasets, swebench, Docker |
+| H-Neuron pipeline | the H-Neurons, Analysis and Tuning jobs, the hallucination check node |  |
+| Sharing results | publishing to the scoreboard |  |
+
+The recommended engines and their settings (Setup, the engine options, *Choose a quantization*, *Find the fastest
+engine settings*) were never add-ons and are always there.
 
 ## Default packages
 

@@ -87,11 +87,11 @@ def test_builtins_block_routes_and_jobs():
     b = A.Builtins(lambda: off, lambda v: off.__setitem__(slice(None), v))
     assert b.blocks("/features") is None
     b.set("features", False)
-    b.set("retraining", False)
+    b.set("labs", False)
     assert b.blocks("/features") == "features" and b.blocks("/api/features/list?x=1") == "features"
     assert b.blocks("/featuresX") is None and b.blocks("/graphs") is None
     assert b.job_hidden("feat_train", {"group": "Interpret"}) and not b.job_hidden("decode_lab", {"group": "Evaluate"})
-    assert b.job_hidden("finetune", {"group": "Retrain"}) and not b.job_hidden("testqa", {"group": "Evaluate"})
+    assert b.job_hidden("view_timeline", {"group": "Views"}) and not b.job_hidden("testqa", {"group": "Evaluate"})
     assert "/features" in b.nav_off()
     b.set("features", True)
     assert b.blocks("/features") is None
@@ -245,3 +245,19 @@ def test_godot_client_jobs():
         out = subprocess.run([sys.executable, str(ROOT / "plugins" / "godot-client" / j["script"]), "--help"],
                              capture_output=True, text=True)
         assert out.returncode == 0 and all("--" + f["name"] in out.stdout for f in j["fields"])
+
+
+def test_base_parts_cannot_be_removed():
+    """Retraining, H-Neurons, the neuron review (activation stats), benchmarking and sharing (issue reporting) are
+    base: listed with the add-ons, never removable, and a config that removed one earlier is ignored."""
+    off = ["retraining", "hneurons", "review", "benchmarks", "sharing", "graphs"]
+    b = A.Builtins(lambda: off, lambda v: off.__setitem__(slice(None), v))
+    assert b.off() == {"graphs"}                                    # the stale removals don't count
+    assert not b.job_hidden("finetune", {"group": "Retrain"}) and b.blocks("/review") is None
+    for name in ("retraining", "hneurons", "review", "benchmarks", "sharing"):
+        with pytest.raises(A.AddonError, match="part of OmniCortex's base"):
+            b.set(name, False)
+    with pytest.raises(A.AddonError):                               # nor removed as a dependent of another
+        b.set("hneurons", False, with_dependents=True)
+    listed = {x["name"]: x for x in b.list()}
+    assert listed["retraining"]["base"] and listed["retraining"]["installed"] and not listed["graphs"]["base"]

@@ -480,6 +480,45 @@ the risk strip) can be:
 | **Keyboard and screen readers:** every panel reachable and movable without a mouse | planned |
 | **Tests:** a browser test that docks, resizes, reloads and finds the layout kept | planned |
 
+## Phase 11: shared results, community statistics and recommendations (base)
+
+**Status: planned**, from the requests of 2026-12-03, audited against `main` at `81b117e` on 2026-12-07.
+
+**Always base, never add-ons** (decided 2026-12-03):
+- recommended engines;
+- retraining and fine-tuning;
+- H-neurons;
+- activation statistics;
+- benchmarking;
+- issue reporting.
+
+Since 2026-12-07, retraining, the H-Neuron pipeline, the neuron review, SWE-bench/LiveBench and sharing results are
+marked base in `viz/addons.py`: listed on the Add-ons page, never removable ([ADDONS.md](ADDONS.md)).
+
+**What exists today** (audited, not run end to end here):
+- **Cards:** `scripts/score_cards.py` makes a card per model and setup ([SHARING.md](SHARING.md)). A card holds:
+  - the GGUF hash;
+  - the variant: H-neuron set and scale, LoRA, engine options and sampling;
+  - coarse hardware;
+  - TestQA right/wrong/declined per subject;
+  - measured speed.
+- **Board:** a scoreboard can be a GitHub repository (`github:OWNER/REPO`). A submission is an issue, and a
+  generated verifier workflow re-grades it and commits the verified card.
+- **OmniCortex's own repository** has no board yet: no issue template, no verifier workflow.
+- **Browser extension:** it reads boards and Studios and shows every statistic, but it doesn't rank them by
+  hardware ([BROWSER_EXTENSION.md](BROWSER_EXTENSION.md)).
+
+| Item | Status |
+|---|---|
+| **A board on OmniCortex's own repository:** issue template, verifier workflow, card store. Needs the maintainer's decision on moderation, labels and whether verified cards are committed to this repo or a separate data repo | planned (decision needed) |
+| **Cards with more than TestQA:** the other benchmarks (SWE-bench, LiveBench, re-describe), the neuron review's activation and hallucination statistics (per layer, per subject), skill results, and the git commit of the OmniCortex that measured them; each with its sample size | planned |
+| **CS SCRAW: community-sourced, statistically common recommended activation weights.** A scheduled job every day at 08:00 UTC (03:00 EST; 04:00 while the US is on daylight time, since GitHub's cron is UTC only). Per model and variant, it gathers verified cards' H-neuron scales and their measured effect on hallucination and accuracy. It publishes the recommendation with its confidence interval and sample count, only where enough independent hardware and users agree. Studio offers it as a suggestion, never applies it silently, and the acceptance gate checks it like any change | planned |
+| **Extension ranks by your hardware:** statistics measured on this computer's detected hardware come first, then a hardware watch list kept in its settings, then the rest, each marked with its hardware | planned |
+| **REA with an H-neuron-edited model:** run `re-describe` on the base model and on the same model with its H-neurons suppressed, matched in everything else, to see whether made-up file names and confident wrong answers drop. Needs an H-neuron classifier for the CI model | planned |
+
+**Still to review:** [turnstone](https://github.com/turnstonelabs/turnstone) as a project like REA, and the 30
+arXiv papers listed on 2026-12-03.
+
 ## Engines and models to add
 
 ### Radiance
