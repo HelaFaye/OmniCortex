@@ -57,8 +57,6 @@ jobs:
         with:
           path: ~/.cache/huggingface/hub
           key: qwen3-emotion-builder-${{ env.QWEN3_EMOTION_MODEL_REVISION }}
-      - name: pytest
-        run: python -m pytest -q -p no:cacheprovider -rs tests
       - name: Run real Qwen3 Hugging Face/PyTorch emotion-vector build on CPU
         env:
           OC_RUN_EMOTION_MODEL_INTEGRATION: "1"
@@ -78,6 +76,9 @@ jobs:
           path: artifacts/emotion-builder-qwen3-0.6b.json
           if-no-files-found: ignore
           retention-days: 30
+      - name: pytest
+        if: always()
+        run: python -m pytest -q -p no:cacheprovider -rs tests
       - name: Upload resumable session benchmark results
         if: always()
         uses: actions/upload-artifact@v4
