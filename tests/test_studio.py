@@ -32,11 +32,12 @@ def free_port():
     return port
 
 
-def free_port_with_adjacent_free():
-    """Choose a free backend port whose embedding sidecar port (+1) is also free."""
+def free_port_with_adjacent_free(exclude=()):
+    """Choose a free backend/sidecar port pair that avoids excluded listener ports."""
+    excluded = set(exclude)
     for _ in range(64):
         port = free_port()
-        if port >= 65535:
+        if port >= 65535 or port in excluded or port + 1 in excluded:
             continue
         probe = socket.socket()
         try:
@@ -70,6 +71,10 @@ def studio_srv(tmp_path):
         "tool_rules_path": str(tmp_path / "tool-rules.json"), "subject_models": {},
         "config_path": str(tmp_path / "config.json"), "workspace_name": "default", "work_log": None})
     srv = studio.BoundedThreadingHTTPServer(("127.0.0.1", 0), studio.Handler)
+    # The OS may assign the listener a port that was just returned by
+    # free_port_with_adjacent_free(); allocate the backend pair only after
+    # the Studio listener is bound so the server and sidecar cannot collide.
+    studio.STATE["backend_port"] = free_port_with_adjacent_free({srv.server_port})
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{srv.server_port}"
     srv.shutdown()
