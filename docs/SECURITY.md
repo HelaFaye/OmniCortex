@@ -193,20 +193,20 @@ Prefer tensor-only checkpoints or formats such as safetensors for exchange.
 
 ## LittleBit integration trust boundary
 
-The draft LittleBit integration in [PR #13](https://github.com/HelaFaye/OmniCortex/pull/13)
-uses the pinned SamsungLabs/LittleBit loader, whose upstream training and model
-construction paths call Transformers with `trust_remote_code=True`. This runs
+The LittleBit integration from [PR #13](https://github.com/HelaFaye/OmniCortex/pull/13)
+merged into `main` in commit
+[`3f8e587f`](https://github.com/HelaFaye/OmniCortex/commit/3f8e587f9800082478b67791807fb24aed174f05).
+Its pinned SamsungLabs/LittleBit upstream loader uses Transformers
+`trust_remote_code=True` in training and model-construction paths. This runs
 Python supplied by the model repository inside the training/evaluation process.
 
-**The current PR #13 branch has default-deny acknowledgement gates at all five
-execution entry points.** The CLI operations are generic train, generic
-evaluate, next-token fidelity, paired TestQA and Truth Probe transfer. Their
-five corresponding Studio job forms expose the same opt-in. Generic training
-and evaluation refuse to proceed unless `--trust-remote-code` is supplied;
-the Studio checkboxes are unchecked by default. The tests cover denial before
-upstream validation and continuation after explicit opt-in. This implementation
-is on the PR #13 branch, not yet on `main`; keep the PR in draft until its
-latest-head checks and the remaining model-quality gates are satisfied.
+**Default-deny acknowledgement gates are implemented at all five execution
+entry points:** generic train, generic evaluate, next-token fidelity, paired
+TestQA and Truth Probe transfer. The corresponding Studio job forms expose the
+same opt-in. The CLI operations refuse to proceed unless
+`--trust-remote-code` is supplied; Studio controls are unchecked by default.
+The regression tests cover denial before upstream validation and continuation
+after explicit opt-in.
 
 The opt-in is an acknowledgement, not a sandbox. Enabling it allows
 repository-supplied code to execute in the OmniCortex process. Review the exact
@@ -219,4 +219,6 @@ Truth Probe transfer also requires explicit operator assertions when probe
 metadata cannot establish reference provenance or holdout disjointness.
 Existing probe artifacts do not record the training-row fingerprint, and
 model-ID labels do not prove identical base weights. These remain measurement
-provenance limitations, not security controls.
+provenance limitations, not security controls. See [LITTLEBIT.md](LITTLEBIT.md)
+for the pinned upstream revision, manifest contents and dataset-provenance
+limitations.

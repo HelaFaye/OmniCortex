@@ -472,6 +472,33 @@ exact PR head has completed its checks.
 Licensing/ownership clearance and physical accelerator qualification remain
 external acceptance gates; hosted CI cannot establish either.
 
+## Audit follow-up — 2026-12-04
+
+Two narrowly scoped corrections are in progress:
+
+- PR #34's pinned llama.cpp CI branch now fails closed if installation of
+  `$HOME/llama.cpp/gguf-py` fails, then verifies that Python imported
+  `gguf` from that exact pinned checkout. A regression guard prevents
+  reintroducing the ignored-install fallback. Changes are on
+  `ci/llamacpp-pinned-weekly-compat`; the new exact-head CI must complete
+  before the PR is considered verified. (Update 2026-12-07: PR #34 has since merged, in
+  `6083fb0`.)
+- This branch corrects `docs/SECURITY.md`: LittleBit PR #13 merged in
+  `3f8e587f`, so the previous statement that its default-deny gates existed
+  only on an unmerged branch was obsolete. The correction preserves the
+  warning that the opt-in acknowledges arbitrary upstream code execution and
+  is not a sandbox.
+
+Loopback DNS resolution/bind consistency remains an audit item, not a
+confirmed vulnerability or completed fix. The current `check_bind` helper
+resolves hostnames for its policy decision while service-specific socket
+creation occurs elsewhere; before changing that contract, trace every caller
+and ensure the address validated is exactly the address bound. Do not weaken
+the existing fail-closed behavior or assume DNS is stable between resolution
+and bind.
+
+No MI50/HIP, physical Android, or real deployment qualification is implied by
+these source/documentation changes.
 
 
 ## v0.1.1 binary pre-alpha release — 2026-12-05
