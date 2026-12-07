@@ -1,5 +1,29 @@
 # Progress and plan
 
+## Tool-call benchmark — 2026-12-07 (in progress)
+
+`scripts/toolcall_bench.py` runs tool-call cases against an OpenAI-compatible server. The model's tools are simulated:
+an in-memory workspace and canned results. Each case's calls, arguments, answer and resulting files are graded
+against expected actions in `exact`, `ordered_subset` or `subset` mode. It has 11 core cases
+(`qa/toolcall/core.json`), a Studio job (`toolcall`, permission preset `no_actions`), and stats recorded as
+`toolcall`. The run keeps a resumable ledger with an identity check and records the OmniCortex commit.
+Docs: [TOOLCALL_BENCH.md](TOOLCALL_BENCH.md).
+
+**Verified:**
+- `tests/test_toolcall_bench.py` passes: 7 tests against a scripted fake server.
+- Every core case passes with an ideal transcript.
+- Every case that expects a tool call or a file change fails without one.
+- Every forbidden call fails its case.
+
+**Not verified:** no real model has been run on the cases yet, so there's no measured score and the cases'
+difficulty is unknown.
+
+**Next:**
+1. Run the cases on a local model with `llama-server --jinja` and record the result here.
+2. Put the results on score cards.
+3. Compare a base model with its H-neuron-edited version.
+4. Add cases over the real MCP tools behind `permissions.py`.
+
 ## Turnstone and 30 arXiv papers reviewed — 2026-12-07
 
 Reviewed turnstone at `20ee62d` and the abstracts of the 30 arXiv papers listed on 2026-12-03. The arXiv abstracts came
