@@ -1,9 +1,9 @@
 # Progress and plan
 
 ## Emotion registry and versioned mapping foundation — 2026-12-07
-The first exact-head pytest run exposed two defects in the new tests (an escaped rather than actual NBSP input,
-and a hash-mismatch assertion using a nonexistent file). Both fixtures have been corrected; the follow-up exact-head
-CI run is the acceptance gate. No existing product/client integration tests failed in that run.
+
+The next exact-head increment adds a pinned Qwen3-4B Q6_K model smoke to the existing llama.cpp CI job. It downloads the official 3.31 GB GGUF at repository revision `a9a60d009fa7ff9606305047c2bf77ac25dbec49`, verifies SHA-256 `8a08533841623c2a689763b9318d8e27b3e052ad5b38015d4be4c04fa96f68a3`, checks Q6_K tensor metadata, and sends a short chat completion through the CPU server. This is a serving/format integration test only, not an emotion-vector extraction or mapping-quality test. Its exact-head result is pending.
+The initial exact-head run exposed two test-fixture defects (an escaped rather than actual NBSP input and a hash-mismatch assertion using a nonexistent file). Both were corrected. Exact-head CI run [#47916190196](https://github.com/HelaFaye/OmniCortex/actions/runs/47916190196) at `45b0e3a46b5d10e5694e6e791332e945c7f98e5a` then passed: pytest, llama.cpp integration, Browser UI, Kivy UI, Godot UI, and all three native installer targets. The optional pinned mx snapshot job was skipped by its existing branch condition.
 
 
 

@@ -106,6 +106,30 @@ is a submitter-supplied estimate, not a calibrated probability. At least one sup
 required for any mapped concept; counterexamples are retained rather than hidden. Unknown concepts use
 `canonical_id: null`, `relation: unmapped` and confidence zero.
 
+## Qwen3 Q6_K CI smoke and scope
+
+The existing `.github/workflows/tests.yml` llama.cpp integration job includes a pinned CPU runtime smoke for
+the official `Qwen/Qwen3-4B-GGUF` artifact:
+
+- Repository revision: `a9a60d009fa7ff9606305047c2bf77ac25dbec49`
+- File: `Qwen3-4B-Q6_K.gguf`
+- SHA-256: `8a08533841623c2a689763b9318d8e27b3e052ad5b38015d4be4c04fa96f68a3`
+- Size: approximately 3.31 GB; quantization: `Q6_K`
+
+The test downloads that exact immutable artifact, verifies its SHA-256 and GGUF Q6_K tensor metadata, starts
+the repository's pinned `llama-server` with CPU-only execution, and requires a real response from the
+OpenAI-compatible `/v1/chat/completions` endpoint. The model cache is keyed by its immutable repository
+revision, and a sanitized provenance/result JSON is uploaded as a CI artifact.
+
+**Interpretation limit:** this is a GGUF loader, chat-template and CPU inference smoke. It does not measure
+emotion vectors, validate emotion labels, or create an accepted registry mapping. The current
+`scripts/emotions.py build` path calls `features.load_model` and captures Hugging Face/PyTorch
+`output_hidden_states`. The separate `scripts/extract_activations_gguf.py` path measures FFN down-projection
+inputs for the H-Neuron/CETT workflow; those are not the residual-stream vectors emitted by the emotion
+builder. Do not combine these spaces or claim that this Q6_K CI test validates emotion extraction. Likewise,
+the 4B CI model is a resource-feasible Qwen3 runtime target, not qualification of the larger Qwen3.8-27B
+target or MI50/ROCm performance.
+
 ## Comparison policy and scope
 
 A matching canonical ID is a vocabulary link, not permission to combine activation values. Future unified
