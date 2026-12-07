@@ -64,6 +64,94 @@ jobs:
           retention-days: 14
 
 
+  littlebit-gguf-real-import:
+    name: LittleBit GGUF real Qwen3 Q6_K import (CPU)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      # The model file is pinned to the commit that introduced this exact file.
+      # Its SHA-256 is checked as a second independent content-integrity guard.
+      GGUF_MODEL_REPO: lmstudio-community/Qwen3-0.6B-GGUF
+      GGUF_MODEL_REVISION: 5110e2f
+      GGUF_MODEL_FILE: Qwen3-0.6B-Q6_K.gguf
+      GGUF_MODEL_SHA256: 6e256e3b5dff47e7ee97ccf026f7f68b0b2514d897e7815b991ac7de73765808
+      LLAMA_CPP_REF: fb8774a79f7138415cb6d48d5fc85c632bfcdc0f
+      TRANSFORMERS_REF: 4d3c8dcf9064055d92f5ff36b6b5e25706cb79c0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install CPU conversion stack and immutable source revisions
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install \
+            "git+https://github.com/huggingface/transformers.git@${{ env.TRANSFORMERS_REF }}" \
+            "gguf @ git+https://github.com/ggml-org/llama.cpp.git@${{ env.LLAMA_CPP_REF }}#subdirectory=gguf-py" \
+            accelerate safetensors sentencepiece protobuf tiktoken huggingface_hub
+      - name: Verify Qwen3 GGUF importer and pinned package sources
+        run: |
+          python - <<'PY'
+          from transformers.modeling_gguf_pytorch_utils import GGUF_SUPPORTED_ARCHITECTURES
+          import transformers
+          import gguf
+          assert "qwen3" in GGUF_SUPPORTED_ARCHITECTURES, GGUF_SUPPORTED_ARCHITECTURES
+          print("Transformers:", transformers.__version__)
+          print("GGUF:", gguf.__file__)
+          print("Qwen3 GGUF architecture mapping: present")
+          PY
+      - uses: actions/cache@v4
+        id: model-cache
+        with:
+          path: ${{ runner.temp }}/qwen3-gguf-source
+          key: littlebit-qwen3-06b-q6k-${{ env.GGUF_MODEL_REVISION }}-${{ env.GGUF_MODEL_SHA256 }}
+      - name: Download exact Qwen3-0.6B Q6_K GGUF
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from huggingface_hub import hf_hub_download
+          root = Path(os.environ["RUNNER_TEMP"]) / "qwen3-gguf-source"
+          path = hf_hub_download(
+              repo_id=os.environ["GGUF_MODEL_REPO"],
+              filename=os.environ["GGUF_MODEL_FILE"],
+              revision=os.environ["GGUF_MODEL_REVISION"],
+              local_dir=root,
+          )
+          print(f"Downloaded GGUF: {path}")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write(f"GGUF_PATH={path}\n")
+          PY
+          echo "$GGUF_MODEL_SHA256  $GGUF_PATH" | sha256sum --check
+      - name: Inspect actual Q6_K source
+        run: |
+          mkdir -p artifacts/littlebit-gguf-smoke
+          python scripts/littlebit_gguf.py inspect --gguf "$GGUF_PATH" --json \
+            > artifacts/littlebit-gguf-smoke/inspection.json
+      - name: Convert GGUF to a BF16 safetensors checkpoint
+        run: |
+          python scripts/littlebit_gguf.py convert \
+            --gguf "$GGUF_PATH" \
+            --out "$RUNNER_TEMP/qwen3-06b-q6k-hf" \
+            --dtype bfloat16
+          cp "$RUNNER_TEMP/qwen3-06b-q6k-hf/omnicortex-gguf-source-manifest.json" \
+            artifacts/littlebit-gguf-smoke/
+      - name: Reload converted checkpoint and run a CPU forward pass
+        run: |
+          python tests/littlebit_gguf_real_smoke.py \
+            --checkpoint "$RUNNER_TEMP/qwen3-06b-q6k-hf" \
+            --expected-source-sha256 "$GGUF_MODEL_SHA256" \
+            --report artifacts/littlebit-gguf-smoke/forward-smoke.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: littlebit-gguf-qwen3-q6k-smoke
+          path: artifacts/littlebit-gguf-smoke/
+          if-no-files-found: warn
+          retention-days: 30
+
   browser-ui:
     name: Browser UI (Playwright)
     runs-on: ubuntu-24.04

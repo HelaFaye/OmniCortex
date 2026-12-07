@@ -34,6 +34,19 @@ The conversion is explicitly dequantization, not recovery. The source Q6_K weigh
 
 ## Verification state
 
+The first exact-head PR CI run completed the deterministic suite successfully:
+pytest and the existing llama.cpp, browser, Godot, Kivy and Linux/Windows installer
+jobs passed. The macOS ARM64 installer was queued at the last inspection. Those
+checks did not use a real GGUF file.
+
+A dedicated real-model CI lane is now added to the branch. It downloads the
+0.6B Qwen3 Q6_K fixture at pinned HF revision `5110e2f`, checks its SHA-256,
+uses the reviewed Transformers source revision and pinned llama.cpp GGUF package,
+then performs metadata inspection, BF16 conversion, saved-checkpoint reload and
+a CPU forward pass. The new lane's result must be recorded after the new exact
+head completes; no success is claimed yet.
+
+
 At handoff creation, code is not yet run against a real Qwen3 Q6_K file, and no model-quality or accelerator qualification is claimed. The deterministic tests cover metadata inventory, architecture/quantization/split rejection and loading-info guards only. CI must run on the exact branch head after the files are committed.
 
 ## Ordered next steps

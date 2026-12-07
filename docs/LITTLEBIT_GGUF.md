@@ -55,6 +55,25 @@ The generated directory contains:
 
 No pickle-based .bin weights are written. The existing LittleBit training wrapper fingerprints all files in this intermediate directory, so its own provenance record binds the GGUF source manifest as well as the converted weights.
 
+## Real-model CI smoke
+
+The PR test workflow includes a CPU-only end-to-end import gate using the single-file
+`lmstudio-community/Qwen3-0.6B-GGUF` Q6_K file. CI pins the file to the HF commit
+that introduced it and verifies its SHA-256 before reading it. It also pins the
+Transformers revision containing the Qwen3 GGUF mapping and uses the GGUF Python
+package from OmniCortex's pinned llama.cpp commit.
+
+The job inspects the real GGUF, converts it to BF16 safetensors, reloads the
+converted checkpoint and tokenizer, verifies the saved tokenizer vocabulary hash,
+and runs one finite-logit CPU forward pass. Its JSON artifacts preserve the
+source inventory, conversion manifest and forward-pass report.
+
+This is a conversion/import smoke test only. It does not run LittleBit training,
+compare against the original BF16 model, measure fidelity, establish production
+quality, or qualify MI50/ROCm/ARM hardware. The 0.6B size is deliberately chosen
+to fit hosted CPU CI; it does not prove that larger Qwen3 checkpoints fit the
+same runner memory budget.
+
 ## Train LittleBit from the converted snapshot
 
 Use the existing wrapper and the already-pinned, clean SamsungLabs/LittleBit checkout:
