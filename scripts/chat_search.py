@@ -266,6 +266,11 @@ def search_chats(chats_dir: str | os.PathLike[str], query: str, limit: int = 20)
             if not isinstance(message, dict) or message.get("role") not in ("user", "assistant"):
                 continue
             matched_text = _message_text(message.get("content"))
+        # A source file can change after the stat-based sync above. Never return a
+        # newly edited message just because its old row matched the query.
+        current_terms = set(_tokens(matched_text, key, MAX_MESSAGE_TERMS))
+        if not all(value in current_terms for value in hashes):
+            continue
         results.append({
             "id": chat_id, "title": title, "model": record.get("model"),
             "updated": record.get("updated"),
