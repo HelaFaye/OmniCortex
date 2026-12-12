@@ -28,7 +28,7 @@ qualification is implied. The authoring container could not reach GitHub over it
 not have the optional `mcp` dependency installed, so no local pytest pass is claimed. Details are
 recorded in [MCP_RESILIENCE_HANDOFF.md](MCP_RESILIENCE_HANDOFF.md).
 
-## Operator-controlled MCP server trust — in progress (2026-12-11)
+## Operator-controlled MCP server trust — implemented; PR review pending (2026-12-11)
 
 Branch [`feat/mcp-server-trust`](https://github.com/HelaFaye/OmniCortex/tree/feat/mcp-server-trust), PR [#46](https://github.com/HelaFaye/OmniCortex/pull/46), is stacked on PR [#44](https://github.com/HelaFaye/OmniCortex/pull/44). It adds a persisted `unknown`/`trusted`/`untrusted` trust value to MCP connectors; missing and invalid values fail closed to `unknown`.
 
@@ -38,7 +38,16 @@ Branch [`feat/mcp-server-trust`](https://github.com/HelaFaye/OmniCortex/tree/fea
 - Connector Test does not invoke a self-declared read-only tool for unreviewed/untrusted servers; it lists tools only.
 - Plugin MCP transports remain plugin-managed. Any trust field supplied by the plugin is discarded; only an operator trust-only override in `mcp.json` is merged onto the plugin transport at load time.
 
-Regression tests cover old-config defaulting, validation/persistence, plugin self-promotion/overrides, approval-card/API behavior, untrusted deny precedence, trust downgrade during a pending approval, and action-permission read-only handling. Exact-head workflow [48918389498](https://github.com/HelaFaye/OmniCortex/actions/runs/48918389498) is running on `7ca7a372b35d16f0fb80f5e2269cece94687debc`; pytest and Browser UI are in progress. No local pytest run is claimed.
+Regression coverage includes old-config defaulting, validation/persistence, plugin self-promotion and
+operator overrides, approval-card/API behavior, untrusted standing-allow suppression, deny precedence,
+trust downgrade during a pending approval, action-permission read-only handling, and browser validation
+of trust-gated `autoApprove` editing.
+
+Exact-head workflow [48922972405](https://github.com/HelaFaye/OmniCortex/actions/runs/48922972405)
+passed on `146ca250e7feb3c1dc4c6514b6cef8a2d8047e59`: pytest **1,071 passed, 34 skipped, 7 warnings**;
+Playwright, llama.cpp, Kivy, Godot and Linux x86-64/macOS ARM64/Windows x64 native installers all passed.
+The optional pinned mx CPU snapshot lane was skipped; no MI50/gfx906 qualification is implied. No local
+pytest pass is claimed because the authoring environment had no local checkout and could not reach GitHub.
 
 ## Turnstone and 30 arXiv papers reviewed — 2026-12-07
 

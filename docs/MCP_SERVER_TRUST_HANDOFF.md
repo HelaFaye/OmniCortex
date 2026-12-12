@@ -5,7 +5,8 @@
 **Branch:** `feat/mcp-server-trust`  
 **Base:** `fix/mcp-session-recovery` from PR #44  
 **Base commit:** `b14af9c400b7414cf86005cd28fe59001d411fdd`  
-**Implementation head before this documentation update:** `7ca7a372b35d16f0fb80f5e2269cece94687debc`
+**Verified implementation head:** `146ca250e7feb3c1dc4c6514b6cef8a2d8047e59`  
+**Exact-head CI:** [workflow 48922972405](https://github.com/HelaFaye/OmniCortex/actions/runs/48922972405) — passed
 
 ## Goal
 
@@ -45,6 +46,11 @@ Keep trust separate from disabled state, tool rules and action permissions.
 - `tests/test_connectors.py`, `tests/test_studio.py`: cover defaults, validation, plugin
   self-promotion/overrides, autoApprove gating, one-time approval, no standing allow, deny
   precedence, trust downgrade during a pending approval and read-only permission handling.
+- `tests/test_transfer_mcp.py`: the connector probe fixture explicitly marks its server
+  operator-trusted because that test expects Connector Test to execute its read-only probe.
+- `browser_tests/test_studio_forms.py`: verify `autoApprove` is disabled by default, enabled
+  only after selecting Trusted, and disabled again for Untrusted/Unreviewed; authentication and
+  transport-mode fields remain reversible.
 
 ## Verification
 
@@ -55,12 +61,34 @@ python -m pytest -q tests/test_connectors.py tests/test_studio.py
 python -m pytest -q tests
 ```
 
-Exact-head workflow [48918389498](https://github.com/HelaFaye/OmniCortex/actions/runs/48918389498)
-is running on head `7ca7a372b35d16f0fb80f5e2269cece94687debc`; pytest and Browser UI are still
-in progress while the native installers, Kivy and Godot jobs have passed. The llama.cpp
-integration is also still running; the optional pinned mx CPU snapshot lane is skipped by
-workflow configuration. The authoring container could not reach GitHub and did not have the
-optional `mcp` dependency installed; no local test pass is claimed.
+Exact-head workflow [48922972405](https://github.com/HelaFaye/OmniCortex/actions/runs/48922972405)
+passed on `146ca250e7feb3c1dc4c6514b6cef8a2d8047e59`:
+
+- pytest: **1,071 passed, 34 skipped, 7 warnings** in 314.09 seconds;
+- Browser UI (Playwright), llama.cpp integration, Kivy desktop UI, Godot native UI;
+- native client installers for Linux x86-64, macOS ARM64 and Windows x64.
+
+The pinned mx-llama.cpp CPU slot-snapshot job was skipped by workflow configuration. This
+run does not qualify MI50/gfx906, HIP, physical hardware, or the skipped GPU-dependent pytest
+cases. The authoring container could not reach GitHub and did not have the optional `mcp`
+dependency installed; no local pytest pass is claimed.
+
+### Superseded failures and corrections
+
+- Workflow `48918766472`: the pre-existing connector-dialog Playwright test tried to click
+  `autoApprove` while trust was still Unreviewed. The UI correctly disables it. The test now
+  chooses Trusted explicitly and verifies it is disabled again after downgrade.
+- Workflow `48919387459`: the new test used an unsupported Playwright checkbox matcher. It now
+  uses the repository's supported `to_be_checked()` / `not_to_be_checked()` assertions.
+- Workflow `48919944078`: the plugin self-promotion fixture had already written an operator
+  `trusted` override before asserting plugin-only trust. The test now first proves the plugin
+  claim alone resolves to Unreviewed, then adds the operator override. The transfer-MCP test
+  that expects a probe now explicitly configures its test server as Trusted.
+- Workflow `48921399023`: the test asserted a literal `trust` field even though the loader
+  intentionally strips plugin-supplied trust. It now checks the effective fail-closed result
+  with `trust_level()`.
+- Workflow `48922184494`: the plugin regression used `pytest.raises` without importing pytest.
+  The missing test import is present in the verified head.
 
 ## Known limits
 
@@ -73,11 +101,28 @@ optional `mcp` dependency installed; no local test pass is claimed.
 - A trust-only plugin override is stored in `mcp.json`; deleting that override returns the plugin
   server to `unknown` on the next load.
 
+## Worktree and merge state
+
+Changes were committed directly to the GitHub branch through the repository connector. No local
+checkout/worktree was available in the authoring environment, so no local `git status`, diff, or
+pytest execution is claimed. The GitHub PR diff and exact-head Actions results are the authoritative
+state recorded here.
+
+PR #46 is open and mergeable, based on `fix/mcp-session-recovery` at PR #44's verified head.
+PR #44 and sibling stacked PR #45 are also open and mergeable. No PR was merged or retargeted in
+this work session.
+
 ## Next steps
 
-1. Verify the current PR head with pytest and Browser UI; inspect the exact logs for the new
-   tests and the trust selectors.
-2. Add a small browser UI assertion for changing plugin trust if the existing browser fixture
-   can expose a deterministic fake plugin connector without live external dependencies.
-3. Once PR #44 is merged, retarget this PR to `main`, rerun checks, and merge only when all
-   required checks are green.
+1. Review and merge PR [#44](https://github.com/HelaFaye/OmniCortex/pull/44) first. Its exact-head
+   workflow [48916281481](https://github.com/HelaFaye/OmniCortex/actions/runs/48916281481) passed
+   on `b14af9c400b7414cf86005cd28fe59001d411fdd`.
+2. After #44 merges, retarget sibling PRs [#45](https://github.com/HelaFaye/OmniCortex/pull/45)
+   and [#46](https://github.com/HelaFaye/OmniCortex/pull/46) to `main`; rerun required checks on
+   each final head before merge. PR #45's exact-head workflow [48919270539](https://github.com/HelaFaye/OmniCortex/actions/runs/48919270539)
+   passed on `28c91f4a678c876ed5f8c43fa1f3c4b5dd169b65`.
+3. Optionally add a browser test that exercises the inline plugin-trust dropdown with a
+   deterministic fake plugin connector. The plugin self-promotion/override behavior is covered
+   by pytest, but this specific inline plugin row is not yet driven in Playwright.
+4. Keep the pinned mx CPU snapshot/GPU qualification lanes distinct. No MI50/gfx906 qualification
+   is established by these results.
