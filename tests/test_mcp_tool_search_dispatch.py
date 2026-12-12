@@ -154,3 +154,55 @@ def test_deferred_catalog_rejects_direct_hidden_tool_call(monkeypatch):
     result = next(event["tool_result"] for event in events if "tool_result" in event)
     assert not result["ok"]
     assert "MCP tools are deferred" in result["text"]
+
+
+
+def test_discovery_stages_cannot_be_chained_before_results_are_returned(monkeypatch):
+    tool_defs = [
+        _tool("github__create_issue", "Create a GitHub issue", {"title": {}, "body": {}})
+    ]
+    tool_defs.extend(
+        _tool(f"other{i}__tool{i}", f"Unrelated utility tool {i}", {"value": {}})
+        for i in range(15)
+    )
+    hub = _Hub(tool_defs)
+    hub.tool_info = lambda name: {
+        "server": "github", "tool": "create_issue", "annotations": {},
+        "auto_approve": False, "trust": "trusted",
+    }
+    rules = _Rules()
+    responses = [
+        _completion("oc_tool_search", {"query": "create github issue"}, "s1"),
+        {
+            "text": "",
+            "tool_calls": [
+                {"id": "d1", "name": "oc_tool_describe",
+                 "arguments": json.dumps({"name": "github__create_issue"})},
+                {"id": "c1", "name": "oc_tool_call",
+                 "arguments": json.dumps({"name": "github__create_issue",
+                                          "arguments": {"title": "Too early", "body": "same batch"}})},
+            ],
+        },
+        _completion("oc_tool_call", {
+            "name": "github__create_issue",
+            "arguments": {"title": "Ready", "body": "after describe result"},
+        }, "c2"),
+        {"text": "done", "tool_calls": []},
+    ]
+    events = []
+    monkeypatch.setattr(studio, "proxy", lambda *_args, **_kwargs: responses.pop(0))
+    monkeypatch.setattr(studio, "sse", lambda _w, event: events.append(event))
+    monkeypatch.setattr(studio, "tool_rules", lambda: rules)
+    monkeypatch.setattr(studio, "with_permissions", lambda decision, *_args: decision)
+
+    studio.chat_with_tools(
+        io.BytesIO(), {"model": "fixture-model"},
+        [{"role": "user", "content": "Create an issue"}], hub,
+    )
+    results = [event["tool_result"] for event in events if "tool_result" in event]
+    assert [item["ok"] for item in results] == [True, True, False, True]
+    assert "previously returned" in results[2]["text"]
+    assert hub.tool_calls == [(
+        "github__create_issue",
+        {"title": "Ready", "body": "after describe result"},
+    )]
