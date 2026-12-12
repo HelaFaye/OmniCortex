@@ -53,7 +53,7 @@ Record, per paired trial:
 - deferred search recall separately from eager expected-schema availability;
 - prompt, completion and total token counts for every model request and whole task;
 - per-request and end-to-end latency, tool round count and repeated-run spread;
-- model/checkpoint ID, quantization, tokenizer, credential-free API base path, endpoint/backend build, case/catalog hashes, sampling parameters, timeout/retries, warm-up/order and repository commit.
+- model/checkpoint ID or hash, tokenizer ID/revision/hash, quantization, credential-free API base path, endpoint/backend build, case/catalog hashes, sampling parameters, timeout/retries, warm-up/order and repository commit.
 
 Do not infer benefit from a microbenchmark or a synthetic BM25 fixture. The deferred arm must use the production catalog and production Studio dispatcher.
 

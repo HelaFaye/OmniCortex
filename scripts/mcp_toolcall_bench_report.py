@@ -132,7 +132,8 @@ def summarize(cases,records,modes):
 def make_identity(args,url,model,cases,digest,modes):
     return {"fixture_version":"oc-production-discovery-fixture-v2","modes":modes,
       "endpoint_base":canonical_endpoint_base(url),
-      "model":args.model_id or model,"checkpoint":args.checkpoint,"quantization":args.quantization,"backend":args.backend,
+      "model":args.model_id or model,"checkpoint":args.checkpoint,"tokenizer":args.tokenizer,
+      "quantization":args.quantization,"backend":args.backend,
       "cases":[x["id"] for x in cases],"cases_sha256":digest,
       "catalog_hashes":{x["id"]:FixtureHub(x).catalog_sha256 for x in cases},
       "temperature":args.temperature,"max_tokens":args.max_tokens,"seed":args.seed,
@@ -150,6 +151,7 @@ def make_report(summary,ident):
         "# Production MCP discovery A/B evaluation","",
         f"- Endpoint API base: {ident['endpoint_base']}",
         f"- Model: {ident.get('model') or 'server default'}; checkpoint: {ident.get('checkpoint') or 'unspecified'}",
+        f"- Tokenizer: {ident.get('tokenizer') or 'unspecified'}",
         f"- Quantization/backend: {ident.get('quantization') or 'unspecified'} / {ident.get('backend') or 'unspecified'}",
         f"- Case SHA-256: {ident['cases_sha256']}; commit: {ident['commit']}",
         f"- Sampling: temperature {ident['temperature']}, max tokens {ident['max_tokens']}, seed {ident['seed']}",

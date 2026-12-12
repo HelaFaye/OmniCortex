@@ -32,7 +32,7 @@ The original `scripts/toolcall_bench.py` remains the deterministic synthetic too
 
 The fixture tests cover eager dispatch, deferred search → describe → call, original MCP tool identity/argument resolution, and action-permission approval for an in-memory write. Inert catalog distractors have no external execution implementation.
 
-The benchmark review corrected three measurement/provenance defects: eager mode now reports expected-schema availability rather than a meaningless zero BM25 search-recall score; endpoint identity retains the API base path while rejecting URL credentials/query/fragment; and completion requires exact expected `(case, run, mode)` coverage. Timeout and retry settings are part of run identity. Reports distinguish deferred search recall from eager schema availability and include latency spread.
+The benchmark review corrected three measurement/provenance defects: eager mode now reports expected-schema availability rather than a meaningless zero BM25 search-recall score; endpoint identity retains the API base path while rejecting URL credentials/query/fragment; and completion requires exact expected `(case, run, mode)` coverage. Timeout and retry settings are part of run identity. Reports distinguish deferred search recall from eager schema availability and include latency spread. The resume identity also records the operator-supplied tokenizer identifier/revision/hash alongside checkpoint, quantization and backend metadata.
 
 **Not yet verified:** CI on the corrected exact #50 head is pending. No local model A/B trials have been run; accuracy, token reduction and latency benefit remain unmeasured. The runner measures Studio's dispatcher/catalog path, not MCP wire transport or live connectors.
 

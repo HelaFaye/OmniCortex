@@ -11,7 +11,8 @@ import studio
 import toolcall_bench as tb
 from mcp_toolcall_bench_fixture import FixtureHub
 from mcp_toolcall_bench_runtime import dispatch, collect
-from mcp_toolcall_bench_report import canonical_endpoint_base, summarize
+from mcp_toolcall_bench_report import canonical_endpoint_base, make_identity, summarize
+from types import SimpleNamespace
 
 
 def _case():
@@ -156,3 +157,20 @@ def test_summary_requires_exact_expected_trial_coverage():
     assert summary["successful_trials"] == 3
     assert summary["missing_trials"] == [{"case":"case-b","run":0,"mode":"deferred"}]
     assert summary["unexpected_trials"] == [{"case":"unexpected-case","run":0,"mode":"deferred"}]
+
+
+
+def test_benchmark_identity_records_tokenizer_and_transport_policy():
+    args = SimpleNamespace(
+        model_id="local-model", checkpoint="sha256:checkpoint", tokenizer="sha256:tokenizer",
+        quantization="Q4_K_M", backend="llama.cpp build abc", temperature=0.2,
+        max_tokens=256, seed=9, timeout=45.0, retries=2, max_turns=8, runs=3,
+    )
+    identity = make_identity(
+        args, "https://Example.com/proxy/v1", "served-model", [_case()],
+        "case-digest", ["eager", "deferred"],
+    )
+    assert identity["endpoint_base"] == "https://example.com/proxy/v1"
+    assert identity["tokenizer"] == "sha256:tokenizer"
+    assert identity["timeout_seconds"] == 45.0
+    assert identity["retries"] == 2

@@ -63,7 +63,6 @@ written to the output, and an error message that contains it is masked.
 
   Endpoint credentials are not part of the URL or saved identity: URLs containing username/password, query strings or fragments are rejected. Supply authentication through the environment variable named by `--api-key-env`. A different identity is refused, so results of different settings never mix.
 
-  A different identity is refused, so results of different settings never mix.
 - **`ledger.jsonl`:** every attempt, including failed requests. Each record has the calls, their arguments and
   results, the answer, the files changed, the reasons for a failure, the served model, token usage and timing.
   Failed requests are retried up to `--retries` times and on the next resume. A run that never succeeds leaves the
@@ -106,9 +105,10 @@ Run paired trials against an OpenAI-compatible model endpoint:
 
     OC_API_KEY=... python scripts/mcp_toolcall_bench.py run \
       --endpoint http://127.0.0.1:8080/v1@my-model \
+      --tokenizer "path-or-revision-to-the-model-tokenizer" \
       --out runs/mcp-toolcall-my-model
 
-The default cases and run counts come from `qa/toolcall/core.json`. Use `--case CASE_ID`, `--runs N`, and `--mode eager|deferred|both` for subsets. In paired mode, execution order alternates between eager-first and deferred-first.
+The default cases and run counts come from `qa/toolcall/core.json`. Use `--case CASE_ID`, `--runs N`, and `--mode eager|deferred|both` for subsets. Set `--model-id`, `--checkpoint`, `--tokenizer`, `--quantization`, and `--backend` to retain operator-supplied provenance identifiers or hashes; the runner does not independently inspect remote model files or validate those labels. In paired mode, execution order alternates between eager-first and deferred-first.
 
 **Execution boundary:** the runner substitutes the model HTTP transport and an MCPHub-compatible local FixtureHub. Fixture workspace writes are in memory; catalog distractors have no execution implementation. Its approval callback is local to this process and this fixture. No external MCP endpoint, shell, browser, live filesystem operation, or other tool service is called. Studio's production dispatcher, BM25 search/describe/call state machine, original MCP tool resolution, operator tool rules, and action-permission checks remain in the call path.
 
