@@ -646,3 +646,21 @@ gate. The previous resolver CI run passed native installers, Godot, Kivy and
 llama.cpp integration; pytest remained in progress, Browser UI failed this
 timing race, and the pinned mx CPU snapshot job was skipped. This is test
 harness stabilization, not an accelerator runtime change.
+
+
+## Browser test event-handler correction — 2026-12-11
+
+The first renderer-synchronization attempt in commit
+`b2e8b2b6aba698649fd13f96e5c19c177f249e52` failed because the Playwright
+`page.on("response")` callback called `response.json()` while handling the
+response event. The synchronous Playwright dispatcher cannot safely wait for
+the response body from inside that callback; the run ended with the options
+schema missing and a secondary `TargetClosedError` during browser teardown.
+
+The follow-up retains the Response object in the event callback and parses
+its JSON body in the main test flow after the response has been observed. It
+then waits until the actual rendered `data-flag` set and `#allopts.hidden`
+state exactly match that response before clicking/entering values. This is
+the intended fix for the two distinct races: event-handler body consumption
+and asynchronous DOM rendering. Exact-head CI is required before calling the
+browser test stable.

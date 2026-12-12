@@ -205,7 +205,7 @@ def test_jobs_wizard_exercises_every_job_kind_and_field(studio_srv: str) -> None
     errors: list[str] = []
     profile_ready: set[str] = set()
     options_ready: set[str] = set()
-    option_flags: dict[str, list[str]] = {}
+    option_responses: dict[str, object] = {}
 
     def track_schema_response(response) -> None:
         parsed = urlparse(response.url)
@@ -217,13 +217,11 @@ def test_jobs_wizard_exercises_every_job_kind_and_field(studio_srv: str) -> None
         elif parsed.path == "/api/jobs/options":
             kind_value = query.get("kind", [""])[0]
             if kind_value and response.ok:
+                # Keep the Response object here; consuming its body inside the
+                # event callback can block the sync Playwright dispatcher.
+                option_ready_response = response
+                option_responses[kind_value] = option_ready_response
                 options_ready.add(kind_value)
-                payload = response.json()
-                assert isinstance(payload, list), f"options response for {kind_value} was not a list"
-                option_flags[kind_value] = [
-                    item["flag"] for item in payload
-                    if isinstance(item, dict) and isinstance(item.get("flag"), str)
-                ]
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
@@ -275,13 +273,22 @@ def test_jobs_wizard_exercises_every_job_kind_and_field(studio_srv: str) -> None
                     with page.expect_response(options_predicate, timeout=15_000) as options_response:
                         page.wait_for_timeout(20)
                     assert options_response.value.ok, f"option schema lookup failed for {kind}"
+                    option_responses[kind] = options_response.value
+
+                # Read response bodies in the main test flow, not in the event callback.
+                option_response = option_responses.get(kind)
+                assert option_response is not None, f"no options response captured for {kind}"
+                option_payload = option_response.json()
+                assert isinstance(option_payload, list), f"options response for {kind} was not a list"
+                expected_flags = [
+                    item["flag"] for item in option_payload
+                    if isinstance(item, dict) and isinstance(item.get("flag"), str)
+                ]
 
                 # The HTTP response event precedes the async loadExtra() DOM update.
                 # openKind() can render twice (initial form, then saved-profile form),
                 # so response readiness alone can leave #allopts showing the previous
                 # job kind while the current renderer is still replacing its controls.
-                expected_flags = option_flags.get(kind)
-                assert expected_flags is not None, f"no parsed advanced-option schema for {kind}"
                 page.wait_for_function(
                     """expected => {
                         const details = document.querySelector('#allopts');
