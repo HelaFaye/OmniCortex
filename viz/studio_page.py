@@ -698,11 +698,14 @@ function toolCard(box,t){
   const acts=(t.checks||[]).filter(c=>c.action!=='tool');
   const will=acts.length?`<div class="will">${acts.map(c=>`<div class="wl ${c.effect}"><span class="tag">${esc(c.action)}</span><code>${esc(c.target)}</code><span class="note" title="${esc(c.why)}">${esc(c.effect)}</span></div>`).join('')}</div>`:'';
   const waiting=t.needs_approval&&!t.decided&&!t.result;
-  el.innerHTML=`<span class="tn">🔧 ${esc(t.name)}</span> ${state}${waiting?will:''}<details ${waiting&&!acts.length?'open':''}><summary>${!waiting&&acts.length?'what it does, ':''}arguments</summary>${waiting?'':will}<pre>${esc(args)}</pre></details>`+
-    (waiting?`<div class="qp"><button class="pri" data-a="1" title="just this time">Allow once</button><button data-q="always" title="this exact call stops asking for this model (Settings → Permissions, Tool approval)">Always allow</button><button class="bad" data-a="0">Deny</button>
-      <select data-r title="a broader standing rule (Settings → Tool approval)"><option value="">more…</option>
-      <option value="tool">always allow this tool, any arguments</option><option value="args">always allow these exact arguments</option>
-      <option value="deny">always deny this tool</option></select></div>`:'')+
+  const untrusted=t.trust==='untrusted';
+  const trustTag=t.trust?`<span class="note" title="MCP server trust">${esc(t.trust)}</span>`:'';
+  const standingRules=untrusted
+    ? `<option value="">more…</option><option value="deny">always deny this tool</option>`
+    : `<option value="">more…</option><option value="tool">always allow this tool, any arguments</option><option value="args">always allow these exact arguments</option><option value="deny">always deny this tool</option>`;
+  el.innerHTML=`<span class="tn">🔧 ${esc(t.name)}</span> ${trustTag} ${state}${waiting?will:''}<details ${waiting&&!acts.length?'open':''}><summary>${!waiting&&acts.length?'what it does, ':''}arguments</summary>${waiting?'':will}<pre>${esc(args)}</pre></details>`+
+    (waiting?`<div class="qp"><button class="pri" data-a="1" title="just this time">Allow once</button>${untrusted?'':`<button data-q="always" title="this exact call stops asking for this model (Settings → Permissions, Tool approval)">Always allow</button>`}<button class="bad" data-a="0">Deny</button>
+      <select data-r title="a broader standing rule (Settings → Tool approval)">${standingRules}</select></div>`:'')+
     (!t.needs_approval&&t.decision&&t.decision.by!=='default'?`<div class="note">${esc(t.decision.action==='deny'?'blocked':'allowed')} by ${esc(t.decision.reason)} · <a href="/settings#tools">rules</a></div>`:'')+
     (t.result?`<details><summary>result</summary><pre>${esc(t.result.text)}</pre></details>`:'');
   el.querySelectorAll('button[data-a]').forEach(b=>b.onclick=async()=>{ t.decided=true; toolCard(box,t); await post('/api/tools/approve',{key:t.key,allow:b.dataset.a==='1'}); });
