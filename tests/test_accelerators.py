@@ -106,6 +106,10 @@ def test_rocminfo_path_lookup_uses_supplied_environment(monkeypatch):
     assert acc.rocminfo_command({"ROCM_PATH": "", "HIP_PATH": ""}) is None
     assert observed == [("rocminfo", os.defpath)]
 
+    observed.clear()
+    assert acc.rocminfo_command({"ROCM_PATH": "", "HIP_PATH": "", "PATH": ""}) is None
+    assert observed == []
+
 
 def test_amd_apu_laptop_without_rocm_uses_vulkan_with_gtt(tmp_path):
     card(tmp_path, 0, "0x1002", 512 * 2**20, 16 * GIB, "0000:04:00.0")
