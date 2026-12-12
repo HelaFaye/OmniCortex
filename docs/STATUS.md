@@ -563,3 +563,23 @@ PR #37 adds a native-host smoke matrix to the existing `.github/workflows/tests.
 `tests/native_client_install_smoke.py` performs a clean client-only installation into a temporary user profile on each host, inspects the generated Linux desktop entry / Windows Start Menu shortcut / macOS application bundle, repeats the installation to check idempotence, downloads the pinned Godot 4.7.2-stable runtime and requires the upstream SHA-512 match, invokes the installed launcher's Godot version resolver, then runs a headless editor import and the client UI smoke test against the installed project.
 
 This matrix is native OS evidence for those three runner architectures only. It does not qualify Windows ARM64, Linux ARM64/ARMv7, physical Raspberry Pi/Armbian hardware, native package formats, upgrade/uninstall lifecycle, or real client-to-Studio pairing. Record the exact PR-head workflow result here after the matrix completes.
+
+
+## ROCm discovery from non-login environments — 2026-12-11
+
+A focused regression was found in `scripts/accelerators.py`: the AMD
+hardware detector invoked only the bare `rocminfo` command from PATH. A
+valid ROCm installation selected through `ROCM_PATH` or `HIP_PATH` could
+therefore be missed by a desktop launcher or service that did not source the
+interactive ROCm profile.
+
+The branch `fix/rocminfo-prefix-discovery` now resolves `rocminfo` from the
+explicit ROCm/HIP prefix first, then PATH, then `/opt/rocm`. It continues to
+remove `HSA_OVERRIDE_GFX_VERSION` from the inventory process so physical gfx
+identity is not replaced by a compatibility override. The new detector
+regression uses a fake executable in a temporary ROCm prefix with an empty
+PATH and requires the AMD device to be reported as `rocm:0` / `gfx906`.
+
+This is a discovery-path fix only. It does not prove KFD initialization,
+device-node access, HIP execution, GPU parity or MI50 hardware support. Exact
+branch CI is pending; physical Orange Pi/MI50 qualification remains separate.
