@@ -622,3 +622,27 @@ The resolver test coverage is being extended to assert that an explicit
 `ROCM_PATH` outranks a conflicting PATH binary and that `HIP_PATH` is used
 when `ROCM_PATH` is unset. The branch CI for that added coverage is the
 acceptance gate for the resulting head.
+
+## Browser test synchronization fix — 2026-12-11
+
+The follow-up resolver test run
+[48911843997](https://github.com/HelaFaye/OmniCortex/actions/runs/48911843997)
+exposed a failure in `browser_tests/test_studio_forms.py`, unrelated to ROCm:
+the jobs wizard test waited for the `/api/jobs/options` response but did not
+wait for the asynchronous `loadExtra()` renderer to apply that response.
+`openKind()` can render once immediately and again after the saved-profile
+lookup; during this interval `#allopts` may still show the previous job
+kind's controls or be about to be hidden. Playwright's summary click then
+timed out as the element became invisible.
+
+The test now records each options response's exact ordered flag list and waits
+until `#extra [data-flag]` and `#allopts.hidden` match that list before
+interacting. It asserts the summary is visible for non-empty schemas and that
+the details element is hidden for empty schemas. This retains real browser
+clicks and field interaction; it does not bypass the UI or reduce coverage.
+
+The exact-head workflow for this synchronization change is the acceptance
+gate. The previous resolver CI run passed native installers, Godot, Kivy and
+llama.cpp integration; pytest remained in progress, Browser UI failed this
+timing race, and the pinned mx CPU snapshot job was skipped. This is test
+harness stabilization, not an accelerator runtime change.
