@@ -184,8 +184,25 @@ for three panes:
 - **Outputs**: what this chat produced: 3D views and neuron review links of
   checked replies, tool calls, cited sources, plugin checks, and Export .md.
 
-## Rolling stats
+## Search saved conversations
 
+The **Chats** tab has a search field for previous conversations. It searches saved
+chat titles and visible user/assistant message text, returns a short source snippet,
+and opens the original chat at the matching message. All query terms must occur in
+the same message; use fewer or more distinctive words when a search is too narrow.
+
+The JSON chat files remain authoritative. Studio maintains a local, rebuildable
+SQLite FTS5 index in the chats directory. It indexes neither tool messages,
+assistant reasoning metadata, inline images nor base64 payloads. SQLite stores
+per-install HMAC-derived terms and message identifiers rather than duplicate
+plaintext message bodies; matched snippets are read from the source JSON when
+shown. This is data minimization, not encryption: the HMAC key and JSON chats
+remain local files and rely on the filesystem's access controls. The index checks
+source file modification times and sizes before searching and drops records for
+deleted chats. `scripts/chat_search.py::rebuild_index()` reconstructs it from the
+JSON files.
+
+## Rolling stats
 Stats live in `~/.omnicortex/stats/<model id>.jsonl` (append-only) and are
 tied to the model *file*: re-downloading or re-quantizing under the same name
 starts from zero. Summaries count only the last `--stats-window` (default
