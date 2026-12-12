@@ -664,3 +664,25 @@ state exactly match that response before clicking/entering values. This is
 the intended fix for the two distinct races: event-handler body consumption
 and asynchronous DOM rendering. Exact-head CI is required before calling the
 browser test stable.
+
+
+## Exact-head resolver and browser regression CI — 2026-12-11
+
+Exact-head workflow
+[48914114665](https://github.com/HelaFaye/OmniCortex/actions/runs/48914114665)
+passed on `2ea8665da49709e4696b9b079814322d79e99386`:
+- pytest: **1,065 passed, 34 skipped, 7 warnings**;
+- Browser UI/Playwright: passed, including the all-job-kinds wizard and reversible advanced-option controls;
+- llama.cpp integration, Kivy desktop UI, Godot native UI: passed;
+- native installers for Linux x86-64, Windows x64 and macOS ARM64: passed;
+- pinned mx-llama.cpp CPU slot-snapshot integration: intentionally skipped.
+
+The browser test synchronization fix waits for the exact options API flag list
+to be rendered before interacting with advanced controls. The response handler
+only stores the Response object; its JSON body is parsed in the main test flow,
+avoiding blocking the synchronous Playwright event dispatcher.
+
+The resolver regressions cover explicit ROCM_PATH precedence, HIP_PATH fallback,
+an empty PATH, omitted PATH, and installer/runtime resolver consistency. All
+of these use synthetic paths and host CI. They do not establish physical KFD
+initialization, MI50 HIP parity, or RK3588 hardware compatibility.
