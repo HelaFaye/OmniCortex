@@ -1570,6 +1570,50 @@ def test_unknown_mcp_server_ignores_autoapprove_and_requires_approval(studio_srv
             studio.STATE["mcp"].close()
 
 
+
+def test_trust_downgrade_while_approval_waits_blocks_standing_allow(studio_srv, tmp_path, monkeypatch):
+    pytest.importorskip("mcp")
+    monkeypatch.setitem(studio.STATE, "mcp_config", _mcp_cfg(tmp_path, [], trust="unknown"))
+    monkeypatch.setitem(studio.STATE, "mcp", None)
+    outcomes = []
+    try:
+        call(studio_srv, "/api/mcp")
+
+        def downgrade_then_approve_once():
+            for _ in range(200):
+                with studio.APPROVALS_LOCK:
+                    keys = list(studio.APPROVALS)
+                if keys:
+                    # Simulate an operator changing Settings while an unknown-server
+                    # approval card is still open. The API must re-check live trust.
+                    studio.STATE["mcp"].specs["calc"]["trust"] = "untrusted"
+                    blocked = call(studio_srv, "/api/tools/approve",
+                                   {"key": keys[0], "allow": True, "remember": "tool"})
+                    outcomes.append(blocked[0])
+                    once = call(studio_srv, "/api/tools/approve",
+                                {"key": keys[0], "allow": True})
+                    outcomes.append(once[0])
+                    return
+                time.sleep(0.05)
+
+        thread = threading.Thread(target=downgrade_then_approve_once)
+        thread.start()
+        events = sse_chat(studio_srv, {"model": CODER, "tools": True,
+                             "messages": [{"role": "user", "content": "what is 2+40?"}]})
+        thread.join()
+        (tool_call,) = [event["tool_call"] for event in events if "tool_call" in event]
+        (tool_result,) = [event["tool_result"] for event in events if "tool_result" in event]
+        assert tool_call["trust"] == "unknown" and tool_call["needs_approval"] is True
+        assert outcomes == [400, 200] and tool_result["ok"]
+        import tool_rules as tr
+        saved = tr.Rules(studio.STATE["tool_rules_path"]).load()
+        assert not any(rule["action"] == "allow" and rule["server"] == "calc"
+                       for rule in saved["rules"])
+    finally:
+        if studio.STATE.get("mcp"):
+            studio.STATE["mcp"].close()
+
+
 def test_untrusted_mcp_server_ignores_standing_allow_but_keeps_deny(studio_srv, tmp_path, monkeypatch):
     pytest.importorskip("mcp")
     import tool_rules as tr
