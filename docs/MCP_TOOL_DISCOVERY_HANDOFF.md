@@ -4,8 +4,9 @@
 **PR:** [#47](https://github.com/HelaFaye/OmniCortex/pull/47)  
 **Branch:** `feat/mcp-tool-discovery-v2`  
 **Parent PR:** [#46](https://github.com/HelaFaye/OmniCortex/pull/46), server trust  
-**Code head verified:** `be743743bddde39feb6cc16e4239882d70a0ea4f`  
-**Exact-head workflow:** [48924370627](https://github.com/HelaFaye/OmniCortex/actions/runs/48924370627)
+**Current docs-inclusive head:** `45daa670b77e2ba081d9a086c8710053f0316da4`  
+**Code-head workflow:** [48924370627](https://github.com/HelaFaye/OmniCortex/actions/runs/48924370627) passed on the earlier implementation head.  
+**Docs-inclusive workflow:** [48925099039](https://github.com/HelaFaye/OmniCortex/actions/runs/48925099039) passed on the current head.
 
 ## Goal
 
@@ -41,8 +42,10 @@ tool-deferral design, but is implemented as an OmniCortex-native local catalog.
 - `tests/test_mcp_tool_search_dispatch.py`: original tool/arguments reach authorization,
   untrusted calls still ask for approval, hidden direct calls are rejected, and discovery
   stages cannot be chained before the preceding result returns.
-- Exact-head workflow [48924370627](https://github.com/HelaFaye/OmniCortex/actions/runs/48924370627)
-  passed on code head `be743743bddde39feb6cc16e4239882d70a0ea4f`:
+- Code-head workflow [48924370627](https://github.com/HelaFaye/OmniCortex/actions/runs/48924370627)
+  passed on the earlier implementation head; the documentation-inclusive head
+  `45daa670b77e2ba081d9a086c8710053f0316da4` also passed workflow
+  [48925099039](https://github.com/HelaFaye/OmniCortex/actions/runs/48925099039):
   - pytest: **1,079 passed, 34 skipped, 7 warnings** in 305.91 seconds;
   - Browser UI, llama.cpp integration, Kivy desktop UI, Godot native UI;
   - native installers for Linux x86-64, macOS ARM64 and Windows x64.
@@ -71,10 +74,10 @@ was incorrectly escaped. That single syntax defect was corrected in commit
 ## Dependency and merge state
 
 PR #47 is stacked on `feat/mcp-server-trust`. It was forked from trust-branch head
-`3771f17d2855bceba0a53322208ccdfb1373232c`, while the current trust PR has advanced to
-`8bd66961108b944e2825022972cdd6cb93c3301b`. GitHub compare reports the branches have diverged
-(the discovery branch contains its six feature commits while missing five later trust-branch
-commits). It must not merge as-is.
+`3771f17d2855bceba0a53322208ccdfb1373232c`; the trust branch advanced to
+`68e770d557e86f9b203d33057ed859d560a071b9` and now has a documentation refresh on top.
+PR #46 was retargeted to `main`, but after PR #45 merged, GitHub reports #46 as dirty/non-mergeable.
+PR #47 remains based on the old trust head and is also dirty/divergent. Do not merge #47 as-is.
 
 ## Ordered next steps
 
