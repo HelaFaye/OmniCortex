@@ -423,11 +423,11 @@ def test_rag_dense_with_embedding_sidecar(studio_srv, monkeypatch):
             studio.EMBED["proc"] = None
 
 
-def _mcp_cfg(tmp_path, auto):
+def _mcp_cfg(tmp_path, auto, trust="trusted"):
     cfg = tmp_path / "mcp.json"
     cfg.write_text(json.dumps({"mcpServers": {"calc": {"command": sys.executable,
                                                         "args": [str(ROOT / "tests" / "fake_mcp_server.py")],
-                                                        "autoApprove": auto}}}))
+                                                        "autoApprove": auto, "trust": trust}}}))
     return str(cfg)
 
 
@@ -1536,3 +1536,118 @@ def test_openai_endpoint_is_an_inference_worker_not_a_remote_host(studio_srv, re
     status, page = call(studio_srv, "/workers")
     assert status == 200
     assert "w.kind==='endpoint'&&w.id.startsWith('ep:')" in page
+
+
+def test_unknown_mcp_server_ignores_autoapprove_and_requires_approval(studio_srv, tmp_path, monkeypatch):
+    pytest.importorskip("mcp")
+    monkeypatch.setitem(studio.STATE, "mcp_config", _mcp_cfg(tmp_path, ["add"], trust="unknown"))
+    monkeypatch.setitem(studio.STATE, "mcp", None)
+    try:
+        call(studio_srv, "/api/mcp")
+        decided = []
+        def approve_once():
+            for _ in range(200):
+                with studio.APPROVALS_LOCK:
+                    keys = list(studio.APPROVALS)
+                    pending = studio.PENDING_CALLS.get(keys[0]) if keys else None
+                if keys:
+                    assert pending["trust"] == "unknown"
+                    decided.append(call(studio_srv, "/api/tools/approve", {"key": keys[0], "allow": True})[0])
+                    return
+                time.sleep(0.05)
+        thread = threading.Thread(target=approve_once)
+        thread.start()
+        events = sse_chat(studio_srv, {"model": CODER, "tools": True,
+                             "messages": [{"role": "user", "content": "what is 2+40?"}]})
+        thread.join()
+        (tool_call,) = [event["tool_call"] for event in events if "tool_call" in event]
+        (tool_result,) = [event["tool_result"] for event in events if "tool_result" in event]
+        assert tool_call["trust"] == "unknown"
+        assert tool_call["needs_approval"] is True and tool_call["decision"]["by"] == "trust"
+        assert decided == [200] and tool_result["ok"] and tool_result["text"] == "42"
+    finally:
+        if studio.STATE.get("mcp"):
+            studio.STATE["mcp"].close()
+
+
+def test_untrusted_mcp_server_ignores_standing_allow_but_keeps_deny(studio_srv, tmp_path, monkeypatch):
+    pytest.importorskip("mcp")
+    import tool_rules as tr
+    monkeypatch.setitem(studio.STATE, "mcp_config", _mcp_cfg(tmp_path, True, trust="untrusted"))
+    monkeypatch.setitem(studio.STATE, "mcp", None)
+    rules = tr.Rules(studio.STATE["tool_rules_path"])
+    try:
+        call(studio_srv, "/api/mcp")
+        rules.add({"id": "would-allow", "action": "allow", "server": "calc", "tool": "add",
+                   "note": "explicit allow must not bypass untrusted server approval"})
+        attempted = []
+        def approve_once_after_blocking_remember():
+            for _ in range(200):
+                with studio.APPROVALS_LOCK:
+                    keys = list(studio.APPROVALS)
+                    pending = studio.PENDING_CALLS.get(keys[0]) if keys else None
+                if keys:
+                    assert pending["trust"] == "untrusted"
+                    blocked = call(studio_srv, "/api/tools/approve",
+                                   {"key": keys[0], "allow": True, "remember": "tool"})
+                    attempted.append(blocked[0])
+                    once = call(studio_srv, "/api/tools/approve", {"key": keys[0], "allow": True})
+                    attempted.append(once[0])
+                    return
+                time.sleep(0.05)
+        thread = threading.Thread(target=approve_once_after_blocking_remember)
+        thread.start()
+        events = sse_chat(studio_srv, {"model": CODER, "tools": True,
+                             "messages": [{"role": "user", "content": "what is 2+40?"}]})
+        thread.join()
+        (tool_call,) = [event["tool_call"] for event in events if "tool_call" in event]
+        (tool_result,) = [event["tool_result"] for event in events if "tool_result" in event]
+        assert tool_call["trust"] == "untrusted"
+        assert tool_call["needs_approval"] is True and tool_call["decision"]["by"] == "trust"
+        assert attempted == [400, 200] and tool_result["ok"]
+        # The standing allow did not take effect: another call still asks.
+        denied = []
+        def deny_once():
+            for _ in range(200):
+                with studio.APPROVALS_LOCK:
+                    keys = list(studio.APPROVALS)
+                if keys:
+                    denied.append(call(studio_srv, "/api/tools/approve", {"key": keys[0], "allow": False})[0])
+                    return
+                time.sleep(0.05)
+        thread = threading.Thread(target=deny_once)
+        thread.start()
+        events = sse_chat(studio_srv, {"model": CODER, "tools": True,
+                             "messages": [{"role": "user", "content": "what is 2+40?"}]})
+        thread.join()
+        (again,) = [event["tool_call"] for event in events if "tool_call" in event]
+        (failed,) = [event["tool_result"] for event in events if "tool_result" in event]
+        assert again["needs_approval"] is True and not failed["ok"]
+        rules.remove("would-allow")
+        rules.add({"id": "never-add", "action": "deny", "server": "calc", "tool": "add"})
+        events = sse_chat(studio_srv, {"model": CODER, "tools": True,
+                             "messages": [{"role": "user", "content": "what is 2+40?"}]})
+        (blocked_call,) = [event["tool_call"] for event in events if "tool_call" in event]
+        (blocked_result,) = [event["tool_result"] for event in events if "tool_result" in event]
+        assert not blocked_call["needs_approval"] and blocked_call["decision"]["action"] == "deny"
+        assert not blocked_result["ok"] and "never-add" in blocked_result["text"]
+    finally:
+        if studio.STATE.get("mcp"):
+            studio.STATE["mcp"].close()
+
+
+def test_server_annotations_only_relax_read_only_permissions_when_trusted(monkeypatch):
+    import permissions as P
+    observed = []
+    def fake_check(_policy, _model, _server, _tool, _args, read_only=None):
+        observed.append(read_only)
+        return {"effect": "ask", "why": "fixture", "checks": []}
+    monkeypatch.setattr(studio, "permissions", lambda: None)
+    monkeypatch.setattr(P, "check_call", fake_check)
+    info = {"server": "calc", "tool": "add", "annotations": {"readOnlyHint": True}, "trust": "unknown"}
+    studio.with_permissions({"action": "ask"}, CODER, info, {"path": "./state"})
+    info["trust"] = "untrusted"
+    studio.with_permissions({"action": "ask"}, CODER, info, {"path": "./state"})
+    info["trust"] = "trusted"
+    studio.with_permissions({"action": "ask"}, CODER, info, {"path": "./state"})
+    assert observed == [False, False, True]
