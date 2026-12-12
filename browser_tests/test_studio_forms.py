@@ -366,9 +366,15 @@ def test_settings_connector_dialog_all_auth_modes_are_reversible(studio_srv: str
             expect(auto).to_be_enabled()
             original = auto.is_checked()
             auto.click()
-            expect(auto).to_have_checked(not original)
+            if original:
+                expect(auto).not_to_be_checked()
+            else:
+                expect(auto).to_be_checked()
             auto.click()
-            expect(auto).to_have_checked(original)
+            if original:
+                expect(auto).to_be_checked()
+            else:
+                expect(auto).not_to_be_checked()
 
             trust.select_option("untrusted")
             expect(auto).to_be_disabled()
