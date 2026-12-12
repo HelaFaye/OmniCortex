@@ -1733,6 +1733,10 @@ def chat_with_tools(wfile, payload: dict, msgs: list, hub, upstream=None) -> dic
         calls = out.get("tool_calls") or []
         if not calls:
             break
+        # Only expose names/schemas to later model rounds, after the corresponding
+        # search/describe result has actually been returned in the tool message.
+        searched_this_round: set[str] = set()
+        described_this_round: set[str] = set()
         msgs = msgs + [{"role": "assistant", "content": out["text"] or None, "tool_calls": [
             {"id": c["id"] or f"call_{i}", "type": "function",
              "function": {"name": c["name"], "arguments": c["arguments"] or "{}"}} for i, c in enumerate(calls)]}]
@@ -1764,7 +1768,7 @@ def chat_with_tools(wfile, payload: dict, msgs: list, hub, upstream=None) -> dic
                         results = oc_mcp_search.search_catalog(
                             catalog, query, call_args.get("limit", 5)
                         )
-                        searched.update(item["name"] for item in results)
+                        searched_this_round.update(item["name"] for item in results)
                         local_result = {
                             "tools": results,
                             "count": len(results),
@@ -1780,7 +1784,7 @@ def chat_with_tools(wfile, payload: dict, msgs: list, hub, upstream=None) -> dic
                         if local_result is None:
                             err = f"tool {name!r} is not in the connected MCP catalog"
                         else:
-                            described.add(name)
+                            described_this_round.add(name)
                 elif bridge_name == "oc_tool_call":
                     name = call_args.get("name")
                     if not isinstance(name, str) or name not in described:
@@ -1878,6 +1882,8 @@ def chat_with_tools(wfile, payload: dict, msgs: list, hub, upstream=None) -> dic
                 "role": "tool", "tool_call_id": cid,
                 "content": result_text if ok else f"Error: {result_text}",
             }]
+        searched.update(searched_this_round)
+        described.update(described_this_round)
     wfile.write(b"data: [DONE]\n\n")
     wfile.flush()
     return out
