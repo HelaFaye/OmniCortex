@@ -24,6 +24,22 @@ Verification: exact-head CI is running on the latest PR revision. The authoring 
 not reach GitHub over its network and did not have the optional `mcp` dependency installed, so no
 local pytest pass is claimed. Record exact-head results and corrections in the MCP handoff before merge.
 
+## Searchable chat history — in progress (2026-12-11)
+
+Branch [`feat/chat-history-search`](https://github.com/HelaFaye/OmniCortex/tree/feat/chat-history-search)
+is stacked on the MCP resilience work in PR [#44](https://github.com/HelaFaye/OmniCortex/pull/44).
+It adds a Studio Chats search endpoint and sidebar field, backed by a rebuildable SQLite FTS5 index.
+
+Design constraints:
+- The saved per-chat JSON files remain authoritative; the index is derived and reconciled using file mtimes/sizes.
+- Only titles and visible user/assistant text are indexed. Tool messages, reasoning metadata, image URLs and base64 payloads are excluded.
+- SQLite stores per-install HMAC-derived terms and chat/message identifiers, not plaintext message bodies. Result snippets are re-read from the JSON source.
+- Search uses AND semantics: all query terms must appear in the same message. A source-file revalidation avoids returning stale index hits after a concurrent edit.
+- Search is a user-facing history feature, not yet a model-visible memory/tool. Document RAG remains separate.
+
+Regression coverage in `tests/test_chat_search.py` and `tests/test_studio.py` checks indexing boundaries, query semantics, reconciliation, rebuilding, permissions and the HTTP endpoint.
+Exact-head CI has not yet run for this branch. The authoring container cannot reach GitHub over its network; no local pytest pass is claimed.
+
 ## Turnstone and 30 arXiv papers reviewed — 2026-12-07
 
 Reviewed turnstone at `20ee62d` and the abstracts of the 30 arXiv papers listed on 2026-12-03. The arXiv abstracts came
