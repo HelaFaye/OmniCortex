@@ -89,7 +89,7 @@ def test_rocm_detection_finds_rocminfo_in_explicit_prefix_without_path(tmp_path,
     assert rocm["id"] == "rocm:0"
     assert rocm["gfx"] == "gfx906"
     assert rocm["name"] == "AMD Instinct MI50"
-    assert acc._rocminfo_command({"ROCM_PATH": str(prefix), "PATH": ""}) == str(binary)
+    assert acc.rocminfo_command({"ROCM_PATH": str(prefix), "PATH": ""}) == str(binary)
 
 
 def test_amd_apu_laptop_without_rocm_uses_vulkan_with_gtt(tmp_path):
