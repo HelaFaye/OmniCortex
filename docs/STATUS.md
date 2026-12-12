@@ -595,3 +595,15 @@ gfx target. `tests/test_installer.py` exercises the actual installer probe
 with a temporary `ROCM_PATH` and empty `PATH`. This keeps setup-time
 PyTorch selection and runtime hardware inventory consistent; the test remains
 synthetic and does not establish physical ROCm/KFD functionality.
+
+The follow-up environment-isolation regression makes the shared resolver honor
+the supplied environment map: when `PATH` is absent it uses the platform's
+default child-process search path (`os.defpath`), while an explicitly empty
+`PATH` disables PATH lookup rather than consulting the process-global PATH.
+The explicit `ROCM_PATH`/`HIP_PATH` prefix checks and final `/opt/rocm`
+fallback remain unchanged. Tests cover both omitted and empty PATH values.
+Exact-head CI for the final branch revision remains the acceptance gate.
+
+No hardware claim is added: these are resolver and installer tests using
+synthetic files, not proof of KFD initialization, MI50 HIP execution or
+Orange Pi/MI50 qualification.
