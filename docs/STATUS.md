@@ -38,7 +38,7 @@ Design constraints:
 - Search is a user-facing history feature, not yet a model-visible memory/tool. Document RAG remains separate.
 
 Regression coverage in `tests/test_chat_search.py` and `tests/test_studio.py` checks indexing boundaries, query semantics, reconciliation, rebuilding, plaintext minimization and the HTTP endpoint.
-Exact-head CI has not yet run for this branch. The authoring container cannot reach GitHub over its network; no local pytest pass is claimed.
+Browser UI on the first feature head caught a DOM selector error in the new chat-list handler: it called `.forEach()` on the single-element `$()` helper. The handler now uses the multi-element `$()` selector. Corrected exact-head workflow `48918191063` is running on the updated branch head; no pass is claimed until that run completes. The authoring container cannot reach GitHub over its network; no local pytest pass is claimed.
 
 ## Turnstone and 30 arXiv papers reviewed — 2026-12-07
 

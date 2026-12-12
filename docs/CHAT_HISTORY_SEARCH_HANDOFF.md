@@ -33,6 +33,10 @@ so it should be reviewed/merged after PR #44, or retargeted to `main` once #44 i
   single-message AND matching, source update/deletion reconciliation and full rebuild.
 - `tests/test_studio.py` covers the HTTP endpoint alongside the existing chat round-trip.
 
+## Browser UI correction
+
+The first Playwright run caught a chat-list event-binding bug: `$('#chats .m')` returns a single element, but the handler called `.forEach()` on it. The handler now uses `$('#chats .m')` so all matching saved-chat rows are bound. This was corrected in the branch before the current exact-head workflow.
+
 ## Verification
 
 Run:
@@ -42,7 +46,7 @@ python -m pytest -q tests/test_chat_search.py tests/test_studio.py
 python -m pytest -q tests
 ```
 
-The branch has not yet had exact-head CI. The authoring container could not reach GitHub
+The corrected exact-head workflow is `48918191063` on branch head `cb3f0574cdf294689cd96f08c20ffe8993737628`. The prior Playwright failure was on its parent head and is superseded. The authoring container could not reach GitHub
 and no local pytest result is claimed. Open a stacked PR with base
 `fix/mcp-session-recovery`; require the normal pytest and Browser UI jobs to pass.
 
