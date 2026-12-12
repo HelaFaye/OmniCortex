@@ -160,6 +160,13 @@ with `HSA_OVERRIDE_GFX_VERSION` unset, so it reports the real chip),
 `vulkaninfo --summary`, and the platform (Metal on Apple silicon). Each device
 gets an id like `rocm:0` or `vulkan:1`.
 
+ROCminfo discovery is independent of login-shell profile scripts: the detector
+checks the selected `ROCM_PATH` or `HIP_PATH` prefix before PATH and the
+default `/opt/rocm` location. This matters for services and desktop launchers
+that receive the ROCm prefix but do not source `/etc/profile.d/mi50-rocm.sh`.
+It also avoids silently probing a different ROCm install when a specific
+release is selected.
+
 ```bash
 python scripts/accelerators.py      # devices, free memory, notes, which server drives each
 ```

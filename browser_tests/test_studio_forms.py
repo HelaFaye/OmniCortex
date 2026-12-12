@@ -205,6 +205,7 @@ def test_jobs_wizard_exercises_every_job_kind_and_field(studio_srv: str) -> None
     errors: list[str] = []
     profile_ready: set[str] = set()
     options_ready: set[str] = set()
+    option_responses: dict[str, object] = {}
 
     def track_schema_response(response) -> None:
         parsed = urlparse(response.url)
@@ -216,6 +217,10 @@ def test_jobs_wizard_exercises_every_job_kind_and_field(studio_srv: str) -> None
         elif parsed.path == "/api/jobs/options":
             kind_value = query.get("kind", [""])[0]
             if kind_value and response.ok:
+                # Keep the Response object here; consuming its body inside the
+                # event callback can block the sync Playwright dispatcher.
+                option_ready_response = response
+                option_responses[kind_value] = option_ready_response
                 options_ready.add(kind_value)
 
     with sync_playwright() as playwright:
@@ -268,6 +273,37 @@ def test_jobs_wizard_exercises_every_job_kind_and_field(studio_srv: str) -> None
                     with page.expect_response(options_predicate, timeout=15_000) as options_response:
                         page.wait_for_timeout(20)
                     assert options_response.value.ok, f"option schema lookup failed for {kind}"
+                    option_responses[kind] = options_response.value
+
+                # Read response bodies in the main test flow, not in the event callback.
+                option_response = option_responses.get(kind)
+                assert option_response is not None, f"no options response captured for {kind}"
+                option_payload = option_response.json()
+                assert isinstance(option_payload, list), f"options response for {kind} was not a list"
+                expected_flags = [
+                    item["flag"] for item in option_payload
+                    if isinstance(item, dict) and isinstance(item.get("flag"), str)
+                ]
+
+                # The HTTP response event precedes the async loadExtra() DOM update.
+                # openKind() can render twice (initial form, then saved-profile form),
+                # so response readiness alone can leave #allopts showing the previous
+                # job kind while the current renderer is still replacing its controls.
+                page.wait_for_function(
+                    """expected => {
+                        const details = document.querySelector('#allopts');
+                        if (!details) return false;
+                        const actual = Array.from(
+                            document.querySelectorAll('#extra [data-flag]'),
+                            element => element.dataset.flag
+                        );
+                        return details.hidden === (expected.length === 0)
+                            && actual.length === expected.length
+                            && actual.every((flag, index) => flag === expected[index]);
+                    }""",
+                    arg=expected_flags,
+                    timeout=15_000,
+                )
 
                 form = page.locator("#form")
                 fields = job_schemas[kind].get("fields", [])
@@ -287,15 +323,18 @@ def test_jobs_wizard_exercises_every_job_kind_and_field(studio_srv: str) -> None
                 exercised_fields += _exercise_reversible_controls(form, page)
 
                 advanced = page.locator("#allopts")
-                has_options = not advanced.evaluate("(el) => el.hidden")
+                has_options = bool(expected_flags)
                 if has_options:
                     summary = advanced.locator("summary")
+                    expect(summary).to_be_visible()
                     if not advanced.evaluate("(el) => el.open"):
                         summary.click()
                     exercised_fields += _exercise_reversible_controls(page.locator("#extra"), page)
                     advanced_forms += 1
                     if advanced.evaluate("(el) => el.open"):
                         summary.click()
+                else:
+                    expect(advanced).to_be_hidden()
 
             # Run is intentionally left untouched: job kinds can start expensive operations.
             expect(page.locator("#run")).to_be_visible()

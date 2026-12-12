@@ -563,3 +563,126 @@ PR #37 adds a native-host smoke matrix to the existing `.github/workflows/tests.
 `tests/native_client_install_smoke.py` performs a clean client-only installation into a temporary user profile on each host, inspects the generated Linux desktop entry / Windows Start Menu shortcut / macOS application bundle, repeats the installation to check idempotence, downloads the pinned Godot 4.7.2-stable runtime and requires the upstream SHA-512 match, invokes the installed launcher's Godot version resolver, then runs a headless editor import and the client UI smoke test against the installed project.
 
 This matrix is native OS evidence for those three runner architectures only. It does not qualify Windows ARM64, Linux ARM64/ARMv7, physical Raspberry Pi/Armbian hardware, native package formats, upgrade/uninstall lifecycle, or real client-to-Studio pairing. Record the exact PR-head workflow result here after the matrix completes.
+
+
+## ROCm discovery from non-login environments — 2026-12-11
+
+A focused regression was found in `scripts/accelerators.py`: the AMD
+hardware detector invoked only the bare `rocminfo` command from PATH. A
+valid ROCm installation selected through `ROCM_PATH` or `HIP_PATH` could
+therefore be missed by a desktop launcher or service that did not source the
+interactive ROCm profile.
+
+The branch `fix/rocminfo-prefix-discovery` now resolves `rocminfo` from the
+explicit ROCm/HIP prefix first, then PATH, then `/opt/rocm`. It continues to
+remove `HSA_OVERRIDE_GFX_VERSION` from the inventory process so physical gfx
+identity is not replaced by a compatibility override. The new detector
+regression uses a fake executable in a temporary ROCm prefix with an empty
+PATH and requires the AMD device to be reported as `rocm:0` / `gfx906`.
+
+This is a discovery-path fix only. It does not prove KFD initialization,
+device-node access, HIP execution, GPU parity or MI50 hardware support. Exact
+branch CI is pending; physical Orange Pi/MI50 qualification remains separate.
+
+
+## ROCm installer probe consistency — 2026-12-11
+
+The cross-platform Setup wizard in `scripts/installer.py` had the same
+PATH-only ROCm probe as the worker inventory. It now calls the shared
+`accelerators.rocminfo_command()` resolver, retaining the installer’s
+existing removal of `HSA_OVERRIDE_GFX_VERSION` when identifying the real
+gfx target. `tests/test_installer.py` exercises the actual installer probe
+with a temporary `ROCM_PATH` and empty `PATH`. This keeps setup-time
+PyTorch selection and runtime hardware inventory consistent; the test remains
+synthetic and does not establish physical ROCm/KFD functionality.
+
+The follow-up environment-isolation regression makes the shared resolver honor
+the supplied environment map: when `PATH` is absent it uses the platform's
+default child-process search path (`os.defpath`), while an explicitly empty
+`PATH` disables PATH lookup rather than consulting the process-global PATH.
+The explicit `ROCM_PATH`/`HIP_PATH` prefix checks and final `/opt/rocm`
+fallback remain unchanged. Tests cover both omitted and empty PATH values.
+Exact-head CI for the final branch revision remains the acceptance gate.
+
+No hardware claim is added: these are resolver and installer tests using
+synthetic files, not proof of KFD initialization, MI50 HIP execution or
+Orange Pi/MI50 qualification.
+
+## ROCm resolver exact-head CI — 2026-12-11
+
+Exact-head workflow [48910594664](https://github.com/HelaFaye/OmniCortex/actions/runs/48910594664)
+passed on `af16c5bb938af5bf0dc5591854fb3bc2f69d0e1d`: pytest, pinned
+llama.cpp integration, Browser UI/Playwright, Godot native UI, Kivy desktop
+UI, and the Linux x86-64, Windows x64 and macOS ARM64 installer jobs all
+passed. The pinned mx-llama.cpp CPU slot-snapshot job was intentionally
+skipped. This is software/host CI evidence only, not ROCm/KFD/HIP or physical
+MI50 qualification.
+
+The resolver test coverage is being extended to assert that an explicit
+`ROCM_PATH` outranks a conflicting PATH binary and that `HIP_PATH` is used
+when `ROCM_PATH` is unset. The branch CI for that added coverage is the
+acceptance gate for the resulting head.
+
+## Browser test synchronization fix — 2026-12-11
+
+The follow-up resolver test run
+[48911843997](https://github.com/HelaFaye/OmniCortex/actions/runs/48911843997)
+exposed a failure in `browser_tests/test_studio_forms.py`, unrelated to ROCm:
+the jobs wizard test waited for the `/api/jobs/options` response but did not
+wait for the asynchronous `loadExtra()` renderer to apply that response.
+`openKind()` can render once immediately and again after the saved-profile
+lookup; during this interval `#allopts` may still show the previous job
+kind's controls or be about to be hidden. Playwright's summary click then
+timed out as the element became invisible.
+
+The test now records each options response's exact ordered flag list and waits
+until `#extra [data-flag]` and `#allopts.hidden` match that list before
+interacting. It asserts the summary is visible for non-empty schemas and that
+the details element is hidden for empty schemas. This retains real browser
+clicks and field interaction; it does not bypass the UI or reduce coverage.
+
+The exact-head workflow for this synchronization change is the acceptance
+gate. The previous resolver CI run passed native installers, Godot, Kivy and
+llama.cpp integration; pytest remained in progress, Browser UI failed this
+timing race, and the pinned mx CPU snapshot job was skipped. This is test
+harness stabilization, not an accelerator runtime change.
+
+
+## Browser test event-handler correction — 2026-12-11
+
+The first renderer-synchronization attempt in commit
+`b2e8b2b6aba698649fd13f96e5c19c177f249e52` failed because the Playwright
+`page.on("response")` callback called `response.json()` while handling the
+response event. The synchronous Playwright dispatcher cannot safely wait for
+the response body from inside that callback; the run ended with the options
+schema missing and a secondary `TargetClosedError` during browser teardown.
+
+The follow-up retains the Response object in the event callback and parses
+its JSON body in the main test flow after the response has been observed. It
+then waits until the actual rendered `data-flag` set and `#allopts.hidden`
+state exactly match that response before clicking/entering values. This is
+the intended fix for the two distinct races: event-handler body consumption
+and asynchronous DOM rendering. Exact-head CI is required before calling the
+browser test stable.
+
+
+## Exact-head resolver and browser regression CI — 2026-12-11
+
+Exact-head workflow
+[48914114665](https://github.com/HelaFaye/OmniCortex/actions/runs/48914114665)
+passed on `2ea8665da49709e4696b9b079814322d79e99386`:
+- pytest: **1,065 passed, 34 skipped, 7 warnings**;
+- Browser UI/Playwright: passed, including the all-job-kinds wizard and reversible advanced-option controls;
+- llama.cpp integration, Kivy desktop UI, Godot native UI: passed;
+- native installers for Linux x86-64, Windows x64 and macOS ARM64: passed;
+- pinned mx-llama.cpp CPU slot-snapshot integration: intentionally skipped.
+
+The browser test synchronization fix waits for the exact options API flag list
+to be rendered before interacting with advanced controls. The response handler
+only stores the Response object; its JSON body is parsed in the main test flow,
+avoiding blocking the synchronous Playwright event dispatcher.
+
+The resolver regressions cover explicit ROCM_PATH precedence, HIP_PATH fallback,
+an empty PATH, omitted PATH, and installer/runtime resolver consistency. All
+of these use synthetic paths and host CI. They do not establish physical KFD
+initialization, MI50 HIP parity, or RK3588 hardware compatibility.

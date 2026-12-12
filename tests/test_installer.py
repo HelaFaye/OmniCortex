@@ -51,6 +51,24 @@ def test_torch_choices_per_platform(monkeypatch):
         ins.torch_choice(fake(), "tpu")
 
 
+def test_gpu_probe_uses_rocminfo_from_selected_prefix_without_path(tmp_path, monkeypatch):
+    prefix = tmp_path / "rocm"
+    binary = prefix / "bin" / "rocminfo"
+    binary.parent.mkdir(parents=True)
+    binary.write_text(
+        "#!/bin/sh\n"
+        "printf '%s\n' '*******' 'Agent 1' '*******' "
+        "'  Name: gfx906' '  Device Type: GPU'\n"
+    )
+    binary.chmod(0o755)
+    monkeypatch.setattr(ins, "SYSTEM", "Linux")
+    monkeypatch.setenv("ROCM_PATH", str(prefix))
+    monkeypatch.setenv("HIP_PATH", "")
+    monkeypatch.setenv("PATH", "")
+
+    assert ins._gpus()["gfx"] == "gfx906"
+
+
 def test_platform_notes(monkeypatch):
     n, _ = notes(monkeypatch, py_ok=False)
     assert any(x["level"] == "stop" and "3.10" in x["text"] for x in n)
