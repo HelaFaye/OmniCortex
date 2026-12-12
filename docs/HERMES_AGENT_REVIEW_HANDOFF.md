@@ -1,8 +1,8 @@
 # Hermes Agent review — consolidated engineering handoff
 
-**Date:** 2026-12-12  
-**Repository:** [HelaFaye/OmniCortex](https://github.com/HelaFaye/OmniCortex)  
-**Current `main`:** `8f7a8bf4c56e5331293724db420490638d5df2da`  
+**Date:** 2026-12-12
+**Repository:** [HelaFaye/OmniCortex](https://github.com/HelaFaye/OmniCortex)
+**Current `main`:** `8f7a8bf4c56e5331293724db420490638d5df2da`
 **Worktree:** no local OmniCortex checkout is mounted in the authoring environment; GitHub state and Actions are authoritative here.
 
 ## Executive result

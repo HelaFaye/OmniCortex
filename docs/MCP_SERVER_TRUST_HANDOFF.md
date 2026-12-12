@@ -1,11 +1,11 @@
 # MCP server trust — engineering handoff
 
-**Date:** 2026-12-11  
-**PR:** [#46](https://github.com/HelaFaye/OmniCortex/pull/46)  
-**Branch:** `feat/mcp-server-trust-rebased` (rebased integration candidate)  
-**Base:** `main`, including merged PRs #44 and #45  
-**Base commit:** `8f7a8bf4c56e5331293724db420490638d5df2da`  
-**Rebased candidate:** exact commit recorded by the integration branch; full exact-head CI pending.  
+**Date:** 2026-12-11
+**PR:** [#46](https://github.com/HelaFaye/OmniCortex/pull/46)
+**Branch:** `feat/mcp-server-trust-rebased` (rebased integration candidate)
+**Base:** `main`, including merged PRs #44 and #45
+**Base commit:** `8f7a8bf4c56e5331293724db420490638d5df2da`
+**Rebased candidate:** exact commit recorded by the integration branch; full exact-head CI pending.
 **Source implementation CI:** [workflow 48925415822](https://github.com/HelaFaye/OmniCortex/actions/runs/48925415822) — passed on pre-rebase head `68e770d557e86f9b203d33057ed859d560a071b9`. **Rebased candidate CI:** pending.
 
 ## Goal
