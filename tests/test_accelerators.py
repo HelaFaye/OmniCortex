@@ -1,5 +1,6 @@
 """Device inventory and placement across CUDA, ROCm, Vulkan, Metal and CPU,
 from recorded tool output (no hardware needed)."""
+import os
 import sys
 from pathlib import Path
 
@@ -103,7 +104,7 @@ def test_rocminfo_path_lookup_uses_supplied_environment(monkeypatch):
     monkeypatch.setattr(Path, "is_file", lambda self: False)
 
     assert acc.rocminfo_command({"ROCM_PATH": "", "HIP_PATH": ""}) is None
-    assert observed == [("rocminfo", "")]
+    assert observed == [("rocminfo", os.defpath)]
 
 
 def test_amd_apu_laptop_without_rocm_uses_vulkan_with_gtt(tmp_path):
