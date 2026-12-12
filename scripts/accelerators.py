@@ -309,7 +309,8 @@ def detect(config: dict | None = None, *, smi=None, drm=None, vulkan=None, rocm=
     if rocm is None:
         # With HSA_OVERRIDE_GFX_VERSION set, rocminfo reports the masquerade, not the chip.
         env = {k: v for k, v in os.environ.items() if k != "HSA_OVERRIDE_GFX_VERSION"}
-        rocm = parse_rocminfo(_run(["rocminfo"], env=env) or "")
+        command = _rocminfo_command(env)
+        rocm = parse_rocminfo(_run([command], env=env) or "") if command else []
     rocm_targets = rocm
     if rocm_targets:
         for i, c in enumerate(amd[:len(rocm_targets)]):
