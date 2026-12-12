@@ -1,45 +1,21 @@
 # Progress and plan
 
-## Hermes Agent MCP resilience — in progress (2026-12-11)
+## Hermes Agent MCP workstreams — current integration state (2026-12-12)
 
-The Hermes Agent code review is recorded in [ROADMAP.md](ROADMAP.md#hermes-agent-reviewed-2026-12-11).
-The existing Studio MCP client already resolves the original tool, evaluates `tool_rules.py`,
-applies `permissions.check_call()`, and waits for user approval when required. This work does
-not replace that authority or introduce an approval bypass.
+The selective Hermes-inspired work is now partly integrated into `main`; it is not a replacement runtime and no Hermes source was copied.
 
-PR [#44](https://github.com/HelaFaye/OmniCortex/pull/44), branch
-`fix/mcp-session-recovery`, adds:
-- a bounded reconnect supervisor for a failed stdio/HTTP MCP session;
-- connection-generation checks so queued work from a stale session is not run after reconnect;
-- dispatch-aware results: pre-dispatch timeouts are cancelled; post-dispatch timeout/transport
-  failures are marked **OUTCOME UNKNOWN** and are never replayed;
-- regression fixtures for a server process crash, a slow dispatched operation and the dispatch/cancel race.
+**Merged:**
+- PR [#44](https://github.com/HelaFaye/OmniCortex/pull/44), MCP session recovery, merged at [`5635f2f`](https://github.com/HelaFaye/OmniCortex/commit/5635f2fd69bb5d8620bbf44a751c3b94fed1ee3f). Exact-head workflow [48916281481](https://github.com/HelaFaye/OmniCortex/actions/runs/48916281481) passed; optional pinned mx CPU snapshot skipped.
+- PR [#45](https://github.com/HelaFaye/OmniCortex/pull/45), searchable conversation history, merged at [`8f7a8bf`](https://github.com/HelaFaye/OmniCortex/commit/8f7a8bf4c56e5331293724db420490638d5df2da). Exact-head workflow [48919270539](https://github.com/HelaFaye/OmniCortex/actions/runs/48919270539) passed; optional pinned mx CPU snapshot skipped.
 
-The recovery is reactive to a failed operation/timeout; there is no idle keepalive or credential
-refresh. The existing Tools → Reconnect / reload config path remains available after the automatic
-retry budget. Explicit unknown/trusted/untrusted server policy and BM25 deferred discovery remain
-follow-up work. Tool-call benchmark work is already being developed separately in open PR #40.
+**Still open:**
+- PR [#46](https://github.com/HelaFaye/OmniCortex/pull/46), operator-controlled MCP server trust. Rebuilt from the published trust implementation onto current `main` in `feat/mcp-server-trust-rebased`; exact-head CI for this integrated candidate is pending. The source implementation's documentation-inclusive workflow [48925415822](https://github.com/HelaFaye/OmniCortex/actions/runs/48925415822) passed on `68e770d557e86f9b203d33057ed859d560a071b9` (pytest 1,071 passed, 34 skipped, 7 warnings; Browser UI, llama.cpp, Kivy, Godot and native installers passed). Original PR #46 remains open until the replacement candidate is verified.
+- PR [#47](https://github.com/HelaFaye/OmniCortex/pull/47), BM25 deferred MCP discovery. Current docs-inclusive head `45daa670b77e2ba081d9a086c8710053f0316da4`; workflow [48925099039](https://github.com/HelaFaye/OmniCortex/actions/runs/48925099039) passed. It is still based on the old trust head `3771f17d2855bceba0a53322208ccdfb1373232c` and is dirty/divergent. Rebase only after #46 is integrated.
+- PR [#40](https://github.com/HelaFaye/OmniCortex/pull/40), tool-call benchmark, remains open at `a0f8ba0e35501d68d8c21747d8133d43e9f456cd`. Its CI passed pytest, Browser UI, llama.cpp, Kivy, Godot, Linux and Windows; macOS installer was cancelled and the optional mx snapshot was skipped. It is dirty against advanced `main` and needs a rebase.
 
-Verification: exact-head CI is running on the latest PR revision. The authoring container could
-not reach GitHub over its network and did not have the optional `mcp` dependency installed, so no
-local pytest pass is claimed. Record exact-head results and corrections in the MCP handoff before merge.
+**Benchmark limitation:** `scripts/toolcall_bench.py` currently has 11 synthetic cases. It records usage counters and total attempt duration in the ledger, but does not summarize tokens/latency or record per-request latency, and does not exercise the production MCP BM25 bridge. No eager/deferred real-model comparison has run. A valid comparison must use the production catalog/authorization path and matched model, quantization, prompts, settings and runtime; retain task/tool accuracy, false discovery, token counts, per-request/end-to-end latency and repeated-run spread.
 
-## Searchable chat history — implemented; PR review pending (2026-12-11)
-
-Branch [`feat/chat-history-search`](https://github.com/HelaFaye/OmniCortex/tree/feat/chat-history-search)
-is stacked on the MCP resilience work in PR [#44](https://github.com/HelaFaye/OmniCortex/pull/44).
-It adds a Studio Chats search endpoint and sidebar field, backed by a rebuildable SQLite FTS5 index.
-
-Design constraints:
-- The saved per-chat JSON files remain authoritative; the index is derived and reconciled using file mtimes/sizes.
-- Only titles and visible user/assistant text are indexed. Tool messages, reasoning metadata, image URLs and base64 payloads are excluded.
-- SQLite stores per-install HMAC-derived terms and chat/message identifiers, not plaintext message bodies. Result snippets are re-read from the JSON source.
-- Search uses AND semantics: all query terms must appear in the same message. A source-file revalidation avoids returning stale index hits after a concurrent edit.
-- Search is a user-facing history feature, not yet a model-visible memory/tool. Document RAG remains separate.
-
-Regression coverage in `tests/test_chat_search.py` and `tests/test_studio.py` checks indexing boundaries, query semantics, reconciliation, rebuilding, plaintext minimization and the HTTP endpoint. The Playwright journey verifies a marked conversation can be found, opened at the matching source message, and returned to the ordinary chat list after clearing search.
-
-The first feature Browser UI run caught a DOM selector error: the new handler called `.forEach()` on the single-element `$()` helper. Both list selection sites now use `$()` (the multi-element helper). Exact-head workflow [48918355009](https://github.com/HelaFaye/OmniCortex/actions/runs/48918355009) passed on `bdd17163072d21b429caf2ce2256b68b000a26c8`: pytest, Browser UI, Kivy, Godot, llama.cpp integration and all three native installer jobs succeeded. The optional pinned mx CPU slot-snapshot lane was skipped; no MI50/GPU qualification is implied. The authoring container cannot reach GitHub over its network; no local pytest pass is claimed.
+The source trust-branch documentation refreshes had no separate Actions runs. The integration candidate contains the trust changes together with the merged #45 conversation-search implementation; run exact-head CI before merge. These are documentation-only follow-ups with no associated Actions runs; the preceding implementation heads have the successful runs linked above. The consolidated dependency and verification record is [HERMES_AGENT_REVIEW_HANDOFF.md](HERMES_AGENT_REVIEW_HANDOFF.md). No MI50/gfx906 or physical accelerator qualification is claimed; optional pinned mx CPU snapshot jobs were skipped. The authoring environment has no local checkout, so no local pytest or git-status result is claimed.
 
 ## Turnstone and 30 arXiv papers reviewed — 2026-12-07
 

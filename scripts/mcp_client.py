@@ -39,6 +39,7 @@ from pathlib import Path
 DEFAULT_CONFIG = Path.home() / ".omnicortex" / "mcp.json"
 SEP = "__"
 MAX_RESULT_CHARS = 20000
+SERVER_TRUST_LEVELS = frozenset({"unknown", "trusted", "untrusted"})
 RECONNECT_BASE_SECONDS = 1.0
 RECONNECT_MAX_SECONDS = 30.0
 RECONNECT_MAX_ATTEMPTS = 5
@@ -88,6 +89,12 @@ def http_headers(spec: dict) -> dict:
 
 def _safe(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9_-]", "_", name)
+
+
+def trust_level(spec: dict | None) -> str:
+    """Read the operator-controlled trust value; legacy/invalid values fail closed."""
+    value = spec.get("trust", "unknown") if isinstance(spec, dict) else "unknown"
+    return value if isinstance(value, str) and value in SERVER_TRUST_LEVELS else "unknown"
 
 
 class _Conn:
@@ -250,17 +257,34 @@ class MCPHub:
 
     # ------------------------------------------------------------ config
     def load(self) -> dict:
-        servers = {}
+        configured = {}
         if self.config_path.exists():
             cfg = json.loads(self.config_path.read_text())
-            servers = dict(cfg.get("mcpServers", cfg if isinstance(cfg, dict) else {}))
+            configured = dict(cfg.get("mcpServers", cfg if isinstance(cfg, dict) else {}))
+        # A trust-only entry is an operator override for a plugin-provided server. It
+        # changes neither the plugin transport nor its command/URL and survives reloads.
+        trust_overrides = {
+            name: spec["trust"]
+            for name, spec in configured.items()
+            if isinstance(spec, dict) and spec.get("trust") in SERVER_TRUST_LEVELS
+        }
+        servers = dict(configured)
         if self.extra:
-            servers.update(self.extra())
+            # A plugin provides transport configuration, never operator trust. Strip any
+            # plugin-supplied trust claim before applying the separate mcp.json override.
+            for name, spec in (self.extra() or {}).items():
+                if isinstance(spec, dict):
+                    plugin_spec = dict(spec)
+                    plugin_spec.pop("trust", None)
+                    servers[name] = plugin_spec
         out = {}
         for name, spec in servers.items():
             if not isinstance(spec, dict) or not (spec.get("command") or spec.get("url")):
                 continue
-            out[_safe(name)] = spec
+            merged = dict(spec)
+            if name in trust_overrides:
+                merged["trust"] = trust_overrides[name]
+            out[_safe(name)] = merged
         return out
 
     def _run(self, coro, timeout: float):
@@ -325,6 +349,7 @@ class MCPHub:
             c = self.conns.get(name)
             live = bool(c and c.connected)
             out.append({"name": name, "transport": "http" if spec.get("url") else "stdio",
+                        "trust": trust_level(spec),
                         "disabled": bool(spec.get("disabled")), "connected": live,
                         "reconnecting": bool(c and not live and c.task is not None and not c.task.done()),
                         "reconnect_attempts": c.reconnect_attempts if c else 0,
@@ -379,8 +404,9 @@ class MCPHub:
                              else _attr(a, snake, k))
                         if v is not None:
                             ann[k] = bool(v)
+        spec = self.specs.get(server, {})
         return {"server": server, "tool": tool, "annotations": ann,
-                "auto_approve": self.specs.get(server, {}).get("autoApprove", False)}
+                "trust": trust_level(spec), "auto_approve": spec.get("autoApprove", False)}
 
     def tool_list(self) -> list[dict]:
         """Every connected tool with its annotations: for the approval settings."""
@@ -401,7 +427,10 @@ class MCPHub:
             server, tool = self.resolve(fn_name)
         except KeyError:
             return False
-        aa = self.specs.get(server, {}).get("autoApprove", False)
+        spec = self.specs.get(server, {})
+        if trust_level(spec) != "trusted":
+            return False
+        aa = spec.get("autoApprove", False)
         return aa is True or (isinstance(aa, list) and tool in aa)
 
     def test(self, name: str, timeout: float = 60) -> dict:
@@ -431,6 +460,10 @@ class MCPHub:
                     self.loop.call_soon_threadsafe(c.task.cancel)
             return {"ok": False, "error": f"{type(e).__name__}: {e}"[:300], "seconds": round(_t.time() - t0, 2)}
         out = {"ok": True, "tools": len(tools), "seconds": round(_t.time() - t0, 2), "called": None}
+        if trust_level(c.spec) != "trusted":
+            out["probe_skipped"] = "The server is not operator-trusted; server-declared readOnlyHint annotations are not used to run a test call."
+            out["seconds"] = round(_t.time() - t0, 2)
+            return out
         for t in tools:
             ann = _attr(t, "annotations")
             ro = bool(ann is not None and _attr(ann, "read_only_hint", "readOnlyHint"))
@@ -625,6 +658,7 @@ def _masked(d: dict) -> dict:
 def public_spec(spec: dict) -> dict:
     out = {k: spec[k] for k in ("command", "args", "cwd", "url", "token_file", "token_env", "autoApprove", "disabled")
            if k in spec}
+    out["trust"] = trust_level(spec)
     if spec.get("env"):
         out["env"] = _masked(spec["env"])
     if spec.get("headers"):
@@ -656,7 +690,11 @@ def clean_spec(spec: dict, old: dict | None = None) -> dict:
     """Check a server entry from the page. Keys this page does not manage are kept from the old entry."""
     old = old or {}
     out = {k: v for k, v in old.items() if k not in ("command", "args", "cwd", "env", "url", "headers", "token_file",
-                                                     "token_env", "autoApprove", "disabled")}
+                                                     "token_env", "autoApprove", "disabled", "trust")}
+    trust = spec.get("trust", old.get("trust", "unknown"))
+    if not isinstance(trust, str) or trust not in SERVER_TRUST_LEVELS:
+        raise ValueError("trust: choose unknown, trusted or untrusted")
+    out["trust"] = trust
     if spec.get("url"):
         url = str(spec["url"]).strip()
         if not re.match(r"^https?://[^\s/]+", url):
@@ -727,4 +765,25 @@ def set_disabled(path: str | Path, name: str, disabled: bool) -> None:
         s["disabled"] = True
     else:
         s.pop("disabled", None)
+    write_config(path, cfg)
+
+
+def set_trust(path: str | Path, name: str, trust: str) -> None:
+    """Set operator trust for an ordinary connector or a plugin transport override."""
+    name = str(name or "").strip()
+    safe_name = _safe(name)
+    if not name or not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", safe_name):
+        raise ValueError("name: a valid MCP server name")
+    if not isinstance(trust, str) or trust not in SERVER_TRUST_LEVELS:
+        raise ValueError("trust: choose unknown, trusted or untrusted")
+    cfg = read_config(path)
+    servers = cfg.setdefault("mcpServers", {})
+    entry = servers.get(name)
+    if entry is None:
+        entry = {"trust": trust}  # trust-only override; MCPHub.load merges this onto plugin transport
+        servers[name] = entry
+    elif isinstance(entry, dict):
+        entry["trust"] = trust
+    else:
+        raise ValueError(f"mcpServers.{name}: expected an object")
     write_config(path, cfg)
