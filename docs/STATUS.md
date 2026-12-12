@@ -20,9 +20,13 @@ refresh. The existing Tools → Reconnect / reload config path remains available
 retry budget. Operator-controlled server trust is now a separate follow-up in PR #46; BM25 deferred
 discovery and tool-use evaluation remain planned separately (tool-call benchmark work is in open PR #40).
 
-Verification: exact-head CI is running on the latest PR revision. The authoring container could
-not reach GitHub over its network and did not have the optional `mcp` dependency installed, so no
-local pytest pass is claimed. Record exact-head results and corrections in the MCP handoff before merge.
+Verification: exact-head workflow [48916281481](https://github.com/HelaFaye/OmniCortex/actions/runs/48916281481)
+passed on `b14af9c400b7414cf86005cd28fe59001d411fdd`: pytest, Browser UI, llama.cpp integration,
+Godot, Kivy, and the Linux x86-64, Windows x64 and macOS ARM64 installer jobs all succeeded. The
+optional pinned mx CPU slot-snapshot lane was skipped by workflow configuration; no MI50/GPU
+qualification is implied. The authoring container could not reach GitHub over its network and did
+not have the optional `mcp` dependency installed, so no local pytest pass is claimed. Details are
+recorded in [MCP_RESILIENCE_HANDOFF.md](MCP_RESILIENCE_HANDOFF.md).
 
 ## Operator-controlled MCP server trust — in progress (2026-12-11)
 
