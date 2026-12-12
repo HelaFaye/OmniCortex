@@ -257,6 +257,14 @@ SPECS: dict[str, dict] = {
         "help": "Train split gold patches -> SFT/DPO, prioritised by a test report.",
         "fields": [F("dataset", default="princeton-nlp/SWE-bench_bm25_13K"), F("predictions"), F("report"),
                    F("exclude", multi=True), F("anchors"), F("limit", kind="int", default=0), F("out", req=True)]},
+    "toolcall": {
+        "title": "Tool-call benchmark", "group": "Benchmarks", "argv": [S / "toolcall_bench.py", "run"],
+        "help": "Does the model call the right tools with the right arguments? Simulated tools only: "
+                "nothing it calls touches the disk or the network. The server needs --jinja.",
+        "fields": [F("endpoint", req=True, help="URL@model"), F("out", req=True),
+                   F("cases", multi=True, help="case files (default qa/toolcall/core.json)"),
+                   F("case", multi=True, help="only these case ids"), F("runs", kind="int", default=0),
+                   F("temperature", kind="float", default=0.6), F("model_id"), F("publish_stats")]},
     "livebench": {
         "title": "LiveBench run", "group": "Benchmarks", "argv": [S / "benchmarks.py", "livebench", "run"],
         "help": "Needs a LiveBench checkout.",
