@@ -1626,17 +1626,25 @@ def connectors() -> dict:
     live = {x["name"]: x for x in (hub.status() if hub else [])}
     out = []
     for name, spec in cfg.get("mcpServers", {}).items():
-        if not isinstance(spec, dict):
+        if not isinstance(spec, dict) or not (spec.get("command") or spec.get("url")):
+            # Trust-only plugin overrides are shown with their owning plugin row below.
             continue
         st = live.get(oc_mcp._safe(name)) or {}
         out.append({"name": name, "spec": oc_mcp.public_spec(spec), "transport": "http" if spec.get("url") else "stdio",
+                    "trust": oc_mcp.trust_level(spec),
                     "disabled": bool(spec.get("disabled")), "connected": bool(st.get("connected")),
                     "error": st.get("error"), "tools": [t["name"] for t in st.get("tools") or []]})
     plug = []
     try:
         for name, spec in (plugins().mcp_servers() or {}).items():
             st = live.get(oc_mcp._safe(name)) or {}
+            override = cfg.get("mcpServers", {}).get(name, {})
+            if not isinstance(override, dict):
+                override = {}
+            # A plugin's own spec cannot grant trust; only the separate operator entry can.
+            effective = {**spec, "trust": "unknown", **override}
             plug.append({"name": name, "plugin": True, "transport": "http" if spec.get("url") else "stdio",
+                         "trust": st.get("trust", oc_mcp.trust_level(effective)),
                          "connected": bool(st.get("connected")), "error": st.get("error"),
                          "tools": [t["name"] for t in st.get("tools") or []]})
     except Exception:
@@ -1692,8 +1700,9 @@ def with_permissions(decision: dict, model: str, info: dict, args: dict) -> dict
     (scripts/permissions.py): what the call would read, write, run or reach."""
     import permissions as P
     model = model if model and model != "auto" else str((PROC.get("model") or {}).get("name") or "")
-    p = P.check_call(permissions(), model, info["server"], info["tool"], args,
-                     read_only=(info.get("annotations") or {}).get("readOnlyHint"))
+    # MCP annotations are operator-trusted only for a server explicitly marked trusted.
+    read_only = (info.get("annotations") or {}).get("readOnlyHint") if info.get("trust") == "trusted" else False
+    p = P.check_call(permissions(), model, info["server"], info["tool"], args, read_only=read_only)
     # what the call would do, shown in the prompt; rules_action is tool approval's own answer
     out = {**decision, "rules_action": decision["action"], "model": model, "checks": p["checks"]}
     if P.RANK[p["effect"]] > P.RANK.get(decision["action"], 1):
@@ -1730,8 +1739,23 @@ def chat_with_tools(wfile, payload: dict, msgs: list, hub, upstream=None) -> dic
             if err is None:
                 try:
                     info = hub.tool_info(c["name"])
-                    decision = tool_rules().decide(info["server"], info["tool"], args, info["annotations"],
-                                                   auto_approve=info["auto_approve"])
+                    trust = info.get("trust", "unknown")
+                    # Tool annotations and autoApprove are declarations from the server, not
+                    # independent evidence. Only operator-trusted servers may use them.
+                    annotations = info["annotations"] if trust == "trusted" else {}
+                    auto_approve = info["auto_approve"] if trust == "trusted" else False
+                    decision = tool_rules().decide(info["server"], info["tool"], args, annotations,
+                                                   auto_approve=auto_approve)
+                    if trust == "unknown" and decision["action"] == "allow" and decision.get("by") != "rule":
+                        decision = {**decision, "action": "ask", "by": "trust",
+                                    "reason": "server is unreviewed; approve this call or review its trust in Settings → Connectors"}
+                    elif trust == "untrusted" and decision["action"] != "deny":
+                        decision = {**decision, "action": "ask", "by": "trust",
+                                    "reason": "server is untrusted; each call needs one-time approval; annotations, autoApprove and standing allow rules are ignored"}
+                    elif trust == "unknown" and decision["action"] == "ask" and decision.get("by") != "rule":
+                        decision = {**decision, "by": "trust",
+                                    "reason": "server is unreviewed; annotations and autoApprove are ignored until it is marked trusted"}
+                    decision["trust"] = trust
                     decision = with_permissions(decision, payload.get("model") or "", info, args)
                 except KeyError as e:
                     err = str(e).strip("'\"")
@@ -1739,6 +1763,7 @@ def chat_with_tools(wfile, payload: dict, msgs: list, hub, upstream=None) -> dic
             sse(wfile, {"tool_call": {"key": key, "name": c["name"], "arguments": args if args is not None
                                       else c["arguments"], "needs_approval": need,
                                       "decision": decision and {k: decision[k] for k in ("action", "by", "reason")},
+                                      "trust": (decision or {}).get("trust", "unknown"),
                                       "checks": (decision or {}).get("checks") or []}})
             if err is None and decision["action"] == "deny":
                 err = f"not allowed: {decision['reason']} (Settings -> Tool approval)"
@@ -1746,7 +1771,8 @@ def chat_with_tools(wfile, payload: dict, msgs: list, hub, upstream=None) -> dic
                 with APPROVALS_LOCK:
                     PENDING_CALLS[key] = {"server": info["server"], "tool": info["tool"], "args": args,
                                           "model": decision.get("model", ""), "checks": decision.get("checks") or [],
-                                          "rules_action": decision.get("rules_action", "ask")}
+                                          "rules_action": decision.get("rules_action", "ask"),
+                                          "trust": decision.get("trust", "unknown")}
                 try:
                     if not wait_approval(key):
                         err = "the user declined this tool call"
@@ -6830,6 +6856,16 @@ border-radius:6px;border:1px solid #6f93ff;background:#6f93ff;color:#0b0b0a;curs
                         call = PENDING_CALLS.get(key)
                     if call is None:
                         return self._json(404, {"error": "that call is no longer waiting"})
+                    hub = STATE.get("mcp")
+                    current_spec = (hub.specs.get(call.get("server"), {}) if hub is not None else {})
+                    # Re-check the live operator setting as well as the trust snapshot on
+                    # the pending card. A downgrade while the card is open must take effect.
+                    untrusted = (
+                        call.get("trust") == "untrusted"
+                        or oc_mcp.trust_level(current_spec) == "untrusted"
+                    )
+                    if untrusted and remember != "deny":
+                        return self._json(400, {"error": "standing allow rules are disabled for an untrusted MCP server; change its trust in Settings → Connectors first"})
                     try:
                         if remember == "always":
                             # the quick "Always allow": this exact call stops asking, in both places
@@ -6860,7 +6896,7 @@ border-radius:6px;border:1px solid #6f93ff;background:#6f93ff;color:#0b0b0a;curs
                 hub.connect()
                 return self._json(200, {"servers": hub.status(), "config": str(hub.config_path)})
 
-            if self.path in ("/api/connectors/save", "/api/connectors/remove", "/api/connectors/toggle"):
+            if self.path in ("/api/connectors/save", "/api/connectors/remove", "/api/connectors/toggle", "/api/connectors/trust"):
                 if not self._owner_only():
                     return
                 req, path = self._read(), connectors_path()
@@ -6869,6 +6905,12 @@ border-radius:6px;border:1px solid #6f93ff;background:#6f93ff;color:#0b0b0a;curs
                         oc_mcp.save_server(path, req.get("name", ""), req.get("spec") or {}, req.get("old_name"))
                     elif self.path.endswith("/remove"):
                         oc_mcp.remove_server(path, str(req.get("name", "")))
+                    elif self.path.endswith("/trust"):
+                        name = str(req.get("name", ""))
+                        known = {c["name"] for c in connectors()["servers"] + connectors()["plugins"]}
+                        if name not in known:
+                            return self._json(404, {"error": f"no connector named {name!r}"})
+                        oc_mcp.set_trust(path, name, req.get("trust"))
                     else:
                         oc_mcp.set_disabled(path, str(req.get("name", "")), bool(req.get("disabled")))
                 except (OSError, ValueError) as e:

@@ -4,7 +4,7 @@
 **PR:** [#44](https://github.com/HelaFaye/OmniCortex/pull/44)  
 **Branch:** `fix/mcp-session-recovery`  
 **Base:** `main` at `dfdd97cfd1757ac85f1c73b04240a4d08fe9c829`  
-**Latest implementation commit before docs update:** `2930bde5f492a27a1c34c8313cfdbfaa281e70cd`
+**Latest implementation commit:** `b14af9c400b7414cf86005cd28fe59001d411fdd`
 
 ## Scope and rationale
 
@@ -53,19 +53,23 @@ python -m pytest -q tests
 
 The existing `.github/workflows/tests.yml` pytest job installs
 `requirements-transfer-full.txt`, which includes `mcp>=2.3,<3`, and runs the full
-`tests` suite. PR #44's exact-head Actions run must pass before merge.
+`tests` suite. Exact-head workflow [48916281481](https://github.com/HelaFaye/OmniCortex/actions/runs/48916281481)
+passed on `b14af9c400b7414cf86005cd28fe59001d411fdd`: pytest, Browser UI, llama.cpp integration,
+Godot, Kivy, and all three native installer jobs passed. The optional pinned mx CPU slot-snapshot
+lane was skipped by workflow configuration; this is not MI50/GPU qualification.
 
 **Local verification limitation:** the authoring container could not resolve
 `github.com` and did not have the optional `mcp` package installed. No local test
-pass is claimed. Check the exact latest PR head rather than an earlier run.
+pass is claimed.
 
 ## Known limits / not claimed
 
 - Recovery is reactive to a failed MCP call/list operation or a dispatched-call timeout.
   It does not independently detect an idle transport loss with a heartbeat.
 - No credential refresh/OAuth recovery is added.
-- No operator-controlled server trust posture is added. MCP annotations and existing
-  `autoApprove` semantics are otherwise unchanged.
+- PR #44 does not add operator-controlled server trust; that follow-up is implemented
+  separately in stacked PR [#46](https://github.com/HelaFaye/OmniCortex/pull/46). The trust
+  change keeps annotation and `autoApprove` semantics scoped to operator-trusted servers.
 - A server-side operation may continue after the client times out or disconnects.
   **Outcome unknown is not rollback.** Do not repeat a write until external state has
   been inspected.
@@ -76,17 +80,14 @@ pass is claimed. Check the exact latest PR head rather than an earlier run.
 
 ## Ordered next steps
 
-1. Inspect PR #44's latest exact-head pytest logs, especially the three tests in
-   `tests/test_connectors.py`. Fix any SDK/version or subprocess-cleanup issue.
-2. Run the full CI suite and inspect all required checks. Do not merge while any required
-   check is in progress, skipped unexpectedly or failing.
-3. Add explicit MCP server trust posture as a separate change: unknown defaults to ask;
-   untrusted ignores `readOnlyHint`; disabled servers are not exposed; trust must be
-   operator-controlled and separate from `autoApprove`.
-4. Add BM25 deferred MCP tool discovery only alongside the tool-use benchmark in PR #40
+1. PR #44 is test-green on its exact head. Merge it before the stacked feature PRs, then
+   retarget #45 and #46 to `main` and rerun their full exact-head checks.
+2. Inspect PR #46's trust tests and Playwright result; the optional mx CPU lane remains
+   skipped and no GPU qualification is claimed.
+3. Add BM25 deferred MCP tool discovery only alongside the tool-use benchmark in PR #40
    (or its merged equivalent), preserving original tool identity and the existing
    permission/approval path.
-5. Investigate FTS5 conversation recall as a separate feature. Keep saved chat JSON
+4. Investigate FTS5 conversation recall as a separate feature. Keep saved chat JSON
    authoritative and treat the search index as rebuildable derived data.
-6. Consider an idle heartbeat only if tests establish that the MCP SDK's transport
+5. Consider an idle heartbeat only if tests establish that the MCP SDK's transport
    liveness is not otherwise surfaced. Avoid extra periodic traffic without evidence.

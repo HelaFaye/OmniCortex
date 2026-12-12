@@ -357,6 +357,13 @@ def test_settings_connector_dialog_all_auth_modes_are_reversible(studio_srv: str
             expect(page.locator("#cncmdbox")).to_be_hidden()
 
             auto = page.locator("#cnauto")
+            trust = page.locator("#cntrust")
+            expect(trust).to_have_value("unknown")
+            expect(auto).to_be_disabled()
+
+            # autoApprove is unavailable until the operator explicitly trusts the server.
+            trust.select_option("trusted")
+            expect(auto).to_be_enabled()
             original = auto.is_checked()
             auto.click()
             if original:
@@ -368,6 +375,11 @@ def test_settings_connector_dialog_all_auth_modes_are_reversible(studio_srv: str
                 expect(auto).to_be_checked()
             else:
                 expect(auto).not_to_be_checked()
+
+            trust.select_option("untrusted")
+            expect(auto).to_be_disabled()
+            trust.select_option("unknown")
+            expect(auto).to_be_disabled()
 
             # Cancel is a real dialog action. No connector is added or persisted.
             dialog.get_by_role("button", name="Cancel").click()
