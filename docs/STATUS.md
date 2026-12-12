@@ -26,15 +26,15 @@ local pytest pass is claimed. Record exact-head results and corrections in the M
 
 ## Operator-controlled MCP server trust — in progress (2026-12-11)
 
-Branch [`feat/mcp-server-trust`](https://github.com/HelaFaye/OmniCortex/tree/feat/mcp-server-trust), planned PR #46, is stacked on PR [#44](https://github.com/HelaFaye/OmniCortex/pull/44). It adds a persisted `unknown`/`trusted`/`untrusted` trust value to MCP connectors; missing and invalid values fail closed to `unknown`.
+Branch [`feat/mcp-server-trust`](https://github.com/HelaFaye/OmniCortex/tree/feat/mcp-server-trust), PR [#46](https://github.com/HelaFaye/OmniCortex/pull/46), is stacked on PR [#44](https://github.com/HelaFaye/OmniCortex/pull/44). It adds a persisted `unknown`/`trusted`/`untrusted` trust value to MCP connectors; missing and invalid values fail closed to `unknown`.
 
 - Unreviewed servers ignore server `readOnlyHint` and `autoApprove`; manual approval is required unless an explicit matching tool rule allows the call.
 - Trusted servers may use annotations and `autoApprove`, but still pass `permissions.check_call()` and all deny rules.
-- Untrusted servers require one-time approval even when a standing allow rule exists. The approval endpoint rejects standing allows; explicit deny rules and action-permission denials remain effective.
+- Untrusted servers require one-time approval even when a standing allow rule exists. The approval endpoint rejects standing allows; explicit deny rules and action-permission denials remain effective. It rechecks the live connector trust when an approval card is submitted, so a mid-approval downgrade takes effect.
 - Connector Test does not invoke a self-declared read-only tool for unreviewed/untrusted servers; it lists tools only.
 - Plugin MCP transports remain plugin-managed. Any trust field supplied by the plugin is discarded; only an operator trust-only override in `mcp.json` is merged onto the plugin transport at load time.
 
-Regression tests cover old-config defaulting, validation/persistence, plugin overrides, approval-card/API behavior, untrusted deny precedence, and action-permission read-only handling. Exact-head CI is pending; no local pytest run is claimed.
+Regression tests cover old-config defaulting, validation/persistence, plugin self-promotion/overrides, approval-card/API behavior, untrusted deny precedence, trust downgrade during a pending approval, and action-permission read-only handling. Exact-head workflow [48918389498](https://github.com/HelaFaye/OmniCortex/actions/runs/48918389498) is running on `7ca7a372b35d16f0fb80f5e2269cece94687debc`; pytest and Browser UI are in progress. No local pytest run is claimed.
 
 ## Turnstone and 30 arXiv papers reviewed — 2026-12-07
 

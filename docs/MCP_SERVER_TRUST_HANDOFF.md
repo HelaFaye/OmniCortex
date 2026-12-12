@@ -1,9 +1,11 @@
 # MCP server trust — engineering handoff
 
 **Date:** 2026-12-11  
+**PR:** [#46](https://github.com/HelaFaye/OmniCortex/pull/46)  
 **Branch:** `feat/mcp-server-trust`  
 **Base:** `fix/mcp-session-recovery` from PR #44  
-**Base commit:** `b14af9c400b7414cf86005cd28fe59001d411fdd`
+**Base commit:** `b14af9c400b7414cf86005cd28fe59001d411fdd`  
+**Implementation head before this documentation update:** `7ca7a372b35d16f0fb80f5e2269cece94687debc`
 
 ## Goal
 
@@ -34,14 +36,15 @@ Keep trust separate from disabled state, tool rules and action permissions.
   overrides.
 - `viz/studio.py`: original `tool_rules.py` and `permissions.py` remain in the call path;
   untrusted allow decisions become one-time asks, unreviewed servers ignore server metadata,
-  and standing grants are refused for untrusted pending calls.
+  and standing grants are refused for untrusted pending calls. The approval endpoint rechecks
+  the live trust setting so a downgrade while a card is open blocks standing grants.
 - `viz/settings_page.py`: trust selector for configured connectors and inline trust selector
   for plugin-provided connectors.
 - `viz/studio_page.py`: untrusted approval cards expose one-time allow/deny plus optional
   permanent deny, but no standing allow control.
 - `tests/test_connectors.py`, `tests/test_studio.py`: cover defaults, validation, plugin
-  overrides, autoApprove gating, one-time approval, no standing allow, deny precedence and
-  action-permission handling of read-only annotations.
+  self-promotion/overrides, autoApprove gating, one-time approval, no standing allow, deny
+  precedence, trust downgrade during a pending approval and read-only permission handling.
 
 ## Verification
 
@@ -52,8 +55,12 @@ python -m pytest -q tests/test_connectors.py tests/test_studio.py
 python -m pytest -q tests
 ```
 
-Full CI exact-head checks are required. The authoring container could not reach GitHub and
-did not have the optional `mcp` dependency installed; no local test pass is claimed.
+Exact-head workflow [48918389498](https://github.com/HelaFaye/OmniCortex/actions/runs/48918389498)
+is running on head `7ca7a372b35d16f0fb80f5e2269cece94687debc`; pytest and Browser UI are still
+in progress while the native installers, Kivy and Godot jobs have passed. The llama.cpp
+integration is also still running; the optional pinned mx CPU snapshot lane is skipped by
+workflow configuration. The authoring container could not reach GitHub and did not have the
+optional `mcp` dependency installed; no local test pass is claimed.
 
 ## Known limits
 
