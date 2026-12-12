@@ -103,7 +103,9 @@ dialog.dlg::backdrop{background:rgba(0,0,0,.5)}dialog.dlg form{padding:1rem 1.1r
     <label>Environment <span class="note">NAME=value, one per row</span></label><div id="cnenv"></div>
     <label>Working folder <span class="note">optional</span><input id="cncwd" data-pick="dir"></label>
   </div>
-  <label style="margin-top:.6rem"><input type="checkbox" id="cnauto"> Run this server's tools without asking <span class="note">(only for servers you trust completely)</span></label>
+  <label>Server trust<select id="cntrust"><option value="unknown">Unreviewed (default)</option><option value="trusted">Trusted</option><option value="untrusted">Untrusted</option></select></label>
+  <div class="note" id="cntrustnote">Unreviewed servers ask before calls unless an explicit tool rule permits them. Server annotations and autoApprove are ignored.</div>
+  <label style="margin-top:.6rem"><input type="checkbox" id="cnauto"> Honor this server's autoApprove setting <span class="note">(only when trust is Trusted)</span></label>
   <div id="cnerr" class="err"></div>
   <div class="row" style="margin-top:.8rem;justify-content:flex-end"><button value="cancel" formnovalidate>Cancel</button><button class="pri" id="cnsave" value="default">Add</button></div>
 </form></dialog></section>
@@ -209,15 +211,18 @@ const CN_IC={http:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" s
   stdio:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 5h16v14H4zM7 10l3 2-3 2M12 15h5"/></svg>'};
 async function loadCN(){ try{ CN=await api('/api/connectors'); drawCN(); }catch(e){ $('#cnlist').innerHTML=`<div class="err">${esc(e.message)}</div>`; } }
 function cnSub(c){ const s=c.spec||{}; return s.url||[s.command,...(s.args||[])].filter(Boolean).join(' '); }
+function cnTrustLabel(c){ const trust=c.trust||(c.spec&&c.spec.trust)||'unknown';
+  const label=trust==='trusted'?'trusted':trust==='untrusted'?'untrusted':'unreviewed';
+  return `<span class="st ${trust==='trusted'?'on':trust==='untrusted'?'err':'off'}" title="operator-controlled server trust">${label}</span>`; }
 function cnState(c){ if(c.disabled) return '<span class="st off">off</span>'; if(c.error) return `<span class="st err" title="${esc(c.error)}">● not connected</span>`;
   return c.connected?`<span class="st on">● ${c.tools.length} tool${c.tools.length===1?'':'s'}</span>`:'<span class="st off">connecting…</span>'; }
 function drawCN(){ const q=$('#cnq').value.toLowerCase(); const hit=c=>!q||c.name.toLowerCase().includes(q)||cnSub(c).toLowerCase().includes(q);
   const rows=CN.servers.filter(hit).map(c=>`<div class="cn" data-cn="${esc(c.name)}"><div class="ic">${CN_IC[c.transport]}</div>
     <div class="grow" style="flex:1"><div class="nm">${esc(c.name)}</div><div class="sub" title="${esc(cnSub(c))}">${esc(cnSub(c))}</div></div>
-    ${cnState(c)}<button data-a="test" ${c.disabled?'disabled':''}>Test</button><button data-a="edit">Edit</button><button data-a="rm" class="bad" aria-label="Remove ${esc(c.name)}">Remove</button>
+    ${cnTrustLabel(c)}${cnState(c)}<button data-a="test" ${c.disabled?'disabled':''}>Test</button><button data-a="edit">Edit</button><button data-a="rm" class="bad" aria-label="Remove ${esc(c.name)}">Remove</button>
     <label class="sw2" title="${c.disabled?'Turn on':'Turn off'}"><input type="checkbox" data-a="on" ${c.disabled?'':'checked'} aria-label="${esc(c.name)} on"><span></span></label></div>
     ${cnRes[c.name]?`<div class="cnres ${cnRes[c.name].ok?'ok':'bad'}">${esc(cnRes[c.name].text)}</div>`:''}${c.error&&!c.disabled?`<div class="cnres bad">${esc(c.error)}</div>`:''}`).join('');
-  const plug=CN.plugins.filter(hit).map(c=>`<div class="cn"><div class="ic">${CN_IC[c.transport]}</div><div class="grow" style="flex:1"><div class="nm">${esc(c.name)}</div><div class="sub">from a plugin · <a href="#plugins">Plugins</a></div></div>${cnState(c)}</div>`).join('');
+  const plug=CN.plugins.filter(hit).map(c=>`<div class="cn"><div class="ic">${CN_IC[c.transport]}</div><div class="grow" style="flex:1"><div class="nm">${esc(c.name)}</div><div class="sub">from a plugin · <a href="#plugins">Plugins</a></div></div>${cnTrustLabel(c)}${cnState(c)}</div>`).join('');
   $('#cnlist').innerHTML=rows+plug||(CN.servers.length?'<div class="note">No connector matches.</div>':'<div class="note" style="padding:.6rem 0">No connectors yet. <b>+ Add connector</b> connects a server by its URL, or starts a program on this computer (most MCP servers you find are started with <code>npx</code> or <code>uvx</code>).</div>');
   $('#cnpath').innerHTML=`Saved in <code>${esc(CN.config)}</code>${CN.exists?'':' (created when you add one)'}.`+(CN.error?` <span class="err">${esc(CN.error)}</span>`:'');
   document.querySelectorAll('#cnlist [data-cn]').forEach(row=>{ const name=row.dataset.cn, c=CN.servers.find(x=>x.name===name);
@@ -233,12 +238,23 @@ $('#cnq').oninput=()=>CN&&drawCN();
 const cnKind=()=>document.querySelector('[name=cnkind]:checked').value;
 function cnShow(){ const k=cnKind(); $('#cnurlbox').hidden=k!=='url'; $('#cncmdbox').hidden=k!=='cmd'; const a=$('#cnauth').value;
   $('#cnauthfile').hidden=a!=='file'; $('#cnauthenv').hidden=a!=='env'; $('#cnauthhdr').hidden=a!=='headers'; }
+function cnTrustChanged(){
+  const trust=$('#cntrust').value;
+  $('#cnauto').disabled=trust!=='trusted';
+  $('#cntrustnote').textContent=trust==='trusted'
+    ? 'Trusted servers may use declared annotations and autoApprove, still subject to Tool approval rules and action permissions.'
+    : trust==='untrusted'
+      ? 'Untrusted servers require one-time approval for each call. Annotations, autoApprove and standing allow rules are ignored; deny rules and action permissions still apply.'
+      : 'Unreviewed servers ask before calls unless an explicit tool rule permits them. Annotations and autoApprove are ignored.';
+}
+$('#cntrust').onchange=cnTrustChanged;
 document.querySelectorAll('[name=cnkind]').forEach(r=>r.onchange=cnShow); $('#cnauth').onchange=cnShow;
 function cnOpen(c){ cnEdit=c||null; const s=(c&&c.spec)||{}; $('#cntitle').textContent=c?`Edit ${c.name}`:'Add connector'; $('#cnsave').textContent=c?'Save':'Add'; $('#cnerr').textContent='';
   $('#cnname').value=c?c.name:''; document.querySelector(`[name=cnkind][value=${s.command?'cmd':'url'}]`).checked=true;
   $('#cnurl').value=s.url||''; $('#cntokfile').value=s.token_file||''; $('#cntokenv').value=s.token_env||'';
   $('#cnauth').value=s.token_file?'file':s.token_env?'env':s.headers?'headers':'none';
   $('#cncmd').value=s.command||''; $('#cncwd').value=s.cwd||''; $('#cnauto').checked=!!s.autoApprove;
+  $('#cntrust').value=s.trust||'unknown'; cnTrustChanged();
   cnLists.hdr=nsListEditor($('#cnhdr'),{values:Object.entries(s.headers||{}).map(([k,v])=>`${k}: ${v}`),browse:false,addLabel:'+ Add header',placeholder:'Authorization: Bearer ${file:/path/to/token}'});
   cnLists.args=nsListEditor($('#cnargs'),{values:s.args||[],browse:false,addLabel:'+ Add argument',placeholder:'-y'});
   cnLists.env=nsListEditor($('#cnenv'),{values:Object.entries(s.env||{}).map(([k,v])=>`${k}=${v}`),browse:false,addLabel:'+ Add variable',placeholder:'NAME=value'});
@@ -246,7 +262,7 @@ function cnOpen(c){ cnEdit=c||null; const s=(c&&c.spec)||{}; $('#cntitle').textC
 $('#cnadd').onclick=()=>cnOpen(null);
 const kvs=(rows,sep)=>{ const o={}; for(const r of rows){ const i=r.indexOf(sep); if(i<1) throw new Error(`"${r}": expected NAME${sep}value`); o[r.slice(0,i).trim()]=r.slice(i+1).trim(); } return o; };
 $('#cnsave').onclick=async e=>{ e.preventDefault(); $('#cnerr').textContent='';
-  try{ const spec={autoApprove:$('#cnauto').checked,disabled:cnEdit?cnEdit.disabled:false};
+  try{ const spec={autoApprove:$('#cnauto').checked,trust:$('#cntrust').value,disabled:cnEdit?cnEdit.disabled:false};
     if(cnKind()==='url'){ spec.url=$('#cnurl').value.trim(); const a=$('#cnauth').value;
       if(a==='file') spec.token_file=$('#cntokfile').value.trim(); if(a==='env') spec.token_env=$('#cntokenv').value.trim(); if(a==='headers') spec.headers=kvs(cnLists.hdr.get(),':'); }
     else { spec.command=$('#cncmd').value.trim(); spec.args=cnLists.args.get(); spec.env=kvs(cnLists.env.get(),'='); const cwd=$('#cncwd').value.trim(); if(cwd) spec.cwd=cwd; }
