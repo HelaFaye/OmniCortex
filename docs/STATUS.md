@@ -40,6 +40,24 @@ Branch [`feat/mcp-server-trust`](https://github.com/HelaFaye/OmniCortex/tree/fea
 
 Regression tests cover old-config defaulting, validation/persistence, plugin self-promotion/overrides, approval-card/API behavior, untrusted deny precedence, trust downgrade during a pending approval, and action-permission read-only handling. Exact-head workflow [48918389498](https://github.com/HelaFaye/OmniCortex/actions/runs/48918389498) is running on `7ca7a372b35d16f0fb80f5e2269cece94687debc`; pytest and Browser UI are in progress. No local pytest run is claimed.
 
+## Deferred MCP tool discovery — implemented; PR review/rebase pending (2026-12-12)
+
+Branch [`feat/mcp-tool-discovery-v2`](https://github.com/HelaFaye/OmniCortex/tree/feat/mcp-tool-discovery-v2), PR [#47](https://github.com/HelaFaye/OmniCortex/pull/47), adds progressive MCP tool discovery when the connected catalog reaches 16 tools. It uses three compact local bridge tools: `oc_tool_search`, `oc_tool_describe`, and `oc_tool_call`.
+
+- Search uses in-memory BM25 over server/tool names, descriptions and top-level argument names, with exact-name priority and rare-term/coverage admission gates.
+- Describe returns one complete schema for an exact tool name returned by search.
+- Call accepts only an exact tool previously described in the same chat turn. Search/describe/call stages must have their results returned in separate model rounds.
+- Real calls are re-resolved to their original MCP server/tool and arguments before running the normal tool rules, server trust, action permissions and user approval path. The bridge name is never the authorization identity.
+- Hidden direct MCP calls are rejected while the catalog is deferred. Search and describe are local read-only catalog operations.
+
+Regression coverage in `tests/test_mcp_tool_search.py` and `tests/test_mcp_tool_search_dispatch.py` checks ranking, exact-name resolution, server/argument indexing, generic-query gates, threshold behavior, sequential stages, hidden direct-call rejection and original-tool authorization.
+
+Exact-head workflow [48924370627](https://github.com/HelaFaye/OmniCortex/actions/runs/48924370627) passed on code head `be743743bddde39feb6cc16e4239882d70a0ea4f`: pytest **1,079 passed, 34 skipped, 7 warnings**; Browser UI, llama.cpp, Kivy, Godot and Linux x86-64/macOS ARM64/Windows x64 installers passed. The optional pinned mx CPU snapshot lane was skipped. No MI50/GPU qualification is implied.
+
+**Merge dependency:** PR #47 was forked from an earlier trust-branch head. It is divergent from the latest PR #46 branch and must be rebased onto the final merged trust implementation before review/merge. The exact-head CI pass above is for the code head before this documentation-only update; a new workflow will run on the updated PR head.
+
+**Benefit not yet measured:** this implements the progressive-discovery mechanism, but it does not establish that the 16-tool threshold or BM25 ranking improves accuracy, token use or latency for OmniCortex models. Use the existing tool-use benchmark PR [#40](https://github.com/HelaFaye/OmniCortex/pull/40) to measure the eager-schema baseline against deferred discovery before making stronger claims.
+
 ## Turnstone and 30 arXiv papers reviewed — 2026-12-07
 
 Reviewed turnstone at `20ee62d` and the abstracts of the 30 arXiv papers listed on 2026-12-03. The arXiv abstracts came
