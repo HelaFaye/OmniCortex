@@ -222,17 +222,21 @@ function drawCN(){ const q=$('#cnq').value.toLowerCase(); const hit=c=>!q||c.nam
     ${cnTrustLabel(c)}${cnState(c)}<button data-a="test" ${c.disabled?'disabled':''}>Test</button><button data-a="edit">Edit</button><button data-a="rm" class="bad" aria-label="Remove ${esc(c.name)}">Remove</button>
     <label class="sw2" title="${c.disabled?'Turn on':'Turn off'}"><input type="checkbox" data-a="on" ${c.disabled?'':'checked'} aria-label="${esc(c.name)} on"><span></span></label></div>
     ${cnRes[c.name]?`<div class="cnres ${cnRes[c.name].ok?'ok':'bad'}">${esc(cnRes[c.name].text)}</div>`:''}${c.error&&!c.disabled?`<div class="cnres bad">${esc(c.error)}</div>`:''}`).join('');
-  const plug=CN.plugins.filter(hit).map(c=>`<div class="cn"><div class="ic">${CN_IC[c.transport]}</div><div class="grow" style="flex:1"><div class="nm">${esc(c.name)}</div><div class="sub">from a plugin · <a href="#plugins">Plugins</a></div></div>${cnTrustLabel(c)}${cnState(c)}</div>`).join('');
+  const plug=CN.plugins.filter(hit).map(c=>{ const trust=c.trust||'unknown'; return `<div class="cn"><div class="ic">${CN_IC[c.transport]}</div><div class="grow" style="flex:1"><div class="nm">${esc(c.name)}</div><div class="sub">from a plugin · <a href="#plugins">Plugins</a></div></div>${cnTrustLabel(c)}<select data-plugin-trust="${esc(c.name)}" aria-label="Trust for ${esc(c.name)}"><option value="unknown" ${trust==='unknown'?'selected':''}>Unreviewed</option><option value="trusted" ${trust==='trusted'?'selected':''}>Trusted</option><option value="untrusted" ${trust==='untrusted'?'selected':''}>Untrusted</option></select>${cnState(c)}</div>`; }).join('');
   $('#cnlist').innerHTML=rows+plug||(CN.servers.length?'<div class="note">No connector matches.</div>':'<div class="note" style="padding:.6rem 0">No connectors yet. <b>+ Add connector</b> connects a server by its URL, or starts a program on this computer (most MCP servers you find are started with <code>npx</code> or <code>uvx</code>).</div>');
   $('#cnpath').innerHTML=`Saved in <code>${esc(CN.config)}</code>${CN.exists?'':' (created when you add one)'}.`+(CN.error?` <span class="err">${esc(CN.error)}</span>`:'');
   document.querySelectorAll('#cnlist [data-cn]').forEach(row=>{ const name=row.dataset.cn, c=CN.servers.find(x=>x.name===name);
     row.querySelector('[data-a=edit]').onclick=()=>cnOpen(c);
     row.querySelector('[data-a=rm]').onclick=async()=>{ if(!confirm(`Remove ${name}? Its tools stop being offered in chat.`)) return; try{ CN=await api('/api/connectors/remove',{name}); delete cnRes[name]; drawCN(); }catch(e){ msg('#cnmsg',esc(e.message),true); } };
     row.querySelector('[data-a=on]').onchange=async e=>{ try{ CN=await api('/api/connectors/toggle',{name,disabled:!e.target.checked}); drawCN(); }catch(err){ msg('#cnmsg',esc(err.message),true); } };
-    row.querySelector('[data-a=test]').onclick=()=>cnTest(name); }); }
+    row.querySelector('[data-a=test]').onclick=()=>cnTest(name); });
+  document.querySelectorAll('#cnlist [data-plugin-trust]').forEach(el=>{ el.onchange=async()=>{
+    try{ CN=await api('/api/connectors/trust',{name:el.dataset.pluginTrust,trust:el.value}); drawCN(); }
+    catch(e){ msg('#cnmsg',esc(e.message),true); }
+  }; }); }
 async function cnTest(name){ cnRes[name]={ok:true,text:'testing…'}; drawCN();
   try{ const r=await api('/api/mcp/test',{server:name});
-    cnRes[name]=r.ok?{ok:true,text:`Works: ${r.tools} tool${r.tools===1?'':'s'} in ${r.seconds}s`+(r.called?`; called ${r.called}: ${r.call_ok?'ok':'failed'}`:'')}:{ok:false,text:r.error||'failed'}; }
+    cnRes[name]=r.ok?{ok:true,text:`Works: ${r.tools} tool${r.tools===1?'':'s'} in ${r.seconds}s`+(r.called?`; called ${r.called}: ${r.call_ok?'ok':'failed'}`:r.probe_skipped?`; probe skipped: ${r.probe_skipped}`:'')}:{ok:false,text:r.error||'failed'}; }
   catch(e){ cnRes[name]={ok:false,text:e.message}; } drawCN(); }
 $('#cnq').oninput=()=>CN&&drawCN();
 const cnKind=()=>document.querySelector('[name=cnkind]:checked').value;
