@@ -1,6 +1,6 @@
 # Progress and plan
 
-## Hermes Agent MCP resilience — in progress (2026-12-11)
+## Hermes Agent MCP resilience — implemented; PR review pending (2026-12-12)
 
 The Hermes Agent code review is recorded in [ROADMAP.md](ROADMAP.md#hermes-agent-reviewed-2026-12-11).
 The existing Studio MCP client already resolves the original tool, evaluates `tool_rules.py`,
@@ -17,12 +17,50 @@ PR [#44](https://github.com/HelaFaye/OmniCortex/pull/44), branch
 
 The recovery is reactive to a failed operation/timeout; there is no idle keepalive or credential
 refresh. The existing Tools → Reconnect / reload config path remains available after the automatic
-retry budget. Explicit unknown/trusted/untrusted server policy and BM25 deferred discovery remain
-follow-up work. Tool-call benchmark work is already being developed separately in open PR #40.
+retry budget. Operator-controlled server trust is implemented in PR #46; searchable conversation
+history is implemented in sibling PR #45; BM25 deferred discovery is implemented in downstream PR #47
+but requires a rebase after #46. Tool-use benefit remains unmeasured and is tracked separately in PR #40.
 
-Verification: exact-head CI is running on the latest PR revision. The authoring container could
-not reach GitHub over its network and did not have the optional `mcp` dependency installed, so no
-local pytest pass is claimed. Record exact-head results and corrections in the MCP handoff before merge.
+Verification: exact-head workflow [48916281481](https://github.com/HelaFaye/OmniCortex/actions/runs/48916281481)
+passed on `b14af9c400b7414cf86005cd28fe59001d411fdd`: pytest, Browser UI, llama.cpp integration,
+Godot, Kivy, and all three native installer jobs succeeded. The optional pinned mx CPU slot-snapshot
+lane was skipped; no MI50/GPU qualification is implied. The authoring environment could not reach
+GitHub and no local pytest pass is claimed. Details are in [MCP_RESILIENCE_HANDOFF.md](MCP_RESILIENCE_HANDOFF.md).
+
+## Operator-controlled MCP server trust — implemented; PR review pending (2026-12-12)
+
+Branch [`feat/mcp-server-trust`](https://github.com/HelaFaye/OmniCortex/tree/feat/mcp-server-trust), PR [#46](https://github.com/HelaFaye/OmniCortex/pull/46), is stacked on PR [#44](https://github.com/HelaFaye/OmniCortex/pull/44). It adds a persisted `unknown`/`trusted`/`untrusted` trust value to MCP connectors; missing and invalid values fail closed to `unknown`.
+
+- Unreviewed servers ignore server `readOnlyHint` and `autoApprove`; manual approval is required unless an explicit matching tool rule allows the call.
+- Trusted servers may use annotations and `autoApprove`, but still pass `permissions.check_call()` and all deny rules.
+- Untrusted servers require one-time approval even when a standing allow rule exists. The approval endpoint rejects standing allows; explicit deny rules and action-permission denials remain effective. It rechecks the live connector trust when an approval card is submitted, so a mid-approval downgrade takes effect.
+- Connector Test does not invoke a self-declared read-only tool for unreviewed/untrusted servers; it lists tools only.
+- Plugin MCP transports remain plugin-managed. Any trust field supplied by the plugin is discarded; only an operator trust-only override in `mcp.json` is merged onto the plugin transport at load time.
+
+Regression coverage includes old-config defaulting, validation/persistence, plugin self-promotion and
+operator overrides, approval-card/API behavior, untrusted standing-allow suppression, deny precedence,
+trust downgrade during a pending approval, action-permission read-only handling, and browser validation
+of trust-gated `autoApprove` editing.
+
+Latest exact-head workflow [48924573114](https://github.com/HelaFaye/OmniCortex/actions/runs/48924573114)
+passed on `8bd66961108b944e2825022972cdd6cb93c3301b`: pytest **1,071 passed, 34 skipped, 7 warnings**;
+Playwright, llama.cpp, Kivy, Godot and Linux x86-64/macOS ARM64/Windows x64 native installers all passed.
+The latest code adds exact-original-name plugin trust overrides and a regression proving trust cannot
+cross from `plugin.server` to a distinct `plugin_server` connector that shares its normalized prefix.
+The optional pinned mx CPU snapshot lane was skipped; no MI50/gfx906 qualification is implied. No local
+pytest pass is claimed because the authoring environment had no local checkout and could not reach GitHub.
+
+## Searchable conversation history — implemented in sibling PR #45 (2026-12-12)
+
+PR [#45](https://github.com/HelaFaye/OmniCortex/pull/45) adds Studio Chats search using a derived SQLite FTS5 index over saved JSON chats. JSON remains authoritative; only title and visible user/assistant text are indexed. Tool messages, reasoning metadata and image/base64 payloads are excluded. SQLite stores per-install HMAC-derived terms, not plaintext bodies; this is data minimization, not encryption.
+
+Exact-head workflow [48919270539](https://github.com/HelaFaye/OmniCortex/actions/runs/48919270539) passed, including Playwright search/open-at-message/clear coverage. PR #45 is stacked after PR #44. It is user-facing search, not an internal memory tool or automatic prompt injection.
+
+## BM25 deferred MCP tool discovery — implemented in downstream PR #47 (2026-12-12)
+
+PR [#47](https://github.com/HelaFaye/OmniCortex/pull/47) adds a local BM25 tool catalog with search → exact-schema describe → original-tool call stages. Real calls remain subject to server trust, tool rules, action permissions and existing approval. Hidden direct calls are blocked while deferred discovery is active.
+
+Code-head workflow [48924370627](https://github.com/HelaFaye/OmniCortex/actions/runs/48924370627) passed with pytest **1,079 passed, 34 skipped, 7 warnings**, Browser UI, llama.cpp and platform checks. Documentation-inclusive head has workflow [48925099039](https://github.com/HelaFaye/OmniCortex/actions/runs/48925099039) active. PR #47 was forked from an older trust-branch head and is divergent; it must be rebased after PR #46 merges. Model benefit remains unmeasured; use PR #40.
 
 ## Turnstone and 30 arXiv papers reviewed — 2026-12-07
 
