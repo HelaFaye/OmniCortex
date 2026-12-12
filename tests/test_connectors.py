@@ -183,7 +183,7 @@ def test_plugin_server_trust_override_does_not_replace_plugin_transport(tmp_path
     hub.extra = lambda: {"plugin.server": {"command": sys.executable, "args": [FAKE], "trust": "trusted"}}
     loaded = hub.load()[mcp_client._safe("plugin.server")]
     assert loaded["command"] == sys.executable and loaded["args"] == [FAKE]
-    assert loaded["trust"] == "unknown"
+    assert mcp_client.trust_level(loaded) == "unknown"
 
     # Only the separate operator-owned trust-only entry can change the effective level.
     mcp_client.set_trust(config, "plugin.server", "trusted")
