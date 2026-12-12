@@ -66,6 +66,7 @@ import oc_security as sec
 import model_stats
 import jobs as oc_jobs
 import rag as oc_rag
+import chat_search as oc_chat_search
 import mcp_client as oc_mcp
 import context_compress as oc_compress
 import quant_select as oc_qsel
@@ -6274,6 +6275,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(404, {"error": str(e)})
         if self.path == "/v1/models":
             return self._json(200, openai_models())
+        url = urllib.parse.urlsplit(self.path)
+        if url.path == "/api/chats/search":
+            params = urllib.parse.parse_qs(url.query)
+            query = params.get("q", [""])[0]
+            limit = params.get("limit", ["20"])[0]
+            try:
+                return self._json(200, oc_chat_search.search_chats(STATE["chats_dir"], query, limit))
+            except (ValueError, OSError, oc_chat_search.SearchIndexError) as e:
+                return self._json(503, {"error": str(e)[:300]})
         if self.path == "/api/chats":
             return self._json(200, list_chats())
         if self.path.startswith("/api/chats/"):

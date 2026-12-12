@@ -269,6 +269,11 @@ section.chat{position:relative}
   </div>
   <div id="tab-chats">
     <button id="newchat" style="width:100%;margin-bottom:.5rem">+ New chat</button>
+    <div style="display:flex;gap:.35rem;margin-bottom:.25rem">
+      <input id="chatSearch" placeholder="search saved chats" style="min-width:0">
+      <button id="chatSearchGo" title="Search previous user and assistant messages">Search</button>
+    </div>
+    <div id="chatSearchNote" class="note" style="margin:.1rem 0 .4rem">Searches message text and titles; all terms must appear in one message.</div>
     <div id="chats"></div>
   </div>
   <div id="tab-hub" style="display:none">
@@ -618,19 +623,42 @@ $('#alpha').oninput=async e=>{ const v=parseFloat(e.target.value); $('#av').text
 
 // ---------- chats
 async function loadChats(){
-  const cs=await (await fetch('/api/chats')).json();
-  $('#chats').innerHTML = cs.length ? cs.map(c=>`<div class="m${c.id===chat.id?' sel':''}" data-id="${esc(c.id)}">
+  const query=$('#chatSearch').value.trim();
+  let cs=[];
+  if(query){
+    try{
+      const r=await fetch('/api/chats/search?q='+encodeURIComponent(query));
+      const j=await r.json();
+      if(!r.ok){ $('#chatSearchNote').textContent=j.error||'chat search failed'; $('#chats').innerHTML=''; return; }
+      cs=j.results||[];
+      $('#chatSearchNote').textContent=`${cs.length} result(s) shown across ${j.indexed_chats} indexed chat(s) · all terms must appear in one message`;
+    }catch(err){ $('#chatSearchNote').textContent=String(err); return; }
+  }else{
+    cs=await (await fetch('/api/chats')).json();
+    $('#chatSearchNote').textContent='Searches saved user and assistant text and titles; images, tool payloads and reasoning metadata are excluded.';
+  }
+  $('#chats').innerHTML = cs.length ? cs.map(c=>`<div class="m${c.id===chat.id?' sel':''}" data-id="${esc(c.id)}" data-mid="${c.message_index??-1}">
     <button class="x" data-del="${esc(c.id)}" title="delete">×</button>
     <div class="mn">${esc(c.title||'Untitled')}</div>
-    <div class="mm">${c.n} messages · ${new Date(c.updated*1000).toLocaleString()}</div></div>`).join('')
-    : '<div class="note">Conversations are saved here automatically.</div>';
-  $$('#chats .m').forEach(el=>el.onclick=async e=>{
+    <div class="mm">${c.n} messages · ${new Date(c.updated*1000).toLocaleString()}</div>
+    ${c.snippet?`<div class="mm">${esc(c.role)} · ${esc(c.snippet)}</div>`:''}</div>`).join('')
+    : query ? '<div class="note">No matching conversations. Try fewer or more distinctive words.</div>'
+            : '<div class="note">Conversations are saved here automatically.</div>';
+  $('#chats .m').forEach(el=>el.onclick=async e=>{
     if(e.target.dataset.del){ e.stopPropagation(); if(confirm('Delete this chat?')){ await post('/api/chats/delete',{id:e.target.dataset.del});
-      if(chat.id===e.target.dataset.del) newChat(); loadChats(); } return; }
-    chat=await (await fetch('/api/chats/'+el.dataset.id)).json(); renderChat(); loadChats(); });
+      if(chat.id===e.target.dataset.del) newChat(); else loadChats(); } return; }
+    const messageIndex=Number(el.dataset.mid);
+    chat=await (await fetch('/api/chats/'+el.dataset.id)).json(); renderChat(); loadChats();
+    if(Number.isInteger(messageIndex)&&messageIndex>=0){
+      const target=$('#log .msg')[messageIndex];
+      target?.scrollIntoView({block:'center'});
+    }
+  });
 }
-function newChat(){ chat={id:null,title:'New chat',messages:[]}; renderChat(); loadChats(); }
+function newChat(){ $('#chatSearch').value=''; chat={id:null,title:'New chat',messages:[]}; renderChat(); loadChats(); }
 $('#newchat').onclick=newChat;
+$('#chatSearchGo').onclick=loadChats;
+$('#chatSearch').onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); loadChats(); } };
 async function persist(){
   if(!chat.messages.length) return;
   if(chat.title==='New chat'){ const first=chat.messages.find(m=>m.role==='user'); chat.title=textOf(first?.content).slice(0,60)||'New chat'; }
