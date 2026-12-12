@@ -1,6 +1,7 @@
 """Production bridge evaluation uses the real Studio dispatcher and local tools only."""
 import json
 import sys
+import pytest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -10,6 +11,7 @@ import studio
 import toolcall_bench as tb
 from mcp_toolcall_bench_fixture import FixtureHub
 from mcp_toolcall_bench_runtime import dispatch, collect
+from mcp_toolcall_bench_report import canonical_endpoint_base, summarize
 
 
 def _case():
@@ -45,12 +47,14 @@ def _run(mode):
             {"text": "The configured port is 8431.", "tool_calls": []},
         ]
     offered = []
+    requests_log = []
     def fake_proxy(_path, payload, **_kwargs):
         offered.append(payload["tools"])
+        requests_log.append({"tool_names":[x.get("function",{}).get("name","") for x in payload["tools"]]})
         return responses.pop(0)
     events, approvals = [], []
     final = dispatch(case, mode, hub, fake_proxy, events, approvals)
-    calls, failures, searches, discovery = collect(case, hub, events)
+    calls, failures, searches, discovery = collect(case, hub, events, requests_log, mode)
     verdict, reasons = tb.grade(case, calls, final.get("text", ""), hub.workspace.files,
                                 not bool(final.get("tool_calls")))
     return hub, offered, calls, failures, searches, discovery, approvals, verdict, reasons, final
@@ -63,6 +67,9 @@ def test_eager_arm_uses_full_fixture_catalog_and_real_dispatcher():
     assert all(len(tools) == len(hub.definitions) for tools in offered)
     assert calls == [{"tool": "read_file", "args": {"path": "README.md"}}]
     assert not failures and not searches and not approvals
+    assert discovery["expected_tool_search_recall"] is None
+    assert discovery["expected_tool_schema_availability"] == 1.0
+    assert discovery["false_retrieved_names"] is None
     assert verdict == "correct" and not reasons
     assert "8431" in final["text"]
 
@@ -73,7 +80,9 @@ def test_deferred_arm_uses_production_stages_and_original_tool_identity():
     assert calls == [{"tool": "read_file", "args": {"path": "README.md"}}]
     assert not failures
     assert searches[0]["ok"] and hub.original_to_mcp["read_file"] in searches[0]["results"]
-    assert discovery["expected_tool_recall"] == 1.0
+    assert discovery["expected_tool_search_recall"] == 1.0
+    assert discovery["expected_tool_schema_availability"] is None
+    assert discovery["false_retrieved_names"] == []
     assert verdict == "correct" and not reasons
     assert "8431" in final["text"]
     assert not approvals
@@ -98,12 +107,14 @@ def test_write_path_uses_real_permissions_and_fixture_only_approval():
         {"text": "Created output.txt.", "tool_calls": []},
     ]
     offered = []
+    requests_log = []
     def fake_proxy(_path, payload, **_kwargs):
         offered.append(payload["tools"])
+        requests_log.append({"tool_names":[x.get("function",{}).get("name","") for x in payload["tools"]]})
         return responses.pop(0)
     events, approvals = [], []
     final = dispatch(case, "eager", hub, fake_proxy, events, approvals)
-    calls, failures, searches, _discovery = collect(case, hub, events)
+    calls, failures, searches, _discovery = collect(case, hub, events, requests_log, "eager")
     verdict, reasons = tb.grade(case, calls, final.get("text", ""), hub.workspace.files,
                                 not bool(final.get("tool_calls")))
     assert calls == [{"tool": "write_file", "args": {"path": "output.txt", "content": "done"}}]
@@ -119,3 +130,29 @@ def test_fixture_distractors_have_no_external_execution_path():
     assert not ok
     assert "no fixture implementation" in result
     assert hub.workspace.files == {"README.md": "DEFAULT_PORT = 8431\n"}
+
+
+
+def test_endpoint_identity_preserves_api_path_and_rejects_credentials_or_query():
+    assert canonical_endpoint_base("HTTPS://Example.COM:8443/proxy/v1/") == "https://example.com:8443/proxy/v1"
+    with pytest.raises(ValueError, match="username/password"):
+        canonical_endpoint_base("https://user:secret@example.com/v1")
+    with pytest.raises(ValueError, match="query string"):
+        canonical_endpoint_base("https://example.com/v1?token=secret")
+
+
+def test_summary_requires_exact_expected_trial_coverage():
+    cases = [{"id":"case-a","n_runs":1},{"id":"case-b","n_runs":1}]
+    records = [
+        {"case":"case-a","run":0,"mode":"eager","verdict":"correct","usage":{}},
+        {"case":"case-a","run":0,"mode":"deferred","verdict":"correct","usage":{}},
+        {"case":"case-b","run":0,"mode":"eager","verdict":"correct","usage":{}},
+        # This unexpected key must not make up for the missing case-b/deferred pair.
+        {"case":"unexpected-case","run":0,"mode":"deferred","verdict":"correct","usage":{}},
+    ]
+    summary = summarize(cases, records, ["eager","deferred"])
+    assert summary["complete"] is False
+    assert summary["desired_trials"] == 4
+    assert summary["successful_trials"] == 3
+    assert summary["missing_trials"] == [{"case":"case-b","run":0,"mode":"deferred"}]
+    assert summary["unexpected_trials"] == [{"case":"unexpected-case","run":0,"mode":"deferred"}]

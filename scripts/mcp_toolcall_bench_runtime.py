@@ -62,7 +62,7 @@ def expected_names(action):
     if "any" in action: return [n for sub in action.get("any") or [] for n in expected_names(sub)]
     name=action.get("tool"); return [name] if isinstance(name,str) else []
 
-def collect(case,hub,events):
+def collect(case,hub,events,requests_log,mode):
     results={e["tool_result"]["key"]:e["tool_result"] for e in events if "tool_result" in e}
     calls,failures,searches,retrieved=[],[],[],set()
     for event in events:
@@ -89,22 +89,42 @@ def collect(case,hub,events):
             except (TypeError,ValueError): call.update(args_error=True,raw_args=str(raw)[:2000])
         calls.append(call)
         if not result.get("ok"): failures.append(f"{call['tool']}: {str(result.get('text') or 'no result')[:300]}")
-    expected=set(); recalled=0; steps=case.get("expected_actions") or []
+    steps=case.get("expected_actions") or []
+    expected_by_step=[]
     for step in steps:
         names={hub.original_to_mcp[n] for n in expected_names(step) if n in hub.original_to_mcp}
-        expected.update(names)
-        if names & retrieved: recalled+=1
-    return calls,failures,searches,{"retrieved_names":sorted(retrieved),
-      "expected_tool_recall":recalled/len(steps) if steps else None,"expected_steps":len(steps),
-      "retrieved_expected_steps":recalled,"false_retrieved_names":sorted(retrieved-expected),
-      "false_tool_calls":sum(not any(tb.action_match(e,c) for e in steps) for c in calls)}
+        expected_by_step.append(names)
+    expected=set().union(*expected_by_step) if expected_by_step else set()
+    schema_names={name for request in requests_log for name in request.get("tool_names",[])}
+    if mode=="eager":
+        available=sum(bool(names & schema_names) for names in expected_by_step)
+        schema_availability=available/len(steps) if steps else None
+        search_recall=None
+        recalled=None
+        false_retrieved=None
+    else:
+        recalled=sum(bool(names & retrieved) for names in expected_by_step)
+        search_recall=recalled/len(steps) if steps else None
+        schema_availability=None
+        available=None
+        false_retrieved=sorted(retrieved-expected)
+    return calls,failures,searches,{
+        "retrieved_names":sorted(retrieved) if mode=="deferred" else [],
+        "expected_steps":len(steps),
+        "retrieved_expected_steps":recalled,
+        "expected_tool_search_recall":search_recall,
+        "schema_available_expected_steps":available,
+        "expected_tool_schema_availability":schema_availability,
+        "false_retrieved_names":false_retrieved,
+        "false_tool_calls":sum(not any(tb.action_match(e,c) for e in steps) for c in calls),
+    }
 
 def run_trial(case,mode,url,model,args,key):
     hub=FixtureHub(case); events=[]; approvals=[]; requests_log=[]
     start=time.perf_counter()
     final=dispatch(case,mode,hub,make_proxy(url,model,key,args,requests_log),events,approvals)
     elapsed=time.perf_counter()-start
-    calls,failures,searches,discovery=collect(case,hub,events)
+    calls,failures,searches,discovery=collect(case,hub,events,requests_log,mode)
     text=final.get("text") or ""; finished=not bool(final.get("tool_calls"))
     verdict,reasons=tb.grade(case,calls,text,hub.workspace.files,finished)
     reasons=list(dict.fromkeys(reasons+["fixture dispatch failed: "+x for x in failures]))
