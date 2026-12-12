@@ -72,9 +72,9 @@ def test_rocm_detection_finds_rocminfo_in_explicit_prefix_without_path(tmp_path,
     binary = prefix / "bin" / "rocminfo"
     binary.parent.mkdir(parents=True)
     binary.write_text(
-        "#!/bin/sh\\n"
-        "printf '%s\\n' '*******' 'Agent 1' '*******' "
-        "'  Name: gfx906' '  Device Type: GPU'\\n"
+        "#!/bin/sh\n"
+        "printf '%s\n' '*******' 'Agent 1' '*******' "
+        "'  Name: gfx906' '  Device Type: GPU'\n"
     )
     binary.chmod(0o755)
     monkeypatch.setenv("ROCM_PATH", str(prefix))
