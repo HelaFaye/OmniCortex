@@ -39,6 +39,7 @@ from pathlib import Path
 DEFAULT_CONFIG = Path.home() / ".omnicortex" / "mcp.json"
 SEP = "__"
 MAX_RESULT_CHARS = 20000
+SERVER_TRUST_LEVELS = frozenset({"unknown", "trusted", "untrusted"})
 RECONNECT_BASE_SECONDS = 1.0
 RECONNECT_MAX_SECONDS = 30.0
 RECONNECT_MAX_ATTEMPTS = 5
@@ -88,6 +89,12 @@ def http_headers(spec: dict) -> dict:
 
 def _safe(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9_-]", "_", name)
+
+
+def trust_level(spec: dict | None) -> str:
+    """Read the operator-controlled trust value; legacy/invalid values fail closed."""
+    value = spec.get("trust", "unknown") if isinstance(spec, dict) else "unknown"
+    return value if isinstance(value, str) and value in SERVER_TRUST_LEVELS else "unknown"
 
 
 class _Conn:
@@ -325,6 +332,7 @@ class MCPHub:
             c = self.conns.get(name)
             live = bool(c and c.connected)
             out.append({"name": name, "transport": "http" if spec.get("url") else "stdio",
+                        "trust": trust_level(spec),
                         "disabled": bool(spec.get("disabled")), "connected": live,
                         "reconnecting": bool(c and not live and c.task is not None and not c.task.done()),
                         "reconnect_attempts": c.reconnect_attempts if c else 0,
@@ -379,8 +387,9 @@ class MCPHub:
                              else _attr(a, snake, k))
                         if v is not None:
                             ann[k] = bool(v)
+        spec = self.specs.get(server, {})
         return {"server": server, "tool": tool, "annotations": ann,
-                "auto_approve": self.specs.get(server, {}).get("autoApprove", False)}
+                "trust": trust_level(spec), "auto_approve": spec.get("autoApprove", False)}
 
     def tool_list(self) -> list[dict]:
         """Every connected tool with its annotations: for the approval settings."""
@@ -401,7 +410,10 @@ class MCPHub:
             server, tool = self.resolve(fn_name)
         except KeyError:
             return False
-        aa = self.specs.get(server, {}).get("autoApprove", False)
+        spec = self.specs.get(server, {})
+        if trust_level(spec) != "trusted":
+            return False
+        aa = spec.get("autoApprove", False)
         return aa is True or (isinstance(aa, list) and tool in aa)
 
     def test(self, name: str, timeout: float = 60) -> dict:
@@ -625,6 +637,7 @@ def _masked(d: dict) -> dict:
 def public_spec(spec: dict) -> dict:
     out = {k: spec[k] for k in ("command", "args", "cwd", "url", "token_file", "token_env", "autoApprove", "disabled")
            if k in spec}
+    out["trust"] = trust_level(spec)
     if spec.get("env"):
         out["env"] = _masked(spec["env"])
     if spec.get("headers"):
@@ -656,7 +669,11 @@ def clean_spec(spec: dict, old: dict | None = None) -> dict:
     """Check a server entry from the page. Keys this page does not manage are kept from the old entry."""
     old = old or {}
     out = {k: v for k, v in old.items() if k not in ("command", "args", "cwd", "env", "url", "headers", "token_file",
-                                                     "token_env", "autoApprove", "disabled")}
+                                                     "token_env", "autoApprove", "disabled", "trust")}
+    trust = spec.get("trust", old.get("trust", "unknown"))
+    if not isinstance(trust, str) or trust not in SERVER_TRUST_LEVELS:
+        raise ValueError("trust: choose unknown, trusted or untrusted")
+    out["trust"] = trust
     if spec.get("url"):
         url = str(spec["url"]).strip()
         if not re.match(r"^https?://[^\s/]+", url):
