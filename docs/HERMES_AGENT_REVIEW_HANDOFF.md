@@ -28,7 +28,7 @@ Original PR [#46](https://github.com/HelaFaye/OmniCortex/pull/46) was closed as 
 |---|---|---|
 | [#49](https://github.com/HelaFaye/OmniCortex/pull/49) — deferred MCP discovery | `feat/mcp-tool-discovery-rebased`, commit `43efabc28a66258e4017102148666db876aa93db`, parent exactly current `main`. | Replacement for old stacked PR #47. It preserves the merged conversation-search code in `viz/studio.py`, integrates progressive BM25 discovery, and updates discovery/roadmap/status handoffs. Exact-head workflow [49001985959](https://github.com/HelaFaye/OmniCortex/actions/runs/49001985959) passed all eight required jobs on `7adba1b31070db8c4ff25db18723445f3b0c7e1c`: pytest, Browser UI, llama.cpp, Kivy, Godot, and the Linux/macOS/Windows installers. The optional pinned mx CPU snapshot was skipped. PR #49 remains open/unmerged pending review. |
 | [#47](https://github.com/HelaFaye/OmniCortex/pull/47) — deferred MCP discovery, old stacked branch | `feat/mcp-tool-discovery-v2`, head `73f377694ed2a4c4a5ee06fd0f4a0296295a9df7`, still based on old `feat/mcp-server-trust`. | Closed unmerged as superseded by #49 after #49's exact-head CI passed. |
-| [#50](https://github.com/HelaFaye/OmniCortex/pull/50) — production MCP discovery A/B benchmark | `feat/mcp-toolcall-bench-production` at `512a5b2891db26a834ca65b5a9311c692c9de322`, based on #49's passing head `7adba1b31070db8c4ff25db18723445f3b0c7e1c`. | Replacement for stale PR #40. Preserves the synthetic benchmark and adds a production Studio-dispatch/fixture-hub A/B runner. Exact-head workflow [49006216465](https://github.com/HelaFaye/OmniCortex/actions/runs/49006216465) was in progress when this handoff was written; a later exact-head run is required if this branch receives commits. No model trials have run. |
+| [#50](https://github.com/HelaFaye/OmniCortex/pull/50) — production MCP discovery A/B benchmark | `feat/mcp-toolcall-bench-production`, stacked on #49's passing head `7adba1b31070db8c4ff25db18723445f3b0c7e1c`; see the PR for the live head SHA. | Replacement for stale PR #40. Preserves the synthetic benchmark and adds a production Studio-dispatch/fixture-hub A/B runner. The first exact-head workflow [49006414876](https://github.com/HelaFaye/OmniCortex/actions/runs/49006414876) passed all eight required jobs (optional pinned mx CPU snapshot skipped). Subsequent benchmark corrections now distinguish eager schema availability from deferred search recall, bind resume identity to the full credential-free API base and timeout/retry settings, and require exact case/run/mode coverage; the corrected head needs its own CI run. No model trials have run. |
 
 ## Deferred discovery design and security
 
@@ -49,10 +49,11 @@ The current `scripts/toolcall_bench.py` is intentionally a deterministic synthet
 Keep this safe synthetic benchmark intact. A separate evaluation path should invoke Studio's real `chat_with_tools` and `mcp_tool_search` code with a controlled local fixture MCP server whose tools have only in-memory effects. The eager and deferred arms must use the same fixture catalog, tool implementations, trust/permission policy, model, prompt cases, sampling settings and backend. The fixture's trust/approval setup must be explicit and local to that harness; no live external MCP service should be called.
 
 Record, per paired trial:
-- expected-tool recall and exact argument match; task success; unneeded/false tool calls and failed discovery;
+- exact argument match; task success; unneeded/false tool calls and failed discovery;
+- deferred search recall separately from eager expected-schema availability;
 - prompt, completion and total token counts for every model request and whole task;
 - per-request and end-to-end latency, tool round count and repeated-run spread;
-- model/checkpoint ID, quantization, tokenizer, endpoint/backend build, case/catalog hashes, sampling parameters, warm-up/order and repository commit.
+- model/checkpoint ID, quantization, tokenizer, credential-free API base path, endpoint/backend build, case/catalog hashes, sampling parameters, timeout/retries, warm-up/order and repository commit.
 
 Do not infer benefit from a microbenchmark or a synthetic BM25 fixture. The deferred arm must use the production catalog and production Studio dispatcher.
 
@@ -73,12 +74,12 @@ No model trials have run yet; the measured effect remains unknown. The runner me
 
 ## Ordered next steps
 
-1. Verify all required jobs on the final exact head of replacement PR #49; inspect its current-main diff and focused MCP discovery/trust tests.
-2. Merge only #49 after its exact-head checks pass and it receives approval. Then close #47 as superseded.
-3. Rebase PR #40's synthetic benchmark onto current `main` without changing its no-real-side-effects guarantee.
-4. Add the separate fixture-MCP/production-dispatch evaluation described above. Keep eager and deferred arms identical except for the discovery mode.
+1. Obtain independent maintainer review/approval for PR #49. Its exact-head workflow [49001985959](https://github.com/HelaFaye/OmniCortex/actions/runs/49001985959) passed all eight required jobs; do not self-approve or merge it without the review gate.
+2. Run required CI on the corrected exact head of PR #50. Review the changed metric schema and regression tests before promoting it.
+3. After #49 merges, retarget #50 to `main`, verify that its diff still contains only the intended benchmark additions/fixes, and rerun required exact-head CI.
+4. Close stale PR #40 as superseded only after #50 is accepted and integrated.
 5. Run repeated matched trials on a pinned local model/runtime and retain raw ledgers and provenance. Do not claim model benefit until measured.
 
 ## Current merge state
 
-PRs #44, #45 and #48 are merged. PR #46 is closed unmerged as superseded. PRs #47, #49 and #40 remain open; #47 is superseded by #49. No force-push was used. Current `main` is `57613672862e54e4633d3c8f71d419bb4c6018cf`.
+PRs #44, #45 and #48 are merged. PR #46 is closed unmerged as superseded. PR #47 is closed unmerged as superseded by #49. PRs #49 and #50 remain open and unmerged; PR #40 remains open but stale, with #50 as its replacement candidate. No force-push was used. Current `main` is `57613672862e54e4633d3c8f71d419bb4c6018cf`.

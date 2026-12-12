@@ -56,10 +56,12 @@ written to the output, and an error message that contains it is masked.
 `--out` holds the following.
 
 - **`identity.json`:** what must stay the same for a run to resume:
-  - the case files' SHA-256;
-  - the endpoint's host and model;
-  - temperature, max tokens and seed;
+  - the case files' SHA-256, selected case IDs and fixture-catalog hashes;
+  - the canonical HTTP(S) API base, including any reverse-proxy path, and the model/checkpoint metadata;
+  - temperature, max tokens, seed, request timeout and retry count;
   - any overrides of runs or turns.
+
+  Endpoint credentials are not part of the URL or saved identity: URLs containing username/password, query strings or fragments are rejected. Supply authentication through the environment variable named by `--api-key-env`. A different identity is refused, so results of different settings never mix.
 
   A different identity is refused, so results of different settings never mix.
 - **`ledger.jsonl`:** every attempt, including failed requests. Each record has the calls, their arguments and
@@ -110,7 +112,9 @@ The default cases and run counts come from `qa/toolcall/core.json`. Use `--case 
 
 **Execution boundary:** the runner substitutes the model HTTP transport and an MCPHub-compatible local FixtureHub. Fixture workspace writes are in memory; catalog distractors have no execution implementation. Its approval callback is local to this process and this fixture. No external MCP endpoint, shell, browser, live filesystem operation, or other tool service is called. Studio's production dispatcher, BM25 search/describe/call state machine, original MCP tool resolution, operator tool rules, and action-permission checks remain in the call path.
 
-**Recorded measures:** per-request latency and token usage, tool schema count/names on each request, end-to-end trial time, request count, graded tool/argument accuracy, task pass rate, failed fixture calls, search recall and false retrievals. The append-only ledger includes model and fixture/case provenance.
+**Recorded measures:** per-request latency and token usage, tool schema count/names on each request, end-to-end trial time, request count, graded tool/argument accuracy, task pass rate, failed fixture calls, search recall and false retrievals. Search recall is reported only for deferred mode. Eager mode instead reports whether every expected tool schema was actually present in the model request. The append-only ledger includes model and fixture/case provenance.
+
+The summary verifies the exact expected `(case, run, mode)` key set. Missing or unexpected trial identities keep the run `INCOMPLETE`; an aggregate record count cannot mask a missing pair. Reports include medians and standard deviations for task and per-request latency.
 
 Prompt-token totals are whole-request counts: they include conversation history and tool definitions on every model round. They are not a separately tokenized schema-only measurement. Eager and deferred arms use the same cases, fixture catalog, tool implementations, model endpoint and sampling settings; only the model-facing tool presentation and discovery sequence differ.
 

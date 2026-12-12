@@ -7,7 +7,7 @@
 - `scripts/toolcall_bench.py` and the job **Benchmarks → Tool-call benchmark** check whether a model calls the right
   tools with the right arguments, on 11 core cases with simulated tools. See
   [docs/TOOLCALL_BENCH.md](docs/TOOLCALL_BENCH.md).
-- An experimental production-dispatch eager/deferred MCP evaluation runner is being added separately; the existing synthetic benchmark and its `no_actions` Studio job are unchanged.
+- An experimental production-dispatch eager/deferred MCP evaluation runner is available separately in PR [#50](https://github.com/HelaFaye/OmniCortex/pull/50); the existing synthetic benchmark and its `no_actions` Studio job are unchanged.
 
 
 ### Planned (reviews)

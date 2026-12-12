@@ -1,7 +1,7 @@
 from __future__ import annotations
 import json, os, statistics, sys
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"scripts"))
 DEFAULT_CASES=ROOT/"qa/toolcall/core.json"

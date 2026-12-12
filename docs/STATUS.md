@@ -28,11 +28,13 @@ difficulty is unknown.
 
 ## Production MCP benchmark — 2026-12-12 (experimental)
 
-The original `scripts/toolcall_bench.py` remains the deterministic synthetic tool benchmark used by the Studio job. A separate A/B path is being added on `feat/mcp-toolcall-bench-production` (replacement of stale PR #40 on the current discovery branch). It invokes Studio's production `chat_with_tools` and BM25 bridge with an MCPHub-compatible in-memory fixture. The two arms expose either all fixture MCP schemas or the three production discovery bridge tools. Model inference alone reaches the configured endpoint.
+The original `scripts/toolcall_bench.py` remains the deterministic synthetic tool benchmark used by the Studio job. PR [#50](https://github.com/HelaFaye/OmniCortex/pull/50), stacked on deferred-discovery PR #49, adds a separate A/B path invoking Studio's production `chat_with_tools` dispatcher and BM25 bridge with an MCPHub-compatible in-memory fixture. The eager arm exposes the full fixture catalog; the deferred arm exposes the three production discovery bridge tools. Model inference alone reaches the configured endpoint.
 
-The fixture test coverage exercises eager dispatch, deferred search → describe → call, original MCP tool name/argument resolution, and an action-permission approval for an in-memory write. Inert catalog distractors have no external execution implementation.
+The fixture tests cover eager dispatch, deferred search → describe → call, original MCP tool identity/argument resolution, and action-permission approval for an in-memory write. Inert catalog distractors have no external execution implementation.
 
-**Not yet verified:** exact-head CI for the new branch is pending. No local model A/B trials have been run; accuracy, token reduction and latency benefit are not yet measured. The evaluation records per-request token usage/latency, full-task time, schema counts, pass/fail and discovery recall/false retrievals.
+The benchmark review corrected three measurement/provenance defects: eager mode now reports expected-schema availability rather than a meaningless zero BM25 search-recall score; endpoint identity retains the API base path while rejecting URL credentials/query/fragment; and completion requires exact expected `(case, run, mode)` coverage. Timeout and retry settings are part of run identity. Reports distinguish deferred search recall from eager schema availability and include latency spread.
+
+**Not yet verified:** CI on the corrected exact #50 head is pending. No local model A/B trials have been run; accuracy, token reduction and latency benefit remain unmeasured. The runner measures Studio's dispatcher/catalog path, not MCP wire transport or live connectors.
 
 Docs: [TOOLCALL_BENCH.md](TOOLCALL_BENCH.md).
 
@@ -49,7 +51,7 @@ The selective Hermes-inspired MCP work is being integrated as separate, reviewab
 **Open / in review**
 - PR [#49](https://github.com/HelaFaye/OmniCortex/pull/49), BM25 deferred MCP discovery, is rebuilt on current `main` and remains open/unmerged pending review. Exact-head workflow [49001985959](https://github.com/HelaFaye/OmniCortex/actions/runs/49001985959) passed all eight required jobs on `7adba1b31070db8c4ff25db18723445f3b0c7e1c`; the optional pinned mx CPU snapshot was skipped.
 - PR [#47](https://github.com/HelaFaye/OmniCortex/pull/47), the old discovery branch based on `feat/mcp-server-trust`, is closed unmerged as superseded by #49.
-- Original PR [#40](https://github.com/HelaFaye/OmniCortex/pull/40) remains a stale stacked PR. Its synthetic benchmark changes were reconstructed on `feat/mcp-toolcall-bench-production`; the replacement is being proposed as PR #50, stacked on #49. It adds a separate production-dispatch eager/deferred experiment while preserving the synthetic benchmark. Exact-head CI is pending; no model trials have run.
+- Original PR [#40](https://github.com/HelaFaye/OmniCortex/pull/40) remains open and stale. Its synthetic benchmark changes were reconstructed in PR [#50](https://github.com/HelaFaye/OmniCortex/pull/50), stacked on #49. The replacement preserves the synthetic benchmark and adds the production-dispatch eager/deferred experiment. Benchmark corrections are committed; exact-head CI on the corrected branch is pending. No model trials have run.
 
 **Deferred-discovery implementation**
 - The branch adds an in-memory BM25 catalog over server/tool names, descriptions and top-level argument names, with exact-name priority and rare-term/coverage admission gates.
@@ -61,7 +63,9 @@ The selective Hermes-inspired MCP work is being integrated as separate, reviewab
 - The original `scripts/toolcall_bench.py` remains a synthetic harness with in-memory workspace and canned stub tools. It does not call live services.
 - The new experimental runner uses Studio's real `chat_with_tools` and production BM25 bridge with a local MCPHub-compatible fixture. It changes only the model-facing catalog mode and model transport, and the fixture's tool implementations operate in memory.
 - The fixture tests cover eager dispatch, staged deferred discovery, original MCP identity/arguments, permissions requiring approval for an in-memory write, and inert catalog distractors.
-- The A/B runner records per-request latency/token usage, end-to-end time, schema counts, expected-tool recall, false retrievals and task grading. Whole-request token counts include conversation history and schemas; they are not an isolated schema-token estimate.
+- The A/B runner records per-request latency/token usage, end-to-end time, schema counts, deferred search recall, eager expected-schema availability, false retrievals and task grading. Whole-request token counts include conversation history and schemas; they are not an isolated schema-token estimate.
+- Resume identity includes the canonical API base path, model metadata, sampling settings, timeout and retries. URL credentials/query/fragment are rejected; credentials remain environment-only.
+- Completion is based on exact expected case/run/mode coverage, with missing and unexpected trial keys reported explicitly.
 - No measured model-selection accuracy, task-success improvement, token reduction or latency benefit is claimed. No local model trials have run yet.
 
 **Evidence and limitations**
