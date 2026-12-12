@@ -64,6 +64,10 @@ def test_connectors_api(studio_srv, tmp_path):
     assert c["servers"][0]["spec"]["trust"] == "unknown"
     code, t = call(studio_srv, "/api/mcp/test", {"server": "calc"})
     assert code == 200 and t["ok"] and t["probe_skipped"] and t["called"] is None
+    code, c = call(studio_srv, "/api/connectors/trust", {"name": "calc", "trust": "trusted"})
+    assert code == 200 and c["servers"][0]["trust"] == "trusted"
+    code, bad_trust = call(studio_srv, "/api/connectors/trust", {"name": "calc", "trust": "owner"})
+    assert code == 400
     code, c = call(studio_srv, "/api/connectors/toggle", {"name": "calc", "disabled": True})
     assert c["servers"][0]["disabled"] and not c["servers"][0]["connected"]
     code, r = call(studio_srv, "/api/connectors/save", {"name": "bad name", "spec": {"url": "https://h"}})
@@ -168,6 +172,25 @@ def test_server_trust_level_defaults_and_rejects_unknown_values():
     assert mcp_client.trust_level({"trust": "trusted"}) == "trusted"
     assert mcp_client.trust_level({"trust": "untrusted"}) == "untrusted"
     assert mcp_client.trust_level({"trust": "allow-all"}) == "unknown"
+
+
+def test_plugin_server_trust_override_does_not_replace_plugin_transport(tmp_path):
+    config = tmp_path / "mcp.json"
+    mcp_client.set_trust(config, "plugin.server", "trusted")
+    saved = json.loads(config.read_text())["mcpServers"]["plugin.server"]
+    assert saved == {"trust": "trusted"}
+
+    hub = object.__new__(mcp_client.MCPHub)
+    hub.config_path = config
+    hub.extra = lambda: {"plugin.server": {"command": sys.executable, "args": [FAKE]}}
+    loaded = hub.load()[mcp_client._safe("plugin.server")]
+    assert loaded["command"] == sys.executable and loaded["args"] == [FAKE]
+    assert loaded["trust"] == "trusted"
+
+    mcp_client.set_trust(config, "plugin.server", "untrusted")
+    assert hub.load()[mcp_client._safe("plugin.server")]["trust"] == "untrusted"
+    with pytest.raises(ValueError):
+        mcp_client.set_trust(config, "plugin.server", "admin")
 
 
 def test_mcp_tool_info_only_honors_autoapprove_for_trusted_server():
