@@ -32,7 +32,7 @@ Branch [`feat/mcp-server-trust`](https://github.com/HelaFaye/OmniCortex/tree/fea
 - Trusted servers may use annotations and `autoApprove`, but still pass `permissions.check_call()` and all deny rules.
 - Untrusted servers require one-time approval even when a standing allow rule exists. The approval endpoint rejects standing allows; explicit deny rules and action-permission denials remain effective.
 - Connector Test does not invoke a self-declared read-only tool for unreviewed/untrusted servers; it lists tools only.
-- Plugin MCP transports remain plugin-managed. Operator trust is stored as a trust-only override in `mcp.json` and merged onto the plugin transport at load time.
+- Plugin MCP transports remain plugin-managed. Any trust field supplied by the plugin is discarded; only an operator trust-only override in `mcp.json` is merged onto the plugin transport at load time.
 
 Regression tests cover old-config defaulting, validation/persistence, plugin overrides, approval-card/API behavior, untrusted deny precedence, and action-permission read-only handling. Exact-head CI is pending; no local pytest run is claimed.
 

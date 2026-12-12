@@ -22,8 +22,10 @@ Keep trust separate from disabled state, tool rules and action permissions.
   `deny` is still allowed. Explicit deny rules and action-permission denials remain effective.
 - Missing/invalid trust values resolve to `unknown`.
 - Disabled remains a separate setting and disables exposure/connection.
-- Plugin-provided MCP transports remain plugin-managed. A trust-only `mcp.json` entry overlays
-  operator trust without replacing the plugin command/URL.
+- Plugin-provided MCP transports remain plugin-managed. Any plugin-supplied trust field is
+  discarded; only a trust-only `mcp.json` entry overlays operator trust without replacing the
+  plugin command/URL. The regression fixture attempts plugin self-promotion to `trusted` and
+  verifies it remains `unknown` until the operator writes the override.
 
 ## Implementation
 

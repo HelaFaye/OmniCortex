@@ -206,7 +206,7 @@ Each MCP server has an operator-controlled trust setting in Settings → Connect
 | **Trusted** | Existing tool rules, annotations and the server's `autoApprove` setting may apply. Every call still passes the separate action-permission policy; deny rules remain authoritative. |
 | **Untrusted** | Every call requires one-time approval. `readOnlyHint`, `autoApprove` and standing allow rules are ignored. Explicit deny rules and action-permission denials still block the call. The approval UI/API will not create a standing allow rule for an untrusted server. |
 
-Disabled connectors are not exposed to chat. Changing trust does not change the transport command, URL, credentials or plugin implementation. Plugin-provided MCP servers have a trust-only override stored in `mcp.json`; their transport remains owned by the plugin.
+Disabled connectors are not exposed to chat. Changing trust does not change the transport command, URL, credentials or plugin implementation. Plugin-provided trust declarations are ignored; only an operator-controlled trust-only override stored in `mcp.json` can change a plugin server's trust. The plugin still owns its transport.
 
 The Connectors **Test** action lists tools for unreviewed/untrusted servers but does not execute a tool based on its own read-only annotation. Only a trusted server may be probed that way. This is an operator trust decision, not a proof that a trusted server is safe; inspect the server and its source before trusting it.
 
