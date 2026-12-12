@@ -1837,7 +1837,7 @@ def chat_with_tools(wfile, payload: dict, msgs: list, hub, upstream=None) -> dic
                         decision, payload.get("model") or "", info, call_args
                     )
                 except KeyError as e:
-                    err = str(e).strip("'\\"")
+                    err = str(e).strip("'\"")
 
             need = err is None and decision["action"] == "ask"
             displayed_name = call_name if deferred and bridge_name == "oc_tool_call" else bridge_name
