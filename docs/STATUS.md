@@ -2,21 +2,30 @@
 
 ## Hermes Agent MCP workstreams — current integration state (2026-12-12)
 
-The selective Hermes-inspired work is now partly integrated into `main`; it is not a replacement runtime and no Hermes source was copied.
+The selective Hermes-inspired MCP work is being integrated as separate, reviewable changes. No Hermes source was copied.
 
-**Merged:**
-- PR [#44](https://github.com/HelaFaye/OmniCortex/pull/44), MCP session recovery, merged at [`5635f2f`](https://github.com/HelaFaye/OmniCortex/commit/5635f2fd69bb5d8620bbf44a751c3b94fed1ee3f). Exact-head workflow [48916281481](https://github.com/HelaFaye/OmniCortex/actions/runs/48916281481) passed; optional pinned mx CPU snapshot skipped.
-- PR [#45](https://github.com/HelaFaye/OmniCortex/pull/45), searchable conversation history, merged at [`8f7a8bf`](https://github.com/HelaFaye/OmniCortex/commit/8f7a8bf4c56e5331293724db420490638d5df2da). Exact-head workflow [48919270539](https://github.com/HelaFaye/OmniCortex/actions/runs/48919270539) passed; optional pinned mx CPU snapshot skipped.
+**Merged**
+- PR [#44](https://github.com/HelaFaye/OmniCortex/pull/44), MCP session recovery, merged at `5635f2fd69bb5d8620bbf44a751c3b94fed1ee3f`. Exact-head workflow [48916281481](https://github.com/HelaFaye/OmniCortex/actions/runs/48916281481) passed; optional pinned mx CPU snapshot skipped.
+- PR [#45](https://github.com/HelaFaye/OmniCortex/pull/45), searchable conversation history, merged at `8f7a8bf4c56e5331293724db420490638d5df2da`. Exact-head workflow [48919270539](https://github.com/HelaFaye/OmniCortex/actions/runs/48919270539) passed; optional pinned mx CPU snapshot skipped.
+- Replacement PR [#48](https://github.com/HelaFaye/OmniCortex/pull/48), operator-controlled MCP server trust, merged at [`5761367`](https://github.com/HelaFaye/OmniCortex/commit/57613672862e54e4633d3c8f71d419bb4c6018cf). Exact-head workflow [48943639693](https://github.com/HelaFaye/OmniCortex/actions/runs/48943639693) passed on `98a2c5f0593f061b114757899ca77c3cc944e427`: pytest, Browser UI, llama.cpp integration, Kivy, Godot and Linux/macOS/Windows native installers. Optional pinned mx CPU snapshot skipped. Original PR #46 is superseded; do not merge its old branch.
 
-**Still open:**
-- PR [#46](https://github.com/HelaFaye/OmniCortex/pull/46), operator-controlled MCP server trust. Rebuilt from the published trust implementation onto current `main` in `feat/mcp-server-trust-rebased`; exact-head CI for this integrated candidate is pending. The source implementation's documentation-inclusive workflow [48925415822](https://github.com/HelaFaye/OmniCortex/actions/runs/48925415822) passed on `68e770d557e86f9b203d33057ed859d560a071b9` (pytest 1,071 passed, 34 skipped, 7 warnings; Browser UI, llama.cpp, Kivy, Godot and native installers passed). Original PR #46 remains open until the replacement candidate is verified.
-- PR [#47](https://github.com/HelaFaye/OmniCortex/pull/47), BM25 deferred MCP discovery. Current docs-inclusive head `45daa670b77e2ba081d9a086c8710053f0316da4`; workflow [48925099039](https://github.com/HelaFaye/OmniCortex/actions/runs/48925099039) passed. It is still based on the old trust head `3771f17d2855bceba0a53322208ccdfb1373232c` and is dirty/divergent. Rebase only after #46 is integrated.
-- PR [#40](https://github.com/HelaFaye/OmniCortex/pull/40), tool-call benchmark, remains open at `a0f8ba0e35501d68d8c21747d8133d43e9f456cd`. Its CI passed pytest, Browser UI, llama.cpp, Kivy, Godot, Linux and Windows; macOS installer was cancelled and the optional mx snapshot was skipped. It is dirty against advanced `main` and needs a rebase.
+**Open / in review**
+- PR [#47](https://github.com/HelaFaye/OmniCortex/pull/47), BM25 deferred MCP discovery, remains stacked on the old `feat/mcp-server-trust` branch. Do not merge it as-is. Its implementation is being reconstructed on current `main` in `feat/mcp-tool-discovery-rebased`, with replacement PR #49.
+- PR [#40](https://github.com/HelaFaye/OmniCortex/pull/40), tool-call benchmark, remains open and stale against advanced `main`. It still needs review/rebase and a production-bridge eager-vs-deferred evaluation path.
 
-**Benchmark limitation:** `scripts/toolcall_bench.py` currently has 11 synthetic cases. It records usage counters and total attempt duration in the ledger, but does not summarize tokens/latency or record per-request latency, and does not exercise the production MCP BM25 bridge. No eager/deferred real-model comparison has run. A valid comparison must use the production catalog/authorization path and matched model, quantization, prompts, settings and runtime; retain task/tool accuracy, false discovery, token counts, per-request/end-to-end latency and repeated-run spread.
+**Deferred-discovery implementation**
+- The branch adds an in-memory BM25 catalog over server/tool names, descriptions and top-level argument names, with exact-name priority and rare-term/coverage admission gates.
+- At 16 or more connected MCP tools, Studio presents `oc_tool_search`, `oc_tool_describe` and `oc_tool_call` rather than all full schemas. Search results contain names/descriptions; one exact schema is returned only after describe.
+- The sequence is staged: search result must return before describe, and describe result must return before call. Hidden direct MCP tool calls are rejected while deferral is active.
+- The real MCP name and argument object are re-resolved before existing operator tool rules, server-trust checks, action permissions and approval. The bridge function is not the authorization identity.
 
-The source trust-branch documentation refreshes had no separate Actions runs. The integration candidate contains the trust changes together with the merged #45 conversation-search implementation; run exact-head CI before merge. These are documentation-only follow-ups with no associated Actions runs; the preceding implementation heads have the successful runs linked above. The consolidated dependency and verification record is [HERMES_AGENT_REVIEW_HANDOFF.md](HERMES_AGENT_REVIEW_HANDOFF.md). No MI50/gfx906 or physical accelerator qualification is claimed; optional pinned mx CPU snapshot jobs were skipped. The authoring environment has no local checkout, so no local pytest or git-status result is claimed.
+**Evidence and limitations**
+- The original PR #47 source heads passed historical workflows [48924370627](https://github.com/HelaFaye/OmniCortex/actions/runs/48924370627) and [48925099039](https://github.com/HelaFaye/OmniCortex/actions/runs/48925099039), but those runs do not verify this reconstruction on current `main`. Replacement exact-head CI is required.
+- The fixed 16-tool threshold, English-oriented tokenization/stemming and top-level-only argument indexing have not been calibrated against model context budgets or multilingual catalogs.
+- No measured model-selection accuracy, task-success improvement, schema-token reduction or latency improvement is claimed. Benchmark PR #40 must exercise this production bridge and compare eager/deferred modes under matched model/runtime/prompt settings.
+- Optional pinned mx CPU snapshot lanes are not MI50/gfx906 hardware qualification. No physical accelerator qualification is claimed.
 
+The consolidated review and merge history is in [HERMES_AGENT_REVIEW_HANDOFF.md](HERMES_AGENT_REVIEW_HANDOFF.md).
 ## Turnstone and 30 arXiv papers reviewed — 2026-12-07
 
 Reviewed turnstone at `20ee62d` and the abstracts of the 30 arXiv papers listed on 2026-12-03. The arXiv abstracts came
