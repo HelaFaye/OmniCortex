@@ -443,6 +443,10 @@ class MCPHub:
                     self.loop.call_soon_threadsafe(c.task.cancel)
             return {"ok": False, "error": f"{type(e).__name__}: {e}"[:300], "seconds": round(_t.time() - t0, 2)}
         out = {"ok": True, "tools": len(tools), "seconds": round(_t.time() - t0, 2), "called": None}
+        if trust_level(c.spec) != "trusted":
+            out["probe_skipped"] = "The server is not operator-trusted; server-declared readOnlyHint annotations are not used to run a test call."
+            out["seconds"] = round(_t.time() - t0, 2)
+            return out
         for t in tools:
             ann = _attr(t, "annotations")
             ro = bool(ann is not None and _attr(ann, "read_only_hint", "readOnlyHint"))
