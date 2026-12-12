@@ -1,63 +1,76 @@
 # Hermes Agent review — consolidated engineering handoff
 
-**Date:** 2026-12-12
-**Repository:** [HelaFaye/OmniCortex](https://github.com/HelaFaye/OmniCortex)
-**Current `main`:** `8f7a8bf4c56e5331293724db420490638d5df2da`
-**Worktree:** no local OmniCortex checkout is mounted in the authoring environment; GitHub state and Actions are authoritative here.
+**Date:** 2026-12-12  
+**Repository:** [HelaFaye/OmniCortex](https://github.com/HelaFaye/OmniCortex)  
+**Current `main`:** `57613672862e54e4633d3c8f71d419bb4c6018cf`  
+**Replacement discovery branch:** `feat/mcp-tool-discovery-rebased` at `43efabc28a66258e4017102148666db876aa93db` (PR [#49](https://github.com/HelaFaye/OmniCortex/pull/49))  
+**Worktree:** no local OmniCortex checkout is mounted in this authoring environment; repository refs and GitHub Actions are the evidence source for the changes made here.
 
 ## Executive result
 
-Hermes Agent is not being adopted as OmniCortex's runtime. Useful mechanisms were implemented selectively in native OmniCortex code: MCP recovery/no-blind-retry, searchable chat history, operator-controlled MCP trust, and progressive BM25 tool discovery. No Hermes source code was copied.
+Hermes Agent is not being adopted as OmniCortex's runtime. Useful mechanisms were implemented selectively in native OmniCortex code: MCP session recovery/no-blind-retry, searchable conversation history, operator-controlled MCP server trust, and progressive BM25 tool discovery. No Hermes source code was copied.
 
-Root `AGENTS.md` was read on `main` and again on `feat/mcp-server-trust`. The latter adds the durable MCP trust rule: server annotations and `autoApprove` are untrusted unless the operator explicitly trusts the server; plugin-supplied trust is never authoritative; untrusted servers require one-time approval; deny and action-permission checks remain authoritative.
+The root `AGENTS.md` was read on current `main`. It defines the durable MCP security boundary: remote annotations and `autoApprove` are not trusted unless the operator explicitly trusts the server; plugin-supplied trust cannot grant authority; untrusted servers require one-time approval; explicit denies and action-level permissions remain authoritative.
 
 ## Merged work
 
 | PR | Result | Evidence |
 |---|---|---|
-| [#44](https://github.com/HelaFaye/OmniCortex/pull/44) — MCP recovery | Merged to `main` at `5635f2fd69bb5d8620bbf44a751c3b94fed1ee3f`. Bounded reconnect, generation-safe queued calls, dispatch-aware timeout and outcome-unknown/no-blind-retry behavior. | Exact-head workflow [48916281481](https://github.com/HelaFaye/OmniCortex/actions/runs/48916281481): eight jobs passed; optional pinned mx CPU snapshot skipped. |
-| [#45](https://github.com/HelaFaye/OmniCortex/pull/45) — Conversation search | Merged to `main` at `8f7a8bf4c56e5331293724db420490638d5df2da`. Rebuildable FTS5 index over authoritative saved JSON chats, privacy-conscious token storage, Studio search and browser coverage. | Exact-head workflow [48919270539](https://github.com/HelaFaye/OmniCortex/actions/runs/48919270539) passed; optional pinned mx CPU snapshot skipped. |
+| [#44](https://github.com/HelaFaye/OmniCortex/pull/44) — MCP recovery | Merged at `5635f2fd69bb5d8620bbf44a751c3b94fed1ee3f`. Bounded reconnect, generation-safe queued calls, dispatch-aware timeout and outcome-unknown/no-blind-retry behavior. | Exact-head workflow [48916281481](https://github.com/HelaFaye/OmniCortex/actions/runs/48916281481) passed; optional pinned mx CPU snapshot skipped. |
+| [#45](https://github.com/HelaFaye/OmniCortex/pull/45) — conversation search | Merged at `8f7a8bf4c56e5331293724db420490638d5df2da`. Rebuildable FTS5 index over authoritative saved JSON chats, privacy-conscious token storage and Studio search. | Exact-head workflow [48919270539](https://github.com/HelaFaye/OmniCortex/actions/runs/48919270539) passed; optional pinned mx CPU snapshot skipped. |
+| [#48](https://github.com/HelaFaye/OmniCortex/pull/48) — operator-controlled MCP trust | Merged at [`5761367`](https://github.com/HelaFaye/OmniCortex/commit/57613672862e54e4633d3c8f71d419bb4c6018cf). This is the replacement for the original stacked PR #46. | Exact-head workflow [48943639693](https://github.com/HelaFaye/OmniCortex/actions/runs/48943639693) passed on `98a2c5f0593f061b114757899ca77c3cc944e427`: pytest, Browser UI, llama.cpp, Kivy, Godot and native installers for Linux x86-64, macOS ARM64 and Windows x64. Optional pinned mx CPU snapshot skipped. |
+
+Original PR [#46](https://github.com/HelaFaye/OmniCortex/pull/46) was closed as superseded after #48 merged; it was not merged.
 
 ## Open workstreams
 
-| PR | Current head | CI evidence | State |
-|---|---|---|---|
-| [#46](https://github.com/HelaFaye/OmniCortex/pull/46) — MCP server trust | Rebuilt candidate branch `feat/mcp-server-trust-rebased`, based on current `main` `8f7a8bf4c56e5331293724db420490638d5df2da`; exact-head checks pending. | Previous documentation-inclusive workflow [48925415822](https://github.com/HelaFaye/OmniCortex/actions/runs/48925415822) passed on source implementation head `68e770d557e86f9b203d33057ed859d560a071b9`: pytest 1,071 passed, 34 skipped, 7 warnings; Browser UI, llama.cpp, Kivy, Godot and native installers passed. | Original PR #46 is retained as the source; use the rebased candidate for review and pull after exact-head CI passes. It preserves PR #45's conversation-search code and adds operator-controlled trust.
-| [#47](https://github.com/HelaFaye/OmniCortex/pull/47) — BM25 deferred discovery | `45daa670b77e2ba081d9a086c8710053f0316da4` | Documentation-inclusive workflow [48925099039](https://github.com/HelaFaye/OmniCortex/actions/runs/48925099039) passed on `45daa670b77e2ba081d9a086c8710053f0316da4`; optional pinned mx CPU snapshot skipped. A handoff-only docs refresh was later committed as `73f377694ed2a4c4a5ee06fd0f4a0296295a9df7`; no CI run exists for that docs-only head. | Still based on old trust head `3771f17d2855bceba0a53322208ccdfb1373232c`; GitHub reports dirty/divergent against the current trust branch. Rebase after #46 is integrated. |
-| [#40](https://github.com/HelaFaye/OmniCortex/pull/40) — Tool-call benchmark | `a0f8ba0e35501d68d8c21747d8133d43e9f456cd` | Pytest, Browser UI, llama.cpp, Kivy, Godot, Linux and Windows installer checks passed; macOS installer job was cancelled; mx CPU snapshot skipped. | Open and dirty against the advanced `main`; needs rebasing before merge or benchmark promotion. |
+| PR | Ref | State |
+|---|---|---|
+| [#49](https://github.com/HelaFaye/OmniCortex/pull/49) — deferred MCP discovery | `feat/mcp-tool-discovery-rebased`, commit `43efabc28a66258e4017102148666db876aa93db`, parent exactly current `main`. | Replacement for old stacked PR #47. It preserves the merged conversation-search code in `viz/studio.py`, integrates progressive BM25 discovery, and updates discovery/roadmap/status handoffs. Exact-head workflow [49001554713](https://github.com/HelaFaye/OmniCortex/actions/runs/49001554713) started on this commit; at this handoff revision pytest and Browser UI were still running while the remaining required jobs had passed. The optional pinned mx CPU snapshot was skipped. If this PR receives further commits, CI must be checked against the new exact head. |
+| [#47](https://github.com/HelaFaye/OmniCortex/pull/47) — deferred MCP discovery, old stacked branch | `feat/mcp-tool-discovery-v2`, head `73f377694ed2a4c4a5ee06fd0f4a0296295a9df7`, still based on the old `feat/mcp-server-trust`. | Superseded as merge candidate. A comment directs review to #49. It remains open pending #49 verification; do not merge it. |
+| [#40](https://github.com/HelaFaye/OmniCortex/pull/40) — tool-call benchmark | `claude/determined-ritchie-xlemxv` at `a0f8ba0e35501d68d8c21747d8133d43e9f456cd`. | Open and divergent from current `main`: one commit ahead and 23 behind at the time of review. Needs a clean replacement/rebase and an additional production-bridge evaluation path before it can measure deferred discovery. |
 
-## Architecture and security invariants retained
+## Deferred discovery design and security
 
-- Existing `tool_rules.py` and `permissions.py` remain authoritative for real MCP calls. Discovery search/describe are local catalog operations; the bridge resolves the original MCP server/tool and arguments before approval.
-- Unreviewed servers default to `unknown`: self-declared `readOnlyHint` and `autoApprove` are ignored unless an explicit operator tool rule allows the call.
-- `untrusted` ignores standing allows and requires one-time approval. `trusted` may use annotations and `autoApprove`, but cannot override deny rules or action permissions.
-- Plugin-provided trust claims are discarded. Operator overrides match exact original names, preventing trust crossing between names such as `plugin.server` and `plugin_server`.
-- A dispatched timeout or transport loss is **OUTCOME UNKNOWN**; the operation is never replayed automatically. Reconnect recovers future calls only.
-- Chat JSON remains authoritative. FTS5 is derived/rebuildable; it indexes titles and visible user/assistant text, not tools, reasoning or image payloads. HMAC token indexing is data minimization, not encryption.
+- `scripts/mcp_tool_search.py` builds an in-memory BM25 catalog from connected MCP tool definitions. It indexes server prefix, function name, description and top-level argument names, using ASCII tokenization and lightweight English stemming.
+- At 16 or more connected tools, Studio presents `oc_tool_search`, `oc_tool_describe` and `oc_tool_call` rather than all complete schemas. Search results contain names/descriptions; one exact schema is returned after describe.
+- The protocol is staged across model-visible tool results: search must return before describe; describe must return before call. A same-batch chained describe/call is rejected. Direct calls to hidden underlying tools are rejected while deferral is active.
+- The exact original MCP server/tool identity and nested arguments are resolved before authorization. The bridge function name is never used as the authorization identity.
+- Server annotations and `autoApprove` are used only when the operator-trust state is `trusted`. Unknown servers do not gain authority from declarations; untrusted servers require one-time approval and ignore standing allows. Deny rules and `permissions.py` action checks remain authoritative. Plugin-provided trust does not grant trust.
 
-## Benchmark finding: PR #40 is not yet an A/B evaluation
+## Benchmark review: PR #40 is not yet a model comparison
 
-The current `scripts/toolcall_bench.py` has 11 synthetic core cases and records server usage counters plus total per-case attempt duration in `ledger.jsonl`. It does not currently summarize token usage or latency, record per-request latency, or exercise a large MCP catalog and the production search/describe/call bridge. No real-model tool-call score or eager-versus-deferred comparison has been run.
+The current `scripts/toolcall_bench.py` is intentionally a deterministic synthetic harness:
+- It sends case-provided workspace tools and canned stub tools directly to an OpenAI-compatible endpoint.
+- The workspace is an in-memory dictionary; tool results are simulated in the benchmark process. It does not invoke `MCPHub`, Studio's production `chat_with_tools` dispatcher, or the BM25 search/describe/call bridge.
+- It aggregates endpoint usage counters in each attempt record and records whole-attempt elapsed time, but does not retain per-request latency or summarize token/latency statistics as a paired comparison.
+- The eleven core cases and seven tests validate the harness and grader. No real-model score or eager-versus-deferred comparison is recorded.
 
-A valid comparison must use the same model/checkpoint, quantization, prompt cases, sampling settings, backend and server build in both arms; measure task success, correct tool/argument selection, false discovery, prompt/completion/total tokens, per-request and end-to-end latency, and run-to-run spread. The deferred arm must exercise the actual production BM25 catalog and original-tool authorization path, not a separate benchmark-only ranking implementation.
+Keep this safe synthetic benchmark intact. A separate evaluation path should invoke Studio's real `chat_with_tools` and `mcp_tool_search` code with a controlled local fixture MCP server whose tools have only in-memory effects. The eager and deferred arms must use the same fixture catalog, tool implementations, trust/permission policy, model, prompt cases, sampling settings and backend. The fixture's trust/approval setup must be explicit and local to that harness; no live external MCP service should be called.
+
+Record, per paired trial:
+- expected-tool recall and exact argument match; task success; unneeded/false tool calls and failed discovery;
+- prompt, completion and total token counts for every model request and whole task;
+- per-request and end-to-end latency, tool round count and repeated-run spread;
+- model/checkpoint ID, quantization, tokenizer, endpoint/backend build, case/catalog hashes, sampling parameters, warm-up/order and repository commit.
+
+Do not infer benefit from a microbenchmark or a synthetic BM25 fixture. The deferred arm must use the production catalog and production Studio dispatcher.
 
 ## What is not claimed
 
-- No MI50/gfx906, ROCm/HIP hardware or physical accelerator qualification. The optional pinned mx CPU snapshot jobs were skipped.
-- No measured model accuracy, token or latency benefit for BM25 tool discovery.
-- No internal automatic conversation-memory injection; history search is user-facing only.
-- No proactive idle MCP heartbeat, OAuth refresh or guaranteed rollback for timed-out remote writes.
-- No local pytest pass is claimed from this authoring environment; GitHub Actions is the verification source.
+- No measured model-accuracy, task-success, token or latency benefit from deferred MCP discovery.
+- No MI50/gfx906, ROCm/HIP hardware or physical accelerator qualification. Optional pinned mx CPU snapshot lanes were skipped.
+- No automatic conversation-memory injection; searchable history remains user-facing.
+- No proactive MCP idle heartbeat, OAuth refresh or guaranteed rollback for remote operations after dispatch.
 
 ## Ordered next steps
 
-1. Run full exact-head CI on `feat/mcp-server-trust-rebased`, inspect the merged Studio and test diff, then use its replacement PR for review/merge. Keep original PR #46 open until the replacement passes.
-2. Run exact-head CI on the rebased #46 head and merge only after every required job passes.
-3. Rebase #47 onto the resulting `main` (including trust). Preserve trust-gated authorization, exact original-tool identity and the staged search → describe → call protocol. Resolve the `viz/studio.py` overlap and run exact-head CI.
-4. Rebase PR #40 onto current `main`; extend its reporting/fixture coverage for a paired eager-versus-deferred MCP catalog evaluation. Do not substitute synthetic BM25 for the production implementation.
-5. Run the paired benchmark on the same local model/runtime with controlled repeated trials. Retain raw ledgers and provenance; do not claim benefit until measured.
-6. Keep optional CPU snapshot skips and physical MI50/HIP qualification clearly separate.
+1. Verify all required jobs on the final exact head of replacement PR #49; inspect its current-main diff and focused MCP discovery/trust tests.
+2. Merge only #49 after its exact-head checks pass and it receives approval. Then close #47 as superseded.
+3. Rebase PR #40's synthetic benchmark onto current `main` without changing its no-real-side-effects guarantee.
+4. Add the separate fixture-MCP/production-dispatch evaluation described above. Keep eager and deferred arms identical except for the discovery mode.
+5. Run repeated matched trials on a pinned local model/runtime and retain raw ledgers and provenance. Do not claim model benefit until measured.
 
-## Merge state
+## Current merge state
 
-PRs #44 and #45 are merged. PRs #46, #47 and #40 remain open. No force-push was performed. Current `main` is `8f7a8bf4c56e5331293724db420490638d5df2da`.
+PRs #44, #45 and #48 are merged. PR #46 is closed unmerged as superseded. PRs #47, #49 and #40 remain open; #47 is superseded by #49. No force-push was used. Current `main` is `57613672862e54e4633d3c8f71d419bb4c6018cf`.

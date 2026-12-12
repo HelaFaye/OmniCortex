@@ -2,6 +2,7 @@
 
 **Date:** 2026-12-12  
 **Replacement PR:** [#49](https://github.com/HelaFaye/OmniCortex/pull/49)  
+**Current implementation commit at handoff revision:** `43efabc28a66258e4017102148666db876aa93db`  
 **Branch:** `feat/mcp-tool-discovery-rebased`  
 **Baseline:** `main` at merge commit `57613672862e54e4633d3c8f71d419bb4c6018cf`  
 **Superseded source PR:** [#47](https://github.com/HelaFaye/OmniCortex/pull/47), branch `feat/mcp-tool-discovery-v2`  
@@ -48,9 +49,13 @@ Reduce prompt schema load for large MCP catalogs while retaining OmniCortex's ex
 - The bridge routes arguments through existing permissions and approval; it is not a substitute for MCP server-side validation.
 - Discovery state is per chat request; later user turns may need to search and describe again.
 
+## Benchmark boundary
+
+The existing `scripts/toolcall_bench.py` is intentionally an in-memory synthetic harness, not the production MCP bridge. Preserve it. A separate paired evaluation should call Studio's real `chat_with_tools` and `mcp_tool_search` through a local fixture MCP server with in-memory effects, using identical catalog/tools/policy/model settings in eager and deferred arms. Retain per-request token usage/latency, end-to-end time, task and tool/argument accuracy, false discovery and repeated-run spread. See `docs/HERMES_AGENT_REVIEW_HANDOFF.md` for the full evaluation design.
+
 ## Dependency and merge state
 
-PR #48 merged the operator-controlled trust implementation into `main` at `57613672862e54e4633d3c8f71d419bb4c6018cf`. The original deferred-discovery PR #47 still targets the old `feat/mcp-server-trust` branch and is intentionally not the merge candidate. PR #49 is the replacement rebuilt from current `main`.
+PR #48 merged the operator-controlled trust implementation into `main` at `57613672862e54e4633d3c8f71d419bb4c6018cf`. The original deferred-discovery PR #47 still targets the old `feat/mcp-server-trust` branch and is intentionally not the merge candidate. PR #49 is the replacement rebuilt from current `main` at `43efabc28a66258e4017102148666db876aa93db`.
 
 The reconstruction applies the discovery import and `chat_with_tools` implementation to current `viz/studio.py`; it preserves the current main branch's `chat_search` import and searchable-chat implementation rather than replacing the entire older file from PR #47.
 
