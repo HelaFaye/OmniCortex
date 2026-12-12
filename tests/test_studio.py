@@ -279,6 +279,10 @@ def test_chat_history_roundtrip(studio_srv):
     assert [c["id"] for c in lst] == [saved["id"]] and lst[0]["n"] == 1
     _, got = call(studio_srv, f"/api/chats/{saved['id']}")
     assert got["messages"][0]["content"] == "hi"
+    _, found = call(studio_srv, "/api/chats/search?q=hi")
+    assert found["results"] and found["results"][0]["id"] == saved["id"]
+    _, title_found = call(studio_srv, "/api/chats/search?q=t1")
+    assert title_found["results"] and title_found["results"][0]["role"] == "title"
     code, _ = call(studio_srv, "/api/chats/../../etc")
     assert code == 404
     call(studio_srv, "/api/chats/delete", {"id": saved["id"]})
