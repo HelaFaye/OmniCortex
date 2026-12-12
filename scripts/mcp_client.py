@@ -257,17 +257,28 @@ class MCPHub:
 
     # ------------------------------------------------------------ config
     def load(self) -> dict:
-        servers = {}
+        configured = {}
         if self.config_path.exists():
             cfg = json.loads(self.config_path.read_text())
-            servers = dict(cfg.get("mcpServers", cfg if isinstance(cfg, dict) else {}))
+            configured = dict(cfg.get("mcpServers", cfg if isinstance(cfg, dict) else {}))
+        # A trust-only entry is an operator override for a plugin-provided server. It
+        # changes neither the plugin transport nor its command/URL and survives reloads.
+        trust_overrides = {
+            _safe(name): spec["trust"]
+            for name, spec in configured.items()
+            if isinstance(spec, dict) and spec.get("trust") in SERVER_TRUST_LEVELS
+        }
+        servers = dict(configured)
         if self.extra:
-            servers.update(self.extra())
+            servers.update(self.extra() or {})
         out = {}
         for name, spec in servers.items():
             if not isinstance(spec, dict) or not (spec.get("command") or spec.get("url")):
                 continue
-            out[_safe(name)] = spec
+            merged = dict(spec)
+            if _safe(name) in trust_overrides:
+                merged["trust"] = trust_overrides[_safe(name)]
+            out[_safe(name)] = merged
         return out
 
     def _run(self, coro, timeout: float):
@@ -748,4 +759,25 @@ def set_disabled(path: str | Path, name: str, disabled: bool) -> None:
         s["disabled"] = True
     else:
         s.pop("disabled", None)
+    write_config(path, cfg)
+
+
+def set_trust(path: str | Path, name: str, trust: str) -> None:
+    """Set operator trust for an ordinary connector or a plugin transport override."""
+    name = str(name or "").strip()
+    safe_name = _safe(name)
+    if not name or not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", safe_name):
+        raise ValueError("name: a valid MCP server name")
+    if not isinstance(trust, str) or trust not in SERVER_TRUST_LEVELS:
+        raise ValueError("trust: choose unknown, trusted or untrusted")
+    cfg = read_config(path)
+    servers = cfg.setdefault("mcpServers", {})
+    entry = servers.get(name)
+    if entry is None:
+        entry = {"trust": trust}  # trust-only override; MCPHub.load merges this onto plugin transport
+        servers[name] = entry
+    elif isinstance(entry, dict):
+        entry["trust"] = trust
+    else:
+        raise ValueError(f"mcpServers.{name}: expected an object")
     write_config(path, cfg)
