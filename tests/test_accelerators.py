@@ -67,6 +67,31 @@ def test_parsers(tmp_path):
     assert acc.parse_rocminfo(ROCMINFO) == ["gfx1100"]
 
 
+def test_rocm_detection_finds_rocminfo_in_explicit_prefix_without_path(tmp_path, monkeypatch):
+    prefix = tmp_path / "rocm"
+    binary = prefix / "bin" / "rocminfo"
+    binary.parent.mkdir(parents=True)
+    binary.write_text(
+        "#!/bin/sh\\n"
+        "printf '%s\\n' '*******' 'Agent 1' '*******' "
+        "'  Name: gfx906' '  Device Type: GPU'\\n"
+    )
+    binary.chmod(0o755)
+    monkeypatch.setenv("ROCM_PATH", str(prefix))
+    monkeypatch.setenv("HIP_PATH", "")
+    monkeypatch.setenv("PATH", "")
+
+    sysfs = tmp_path / "sys"
+    card(sysfs, 0, "0x1002", 32 * GIB, 16 * GIB, "0000:04:00.0", "AMD Instinct MI50")
+    devices = acc.detect({}, smi=[], drm=acc.drm_cards(str(sysfs)), vulkan=[],
+                         system=("Linux", "aarch64"), ram=RAM)
+    rocm = next(device for device in devices if device["backend"] == "rocm")
+    assert rocm["id"] == "rocm:0"
+    assert rocm["gfx"] == "gfx906"
+    assert rocm["name"] == "AMD Instinct MI50"
+    assert acc._rocminfo_command({"ROCM_PATH": str(prefix), "PATH": ""}) == str(binary)
+
+
 def test_amd_apu_laptop_without_rocm_uses_vulkan_with_gtt(tmp_path):
     card(tmp_path, 0, "0x1002", 512 * 2**20, 16 * GIB, "0000:04:00.0")
     devs = acc.detect({}, smi=[], drm=acc.drm_cards(str(tmp_path)), vulkan=acc.parse_vulkan_summary(VK_APU),
