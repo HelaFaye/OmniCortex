@@ -184,6 +184,11 @@ class _Conn:
                                 self.tools = result
                             else:
                                 raise ValueError(f"unknown MCP queue operation {op!r}")
+                        except asyncio.CancelledError:
+                            bridge.set_exception(RuntimeError(
+                                "MCP session was cancelled after dispatch; the operation outcome is unknown"
+                            ))
+                            raise
                         except Exception as e:
                             # A transport exception after dispatch leaves write outcomes ambiguous.
                             bridge.set_exception(RuntimeError(
@@ -420,7 +425,10 @@ class MCPHub:
             self._run(put(), 5)
             tools = fut.result(timeout)
         except Exception as e:
-            bridge.cancel_before_dispatch()
+            if not bridge.cancel_before_dispatch():
+                c.connected = False
+                if c.task is not None and not c.task.done():
+                    self.loop.call_soon_threadsafe(c.task.cancel)
             return {"ok": False, "error": f"{type(e).__name__}: {e}"[:300], "seconds": round(_t.time() - t0, 2)}
         out = {"ok": True, "tools": len(tools), "seconds": round(_t.time() - t0, 2), "called": None}
         for t in tools:
@@ -453,10 +461,18 @@ class MCPHub:
         try:
             self._run(put(), 5)
         except Exception as e:
-            bridge.cancel_before_dispatch()
+            if bridge.cancel_before_dispatch():
+                return False, (
+                    f"MCP tool {tool!r} on {server!r} was not dispatched; it was not invoked. "
+                    f"Queue error: {type(e).__name__}: {e}"
+                )
+            c.connected = False
+            if c.task is not None and not c.task.done():
+                self.loop.call_soon_threadsafe(c.task.cancel)
             return False, (
-                f"MCP tool {tool!r} on {server!r} was not dispatched; it was not invoked. "
-                f"Queue error: {type(e).__name__}: {e}"
+                f"MCP tool {tool!r} on {server!r} failed after dispatch. "
+                "OUTCOME UNKNOWN: the operation may have completed. Do NOT retry this call. "
+                "Inspect the external state with an appropriate read-only operation before retrying."
             )
         try:
             res = fut.result(timeout)
