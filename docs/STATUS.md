@@ -47,8 +47,9 @@ The selective Hermes-inspired MCP work is being integrated as separate, reviewab
 - Replacement PR [#48](https://github.com/HelaFaye/OmniCortex/pull/48), operator-controlled MCP server trust, merged at [`5761367`](https://github.com/HelaFaye/OmniCortex/commit/57613672862e54e4633d3c8f71d419bb4c6018cf). Exact-head workflow [48943639693](https://github.com/HelaFaye/OmniCortex/actions/runs/48943639693) passed on `98a2c5f0593f061b114757899ca77c3cc944e427`: pytest, Browser UI, llama.cpp integration, Kivy, Godot and Linux/macOS/Windows native installers. Optional pinned mx CPU snapshot skipped. Original PR #46 is superseded; do not merge its old branch.
 
 **Open / in review**
-- PR [#47](https://github.com/HelaFaye/OmniCortex/pull/47), BM25 deferred MCP discovery, remains stacked on the old `feat/mcp-server-trust` branch. Do not merge it as-is. Its implementation is being reconstructed on current `main` in `feat/mcp-tool-discovery-rebased`, with replacement PR #49.
-- PR [#40](https://github.com/HelaFaye/OmniCortex/pull/40), tool-call benchmark, remains open and stale against advanced `main`. It still needs review/rebase and a production-bridge eager-vs-deferred evaluation path.
+- PR [#49](https://github.com/HelaFaye/OmniCortex/pull/49), BM25 deferred MCP discovery, is rebuilt on current `main` and remains open/unmerged pending review. Exact-head workflow [49001985959](https://github.com/HelaFaye/OmniCortex/actions/runs/49001985959) passed all eight required jobs on `7adba1b31070db8c4ff25db18723445f3b0c7e1c`; the optional pinned mx CPU snapshot was skipped.
+- PR [#47](https://github.com/HelaFaye/OmniCortex/pull/47), the old discovery branch based on `feat/mcp-server-trust`, is superseded by #49 and must not be merged.
+- Original PR [#40](https://github.com/HelaFaye/OmniCortex/pull/40) remains a stale stacked PR. Its synthetic benchmark changes were reconstructed on `feat/mcp-toolcall-bench-production`; the replacement is being proposed as PR #50, stacked on #49. It adds a separate production-dispatch eager/deferred experiment while preserving the synthetic benchmark. Exact-head CI is pending; no model trials have run.
 
 **Deferred-discovery implementation**
 - The branch adds an in-memory BM25 catalog over server/tool names, descriptions and top-level argument names, with exact-name priority and rare-term/coverage admission gates.
@@ -56,10 +57,16 @@ The selective Hermes-inspired MCP work is being integrated as separate, reviewab
 - The sequence is staged: search result must return before describe, and describe result must return before call. Hidden direct MCP tool calls are rejected while deferral is active.
 - The real MCP name and argument object are re-resolved before existing operator tool rules, server-trust checks, action permissions and approval. The bridge function is not the authorization identity.
 
+**Production benchmark boundary**
+- The original `scripts/toolcall_bench.py` remains a synthetic harness with in-memory workspace and canned stub tools. It does not call live services.
+- The new experimental runner uses Studio's real `chat_with_tools` and production BM25 bridge with a local MCPHub-compatible fixture. It changes only the model-facing catalog mode and model transport, and the fixture's tool implementations operate in memory.
+- The fixture tests cover eager dispatch, staged deferred discovery, original MCP identity/arguments, permissions requiring approval for an in-memory write, and inert catalog distractors.
+- The A/B runner records per-request latency/token usage, end-to-end time, schema counts, expected-tool recall, false retrievals and task grading. Whole-request token counts include conversation history and schemas; they are not an isolated schema-token estimate.
+- No measured model-selection accuracy, task-success improvement, token reduction or latency benefit is claimed. No local model trials have run yet.
+
 **Evidence and limitations**
-- The original PR #47 source heads passed historical workflows [48924370627](https://github.com/HelaFaye/OmniCortex/actions/runs/48924370627) and [48925099039](https://github.com/HelaFaye/OmniCortex/actions/runs/48925099039), but those runs do not verify this reconstruction on current `main`. Replacement exact-head CI is required.
+- The original PR #47 source heads passed historical workflows [48924370627](https://github.com/HelaFaye/OmniCortex/actions/runs/48924370627) and [48925099039](https://github.com/HelaFaye/OmniCortex/actions/runs/48925099039), but those runs do not replace exact-head evidence for #49. #49's exact-head run is listed above.
 - The fixed 16-tool threshold, English-oriented tokenization/stemming and top-level-only argument indexing have not been calibrated against model context budgets or multilingual catalogs.
-- No measured model-selection accuracy, task-success improvement, schema-token reduction or latency improvement is claimed. Benchmark PR #40 must exercise this production bridge and compare eager/deferred modes under matched model/runtime/prompt settings.
 - Optional pinned mx CPU snapshot lanes are not MI50/gfx906 hardware qualification. No physical accelerator qualification is claimed.
 
 The consolidated review and merge history is in [HERMES_AGENT_REVIEW_HANDOFF.md](HERMES_AGENT_REVIEW_HANDOFF.md).
