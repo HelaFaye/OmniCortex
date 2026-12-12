@@ -48,7 +48,7 @@ The selective Hermes-inspired MCP work is being integrated as separate, reviewab
 
 **Open / in review**
 - PR [#49](https://github.com/HelaFaye/OmniCortex/pull/49), BM25 deferred MCP discovery, is rebuilt on current `main` and remains open/unmerged pending review. Exact-head workflow [49001985959](https://github.com/HelaFaye/OmniCortex/actions/runs/49001985959) passed all eight required jobs on `7adba1b31070db8c4ff25db18723445f3b0c7e1c`; the optional pinned mx CPU snapshot was skipped.
-- PR [#47](https://github.com/HelaFaye/OmniCortex/pull/47), the old discovery branch based on `feat/mcp-server-trust`, is superseded by #49 and must not be merged.
+- PR [#47](https://github.com/HelaFaye/OmniCortex/pull/47), the old discovery branch based on `feat/mcp-server-trust`, is closed unmerged as superseded by #49.
 - Original PR [#40](https://github.com/HelaFaye/OmniCortex/pull/40) remains a stale stacked PR. Its synthetic benchmark changes were reconstructed on `feat/mcp-toolcall-bench-production`; the replacement is being proposed as PR #50, stacked on #49. It adds a separate production-dispatch eager/deferred experiment while preserving the synthetic benchmark. Exact-head CI is pending; no model trials have run.
 
 **Deferred-discovery implementation**
