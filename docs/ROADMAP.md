@@ -624,6 +624,38 @@ answer judges against each other (Cohen's kappa). Nothing evaluates which tools 
 | **Prompt optimizer by tree search** | defer: OmniCortex tunes weights and engines, not prompts; revisit after the tool-call cases exist | — |
 | **Cluster dashboard, RBAC/SSO, personas, chat channels** | reject for now: Carbide and Studio's remote hosts cover serving; OmniCortex is a single-user workbench | — |
 
+### Hermes Agent (reviewed 2026-12-11)
+
+[NousResearch/Hermes Agent](https://github.com/NousResearch/hermes-agent) was inspected at
+`56b897886c4709c56b915c6e8b3bf90654052fca`. It is a full agent runtime; OmniCortex is not adopting
+it as a replacement. The useful comparison is in its implementation, especially
+`tools/mcp/connection.py`, `tools/mcp/policy.py`, `tools/tool_search_catalog.py`,
+`tools/session_search_tool.py`, `evals/core_tool_deferral/` and
+`evals/session_search_schema/`. No Hermes source code was copied in this review or in PR #44.
+
+**Capabilities OmniCortex already has:** model/worker routing, a human-approved Director plan,
+document RAG, MCP tool rules combined with action-level permissions, Jobs, TestQA, held-out
+model evaluation and resumable serving benchmarks. Hermes' provider routing, general-purpose
+terminal backends, messaging gateway, multi-user RBAC and cluster dashboard would duplicate
+or broaden the current architecture.
+
+| Item | Decision | Status |
+|---|---|---|
+| **MCP session recovery and no-blind-retry semantics** | Adopt a smaller reactive reconnect supervisor. A request that times out or loses its transport after dispatch is *outcome unknown*; never replay it automatically. Preserve `tool_rules.py`, `permissions.py` and the current Studio approval path. | In progress: [PR #44](https://github.com/HelaFaye/OmniCortex/pull/44). Recovery is triggered by a failed MCP operation/timeout, not an independent idle heartbeat. Five bounded retries use 1/2/4/8/16-second backoff; manual Tools → Reconnect remains the operator path after the retry budget. |
+| **Explicit MCP server trust posture** | Adopt as a follow-up: operator-controlled unknown/trusted/untrusted/disabled states. An untrusted server's `readOnlyHint` must not grant it automatic execution. Keep trust separate from `autoApprove` and action permissions. | Planned; not in PR #44. |
+| **Deferred MCP tool discovery with BM25** | Adopt and measure using Hermes' intent-token gates, exact-name matching, server/vendor labels and parameter-name indexing. Retain OmniCortex's original server/tool resolution and run every real call through the existing permission checks. | Planned in the Turnstone review above; tool-use benchmark work is in open PR #40. Do not assume Hermes' model results transfer. |
+| **Searchable conversation history** | Adopt a derived SQLite FTS5 index over the existing saved-chat JSON records. Keep JSON authoritative; index incrementally, support rebuild, redact secrets and return source-chat links. This complements document RAG rather than replacing it. | Planned investigation; no implementation yet. |
+| **Trajectory/batch infrastructure** | Borrow resumability and per-tool statistics only where useful. Do not adopt raw reasoning export or discard no-reasoning turns by default. Apply OmniCortex's benchmark provenance, secret handling and held-out rules. | Selective reference; no wholesale port planned. |
+| **Skills and lifecycle management** | Consider small, versioned procedural playbooks that call existing scripts/Jobs. Pin important procedures and make archival recoverable; do not create a second plugin system or autonomously rewrite project instructions. | Deferred. |
+| **Worktree-isolated coding workers** | Consider later as an opt-in Director worker type. A child must use a separate worktree/branch, return a diff and test evidence, and never merge or apply changes automatically. | Deferred; the existing human-reviewed worker model remains the default. |
+| **Hermes cron, chat channels and multi-user runtime** | Do not duplicate the current Jobs/orchestrator or add messaging/RBAC scope without a separate product requirement. | Deferred/rejected for current scope. |
+
+Useful evaluation references: Hermes' tool-deferral battery checks tool selection, arguments,
+multi-step behavior, false discovery, task success, token use and latency with isolated fixtures.
+Its session-search schema A/B harness holds the seeded store and grader fixed. Reuse that
+experimental design, but compare against OmniCortex's own models and retain repeated runs,
+equal denominators, transcripts and failure accounting.
+
 ### arXiv papers (reviewed 2026-12-07)
 
 The 30 papers listed on 2026-12-03 were read from their arXiv abstracts only, through arXiv's export API, not as

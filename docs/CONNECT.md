@@ -215,6 +215,13 @@ HTTP) or start `scripts/oc_mcp.py` (stdio).
 - Jobs run on your machine and can take hours, and TestQA with `--allow-exec`
   runs model-written code. Keep `start_job` and `start_project` out of
   `autoApprove`.
+- Studio's MCP client reconnects after a detected transport/session failure
+  using bounded retries. A tool result marked **OUTCOME UNKNOWN** means the
+  request was dispatched but its response was not received: do not repeat it
+  automatically. Inspect remote state with a suitable read-only tool first.
+  Reconnection is not proof that the operation failed, was rolled back, or can
+  safely be repeated. After the retry budget is exhausted, use Tools →
+  **Reconnect / reload config** to start a fresh connection.
 
 ## Without the UI
 

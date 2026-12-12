@@ -1,5 +1,29 @@
 # Progress and plan
 
+## Hermes Agent MCP resilience — in progress (2026-12-11)
+
+The Hermes Agent code review is recorded in [ROADMAP.md](ROADMAP.md#hermes-agent-reviewed-2026-12-11).
+The existing Studio MCP client already resolves the original tool, evaluates `tool_rules.py`,
+applies `permissions.check_call()`, and waits for user approval when required. This work does
+not replace that authority or introduce an approval bypass.
+
+PR [#44](https://github.com/HelaFaye/OmniCortex/pull/44), branch
+`fix/mcp-session-recovery`, adds:
+- a bounded reconnect supervisor for a failed stdio/HTTP MCP session;
+- connection-generation checks so queued work from a stale session is not run after reconnect;
+- dispatch-aware results: pre-dispatch timeouts are cancelled; post-dispatch timeout/transport
+  failures are marked **OUTCOME UNKNOWN** and are never replayed;
+- regression fixtures for a server process crash, a slow dispatched operation and the dispatch/cancel race.
+
+The recovery is reactive to a failed operation/timeout; there is no idle keepalive or credential
+refresh. The existing Tools → Reconnect / reload config path remains available after the automatic
+retry budget. Explicit unknown/trusted/untrusted server policy and BM25 deferred discovery remain
+follow-up work. Tool-call benchmark work is already being developed separately in open PR #40.
+
+Verification: exact-head CI is running on the latest PR revision. The authoring container could
+not reach GitHub over its network and did not have the optional `mcp` dependency installed, so no
+local pytest pass is claimed. Record exact-head results and corrections in the MCP handoff before merge.
+
 ## Turnstone and 30 arXiv papers reviewed — 2026-12-07
 
 Reviewed turnstone at `20ee62d` and the abstracts of the 30 arXiv papers listed on 2026-12-03. The arXiv abstracts came
