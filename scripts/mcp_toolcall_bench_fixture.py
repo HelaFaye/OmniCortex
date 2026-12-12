@@ -57,21 +57,23 @@ class FixtureHub:
         self.initial_files = dict(self.workspace.files)
         self.stubs = {x["name"]:x for x in case.get("stubs") or []}
         self.names, self.original_to_mcp, self.servers = {}, {}, {}
+        self.executable_names = set()
         self.definitions, self.dispatches = [], []
         for row in tb.tool_specs(case):
             f = row["function"]; original = f["name"]
-            self._add(SERVER.get(original,"fixture"), original, f.get("description",""), f.get("parameters") or obj({}))
+            self._add(SERVER.get(original,"fixture"), original, f.get("description",""), f.get("parameters") or obj({}), executable=True)
         for server,name,description,props in DISTRACTORS:
-            self._add(server,name,description,obj(props))
+            self._add(server,name,description,obj(props), executable=False)
         if len(self.definitions) < studio.oc_mcp_search.DEFAULT_DEFERRAL_THRESHOLD:
             raise ValueError("fixture catalog is below the production deferral threshold")
         raw = json.dumps(self.definitions,sort_keys=True,separators=(",",":"))
         self.catalog_sha256 = hashlib.sha256(raw.encode()).hexdigest()
 
-    def _add(self,server,original,description,parameters):
+    def _add(self,server,original,description,parameters,executable):
         name=f"{server}__{original}"
         if len(name)>64 or name in self.names: raise ValueError(f"duplicate/invalid fixture tool: {name}")
         self.names[name]=original; self.original_to_mcp.setdefault(original,name); self.servers[name]=server
+        if executable: self.executable_names.add(name)
         self.definitions.append({"type":"function","function":{"name":name,"description":str(description)[:1024],"parameters":copy.deepcopy(parameters)}})
 
     def openai_tools(self): return copy.deepcopy(self.definitions)
@@ -87,9 +89,11 @@ class FixtureHub:
         original=self.names.get(name)
         if original is None: raise KeyError(f"no fixture MCP tool {name!r}")
         args=copy.deepcopy(args)
-        if original in tb.WORKSPACE_TOOLS: result=self.workspace.call(original,args)
+        if name not in self.executable_names:
+            result="error: inert catalog distractor has no fixture implementation"
+        elif original in tb.WORKSPACE_TOOLS: result=self.workspace.call(original,args)
         elif original in self.stubs: result=tb.stub_result(self.stubs[original],args)
-        else: result="error: inert catalog distractor has no fixture implementation"
+        else: result="error: fixture tool has no implementation"
         ok=not str(result).lower().startswith("error:")
         self.dispatches.append({"name":name,"tool":original,"arguments":args,"ok":ok})
         return ok,str(result)

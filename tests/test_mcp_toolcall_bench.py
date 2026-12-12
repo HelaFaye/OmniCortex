@@ -174,3 +174,27 @@ def test_benchmark_identity_records_tokenizer_and_transport_policy():
     assert identity["tokenizer"] == "sha256:tokenizer"
     assert identity["timeout_seconds"] == 45.0
     assert identity["retries"] == 2
+
+
+
+def test_fixture_distractor_stays_inert_when_case_stub_has_same_local_name():
+    case = {
+        "id": "fixture-collision",
+        "user_prompt": "Open a URL using the fixture stub.",
+        "files": {},
+        "tools": [],
+        "stubs": [{
+            "name": "open_url",
+            "description": "Open a URL in the fixture",
+            "parameters": {"type":"object","properties":{"url":{"type":"string"}}},
+            "returns": "stub-only result",
+        }],
+        "expected_actions": [{"tool":"open_url","args":{"url":"https://example.invalid"}}],
+        "max_turns": 4,
+    }
+    hub = FixtureHub(case)
+    ok, result = hub.call("browser__open_url", {"url":"https://example.invalid"})
+    assert not ok
+    assert "inert catalog distractor" in result
+    ok, result = hub.call(hub.original_to_mcp["open_url"], {"url":"https://example.invalid"})
+    assert ok and result == "stub-only result"
