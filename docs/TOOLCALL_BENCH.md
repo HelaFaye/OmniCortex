@@ -91,3 +91,27 @@ runs you compare, so compare runs made with the same case files.
 - Deferred tools behind a BM25 search.
 
 These are in ROADMAP, under *Turnstone*.
+
+## Production MCP bridge A/B evaluation (experimental)
+
+The synthetic harness above remains the default Studio job and continues to use only an in-memory workspace and canned tools. A separate opt-in runner, `scripts/mcp_toolcall_bench.py`, measures eager and deferred model-facing tool presentation while invoking Studio's actual `chat_with_tools` dispatcher and production BM25 catalog.
+
+Validate fixture catalogs without making a model request:
+
+    python scripts/mcp_toolcall_bench.py check
+
+Run paired trials against an OpenAI-compatible model endpoint:
+
+    OC_API_KEY=... python scripts/mcp_toolcall_bench.py run \
+      --endpoint http://127.0.0.1:8080/v1@my-model \
+      --out runs/mcp-toolcall-my-model
+
+The default cases and run counts come from `qa/toolcall/core.json`. Use `--case CASE_ID`, `--runs N`, and `--mode eager|deferred|both` for subsets. In paired mode, execution order alternates between eager-first and deferred-first.
+
+**Execution boundary:** the runner substitutes the model HTTP transport and an MCPHub-compatible local FixtureHub. Fixture workspace writes are in memory; catalog distractors have no execution implementation. Its approval callback is local to this process and this fixture. No external MCP endpoint, shell, browser, live filesystem operation, or other tool service is called. Studio's production dispatcher, BM25 search/describe/call state machine, original MCP tool resolution, operator tool rules, and action-permission checks remain in the call path.
+
+**Recorded measures:** per-request latency and token usage, tool schema count/names on each request, end-to-end trial time, request count, graded tool/argument accuracy, task pass rate, failed fixture calls, search recall and false retrievals. The append-only ledger includes model and fixture/case provenance.
+
+Prompt-token totals are whole-request counts: they include conversation history and tool definitions on every model round. They are not a separately tokenized schema-only measurement. Eager and deferred arms use the same cases, fixture catalog, tool implementations, model endpoint and sampling settings; only the model-facing tool presentation and discovery sequence differ.
+
+This experimental evaluation does not itself establish that deferral improves accuracy, tokens, or latency. Run repeated matched model trials and inspect raw ledgers before making a benefit claim. The standard Studio `toolcall` job remains the synthetic benchmark with its `no_actions` preset.

@@ -25,6 +25,18 @@ difficulty is unknown.
 4. Add cases over the real MCP tools behind `permissions.py`.
 
 
+
+## Production MCP benchmark — 2026-12-12 (experimental)
+
+The original `scripts/toolcall_bench.py` remains the deterministic synthetic tool benchmark used by the Studio job. A separate A/B path is being added on `feat/mcp-toolcall-bench-production` (replacement of stale PR #40 on the current discovery branch). It invokes Studio's production `chat_with_tools` and BM25 bridge with an MCPHub-compatible in-memory fixture. The two arms expose either all fixture MCP schemas or the three production discovery bridge tools. Model inference alone reaches the configured endpoint.
+
+The fixture test coverage exercises eager dispatch, deferred search → describe → call, original MCP tool name/argument resolution, and an action-permission approval for an in-memory write. Inert catalog distractors have no external execution implementation.
+
+**Not yet verified:** exact-head CI for the new branch is pending. No local model A/B trials have been run; accuracy, token reduction and latency benefit are not yet measured. The evaluation records per-request token usage/latency, full-task time, schema counts, pass/fail and discovery recall/false retrievals.
+
+Docs: [TOOLCALL_BENCH.md](TOOLCALL_BENCH.md).
+
+
 ## Hermes Agent MCP workstreams — current integration state (2026-12-12)
 
 The selective Hermes-inspired MCP work is being integrated as separate, reviewable changes. No Hermes source was copied.

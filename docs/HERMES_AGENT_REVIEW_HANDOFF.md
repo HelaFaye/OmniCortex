@@ -26,9 +26,9 @@ Original PR [#46](https://github.com/HelaFaye/OmniCortex/pull/46) was closed as 
 
 | PR | Ref | State |
 |---|---|---|
-| [#49](https://github.com/HelaFaye/OmniCortex/pull/49) — deferred MCP discovery | `feat/mcp-tool-discovery-rebased`, commit `43efabc28a66258e4017102148666db876aa93db`, parent exactly current `main`. | Replacement for old stacked PR #47. It preserves the merged conversation-search code in `viz/studio.py`, integrates progressive BM25 discovery, and updates discovery/roadmap/status handoffs. Exact-head workflow [49001554713](https://github.com/HelaFaye/OmniCortex/actions/runs/49001554713) started on this commit; at this handoff revision pytest and Browser UI were still running while the remaining required jobs had passed. The optional pinned mx CPU snapshot was skipped. If this PR receives further commits, CI must be checked against the new exact head. |
+| [#49](https://github.com/HelaFaye/OmniCortex/pull/49) — deferred MCP discovery | `feat/mcp-tool-discovery-rebased`, commit `43efabc28a66258e4017102148666db876aa93db`, parent exactly current `main`. | Replacement for old stacked PR #47. It preserves the merged conversation-search code in `viz/studio.py`, integrates progressive BM25 discovery, and updates discovery/roadmap/status handoffs. Exact-head workflow [49001985959](https://github.com/HelaFaye/OmniCortex/actions/runs/49001985959) passed all eight required jobs on `7adba1b31070db8c4ff25db18723445f3b0c7e1c`: pytest, Browser UI, llama.cpp, Kivy, Godot, and the Linux/macOS/Windows installers. The optional pinned mx CPU snapshot was skipped. PR #49 remains open/unmerged pending review. |
 | [#47](https://github.com/HelaFaye/OmniCortex/pull/47) — deferred MCP discovery, old stacked branch | `feat/mcp-tool-discovery-v2`, head `73f377694ed2a4c4a5ee06fd0f4a0296295a9df7`, still based on the old `feat/mcp-server-trust`. | Superseded as merge candidate. A comment directs review to #49. It remains open pending #49 verification; do not merge it. |
-| [#40](https://github.com/HelaFaye/OmniCortex/pull/40) — tool-call benchmark | `claude/determined-ritchie-xlemxv` at `a0f8ba0e35501d68d8c21747d8133d43e9f456cd`. | Open and divergent from current `main`: one commit ahead and 23 behind at the time of review. Needs a clean replacement/rebase and an additional production-bridge evaluation path before it can measure deferred discovery. |
+| [#40](https://github.com/HelaFaye/OmniCortex/pull/40) — tool-call benchmark | `claude/determined-ritchie-xlemxv` at `a0f8ba0e35501d68d8c21747d8133d43e9f456cd`. | Original stacked PR remains open and stale. Its synthetic benchmark changes have been reconstructed on `feat/mcp-toolcall-bench-production` (parent is #49's passing head). That branch preserves the synthetic path and adds a separate production-dispatch A/B harness; exact-head CI is pending. Use replacement PR #50 once created, not the old #40 branch. |
 
 ## Deferred discovery design and security
 
@@ -55,6 +55,14 @@ Record, per paired trial:
 - model/checkpoint ID, quantization, tokenizer, endpoint/backend build, case/catalog hashes, sampling parameters, warm-up/order and repository commit.
 
 Do not infer benefit from a microbenchmark or a synthetic BM25 fixture. The deferred arm must use the production catalog and production Studio dispatcher.
+
+
+
+## Production deferred-discovery benchmark
+
+The original #40 benchmark uses only simulated in-memory workspace/canned tools and does not exercise the production MCP dispatcher. The replacement branch `feat/mcp-toolcall-bench-production` preserves that harness, and adds an opt-in paired evaluation path that calls Studio's actual `chat_with_tools` and BM25 search/describe/call bridge using a controlled in-memory MCPHub-compatible fixture. The model HTTP endpoint is the only external connection. It records per-request latency/token usage, schema counts, end-to-end task time, call/argument grading, task pass rate, expected-tool retrieval and false retrievals. The fixture tests include a write action routed through actual permissions and a fixture-only approval callback.
+
+No model trials have run yet; the measured effect remains unknown. The runner measures the Studio dispatcher/catalog path but does not test MCP network transports or live external servers. The synthetic `toolcall` Studio job remains unchanged with `no_actions`.
 
 ## What is not claimed
 
