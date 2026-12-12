@@ -94,7 +94,7 @@ GFX_OVERRIDE = {
 }
 
 
-def _rocminfo_command(env=None) -> str | None:
+def rocminfo_command(env=None) -> str | None:
     """Find rocminfo in the selected ROCm prefix before falling back to PATH.
 
     Carbide and other non-login services may supply ROCM_PATH/HIP_PATH without
@@ -309,7 +309,7 @@ def detect(config: dict | None = None, *, smi=None, drm=None, vulkan=None, rocm=
     if rocm is None:
         # With HSA_OVERRIDE_GFX_VERSION set, rocminfo reports the masquerade, not the chip.
         env = {k: v for k, v in os.environ.items() if k != "HSA_OVERRIDE_GFX_VERSION"}
-        command = _rocminfo_command(env)
+        command = rocminfo_command(env)
         rocm = parse_rocminfo(_run([command], env=env) or "") if command else []
     rocm_targets = rocm
     if rocm_targets:
