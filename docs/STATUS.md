@@ -583,3 +583,15 @@ PATH and requires the AMD device to be reported as `rocm:0` / `gfx906`.
 This is a discovery-path fix only. It does not prove KFD initialization,
 device-node access, HIP execution, GPU parity or MI50 hardware support. Exact
 branch CI is pending; physical Orange Pi/MI50 qualification remains separate.
+
+
+## ROCm installer probe consistency — 2026-12-11
+
+The cross-platform Setup wizard in `scripts/installer.py` had the same
+PATH-only ROCm probe as the worker inventory. It now calls the shared
+`accelerators.rocminfo_command()` resolver, retaining the installer’s
+existing removal of `HSA_OVERRIDE_GFX_VERSION` when identifying the real
+gfx target. `tests/test_installer.py` exercises the actual installer probe
+with a temporary `ROCM_PATH` and empty `PATH`. This keeps setup-time
+PyTorch selection and runtime hardware inventory consistent; the test remains
+synthetic and does not establish physical ROCm/KFD functionality.
