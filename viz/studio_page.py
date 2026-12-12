@@ -644,13 +644,13 @@ async function loadChats(){
     ${c.snippet?`<div class="mm">${esc(c.role)} · ${esc(c.snippet)}</div>`:''}</div>`).join('')
     : query ? '<div class="note">No matching conversations. Try fewer or more distinctive words.</div>'
             : '<div class="note">Conversations are saved here automatically.</div>';
-  $('#chats .m').forEach(el=>el.onclick=async e=>{
+  $$('#chats .m').forEach(el=>el.onclick=async e=>{
     if(e.target.dataset.del){ e.stopPropagation(); if(confirm('Delete this chat?')){ await post('/api/chats/delete',{id:e.target.dataset.del});
       if(chat.id===e.target.dataset.del) newChat(); else loadChats(); } return; }
     const messageIndex=Number(el.dataset.mid);
     chat=await (await fetch('/api/chats/'+el.dataset.id)).json(); renderChat(); loadChats();
     if(Number.isInteger(messageIndex)&&messageIndex>=0){
-      const target=$('#log .msg')[messageIndex];
+      const target=$$('#log .msg')[messageIndex];
       target?.scrollIntoView({block:'center'});
     }
   });
