@@ -27,7 +27,11 @@ def test_config_edits_keep_secrets_and_other_keys(tmp_path):
     mcp_client.save_server(p, "web", {"url": "https://h2/mcp", "headers": {"X-Key": mcp_client.MASK}})
     cfg = json.loads(p.read_text())
     assert cfg["other"] == 1 and cfg["mcpServers"]["web"] == {"url": "https://h2/mcp", "timeout": 9,
-                                                             "headers": {"X-Key": "s3cret"}}
+                                                             "headers": {"X-Key": "s3cret"}, "trust": "unknown"}
+    assert mcp_client.public_spec(cfg["mcpServers"]["web"])["trust"] == "unknown"
+    mcp_client.save_server(p, "web", {"url": "https://h2/mcp", "trust": "trusted"})
+    mcp_client.save_server(p, "web", {"url": "https://h2/mcp"})  # an editor that omits trust preserves it
+    assert json.loads(p.read_text())["mcpServers"]["web"]["trust"] == "trusted"
     assert stat.S_IMODE(os.stat(p).st_mode) == 0o600
     mcp_client.save_server(p, "files", {"command": "npx", "args": ["-y", "srv"], "env": {"A": "${env:HOME}"}})
     assert mcp_client.public_spec(json.loads(p.read_text())["mcpServers"]["files"])["env"] == {"A": "${env:HOME}"}
@@ -37,6 +41,7 @@ def test_config_edits_keep_secrets_and_other_keys(tmp_path):
     assert json.loads(p.read_text())["mcpServers"]["web"]["disabled"] is True
     mcp_client.remove_server(p, "files2")
     for bad in [("x y", {"url": "https://h"}), ("ok", {"url": "ftp://h"}), ("ok", {}),
+                ("ok", {"url": "https://h", "trust": "admin"}),
                 ("ok", {"url": "https://h", "headers": {"A": "1\r\nB: 2"}}), ("ok", {"command": "x", "env": {"1A": "v"}}),
                 ("web", {"url": "https://h", "headers": {"New": mcp_client.MASK}})]:
         try:
@@ -55,6 +60,8 @@ def test_connectors_api(studio_srv, tmp_path):
                    {"name": "calc", "spec": {"command": sys.executable, "args": [FAKE]}})
     assert code == 200 and c["exists"] and c["servers"][0]["name"] == "calc"
     assert c["servers"][0]["connected"] and c["servers"][0]["tools"]
+    assert c["servers"][0]["trust"] == "unknown"
+    assert c["servers"][0]["spec"]["trust"] == "unknown"
     code, t = call(studio_srv, "/api/mcp/test", {"server": "calc"})
     assert code == 200 and t["ok"]
     code, c = call(studio_srv, "/api/connectors/toggle", {"name": "calc", "disabled": True})
@@ -65,6 +72,7 @@ def test_connectors_api(studio_srv, tmp_path):
     assert code == 200 and c["servers"] == []
     _, page = call(studio_srv, "/settings")
     assert 'id="connectors"' in page and "Add connector" in page
+    assert 'id="cntrust"' in page and "Unreviewed (default)" in page and "Untrusted" in page
     studio.STATE.update(mcp=None, mcp_config=None)
 
 
@@ -153,3 +161,10 @@ def test_claude_instructions():
     assert '--header "Authorization: Bearer <your Studio token>"' in s["claude_code"]["http"]
     assert " -- " in s["claude_code"]["stdio"] and "oc_mcp.py" in s["claude_code"]["stdio"]
     assert "--header" not in oc_connect.snippets("http://127.0.0.1:7870")["claude_code"]["http"]
+
+
+def test_server_trust_level_defaults_and_rejects_unknown_values():
+    assert mcp_client.trust_level({}) == "unknown"
+    assert mcp_client.trust_level({"trust": "trusted"}) == "trusted"
+    assert mcp_client.trust_level({"trust": "untrusted"}) == "untrusted"
+    assert mcp_client.trust_level({"trust": "allow-all"}) == "unknown"
