@@ -15,7 +15,7 @@ Root `AGENTS.md` was read on `main` and again on `feat/mcp-server-trust`. The la
 
 | PR | Result | Evidence |
 |---|---|---|
-| [#44](https://github.com/HelaFaye/OmniCortex/pull/44) — MCP recovery | Merged to `main` at `5635f2fd69bb5d8620bbf44a751c3b94fed1ee3f`. Bounded reconnect, generation-safe queued calls, dispatch-aware timeout and outcome-unknown/no-blind-retry behavior. | Exact-head workflow [48916281481](https://github.com/HelaFaye/OmniCortex/actions/runs/48916281481): seven jobs passed; optional pinned mx CPU snapshot skipped. |
+| [#44](https://github.com/HelaFaye/OmniCortex/pull/44) — MCP recovery | Merged to `main` at `5635f2fd69bb5d8620bbf44a751c3b94fed1ee3f`. Bounded reconnect, generation-safe queued calls, dispatch-aware timeout and outcome-unknown/no-blind-retry behavior. | Exact-head workflow [48916281481](https://github.com/HelaFaye/OmniCortex/actions/runs/48916281481): eight jobs passed; optional pinned mx CPU snapshot skipped. |
 | [#45](https://github.com/HelaFaye/OmniCortex/pull/45) — Conversation search | Merged to `main` at `8f7a8bf4c56e5331293724db420490638d5df2da`. Rebuildable FTS5 index over authoritative saved JSON chats, privacy-conscious token storage, Studio search and browser coverage. | Exact-head workflow [48919270539](https://github.com/HelaFaye/OmniCortex/actions/runs/48919270539) passed; optional pinned mx CPU snapshot skipped. |
 
 ## Open workstreams
