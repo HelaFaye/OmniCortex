@@ -1636,8 +1636,11 @@ def connectors() -> dict:
     try:
         for name, spec in (plugins().mcp_servers() or {}).items():
             st = live.get(oc_mcp._safe(name)) or {}
+            override = next((v for k, v in cfg.get("mcpServers", {}).items()
+                             if oc_mcp._safe(k) == oc_mcp._safe(name) and isinstance(v, dict)), {})
+            effective = {**spec, **override}
             plug.append({"name": name, "plugin": True, "transport": "http" if spec.get("url") else "stdio",
-                         "trust": oc_mcp.trust_level(spec),
+                         "trust": st.get("trust", oc_mcp.trust_level(effective)),
                          "connected": bool(st.get("connected")), "error": st.get("error"),
                          "tools": [t["name"] for t in st.get("tools") or []]})
     except Exception:
@@ -6872,7 +6875,7 @@ border-radius:6px;border:1px solid #6f93ff;background:#6f93ff;color:#0b0b0a;curs
                 hub.connect()
                 return self._json(200, {"servers": hub.status(), "config": str(hub.config_path)})
 
-            if self.path in ("/api/connectors/save", "/api/connectors/remove", "/api/connectors/toggle"):
+            if self.path in ("/api/connectors/save", "/api/connectors/remove", "/api/connectors/toggle", "/api/connectors/trust"):
                 if not self._owner_only():
                     return
                 req, path = self._read(), connectors_path()
@@ -6881,6 +6884,12 @@ border-radius:6px;border:1px solid #6f93ff;background:#6f93ff;color:#0b0b0a;curs
                         oc_mcp.save_server(path, req.get("name", ""), req.get("spec") or {}, req.get("old_name"))
                     elif self.path.endswith("/remove"):
                         oc_mcp.remove_server(path, str(req.get("name", "")))
+                    elif self.path.endswith("/trust"):
+                        name = str(req.get("name", ""))
+                        known = {c["name"] for c in connectors()["servers"] + connectors()["plugins"]}
+                        if name not in known:
+                            return self._json(404, {"error": f"no connector named {name!r}"})
+                        oc_mcp.set_trust(path, name, req.get("trust"))
                     else:
                         oc_mcp.set_disabled(path, str(req.get("name", "")), bool(req.get("disabled")))
                 except (OSError, ValueError) as e:
