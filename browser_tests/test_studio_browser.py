@@ -84,6 +84,9 @@ def test_studio_real_browser_user_journey(studio_srv: str, tmp_path: Path) -> No
             expect(message_hit).to_contain_text(marker)
             message_hit.click()
             expect(page.locator("#log .msg").first).to_contain_text(marker)
+            chat_search.fill("")
+            page.locator("#chatSearchGo").click()
+            expect(page.locator("#chats .m").first).to_be_visible(timeout=10_000)
 
             # Navigate by clicking the injected Studio sidebar, then create a collection.
             page.locator('#ns-rail a[href="/#docs"]').click()
