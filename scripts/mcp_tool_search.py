@@ -13,6 +13,12 @@ from dataclasses import dataclass
 TOKEN_RE = re.compile(r"[A-Za-z0-9]+")
 MAX_QUERY_TERMS = 16
 MAX_RESULTS = 8
+DEFAULT_DEFERRAL_THRESHOLD = 16
+
+
+def should_defer(tool_defs: list[dict], threshold: int = DEFAULT_DEFERRAL_THRESHOLD) -> bool:
+    """Use progressive discovery only when the eager schema catalog is large."""
+    return len(tool_defs) >= max(1, int(threshold))
 
 
 def _stem(token: str) -> str:
