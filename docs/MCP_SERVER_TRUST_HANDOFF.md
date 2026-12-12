@@ -5,8 +5,8 @@
 **Branch:** `feat/mcp-server-trust`  
 **Base:** `fix/mcp-session-recovery` from PR #44  
 **Base commit:** `b14af9c400b7414cf86005cd28fe59001d411fdd`  
-**Verified implementation head:** `146ca250e7feb3c1dc4c6514b6cef8a2d8047e59`  
-**Exact-head CI:** [workflow 48922972405](https://github.com/HelaFaye/OmniCortex/actions/runs/48922972405) — passed
+**Latest implementation head:** `8bd66961108b944e2825022972cdd6cb93c3301b`  
+**Latest exact-head CI:** [workflow 48924573114](https://github.com/HelaFaye/OmniCortex/actions/runs/48924573114) — passed
 
 ## Goal
 
@@ -27,20 +27,21 @@ Keep trust separate from disabled state, tool rules and action permissions.
 - Disabled remains a separate setting and disables exposure/connection.
 - Plugin-provided MCP transports remain plugin-managed. Any plugin-supplied trust field is
   discarded; only a trust-only `mcp.json` entry overlays operator trust without replacing the
-  plugin command/URL. The regression fixture attempts plugin self-promotion to `trusted` and
-  verifies it remains `unknown` until the operator writes the override.
+  plugin command/URL. Overrides match exact original names; a regression fixture ensures a
+  `plugin.server` override cannot transfer trust to `plugin_server`.
 
 ## Implementation
 
 - `scripts/mcp_client.py`: trust validation/default, public/status metadata, trusted-only
-  `auto_approved()`, suppression of auto-probe for non-trusted servers, and trust-only plugin
-  overrides.
+  `auto_approved()`, suppression of auto-probe for non-trusted servers, and exact-original-name
+  trust-only plugin overrides. Trust is not matched using `_safe()` normalized function names.
 - `viz/studio.py`: original `tool_rules.py` and `permissions.py` remain in the call path;
   untrusted allow decisions become one-time asks, unreviewed servers ignore server metadata,
   and standing grants are refused for untrusted pending calls. The approval endpoint rechecks
   the live trust setting so a downgrade while a card is open blocks standing grants.
 - `viz/settings_page.py`: trust selector for configured connectors and inline trust selector
-  for plugin-provided connectors.
+  for plugin-provided connectors. `viz/studio.py` resolves plugin trust overrides by exact
+  original server name, not by the normalized MCP function prefix.
 - `viz/studio_page.py`: untrusted approval cards expose one-time allow/deny plus optional
   permanent deny, but no standing allow control.
 - `tests/test_connectors.py`, `tests/test_studio.py`: cover defaults, validation, plugin
@@ -61,8 +62,8 @@ python -m pytest -q tests/test_connectors.py tests/test_studio.py
 python -m pytest -q tests
 ```
 
-Exact-head workflow [48922972405](https://github.com/HelaFaye/OmniCortex/actions/runs/48922972405)
-passed on `146ca250e7feb3c1dc4c6514b6cef8a2d8047e59`:
+Latest exact-head workflow [48924573114](https://github.com/HelaFaye/OmniCortex/actions/runs/48924573114)
+passed on `8bd66961108b944e2825022972cdd6cb93c3301b`:
 
 - pytest: **1,071 passed, 34 skipped, 7 warnings** in 314.09 seconds;
 - Browser UI (Playwright), llama.cpp integration, Kivy desktop UI, Godot native UI;
