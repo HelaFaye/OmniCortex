@@ -65,12 +65,25 @@ def test_studio_real_browser_user_journey(studio_srv: str, tmp_path: Path) -> No
             # A real user picks a discovered model and submits a chat via Enter.
             expect(page.locator(f'#modelPick option[value="{CODER}"]')).to_have_count(1, timeout=15_000)
             page.locator("#modelPick").select_option(CODER)
-            page.locator("#in").fill("Please return the browser UI smoke-test response.")
+            marker = "quartz-otter-729"
+            page.locator("#in").fill(f"Please include the unique browser chat-search marker {marker}.")
             page.locator("#in").press("Enter")
             expect(page.locator("#log")).to_contain_text(
                 f"model={CODER} mmproj=no image=no", timeout=30_000
             )
             expect(page.locator("#send")).to_have_text("Send", timeout=15_000)
+
+            # Search the just-saved conversation, open the message-level result, and
+            # verify Studio restored the source transcript rather than a copied snippet.
+            chat_search = page.locator("#chatSearch")
+            expect(chat_search).to_be_visible()
+            chat_search.fill(marker)
+            page.locator("#chatSearchGo").click()
+            message_hit = page.locator('#chats .m[data-mid="0"]')
+            expect(message_hit).to_be_visible(timeout=15_000)
+            expect(message_hit).to_contain_text(marker)
+            message_hit.click()
+            expect(page.locator("#log .msg").first).to_contain_text(marker)
 
             # Navigate by clicking the injected Studio sidebar, then create a collection.
             page.locator('#ns-rail a[href="/#docs"]').click()
