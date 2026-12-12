@@ -24,7 +24,7 @@ Verification: exact-head CI is running on the latest PR revision. The authoring 
 not reach GitHub over its network and did not have the optional `mcp` dependency installed, so no
 local pytest pass is claimed. Record exact-head results and corrections in the MCP handoff before merge.
 
-## Searchable chat history — in progress (2026-12-11)
+## Searchable chat history — implemented; PR review pending (2026-12-11)
 
 Branch [`feat/chat-history-search`](https://github.com/HelaFaye/OmniCortex/tree/feat/chat-history-search)
 is stacked on the MCP resilience work in PR [#44](https://github.com/HelaFaye/OmniCortex/pull/44).
@@ -37,8 +37,9 @@ Design constraints:
 - Search uses AND semantics: all query terms must appear in the same message. A source-file revalidation avoids returning stale index hits after a concurrent edit.
 - Search is a user-facing history feature, not yet a model-visible memory/tool. Document RAG remains separate.
 
-Regression coverage in `tests/test_chat_search.py` and `tests/test_studio.py` checks indexing boundaries, query semantics, reconciliation, rebuilding, plaintext minimization and the HTTP endpoint.
-Browser UI on the first feature head caught a DOM selector error in the new chat-list handler: it called `.forEach()` on the single-element `$()` helper. The handler now uses the multi-element `$()` selector. Corrected exact-head workflow `48918191063` is running on the updated branch head; no pass is claimed until that run completes. The authoring container cannot reach GitHub over its network; no local pytest pass is claimed.
+Regression coverage in `tests/test_chat_search.py` and `tests/test_studio.py` checks indexing boundaries, query semantics, reconciliation, rebuilding, plaintext minimization and the HTTP endpoint. The Playwright journey verifies a marked conversation can be found, opened at the matching source message, and returned to the ordinary chat list after clearing search.
+
+The first feature Browser UI run caught a DOM selector error: the new handler called `.forEach()` on the single-element `$()` helper. Both list selection sites now use `$()` (the multi-element helper). Exact-head workflow [48918355009](https://github.com/HelaFaye/OmniCortex/actions/runs/48918355009) passed on `bdd17163072d21b429caf2ce2256b68b000a26c8`: pytest, Browser UI, Kivy, Godot, llama.cpp integration and all three native installer jobs succeeded. The optional pinned mx CPU slot-snapshot lane was skipped; no MI50/GPU qualification is implied. The authoring container cannot reach GitHub over its network; no local pytest pass is claimed.
 
 ## Turnstone and 30 arXiv papers reviewed — 2026-12-07
 

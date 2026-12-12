@@ -2,9 +2,11 @@
 
 **Date:** 2026-12-11  
 **Branch:** `feat/chat-history-search`  
-**Base:** PR #44 branch `fix/mcp-session-recovery`  
-**Base commit:** `2c99af9a965aa69c3cae73530e7bc6b7fe367c15`  
-**Latest code commit before this handoff:** `a7ca7090f208240d9cfd711c23f38fc44a94c9cf`
+**PR:** [#45](https://github.com/HelaFaye/OmniCortex/pull/45)  
+**Branch:** `feat/chat-history-search`  
+**PR base:** `fix/mcp-session-recovery` (PR #44; currently `b14af9c400b7414cf86005cd28fe59001d411fdd`)  
+**Initial fork point:** `2c99af9a965aa69c3cae73530e7bc6b7fe367c15` (then-current PR #44 branch head)  
+**Latest code commit:** `cb3f0574cdf294689cd96f08c20ffe8993737628`
 
 ## Goal
 
@@ -35,7 +37,7 @@ so it should be reviewed/merged after PR #44, or retargeted to `main` once #44 i
 
 ## Browser UI correction
 
-The first Playwright run caught a chat-list event-binding bug: `$('#chats .m')` returns a single element, but the handler called `.forEach()` on it. The handler now uses `$('#chats .m')` so all matching saved-chat rows are bound. This was corrected in the branch before the current exact-head workflow.
+The first Playwright run caught a chat-list event-binding bug: `$('#chats .m')` returns a single element, but the handler called `.forEach()` on it. The handler now uses `$('#chats .m')` so all matching saved-chat rows are bound. The message-scroll target likewise uses `$('#log .msg')` before indexing by the saved message index. This correction is committed in `cb3f0574cdf294689cd96f08c20ffe8993737628`.
 
 ## Verification
 
@@ -46,9 +48,7 @@ python -m pytest -q tests/test_chat_search.py tests/test_studio.py
 python -m pytest -q tests
 ```
 
-The corrected exact-head workflow is `48918191063` on branch head `cb3f0574cdf294689cd96f08c20ffe8993737628`. The prior Playwright failure was on its parent head and is superseded. The authoring container could not reach GitHub
-and no local pytest result is claimed. Open a stacked PR with base
-`fix/mcp-session-recovery`; require the normal pytest and Browser UI jobs to pass.
+Exact-head workflow [48918355009](https://github.com/HelaFaye/OmniCortex/actions/runs/48918355009) passed on `bdd17163072d21b429caf2ce2256b68b000a26c8`: pytest, Browser UI, Kivy, Godot, llama.cpp integration and the Linux x86-64, Windows x64 and macOS ARM64 installer jobs all succeeded. The optional pinned mx CPU slot-snapshot lane was skipped; no MI50/GPU qualification is implied. The authoring container could not reach GitHub and no local pytest result is claimed. PR #45 is open against the MCP resilience branch; merge PR #44 first, then retarget #45 to `main` and rerun the workflow.
 
 ## Limitations and follow-up
 
@@ -67,11 +67,7 @@ and no local pytest result is claimed. Open a stacked PR with base
 
 ## Next steps
 
-1. Review the exact branch head and run the focused/full test jobs.
-2. Exercise the UI in Browser UI CI: submit a query, select a result, verify the chat
-   opens at the matched message, clear the query and verify normal chat listing.
-3. Confirm API access matches existing `/api/chats` role/paired-device policy.
-4. After merge, consider an optional internal `search_chats` model tool only if
-   permission checks, provenance and a separate behavior benchmark are specified.
-5. Keep this separate from document RAG; do not automatically inject retrieved history
-   or treat recalled claims as verified current facts.
+1. Merge PR #44 first, then retarget PR #45 to `main` and rerun all exact-head checks.
+2. Confirm API access remains aligned with the existing `/api/chats` role/paired-device policy.
+3. After merge, consider an optional internal `search_chats` model tool only if permission checks, provenance and a separate behavior benchmark are specified.
+4. Keep this separate from document RAG; do not automatically inject retrieved history or treat recalled claims as verified current facts.
