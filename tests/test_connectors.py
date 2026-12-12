@@ -63,7 +63,7 @@ def test_connectors_api(studio_srv, tmp_path):
     assert c["servers"][0]["trust"] == "unknown"
     assert c["servers"][0]["spec"]["trust"] == "unknown"
     code, t = call(studio_srv, "/api/mcp/test", {"server": "calc"})
-    assert code == 200 and t["ok"]
+    assert code == 200 and t["ok"] and t["probe_skipped"] and t["called"] is None
     code, c = call(studio_srv, "/api/connectors/toggle", {"name": "calc", "disabled": True})
     assert c["servers"][0]["disabled"] and not c["servers"][0]["connected"]
     code, r = call(studio_srv, "/api/connectors/save", {"name": "bad name", "spec": {"url": "https://h"}})
@@ -168,3 +168,23 @@ def test_server_trust_level_defaults_and_rejects_unknown_values():
     assert mcp_client.trust_level({"trust": "trusted"}) == "trusted"
     assert mcp_client.trust_level({"trust": "untrusted"}) == "untrusted"
     assert mcp_client.trust_level({"trust": "allow-all"}) == "unknown"
+
+
+def test_mcp_tool_info_only_honors_autoapprove_for_trusted_server():
+    from types import SimpleNamespace
+    hub = object.__new__(mcp_client.MCPHub)
+    tool = SimpleNamespace(name="read", annotations=SimpleNamespace(
+        read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False))
+    hub.conns = {"web": SimpleNamespace(connected=True, tools=[tool])}
+    hub.specs = {"web": {"trust": "unknown", "autoApprove": True}}
+
+    info = hub.tool_info("web__read")
+    assert info["trust"] == "unknown" and info["annotations"]["readOnlyHint"] is True
+    assert not hub.auto_approved("web__read")
+
+    hub.specs["web"]["trust"] = "untrusted"
+    assert hub.tool_info("web__read")["trust"] == "untrusted"
+    assert not hub.auto_approved("web__read")
+
+    hub.specs["web"]["trust"] = "trusted"
+    assert hub.auto_approved("web__read")
