@@ -6845,7 +6845,15 @@ border-radius:6px;border:1px solid #6f93ff;background:#6f93ff;color:#0b0b0a;curs
                         call = PENDING_CALLS.get(key)
                     if call is None:
                         return self._json(404, {"error": "that call is no longer waiting"})
-                    if call.get("trust") == "untrusted" and remember != "deny":
+                    hub = STATE.get("mcp")
+                    current_spec = (hub.specs.get(call.get("server"), {}) if hub is not None else {})
+                    # Re-check the live operator setting as well as the trust snapshot on
+                    # the pending card. A downgrade while the card is open must take effect.
+                    untrusted = (
+                        call.get("trust") == "untrusted"
+                        or oc_mcp.trust_level(current_spec) == "untrusted"
+                    )
+                    if untrusted and remember != "deny":
                         return self._json(400, {"error": "standing allow rules are disabled for an untrusted MCP server; change its trust in Settings → Connectors first"})
                     try:
                         if remember == "always":
