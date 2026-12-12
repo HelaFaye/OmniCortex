@@ -287,6 +287,8 @@ def test_chat_history_roundtrip(studio_srv):
     assert code == 404
     call(studio_srv, "/api/chats/delete", {"id": saved["id"]})
     assert call(studio_srv, "/api/chats")[1] == []
+    _, after_delete = call(studio_srv, "/api/chats/search?q=hi")
+    assert after_delete["results"] == []
 
 
 def test_refuses_open_lan_bind():

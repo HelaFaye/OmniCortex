@@ -37,7 +37,7 @@ Design constraints:
 - Search uses AND semantics: all query terms must appear in the same message. A source-file revalidation avoids returning stale index hits after a concurrent edit.
 - Search is a user-facing history feature, not yet a model-visible memory/tool. Document RAG remains separate.
 
-Regression coverage in `tests/test_chat_search.py` and `tests/test_studio.py` checks indexing boundaries, query semantics, reconciliation, rebuilding, permissions and the HTTP endpoint.
+Regression coverage in `tests/test_chat_search.py` and `tests/test_studio.py` checks indexing boundaries, query semantics, reconciliation, rebuilding, plaintext minimization and the HTTP endpoint.
 Exact-head CI has not yet run for this branch. The authoring container cannot reach GitHub over its network; no local pytest pass is claimed.
 
 ## Turnstone and 30 arXiv papers reviewed — 2026-12-07

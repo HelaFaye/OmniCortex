@@ -631,7 +631,7 @@ async function loadChats(){
       const j=await r.json();
       if(!r.ok){ $('#chatSearchNote').textContent=j.error||'chat search failed'; $('#chats').innerHTML=''; return; }
       cs=j.results||[];
-      $('#chatSearchNote').textContent=`${cs.length} result(s) shown across ${j.indexed_chats} indexed chat(s) · all terms must appear in one message`;
+      $('#chatSearchNote').textContent=`${cs.length} result(s) shown · checked ${j.indexed_chats} saved chat record(s) · all terms must appear in one message`;
     }catch(err){ $('#chatSearchNote').textContent=String(err); return; }
   }else{
     cs=await (await fetch('/api/chats')).json();
