@@ -57,3 +57,11 @@ def test_bridge_schema_is_compact_and_names_are_reserved():
     assert len(mcp_tool_search.BRIDGE_TOOLS) == 3
     assert mcp_tool_search.BRIDGE_NAMES == {"oc_tool_search", "oc_tool_describe", "oc_tool_call"}
     assert all("parameters" in t["function"] for t in mcp_tool_search.BRIDGE_TOOLS)
+
+
+def test_deferral_activates_only_at_the_configured_large_catalog_threshold():
+    defs = [_tool(f"server__tool{i}", f"capability {i}") for i in range(17)]
+    assert not mcp_tool_search.should_defer(defs[:15])
+    assert mcp_tool_search.should_defer(defs[:16])
+    assert not mcp_tool_search.should_defer(defs[:1], threshold=2)
+    assert mcp_tool_search.should_defer(defs[:2], threshold=2)
