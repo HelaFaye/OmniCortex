@@ -108,7 +108,7 @@ def rocminfo_command(env=None) -> str | None:
         prefix = runtime_env.get(key)
         if prefix:
             candidates.append(Path(os.path.expanduser(prefix)) / "bin" / "rocminfo")
-    path_command = shutil.which("rocminfo", path=runtime_env.get("PATH", ""))
+    path_command = shutil.which("rocminfo", path=runtime_env.get("PATH", os.defpath))
     if path_command:
         candidates.append(Path(path_command))
     candidates.append(Path("/opt/rocm/bin/rocminfo"))
