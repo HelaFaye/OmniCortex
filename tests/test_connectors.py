@@ -1,6 +1,7 @@
 """Connectors: MCP servers added, edited, turned off and removed from Settings; Claude set-up on Connect."""
 import json
 import os
+import pytest
 import stat
 import sys
 import time
