@@ -56,9 +56,9 @@ def test_gpu_probe_uses_rocminfo_from_selected_prefix_without_path(tmp_path, mon
     binary = prefix / "bin" / "rocminfo"
     binary.parent.mkdir(parents=True)
     binary.write_text(
-        "#!/bin/sh\\n"
-        "printf '%s\\n' '*******' 'Agent 1' '*******' "
-        "'  Name: gfx906' '  Device Type: GPU'\\n"
+        "#!/bin/sh\n"
+        "printf '%s\n' '*******' 'Agent 1' '*******' "
+        "'  Name: gfx906' '  Device Type: GPU'\n"
     )
     binary.chmod(0o755)
     monkeypatch.setattr(ins, "SYSTEM", "Linux")
