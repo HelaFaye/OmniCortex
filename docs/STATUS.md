@@ -15,7 +15,7 @@ The selective Hermes-inspired work is now partly integrated into `main`; it is n
 
 **Benchmark limitation:** `scripts/toolcall_bench.py` currently has 11 synthetic cases. It records usage counters and total attempt duration in the ledger, but does not summarize tokens/latency or record per-request latency, and does not exercise the production MCP BM25 bridge. No eager/deferred real-model comparison has run. A valid comparison must use the production catalog/authorization path and matched model, quantization, prompts, settings and runtime; retain task/tool accuracy, false discovery, token counts, per-request/end-to-end latency and repeated-run spread.
 
-The consolidated dependency and verification record is [HERMES_AGENT_REVIEW_HANDOFF.md](HERMES_AGENT_REVIEW_HANDOFF.md). No MI50/gfx906 or physical accelerator qualification is claimed; optional pinned mx CPU snapshot jobs were skipped. The authoring environment has no local checkout, so no local pytest or git-status result is claimed.
+The trust-branch documentation refresh is committed through `170f09e6b808b32ba85874c84a74b2a28170a5a4`; the BM25 branch handoff refresh is `73f377694ed2a4c4a5ee06fd0f4a0296295a9df7`. These are documentation-only follow-ups with no associated Actions runs; the preceding implementation heads have the successful runs linked above. The consolidated dependency and verification record is [HERMES_AGENT_REVIEW_HANDOFF.md](HERMES_AGENT_REVIEW_HANDOFF.md). No MI50/gfx906 or physical accelerator qualification is claimed; optional pinned mx CPU snapshot jobs were skipped. The authoring environment has no local checkout, so no local pytest or git-status result is claimed.
 
 ## Turnstone and 30 arXiv papers reviewed — 2026-12-07
 
