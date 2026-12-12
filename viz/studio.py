@@ -1637,8 +1637,9 @@ def connectors() -> dict:
     try:
         for name, spec in (plugins().mcp_servers() or {}).items():
             st = live.get(oc_mcp._safe(name)) or {}
-            override = next((v for k, v in cfg.get("mcpServers", {}).items()
-                             if oc_mcp._safe(k) == oc_mcp._safe(name) and isinstance(v, dict)), {})
+            override = cfg.get("mcpServers", {}).get(name, {})
+            if not isinstance(override, dict):
+                override = {}
             # A plugin's own spec cannot grant trust; only the separate operator entry can.
             effective = {**spec, "trust": "unknown", **override}
             plug.append({"name": name, "plugin": True, "transport": "http" if spec.get("url") else "stdio",

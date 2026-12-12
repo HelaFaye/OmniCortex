@@ -264,7 +264,7 @@ class MCPHub:
         # A trust-only entry is an operator override for a plugin-provided server. It
         # changes neither the plugin transport nor its command/URL and survives reloads.
         trust_overrides = {
-            _safe(name): spec["trust"]
+            name: spec["trust"]
             for name, spec in configured.items()
             if isinstance(spec, dict) and spec.get("trust") in SERVER_TRUST_LEVELS
         }
@@ -282,8 +282,8 @@ class MCPHub:
             if not isinstance(spec, dict) or not (spec.get("command") or spec.get("url")):
                 continue
             merged = dict(spec)
-            if _safe(name) in trust_overrides:
-                merged["trust"] = trust_overrides[_safe(name)]
+            if name in trust_overrides:
+                merged["trust"] = trust_overrides[name]
             out[_safe(name)] = merged
         return out
 

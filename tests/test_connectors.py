@@ -193,6 +193,15 @@ def test_plugin_server_trust_override_does_not_replace_plugin_transport(tmp_path
     assert hub.load()[mcp_client._safe("plugin.server")]["trust"] == "trusted"
     mcp_client.set_trust(config, "plugin.server", "untrusted")
     assert hub.load()[mcp_client._safe("plugin.server")]["trust"] == "untrusted"
+    # Trust is keyed by the exact original plugin name, not the sanitized MCP
+    # function prefix. A distinct connector with the same normalized name stays unknown.
+    collision_config = tmp_path / "collision-mcp.json"
+    mcp_client.set_trust(collision_config, "plugin.server", "trusted")
+    collision_hub = object.__new__(mcp_client.MCPHub)
+    collision_hub.config_path = collision_config
+    collision_hub.extra = lambda: {"plugin_server": {"command": sys.executable, "args": [FAKE]}}
+    normalized = collision_hub.load()[mcp_client._safe("plugin_server")]
+    assert mcp_client.trust_level(normalized) == "unknown"
     with pytest.raises(ValueError):
         mcp_client.set_trust(config, "plugin.server", "admin")
 
