@@ -270,7 +270,13 @@ class MCPHub:
         }
         servers = dict(configured)
         if self.extra:
-            servers.update(self.extra() or {})
+            # A plugin provides transport configuration, never operator trust. Strip any
+            # plugin-supplied trust claim before applying the separate mcp.json override.
+            for name, spec in (self.extra() or {}).items():
+                if isinstance(spec, dict):
+                    plugin_spec = dict(spec)
+                    plugin_spec.pop("trust", None)
+                    servers[name] = plugin_spec
         out = {}
         for name, spec in servers.items():
             if not isinstance(spec, dict) or not (spec.get("command") or spec.get("url")):

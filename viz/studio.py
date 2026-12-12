@@ -1625,7 +1625,8 @@ def connectors() -> dict:
     live = {x["name"]: x for x in (hub.status() if hub else [])}
     out = []
     for name, spec in cfg.get("mcpServers", {}).items():
-        if not isinstance(spec, dict):
+        if not isinstance(spec, dict) or not (spec.get("command") or spec.get("url")):
+            # Trust-only plugin overrides are shown with their owning plugin row below.
             continue
         st = live.get(oc_mcp._safe(name)) or {}
         out.append({"name": name, "spec": oc_mcp.public_spec(spec), "transport": "http" if spec.get("url") else "stdio",
@@ -1638,7 +1639,8 @@ def connectors() -> dict:
             st = live.get(oc_mcp._safe(name)) or {}
             override = next((v for k, v in cfg.get("mcpServers", {}).items()
                              if oc_mcp._safe(k) == oc_mcp._safe(name) and isinstance(v, dict)), {})
-            effective = {**spec, **override}
+            # A plugin's own spec cannot grant trust; only the separate operator entry can.
+            effective = {**spec, "trust": "unknown", **override}
             plug.append({"name": name, "plugin": True, "transport": "http" if spec.get("url") else "stdio",
                          "trust": st.get("trust", oc_mcp.trust_level(effective)),
                          "connected": bool(st.get("connected")), "error": st.get("error"),
