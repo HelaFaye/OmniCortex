@@ -194,8 +194,24 @@ class _Conn:
                             bridge.set_result(result)
             except asyncio.CancelledError:
                 self.connected = False
+                self.tools = []
                 self.ready.set()
-                raise
+                if self.stop_requested:
+                    return
+                self.error = "MCP session reset after an in-flight operation timed out; outcome unknown"
+                self._fail_queued(
+                    "MCP session reset before dispatch; this queued request was not invoked"
+                )
+                attempts += 1
+                self.reconnect_attempts = attempts
+                if attempts > RECONNECT_MAX_ATTEMPTS:
+                    self.error += (
+                        f" (automatic reconnect stopped after {RECONNECT_MAX_ATTEMPTS} attempts; "
+                        "use Reload to try again)"
+                    )
+                    return
+                delay = min(RECONNECT_BASE_SECONDS * (2 ** (attempts - 1)), RECONNECT_MAX_SECONDS)
+                await asyncio.sleep(delay)
             except Exception as e:
                 self.connected = False
                 self.tools = []
@@ -277,6 +293,7 @@ class MCPHub:
             return
         c.connected = False
         if c.queue is None:
+            c.stop_requested = True
             self.loop.call_soon_threadsafe(c.task.cancel)
             return
         fut = Future()
@@ -288,6 +305,7 @@ class MCPHub:
             self._run(put(), 5)
             fut.result(10)
         except Exception:
+            c.stop_requested = True
             self.loop.call_soon_threadsafe(c.task.cancel)
 
     def close(self) -> None:
@@ -332,7 +350,10 @@ class MCPHub:
         if c is None:
             raise KeyError(f"no MCP server {server!r}")
         if not c.connected:
-            raise KeyError(f"MCP server {server!r} is not connected")
+            raise KeyError(
+                f"MCP server {server!r} is not connected; its tool was not invoked. "
+                "Wait for reconnection or reload the connector before trying again."
+            )
         for t in c.tools:
             if _safe(t.name) == tool:
                 return server, t.name
@@ -445,6 +466,9 @@ class MCPHub:
                     f"MCP tool {tool!r} on {server!r} timed out before dispatch. "
                     "The queued request was cancelled and was not invoked."
                 )
+            c.connected = False
+            if c.task is not None and not c.task.done():
+                self.loop.call_soon_threadsafe(c.task.cancel)
             return False, (
                 f"MCP tool {tool!r} on {server!r} timed out after dispatch. "
                 "OUTCOME UNKNOWN: the operation may have completed. Do NOT retry this call. "

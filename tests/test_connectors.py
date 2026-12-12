@@ -114,6 +114,37 @@ def test_mcp_reconnects_after_dispatched_transport_failure(tmp_path):
         hub.close()
 
 
+def test_mcp_dispatched_timeout_resets_session_without_retry(tmp_path):
+    config = tmp_path / "mcp.json"
+    config.write_text(json.dumps({
+        "mcpServers": {
+            "calc": {"command": sys.executable, "args": [FAKE], "timeout": 10}
+        }
+    }))
+    hub = mcp_client.MCPHub(config)
+    try:
+        hub.connect(timeout=15)
+        ok, message = hub.call("calc__slow", {}, timeout=0.2)
+        assert not ok
+        assert "OUTCOME UNKNOWN" in message
+        assert "Do NOT retry" in message
+
+        deadline = time.monotonic() + 15
+        recovered = None
+        while time.monotonic() < deadline:
+            recovered = next(row for row in hub.status() if row["name"] == "calc")
+            if recovered["connected"] and recovered["reconnect_count"] >= 1:
+                break
+            time.sleep(0.1)
+        assert recovered and recovered["connected"], recovered
+        assert recovered["reconnect_count"] >= 1
+
+        ok, result = hub.call("calc__echo", {"text": "after timeout"}, timeout=10)
+        assert ok and "after timeout" in result
+    finally:
+        hub.close()
+
+
 def test_claude_instructions():
     s = oc_connect.snippets("http://127.0.0.1:7870", token="t")
     assert s["claude_code"]["http"].startswith("claude mcp add --transport http --scope user omnicortex "
