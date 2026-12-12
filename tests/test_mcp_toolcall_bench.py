@@ -11,7 +11,7 @@ import studio
 import toolcall_bench as tb
 from mcp_toolcall_bench_fixture import FixtureHub
 from mcp_toolcall_bench_runtime import dispatch, collect
-from mcp_toolcall_bench_report import canonical_endpoint_base, make_identity, summarize
+from mcp_toolcall_bench_report import canonical_endpoint_base, make_identity, resolve_model_id, summarize
 from types import SimpleNamespace
 
 
@@ -54,7 +54,7 @@ def _run(mode):
         requests_log.append({"tool_names":[x.get("function",{}).get("name","") for x in payload["tools"]]})
         return responses.pop(0)
     events, approvals = [], []
-    final = dispatch(case, mode, hub, fake_proxy, events, approvals)
+    final = dispatch(case, mode, hub, fake_proxy, events, approvals, "fixture-model")
     calls, failures, searches, discovery = collect(case, hub, events, requests_log, mode)
     verdict, reasons = tb.grade(case, calls, final.get("text", ""), hub.workspace.files,
                                 not bool(final.get("tool_calls")))
@@ -90,7 +90,7 @@ def test_deferred_arm_uses_production_stages_and_original_tool_identity():
 
 
 
-def test_write_path_uses_real_permissions_and_fixture_only_approval():
+def test_write_path_uses_real_permissions_and_fixture_only_approval(monkeypatch):
     case = {
         "id": "fixture-write",
         "user_prompt": "Create a file named output.txt containing done.",
@@ -114,13 +114,20 @@ def test_write_path_uses_real_permissions_and_fixture_only_approval():
         requests_log.append({"tool_names":[x.get("function",{}).get("name","") for x in payload["tools"]]})
         return responses.pop(0)
     events, approvals = [], []
-    final = dispatch(case, "eager", hub, fake_proxy, events, approvals)
+    observed_models = []
+    original_with_permissions = studio.with_permissions
+    def capture_permission_model(decision, model, info, args):
+        observed_models.append(model)
+        return original_with_permissions(decision, model, info, args)
+    monkeypatch.setattr(studio, "with_permissions", capture_permission_model)
+    final = dispatch(case, "eager", hub, fake_proxy, events, approvals, "fixture-model")
     calls, failures, searches, _discovery = collect(case, hub, events, requests_log, "eager")
     verdict, reasons = tb.grade(case, calls, final.get("text", ""), hub.workspace.files,
                                 not bool(final.get("tool_calls")))
     assert calls == [{"tool": "write_file", "args": {"path": "output.txt", "content": "done"}}]
     assert not failures and not searches
     assert approvals == [{"server": "filesystem", "tool": "write_file", "args": {"path": "output.txt", "content": "done"}}]
+    assert observed_models == ["fixture-model"]
     assert hub.workspace.files == {"output.txt": "done"}
     assert verdict == "correct" and not reasons
 
@@ -154,7 +161,9 @@ def test_summary_requires_exact_expected_trial_coverage():
     summary = summarize(cases, records, ["eager","deferred"])
     assert summary["complete"] is False
     assert summary["desired_trials"] == 4
-    assert summary["successful_trials"] == 3
+    assert summary["completed_trials"] == 3
+    assert summary["modes"]["eager"]["trials"] == 2
+    assert summary["modes"]["eager"]["passed"] == 1
     assert summary["missing_trials"] == [{"case":"case-b","run":0,"mode":"deferred"}]
     assert summary["unexpected_trials"] == [{"case":"unexpected-case","run":0,"mode":"deferred"}]
 
@@ -198,3 +207,10 @@ def test_fixture_distractor_stays_inert_when_case_stub_has_same_local_name():
     assert "inert catalog distractor" in result
     ok, result = hub.call(hub.original_to_mcp["open_url"], {"url":"https://example.invalid"})
     assert ok and result == "stub-only result"
+
+
+def test_model_id_is_required_and_resolved_from_endpoint_or_override():
+    assert resolve_model_id("", "endpoint-model") == "endpoint-model"
+    assert resolve_model_id("override-model", "endpoint-model") == "override-model"
+    with pytest.raises(SystemExit, match="permissions are model-scoped"):
+        resolve_model_id("", None)

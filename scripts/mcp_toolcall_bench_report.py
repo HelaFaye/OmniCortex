@@ -29,6 +29,14 @@ def stats(values):
     return {"n":len(xs),"mean":round(statistics.mean(xs),4),"median":round(statistics.median(xs),4),
       "stdev":round(statistics.stdev(xs),4) if len(xs)>1 else 0.0,"min":round(min(xs),4),"max":round(max(xs),4)}
 
+def resolve_model_id(model_id,endpoint_model):
+    """Require the same model identity for inference and model-scoped action permissions."""
+    selected=str(model_id or endpoint_model or "").strip()
+    if not selected:
+        raise SystemExit("specify the served model with --endpoint URL@model or --model-id; Studio permissions are model-scoped")
+    return selected
+
+
 def canonical_endpoint_base(url):
     """Return the API base URL without credentials, query strings or fragments."""
     try:
@@ -121,7 +129,7 @@ def summarize(cases,records,modes):
     return {
         "complete":not missing and not unexpected,
         "desired_trials":len(required),
-        "successful_trials":len(completed),
+        "completed_trials":len(completed),
         "missing_trials":[{"case":c,"run":r,"mode":m} for c,r,m in missing],
         "unexpected_trials":[{"case":c,"run":r,"mode":m} for c,r,m in unexpected],
         "errored_attempts":sum(row.get("verdict")=="error" for row in records),
@@ -156,7 +164,7 @@ def make_report(summary,ident):
         f"- Case SHA-256: {ident['cases_sha256']}; commit: {ident['commit']}",
         f"- Sampling: temperature {ident['temperature']}, max tokens {ident['max_tokens']}, seed {ident['seed']}",
         f"- Transport: timeout {ident['timeout_seconds']}s; retries {ident['retries']}",
-        f"- {'COMPLETE' if summary['complete'] else 'INCOMPLETE'}: {summary['successful_trials']}/{summary['desired_trials']} expected trials; {summary['errored_attempts']} errors",
+        f"- {'COMPLETE' if summary['complete'] else 'INCOMPLETE'}: {summary['completed_trials']}/{summary['desired_trials']} expected trials; {summary['errored_attempts']} errors",
         "",
         "Only inference requests reach the endpoint; fixture tools run in-memory.","",
         "| Mode | Pass rate | Prompt tokens (mean) | Total tokens (mean) | Task seconds (median ± SD) | Request seconds (median ± SD) | Search recall | Schema availability | False retrievals (mean) | False tool calls (mean) |",
@@ -206,7 +214,7 @@ def run(args):
     if args.retries<0: raise SystemExit("--retries must be non-negative")
     url,endpoint_model=tb.parse_endpoint(args.endpoint)
     canonical_endpoint_base(url)
-    model=args.model_id or endpoint_model
+    model=resolve_model_id(args.model_id,endpoint_model)
     modes=["eager","deferred"] if args.mode=="both" else [args.mode]
     ident=make_identity(args,url,model,cases,digest,modes); out=Path(args.out).expanduser(); out.mkdir(parents=True,exist_ok=True)
     ip,lp=out/"identity.json",out/"ledger.jsonl"

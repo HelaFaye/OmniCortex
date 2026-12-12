@@ -29,7 +29,7 @@ def make_proxy(url,model,key,args,request_log):
         return {"text":message.get("content") or "","tool_calls":calls,"usage":usage,"model":data.get("model")}
     return proxy
 
-def dispatch(case,mode,hub,proxy,events,approvals):
+def dispatch(case,mode,hub,proxy,events,approvals,model):
     missing=object(); state_keys=("tool_rules_path","permissions_path")
     old_state={k:studio.STATE.get(k,missing) for k in state_keys}
     old_proxy,old_sse,old_approval=studio.proxy,studio.sse,studio.wait_approval
@@ -49,7 +49,7 @@ def dispatch(case,mode,hub,proxy,events,approvals):
             studio.MAX_TOOL_ROUNDS=int(case.get("max_turns",8))
             msgs=([{"role":"system","content":case["system"]}] if case.get("system") else [])
             msgs.append({"role":"user","content":case["user_prompt"]})
-            return studio.chat_with_tools(io.BytesIO(),{"tool_choice":"auto"},msgs,hub)
+            return studio.chat_with_tools(io.BytesIO(),{"tool_choice":"auto","model":model},msgs,hub)
     finally:
         studio.proxy,studio.sse,studio.wait_approval=old_proxy,old_sse,old_approval
         studio.oc_mcp_search.should_defer,studio.MAX_TOOL_ROUNDS=old_defer,old_rounds
@@ -122,7 +122,7 @@ def collect(case,hub,events,requests_log,mode):
 def run_trial(case,mode,url,model,args,key):
     hub=FixtureHub(case); events=[]; approvals=[]; requests_log=[]
     start=time.perf_counter()
-    final=dispatch(case,mode,hub,make_proxy(url,model,key,args,requests_log),events,approvals)
+    final=dispatch(case,mode,hub,make_proxy(url,model,key,args,requests_log),events,approvals,model)
     elapsed=time.perf_counter()-start
     calls,failures,searches,discovery=collect(case,hub,events,requests_log,mode)
     text=final.get("text") or ""; finished=not bool(final.get("tool_calls"))
