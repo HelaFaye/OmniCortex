@@ -15,6 +15,7 @@ import oc_connect  # noqa: E402
 from test_studio import call, studio_srv  # noqa: E402,F401
 
 FAKE = str(ROOT / "tests" / "fake_mcp_server.py")
+FAKE_RECOVERY = str(ROOT / "tests" / "fake_mcp_recovery_server.py")
 
 
 def test_config_edits_keep_secrets_and_other_keys(tmp_path):
@@ -84,7 +85,7 @@ def test_mcp_reconnects_after_dispatched_transport_failure(tmp_path):
     config = tmp_path / "mcp.json"
     config.write_text(json.dumps({
         "mcpServers": {
-            "calc": {"command": sys.executable, "args": [FAKE], "timeout": 10}
+            "calc": {"command": sys.executable, "args": [FAKE_RECOVERY], "timeout": 10}
         }
     }))
     hub = mcp_client.MCPHub(config)
@@ -118,7 +119,7 @@ def test_mcp_dispatched_timeout_resets_session_without_retry(tmp_path):
     config = tmp_path / "mcp.json"
     config.write_text(json.dumps({
         "mcpServers": {
-            "calc": {"command": sys.executable, "args": [FAKE], "timeout": 10}
+            "calc": {"command": sys.executable, "args": [FAKE_RECOVERY], "timeout": 10}
         }
     }))
     hub = mcp_client.MCPHub(config)
