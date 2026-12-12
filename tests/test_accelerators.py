@@ -93,6 +93,37 @@ def test_rocm_detection_finds_rocminfo_in_explicit_prefix_without_path(tmp_path,
     assert acc.rocminfo_command({"ROCM_PATH": str(prefix), "PATH": ""}) == str(binary)
 
 
+def test_rocminfo_resolver_prefers_selected_prefix_and_supports_hip_path(tmp_path):
+    def executable(prefix):
+        binary = prefix / "bin" / "rocminfo"
+        binary.parent.mkdir(parents=True, exist_ok=True)
+        binary.write_text("#!/bin/sh\\nexit 0\\n")
+        binary.chmod(0o755)
+        return str(binary)
+
+    rocm_prefix = tmp_path / "rocm-selected"
+    hip_prefix = tmp_path / "hip-selected"
+    path_prefix = tmp_path / "path-fallback"
+    rocm_binary = executable(rocm_prefix)
+    hip_binary = executable(hip_prefix)
+    executable(path_prefix)
+    search_path = str(path_prefix / "bin")
+
+    # The selected ROCm prefix wins even when HIP_PATH and PATH disagree.
+    assert acc.rocminfo_command({
+        "ROCM_PATH": str(rocm_prefix),
+        "HIP_PATH": str(hip_prefix),
+        "PATH": search_path,
+    }) == rocm_binary
+
+    # HIP_PATH is used when no ROCM_PATH is selected.
+    assert acc.rocminfo_command({
+        "ROCM_PATH": "",
+        "HIP_PATH": str(hip_prefix),
+        "PATH": search_path,
+    }) == hip_binary
+
+
 def test_rocminfo_path_lookup_uses_supplied_environment(monkeypatch):
     observed = []
 

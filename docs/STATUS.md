@@ -607,3 +607,18 @@ Exact-head CI for the final branch revision remains the acceptance gate.
 No hardware claim is added: these are resolver and installer tests using
 synthetic files, not proof of KFD initialization, MI50 HIP execution or
 Orange Pi/MI50 qualification.
+
+## ROCm resolver exact-head CI — 2026-12-11
+
+Exact-head workflow [48910594664](https://github.com/HelaFaye/OmniCortex/actions/runs/48910594664)
+passed on `af16c5bb938af5bf0dc5591854fb3bc2f69d0e1d`: pytest, pinned
+llama.cpp integration, Browser UI/Playwright, Godot native UI, Kivy desktop
+UI, and the Linux x86-64, Windows x64 and macOS ARM64 installer jobs all
+passed. The pinned mx-llama.cpp CPU slot-snapshot job was intentionally
+skipped. This is software/host CI evidence only, not ROCm/KFD/HIP or physical
+MI50 qualification.
+
+The resolver test coverage is being extended to assert that an explicit
+`ROCM_PATH` outranks a conflicting PATH binary and that `HIP_PATH` is used
+when `ROCM_PATH` is unset. The branch CI for that added coverage is the
+acceptance gate for the resulting head.
