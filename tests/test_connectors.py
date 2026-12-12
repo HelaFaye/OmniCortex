@@ -176,19 +176,19 @@ def test_server_trust_level_defaults_and_rejects_unknown_values():
 
 def test_plugin_server_trust_override_does_not_replace_plugin_transport(tmp_path):
     config = tmp_path / "mcp.json"
-    mcp_client.set_trust(config, "plugin.server", "trusted")
-    saved = json.loads(config.read_text())["mcpServers"]["plugin.server"]
-    assert saved == {"trust": "trusted"}
-
     hub = object.__new__(mcp_client.MCPHub)
     hub.config_path = config
-    # The plugin cannot self-promote its own MCP server into the trusted tier.
+    # A plugin cannot self-promote. With no operator override, even a trusted claim
+    # supplied alongside the plugin transport must resolve to unknown.
     hub.extra = lambda: {"plugin.server": {"command": sys.executable, "args": [FAKE], "trust": "trusted"}}
     loaded = hub.load()[mcp_client._safe("plugin.server")]
     assert loaded["command"] == sys.executable and loaded["args"] == [FAKE]
     assert loaded["trust"] == "unknown"
 
+    # Only the separate operator-owned trust-only entry can change the effective level.
     mcp_client.set_trust(config, "plugin.server", "trusted")
+    saved = json.loads(config.read_text())["mcpServers"]["plugin.server"]
+    assert saved == {"trust": "trusted"}
     assert hub.load()[mcp_client._safe("plugin.server")]["trust"] == "trusted"
     mcp_client.set_trust(config, "plugin.server", "untrusted")
     assert hub.load()[mcp_client._safe("plugin.server")]["trust"] == "untrusted"
