@@ -35,9 +35,8 @@ reviewed as an architectural reference; no Hermes source was copied.
     The existing Tools → Reconnect / reload config path restarts a task after the retry
     budget is exhausted.
 
-- `tests/fake_mcp_server.py`
-  - Adds a tool that terminates the test server and a slow tool that exceeds the caller
-    timeout.
+- `tests/fake_mcp_server.py` remains the shared three-tool fixture (`add`, `echo`, `boom`) used by existing connector/Studio tests.
+- `tests/fake_mcp_recovery_server.py` is a dedicated fixture with `echo`, `crash` and `slow` tools for the recovery tests; it avoids changing the shared fixture's tool inventory.
 
 - `tests/test_connectors.py`
   - Covers dispatch/cancel ordering, recovery after a server crash, and recovery after
