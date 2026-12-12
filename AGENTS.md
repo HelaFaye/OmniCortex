@@ -53,6 +53,7 @@ Applies to forks and to copied/vendored code, submodules, patches, generated cod
 - Separate raw observations from interpretation. Preserve negative results and contradictions; resolve or label them unresolved.
 - Do not commit credentials, private keys, proprietary firmware/BIOS, copyrighted ROMs/assets, private device data, or excluded generated files. Prefer synthetic fixtures and documented local inputs.
 - Default physical/destructive operations to read-only/simulation. Require explicit authorization for flashing, writes, calibration, high-current or irreversible actions; record target, operation, safe state, and recovery path.
+- For MCP integrations, treat server-provided annotations (including `readOnlyHint`) and `autoApprove` as untrusted declarations unless the operator explicitly marks that server trusted. Keep untrusted servers on one-time approval; explicit deny rules and action-level permission checks must never be bypassed by trust settings.
 - Prefer short sequential terminal commands with visible output. Avoid opaque multi-step shell chains; do not use `set -e`, `exec`, or `exit` to conceal/bundle failures. Verify command paths, capitalization, options, branch names, and tool versions. Never force-push shared history.
 - Review the final diff, status, generated files, and test results before reporting.
 

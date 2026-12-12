@@ -613,8 +613,9 @@ are complementary.
   `tool_search` function. Local models get a client-side BM25 index.
 
 **OmniCortex today:** `scripts/permissions.py` allows, asks or denies each action by rule. `scripts/mcp_client.py`
-exposes every connected MCP tool to chat, with per-server `autoApprove`. `scripts/judge_agreement.py` measures two
-answer judges against each other (Cohen's kappa). Nothing evaluates which tools a model calls.
+exposes connected MCP tools to chat; per-server `trust` now gates whether MCP annotations and
+`autoApprove` are honored. `scripts/judge_agreement.py` measures two answer judges against each other
+(Cohen's kappa). Nothing evaluates which tools a model calls.
 
 | Item | Decision | Status |
 |---|---|---|
@@ -642,7 +643,7 @@ or broaden the current architecture.
 | Item | Decision | Status |
 |---|---|---|
 | **MCP session recovery and no-blind-retry semantics** | Adopt a smaller reactive reconnect supervisor. A request that times out or loses its transport after dispatch is *outcome unknown*; never replay it automatically. Preserve `tool_rules.py`, `permissions.py` and the current Studio approval path. | In progress: [PR #44](https://github.com/HelaFaye/OmniCortex/pull/44). Recovery is triggered by a failed MCP operation/timeout, not an independent idle heartbeat. Five bounded retries use 1/2/4/8/16-second backoff; manual Tools → Reconnect remains the operator path after the retry budget. |
-| **Explicit MCP server trust posture** | Adopt as a follow-up: operator-controlled unknown/trusted/untrusted/disabled states. An untrusted server's `readOnlyHint` must not grant it automatic execution. Keep trust separate from `autoApprove` and action permissions. | Planned; not in PR #44. |
+| **Explicit MCP server trust posture** | Adopt operator-controlled unknown/trusted/untrusted states separately from disabled. Unknown ignores annotations/`autoApprove` unless an explicit tool rule allows; untrusted requires one-time approval and ignores all standing allows; trusted may use annotations and `autoApprove`, still subject to action permissions and deny rules. Plugin transports get a trust-only `mcp.json` override. | In progress: [PR #46](https://github.com/HelaFaye/OmniCortex/pull/46), stacked after MCP resilience PR #44. |
 | **Deferred MCP tool discovery with BM25** | Adopt and measure using Hermes' intent-token gates, exact-name matching, server/vendor labels and parameter-name indexing. Retain OmniCortex's original server/tool resolution and run every real call through the existing permission checks. | Planned in the Turnstone review above; tool-use benchmark work is in open PR #40. Do not assume Hermes' model results transfer. |
 | **Searchable conversation history** | Adopt a derived SQLite FTS5 index over the existing saved-chat JSON records. Keep JSON authoritative; index incrementally, support rebuild, redact secrets and return source-chat links. This complements document RAG rather than replacing it. | Planned investigation; no implementation yet. |
 | **Trajectory/batch infrastructure** | Borrow resumability and per-tool statistics only where useful. Do not adopt raw reasoning export or discard no-reasoning turns by default. Apply OmniCortex's benchmark provenance, secret handling and held-out rules. | Selective reference; no wholesale port planned. |
