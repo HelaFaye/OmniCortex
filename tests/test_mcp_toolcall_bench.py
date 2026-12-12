@@ -102,16 +102,7 @@ def test_write_path_uses_real_permissions_and_fixture_only_approval():
         offered.append(payload["tools"])
         return responses.pop(0)
     events, approvals = [], []
-    original_approval = studio.wait_approval
-    def approve(key):
-        pending = studio.PENDING_CALLS[key]
-        approvals.append((pending["server"], pending["tool"], dict(pending["args"])))
-        return True
-    studio.wait_approval = approve
-    try:
-        final = dispatch(case, "eager", hub, fake_proxy, events, approvals)
-    finally:
-        studio.wait_approval = original_approval
+    final = dispatch(case, "eager", hub, fake_proxy, events, approvals)
     calls, failures, searches, _discovery = collect(case, hub, events)
     verdict, reasons = tb.grade(case, calls, final.get("text", ""), hub.workspace.files,
                                 not bool(final.get("tool_calls")))
