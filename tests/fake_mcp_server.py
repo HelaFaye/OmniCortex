@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""A tiny stdio MCP server for tests: add, echo and a failing tool."""
+"""A tiny stdio MCP server for tests: add, echo, failure and transport crash."""
+import os
+
 from mcp.server.mcpserver import MCPServer
 
 app = MCPServer("fake")
@@ -21,6 +23,12 @@ def echo(text: str) -> str:
 def boom() -> str:
     """Always fails."""
     raise RuntimeError("kaboom")
+
+
+@app.tool()
+def crash() -> str:
+    """Terminate the test server to exercise transport recovery."""
+    os._exit(71)
 
 
 if __name__ == "__main__":
