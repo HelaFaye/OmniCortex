@@ -1591,6 +1591,9 @@ def test_untrusted_mcp_server_ignores_standing_allow_but_keeps_deny(studio_srv, 
                     blocked = call(studio_srv, "/api/tools/approve",
                                    {"key": keys[0], "allow": True, "remember": "tool"})
                     attempted.append(blocked[0])
+                    always = call(studio_srv, "/api/tools/approve",
+                                  {"key": keys[0], "allow": True, "remember": "always"})
+                    attempted.append(always[0])
                     once = call(studio_srv, "/api/tools/approve", {"key": keys[0], "allow": True})
                     attempted.append(once[0])
                     return
@@ -1604,7 +1607,7 @@ def test_untrusted_mcp_server_ignores_standing_allow_but_keeps_deny(studio_srv, 
         (tool_result,) = [event["tool_result"] for event in events if "tool_result" in event]
         assert tool_call["trust"] == "untrusted"
         assert tool_call["needs_approval"] is True and tool_call["decision"]["by"] == "trust"
-        assert attempted == [400, 200] and tool_result["ok"]
+        assert attempted == [400, 400, 200] and tool_result["ok"]
         # The standing allow did not take effect: another call still asks.
         denied = []
         def deny_once():
