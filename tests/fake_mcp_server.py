@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A tiny stdio MCP server for tests: add, echo and a failing tool."""
+"""A tiny stdio MCP server for connector and Studio tests: add, echo and failure."""
 from mcp.server.mcpserver import MCPServer
 
 app = MCPServer("fake")

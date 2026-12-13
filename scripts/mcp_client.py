@@ -39,6 +39,10 @@ from pathlib import Path
 DEFAULT_CONFIG = Path.home() / ".omnicortex" / "mcp.json"
 SEP = "__"
 MAX_RESULT_CHARS = 20000
+SERVER_TRUST_LEVELS = frozenset({"unknown", "trusted", "untrusted"})
+RECONNECT_BASE_SECONDS = 1.0
+RECONNECT_MAX_SECONDS = 30.0
+RECONNECT_MAX_ATTEMPTS = 5
 
 
 def _attr(obj, *names):
@@ -87,6 +91,12 @@ def _safe(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9_-]", "_", name)
 
 
+def trust_level(spec: dict | None) -> str:
+    """Read the operator-controlled trust value; legacy/invalid values fail closed."""
+    value = spec.get("trust", "unknown") if isinstance(spec, dict) else "unknown"
+    return value if isinstance(value, str) and value in SERVER_TRUST_LEVELS else "unknown"
+
+
 class _Conn:
     """One server: a task that holds the connection and serves queued calls."""
 
@@ -96,7 +106,13 @@ class _Conn:
         self.queue: asyncio.Queue | None = None
         self.tools: list = []
         self.error: str | None = None
+        # ready means the first attempt finished; connected describes the live session.
         self.ready = asyncio.Event()
+        self.connected = False
+        self.generation = 0
+        self.reconnect_attempts = 0
+        self.reconnect_count = 0
+        self.stop_requested = False
         self.task: asyncio.Task | None = None
 
     def transport(self):
@@ -116,34 +132,116 @@ class _Conn:
         self.errlog = open(self.log_dir / f"{self.name}.log", "a", encoding="utf-8")
         return stdio_client(params, errlog=self.errlog)
 
+    def _fail_queued(self, reason: str) -> None:
+        """Reject queued work after a disconnect; never carry stale calls into a new session."""
+        if self.queue is None:
+            return
+        while True:
+            try:
+                op, _args, bridge, _generation = self.queue.get_nowait()
+            except asyncio.QueueEmpty:
+                return
+            if op == "stop":
+                self.stop_requested = True
+                bridge.set_result(None)
+            elif not bridge.done():
+                bridge.set_exception(RuntimeError(reason))
+
     async def run(self):
+        """Reconnect for future calls; never replay an in-flight operation."""
         from mcp import Client
+
         self.queue = asyncio.Queue()
-        try:
-            async with Client(self.transport(), read_timeout_seconds=float(self.spec.get("timeout", 120))) as c:
-                self.tools = list((await c.list_tools()).tools)
-                self.error = None
+        attempts = 0
+        had_connection = False
+        while not self.stop_requested:
+            try:
+                async with Client(self.transport(), read_timeout_seconds=float(self.spec.get("timeout", 120))) as c:
+                    self.tools = list((await c.list_tools()).tools)
+                    self.error = None
+                    self.connected = True
+                    self.generation += 1
+                    if had_connection:
+                        self.reconnect_count += 1
+                    had_connection = True
+                    attempts = 0
+                    self.reconnect_attempts = 0
+                    self.ready.set()
+
+                    while True:
+                        op, args, bridge, generation = await self.queue.get()
+                        if op == "stop":
+                            self.stop_requested = True
+                            self.connected = False
+                            bridge.set_result(None)
+                            return
+                        if generation != self.generation or not self.connected:
+                            bridge.set_exception(RuntimeError(
+                                "MCP connection changed before dispatch; the request was not invoked"
+                            ))
+                            continue
+                        if not bridge.mark_dispatched():
+                            # The caller timed out while this request was still queued.
+                            continue
+                        try:
+                            if op == "call":
+                                result = await c.call_tool(*args)
+                            elif op == "list":
+                                result = list((await c.list_tools()).tools)
+                                self.tools = result
+                            else:
+                                raise ValueError(f"unknown MCP queue operation {op!r}")
+                        except asyncio.CancelledError:
+                            bridge.set_exception(RuntimeError(
+                                "MCP session was cancelled after dispatch; the operation outcome is unknown"
+                            ))
+                            raise
+                        except Exception as e:
+                            # A transport exception after dispatch leaves write outcomes ambiguous.
+                            bridge.set_exception(RuntimeError(
+                                f"MCP transport failed after dispatch: {type(e).__name__}: {e}"
+                            ))
+                            raise
+                        else:
+                            bridge.set_result(result)
+            except asyncio.CancelledError:
+                self.connected = False
+                self.tools = []
                 self.ready.set()
-                while True:
-                    op, args, fut = await self.queue.get()
-                    if op == "stop":
-                        fut.set_result(None)
-                        return
-                    try:
-                        if op == "call":
-                            fut.set_result(await c.call_tool(*args))
-                        elif op == "list":
-                            self.tools = list((await c.list_tools()).tools)
-                            fut.set_result(self.tools)
-                    except Exception as e:           # a failing call must not drop the connection
-                        fut.set_exception(e)
-        except Exception as e:
-            self.error = f"{type(e).__name__}: {e}"[:500]
-            self.ready.set()
-            while self.queue is not None and not self.queue.empty():
-                _, _, fut = self.queue.get_nowait()
-                if not fut.done():
-                    fut.set_exception(RuntimeError(self.error))
+                if self.stop_requested:
+                    return
+                self.error = "MCP session reset after an in-flight operation timed out; outcome unknown"
+                self._fail_queued(
+                    "MCP session reset before dispatch; this queued request was not invoked"
+                )
+                attempts += 1
+                self.reconnect_attempts = attempts
+                if attempts > RECONNECT_MAX_ATTEMPTS:
+                    self.error += (
+                        f" (automatic reconnect stopped after {RECONNECT_MAX_ATTEMPTS} attempts; "
+                        "use Reload to try again)"
+                    )
+                    return
+                delay = min(RECONNECT_BASE_SECONDS * (2 ** (attempts - 1)), RECONNECT_MAX_SECONDS)
+                await asyncio.sleep(delay)
+            except Exception as e:
+                self.connected = False
+                self.tools = []
+                self.error = f"{type(e).__name__}: {e}"[:500]
+                self.ready.set()
+                self._fail_queued(f"MCP server disconnected before dispatch: {self.error}")
+                if self.stop_requested:
+                    return
+                attempts += 1
+                self.reconnect_attempts = attempts
+                if attempts > RECONNECT_MAX_ATTEMPTS:
+                    self.error += (
+                        f" (automatic reconnect stopped after {RECONNECT_MAX_ATTEMPTS} attempts; "
+                        "use Reload to try again)"
+                    )
+                    return
+                delay = min(RECONNECT_BASE_SECONDS * (2 ** (attempts - 1)), RECONNECT_MAX_SECONDS)
+                await asyncio.sleep(delay)
 
 
 class MCPHub:
@@ -159,17 +257,34 @@ class MCPHub:
 
     # ------------------------------------------------------------ config
     def load(self) -> dict:
-        servers = {}
+        configured = {}
         if self.config_path.exists():
             cfg = json.loads(self.config_path.read_text())
-            servers = dict(cfg.get("mcpServers", cfg if isinstance(cfg, dict) else {}))
+            configured = dict(cfg.get("mcpServers", cfg if isinstance(cfg, dict) else {}))
+        # A trust-only entry is an operator override for a plugin-provided server. It
+        # changes neither the plugin transport nor its command/URL and survives reloads.
+        trust_overrides = {
+            name: spec["trust"]
+            for name, spec in configured.items()
+            if isinstance(spec, dict) and spec.get("trust") in SERVER_TRUST_LEVELS
+        }
+        servers = dict(configured)
         if self.extra:
-            servers.update(self.extra())
+            # A plugin provides transport configuration, never operator trust. Strip any
+            # plugin-supplied trust claim before applying the separate mcp.json override.
+            for name, spec in (self.extra() or {}).items():
+                if isinstance(spec, dict):
+                    plugin_spec = dict(spec)
+                    plugin_spec.pop("trust", None)
+                    servers[name] = plugin_spec
         out = {}
         for name, spec in servers.items():
             if not isinstance(spec, dict) or not (spec.get("command") or spec.get("url")):
                 continue
-            out[_safe(name)] = spec
+            merged = dict(spec)
+            if name in trust_overrides:
+                merged["trust"] = trust_overrides[name]
+            out[_safe(name)] = merged
         return out
 
     def _run(self, coro, timeout: float):
@@ -180,7 +295,9 @@ class MCPHub:
         specs = {n: s for n, s in self.load().items() if not s.get("disabled")}
         with self.lock:
             for name in list(self.conns):
-                if name not in specs or specs[name] != self.specs.get(name):
+                current = self.conns[name]
+                task_finished = current.task is not None and current.task.done()
+                if name not in specs or specs[name] != self.specs.get(name) or task_finished:
                     self._stop(name)
             for name, spec in specs.items():
                 if name not in self.conns:
@@ -201,16 +318,23 @@ class MCPHub:
     def _stop(self, name: str) -> None:
         c = self.conns.pop(name, None)
         self.specs.pop(name, None)
-        if c is None or c.queue is None or c.task is None or c.task.done():
+        if c is None or c.task is None or c.task.done():
+            return
+        c.connected = False
+        if c.queue is None:
+            c.stop_requested = True
+            self.loop.call_soon_threadsafe(c.task.cancel)
             return
         fut = Future()
+        bridge = _Bridge(fut)
 
         async def put():
-            await c.queue.put(("stop", None, _Bridge(fut)))
+            await c.queue.put(("stop", None, bridge, c.generation))
         try:
             self._run(put(), 5)
             fut.result(10)
         except Exception:
+            c.stop_requested = True
             self.loop.call_soon_threadsafe(c.task.cancel)
 
     def close(self) -> None:
@@ -223,16 +347,22 @@ class MCPHub:
         out = []
         for name, spec in self.load().items():
             c = self.conns.get(name)
+            live = bool(c and c.connected)
             out.append({"name": name, "transport": "http" if spec.get("url") else "stdio",
-                        "disabled": bool(spec.get("disabled")), "connected": bool(c and not c.error and c.ready.is_set()),
+                        "trust": trust_level(spec),
+                        "disabled": bool(spec.get("disabled")), "connected": live,
+                        "reconnecting": bool(c and not live and c.task is not None and not c.task.done()),
+                        "reconnect_attempts": c.reconnect_attempts if c else 0,
+                        "reconnect_count": c.reconnect_count if c else 0,
                         "error": c.error if c else None, "auto_approve": spec.get("autoApprove", False),
-                        "tools": [{"name": t.name, "description": (t.description or "")[:300]} for t in (c.tools if c else [])]})
+                        "tools": [{"name": t.name, "description": (t.description or "")[:300]}
+                                  for t in (c.tools if live else [])]})
         return out
 
     def openai_tools(self) -> list[dict]:
         out = []
         for name, c in self.conns.items():
-            if c.error:
+            if not c.connected:
                 continue
             for t in c.tools:
                 schema = _attr(t, "input_schema", "inputSchema")
@@ -249,6 +379,11 @@ class MCPHub:
         c = self.conns.get(server)
         if c is None:
             raise KeyError(f"no MCP server {server!r}")
+        if not c.connected:
+            raise KeyError(
+                f"MCP server {server!r} is not connected; its tool was not invoked. "
+                "Wait for reconnection or reload the connector before trying again."
+            )
         for t in c.tools:
             if _safe(t.name) == tool:
                 return server, t.name
@@ -269,14 +404,15 @@ class MCPHub:
                              else _attr(a, snake, k))
                         if v is not None:
                             ann[k] = bool(v)
+        spec = self.specs.get(server, {})
         return {"server": server, "tool": tool, "annotations": ann,
-                "auto_approve": self.specs.get(server, {}).get("autoApprove", False)}
+                "trust": trust_level(spec), "auto_approve": spec.get("autoApprove", False)}
 
     def tool_list(self) -> list[dict]:
         """Every connected tool with its annotations: for the approval settings."""
         out = []
         for name, c in self.conns.items():
-            if c.error:
+            if not c.connected:
                 continue
             for t in c.tools:
                 try:
@@ -291,7 +427,10 @@ class MCPHub:
             server, tool = self.resolve(fn_name)
         except KeyError:
             return False
-        aa = self.specs.get(server, {}).get("autoApprove", False)
+        spec = self.specs.get(server, {})
+        if trust_level(spec) != "trusted":
+            return False
+        aa = spec.get("autoApprove", False)
         return aa is True or (isinstance(aa, list) and tool in aa)
 
     def test(self, name: str, timeout: float = 60) -> dict:
@@ -301,19 +440,30 @@ class MCPHub:
         c = self.conns.get(name)
         if c is None:
             return {"ok": False, "error": f"no server {name!r} (or it is disabled)"}
-        if c.error:
-            return {"ok": False, "error": c.error}
+        if not c.connected:
+            return {"ok": False, "error": c.error or "server is not connected",
+                    "reconnecting": bool(c.task is not None and not c.task.done())}
         t0 = _t.time()
         fut: Future = Future()
+        bridge = _Bridge(fut)
+        generation = c.generation
 
         async def put():
-            await c.queue.put(("list", (), _Bridge(fut)))
+            await c.queue.put(("list", (), bridge, generation))
         try:
             self._run(put(), 5)
             tools = fut.result(timeout)
         except Exception as e:
+            if not bridge.cancel_before_dispatch():
+                c.connected = False
+                if c.task is not None and not c.task.done():
+                    self.loop.call_soon_threadsafe(c.task.cancel)
             return {"ok": False, "error": f"{type(e).__name__}: {e}"[:300], "seconds": round(_t.time() - t0, 2)}
         out = {"ok": True, "tools": len(tools), "seconds": round(_t.time() - t0, 2), "called": None}
+        if trust_level(c.spec) != "trusted":
+            out["probe_skipped"] = "The server is not operator-trusted; server-declared readOnlyHint annotations are not used to run a test call."
+            out["seconds"] = round(_t.time() - t0, 2)
+            return out
         for t in tools:
             ann = _attr(t, "annotations")
             ro = bool(ann is not None and _attr(ann, "read_only_hint", "readOnlyHint"))
@@ -329,15 +479,63 @@ class MCPHub:
         return out
 
     def call(self, fn_name: str, arguments: dict, timeout: float = 120) -> tuple[bool, str]:
-        """-> (ok, text). Text content is joined; other content is summarised."""
+        """-> (ok, text); ambiguous post-dispatch failures are never reported as safe-to-retry."""
         server, tool = self.resolve(fn_name)
         c = self.conns[server]
+        if not c.connected:
+            return False, f"MCP server {server!r} is not connected; {tool!r} was not invoked. {c.error or ''}".strip()
+
         fut: Future = Future()
+        bridge = _Bridge(fut)
+        generation = c.generation
 
         async def put():
-            await c.queue.put(("call", (tool, arguments), _Bridge(fut)))
-        self._run(put(), 5)
-        res = fut.result(timeout)
+            await c.queue.put(("call", (tool, arguments), bridge, generation))
+        try:
+            self._run(put(), 5)
+        except Exception as e:
+            if bridge.cancel_before_dispatch():
+                return False, (
+                    f"MCP tool {tool!r} on {server!r} was not dispatched; it was not invoked. "
+                    f"Queue error: {type(e).__name__}: {e}"
+                )
+            c.connected = False
+            if c.task is not None and not c.task.done():
+                self.loop.call_soon_threadsafe(c.task.cancel)
+            return False, (
+                f"MCP tool {tool!r} on {server!r} failed after dispatch. "
+                "OUTCOME UNKNOWN: the operation may have completed. Do NOT retry this call. "
+                "Inspect the external state with an appropriate read-only operation before retrying."
+            )
+        try:
+            res = fut.result(timeout)
+        except TimeoutError:
+            if bridge.cancel_before_dispatch():
+                return False, (
+                    f"MCP tool {tool!r} on {server!r} timed out before dispatch. "
+                    "The queued request was cancelled and was not invoked."
+                )
+            c.connected = False
+            if c.task is not None and not c.task.done():
+                self.loop.call_soon_threadsafe(c.task.cancel)
+            return False, (
+                f"MCP tool {tool!r} on {server!r} timed out after dispatch. "
+                "OUTCOME UNKNOWN: the operation may have completed. Do NOT retry this call. "
+                "Inspect the external state with an appropriate read-only operation before deciding "
+                "whether another invocation is necessary."
+            )
+        except Exception as e:
+            if bridge.was_dispatched:
+                return False, (
+                    f"MCP tool {tool!r} on {server!r} lost its connection after dispatch. "
+                    "OUTCOME UNKNOWN: the operation may have completed. Do NOT retry this call. "
+                    "Inspect the external state with an appropriate read-only operation before deciding "
+                    f"whether another invocation is necessary. Transport detail: {type(e).__name__}: {e}"
+                )
+            return False, (
+                f"MCP tool {tool!r} on {server!r} was not invoked because the connection failed "
+                f"before dispatch: {type(e).__name__}: {e}"
+            )
         parts = []
         for item in getattr(res, "content", None) or []:
             kind = getattr(item, "type", "")
@@ -357,10 +555,35 @@ class MCPHub:
 
 
 class _Bridge:
-    """Lets the event loop resolve a concurrent.futures.Future from another thread."""
+    """Thread-safe completion and dispatch state for one queued MCP operation."""
 
     def __init__(self, fut: Future):
         self.fut = fut
+        self._dispatch_lock = threading.Lock()
+        self.dispatched = False
+        self.cancelled = False
+
+    @property
+    def was_dispatched(self):
+        with self._dispatch_lock:
+            return self.dispatched
+
+    def mark_dispatched(self):
+        """Atomically claim dispatch unless the caller already timed out while queued."""
+        with self._dispatch_lock:
+            if self.cancelled or self.fut.done():
+                return False
+            self.dispatched = True
+            return True
+
+    def cancel_before_dispatch(self):
+        """Cancel only while queued; once dispatched, the remote outcome may be ambiguous."""
+        with self._dispatch_lock:
+            if self.dispatched:
+                return False
+            self.cancelled = True
+            self.fut.cancel()
+            return True
 
     def done(self):
         return self.fut.done()
@@ -435,6 +658,7 @@ def _masked(d: dict) -> dict:
 def public_spec(spec: dict) -> dict:
     out = {k: spec[k] for k in ("command", "args", "cwd", "url", "token_file", "token_env", "autoApprove", "disabled")
            if k in spec}
+    out["trust"] = trust_level(spec)
     if spec.get("env"):
         out["env"] = _masked(spec["env"])
     if spec.get("headers"):
@@ -466,7 +690,11 @@ def clean_spec(spec: dict, old: dict | None = None) -> dict:
     """Check a server entry from the page. Keys this page does not manage are kept from the old entry."""
     old = old or {}
     out = {k: v for k, v in old.items() if k not in ("command", "args", "cwd", "env", "url", "headers", "token_file",
-                                                     "token_env", "autoApprove", "disabled")}
+                                                     "token_env", "autoApprove", "disabled", "trust")}
+    trust = spec.get("trust", old.get("trust", "unknown"))
+    if not isinstance(trust, str) or trust not in SERVER_TRUST_LEVELS:
+        raise ValueError("trust: choose unknown, trusted or untrusted")
+    out["trust"] = trust
     if spec.get("url"):
         url = str(spec["url"]).strip()
         if not re.match(r"^https?://[^\s/]+", url):
@@ -537,4 +765,25 @@ def set_disabled(path: str | Path, name: str, disabled: bool) -> None:
         s["disabled"] = True
     else:
         s.pop("disabled", None)
+    write_config(path, cfg)
+
+
+def set_trust(path: str | Path, name: str, trust: str) -> None:
+    """Set operator trust for an ordinary connector or a plugin transport override."""
+    name = str(name or "").strip()
+    safe_name = _safe(name)
+    if not name or not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", safe_name):
+        raise ValueError("name: a valid MCP server name")
+    if not isinstance(trust, str) or trust not in SERVER_TRUST_LEVELS:
+        raise ValueError("trust: choose unknown, trusted or untrusted")
+    cfg = read_config(path)
+    servers = cfg.setdefault("mcpServers", {})
+    entry = servers.get(name)
+    if entry is None:
+        entry = {"trust": trust}  # trust-only override; MCPHub.load merges this onto plugin transport
+        servers[name] = entry
+    elif isinstance(entry, dict):
+        entry["trust"] = trust
+    else:
+        raise ValueError(f"mcpServers.{name}: expected an object")
     write_config(path, cfg)

@@ -1,5 +1,6 @@
 """Device inventory and placement across CUDA, ROCm, Vulkan, Metal and CPU,
 from recorded tool output (no hardware needed)."""
+import os
 import sys
 from pathlib import Path
 
@@ -65,6 +66,80 @@ def test_parsers(tmp_path):
                      "name": "AMD Radeon 680M (RADV REMBRANDT)", "driver": "radv"}
     assert vk[1]["type"] == "cpu"
     assert acc.parse_rocminfo(ROCMINFO) == ["gfx1100"]
+
+
+def test_rocm_detection_finds_rocminfo_in_explicit_prefix_without_path(tmp_path, monkeypatch):
+    prefix = tmp_path / "rocm"
+    binary = prefix / "bin" / "rocminfo"
+    binary.parent.mkdir(parents=True)
+    binary.write_text(
+        "#!/bin/sh\n"
+        "printf '%s\n' '*******' 'Agent 1' '*******' "
+        "'  Name: gfx906' '  Device Type: GPU'\n"
+    )
+    binary.chmod(0o755)
+    monkeypatch.setenv("ROCM_PATH", str(prefix))
+    monkeypatch.setenv("HIP_PATH", "")
+    monkeypatch.setenv("PATH", "")
+
+    sysfs = tmp_path / "sys"
+    card(sysfs, 0, "0x1002", 32 * GIB, 16 * GIB, "0000:04:00.0", "AMD Instinct MI50")
+    devices = acc.detect({}, smi=[], drm=acc.drm_cards(str(sysfs)), vulkan=[],
+                         system=("Linux", "aarch64"), ram=RAM)
+    rocm = next(device for device in devices if device["backend"] == "rocm")
+    assert rocm["id"] == "rocm:0"
+    assert rocm["gfx"] == "gfx906"
+    assert rocm["name"] == "AMD Instinct MI50"
+    assert acc.rocminfo_command({"ROCM_PATH": str(prefix), "PATH": ""}) == str(binary)
+
+
+def test_rocminfo_resolver_prefers_selected_prefix_and_supports_hip_path(tmp_path):
+    def executable(prefix):
+        binary = prefix / "bin" / "rocminfo"
+        binary.parent.mkdir(parents=True, exist_ok=True)
+        binary.write_text("#!/bin/sh\\nexit 0\\n")
+        binary.chmod(0o755)
+        return str(binary)
+
+    rocm_prefix = tmp_path / "rocm-selected"
+    hip_prefix = tmp_path / "hip-selected"
+    path_prefix = tmp_path / "path-fallback"
+    rocm_binary = executable(rocm_prefix)
+    hip_binary = executable(hip_prefix)
+    executable(path_prefix)
+    search_path = str(path_prefix / "bin")
+
+    # The selected ROCm prefix wins even when HIP_PATH and PATH disagree.
+    assert acc.rocminfo_command({
+        "ROCM_PATH": str(rocm_prefix),
+        "HIP_PATH": str(hip_prefix),
+        "PATH": search_path,
+    }) == rocm_binary
+
+    # HIP_PATH is used when no ROCM_PATH is selected.
+    assert acc.rocminfo_command({
+        "ROCM_PATH": "",
+        "HIP_PATH": str(hip_prefix),
+        "PATH": search_path,
+    }) == hip_binary
+
+
+def test_rocminfo_path_lookup_uses_supplied_environment(monkeypatch):
+    observed = []
+
+    def which(command, path=None):
+        observed.append((command, path))
+        return None
+
+    monkeypatch.setattr(acc.shutil, "which", which)
+    monkeypatch.setattr(Path, "is_file", lambda self: False)
+
+    assert acc.rocminfo_command({"ROCM_PATH": "", "HIP_PATH": ""}) is None
+    assert observed == [("rocminfo", os.defpath)]
+
+    observed.clear()
+    assert acc.rocminfo_command({"ROCM_PATH": "", "HIP_PATH": "", "PATH": ""}) is None
+    assert observed == []
 
 
 def test_amd_apu_laptop_without_rocm_uses_vulkan_with_gtt(tmp_path):
