@@ -1,9 +1,9 @@
 # Hermes Agent review — consolidated engineering handoff
 
-**Date:** 2026-12-12  
+**Date:** 2026-12-13  
 **Repository:** [HelaFaye/OmniCortex](https://github.com/HelaFaye/OmniCortex)  
 **Current `main`:** `57613672862e54e4633d3c8f71d419bb4c6018cf`  
-**Replacement discovery branch:** `feat/mcp-tool-discovery-rebased` at `43efabc28a66258e4017102148666db876aa93db` (PR [#49](https://github.com/HelaFaye/OmniCortex/pull/49))  
+**Replacement discovery branch:** `feat/mcp-tool-discovery-rebased` at `7adba1b31070db8c4ff25db18723445f3b0c7e1c` (PR [#49](https://github.com/HelaFaye/OmniCortex/pull/49))  
 **Worktree:** no local OmniCortex checkout is mounted in this authoring environment; repository refs and GitHub Actions are the evidence source for the changes made here.
 
 ## Executive result
@@ -26,9 +26,9 @@ Original PR [#46](https://github.com/HelaFaye/OmniCortex/pull/46) was closed as 
 
 | PR | Ref | State |
 |---|---|---|
-| [#49](https://github.com/HelaFaye/OmniCortex/pull/49) — deferred MCP discovery | `feat/mcp-tool-discovery-rebased`, commit `43efabc28a66258e4017102148666db876aa93db`, parent exactly current `main`. | Replacement for old stacked PR #47. It preserves the merged conversation-search code in `viz/studio.py`, integrates progressive BM25 discovery, and updates discovery/roadmap/status handoffs. Exact-head workflow [49001554713](https://github.com/HelaFaye/OmniCortex/actions/runs/49001554713) started on this commit; at this handoff revision pytest and Browser UI were still running while the remaining required jobs had passed. The optional pinned mx CPU snapshot was skipped. If this PR receives further commits, CI must be checked against the new exact head. |
-| [#47](https://github.com/HelaFaye/OmniCortex/pull/47) — deferred MCP discovery, old stacked branch | `feat/mcp-tool-discovery-v2`, head `73f377694ed2a4c4a5ee06fd0f4a0296295a9df7`, still based on the old `feat/mcp-server-trust`. | Superseded as merge candidate. A comment directs review to #49. It remains open pending #49 verification; do not merge it. |
-| [#40](https://github.com/HelaFaye/OmniCortex/pull/40) — tool-call benchmark | `claude/determined-ritchie-xlemxv` at `a0f8ba0e35501d68d8c21747d8133d43e9f456cd`. | Open and divergent from current `main`: one commit ahead and 23 behind at the time of review. Needs a clean replacement/rebase and an additional production-bridge evaluation path before it can measure deferred discovery. |
+| [#49](https://github.com/HelaFaye/OmniCortex/pull/49) — deferred MCP discovery | `feat/mcp-tool-discovery-rebased`, commit `7adba1b31070db8c4ff25db18723445f3b0c7e1c`, parent exactly current `main`. | Replacement for old stacked PR #47. Exact-head workflow [49001985959](https://github.com/HelaFaye/OmniCortex/actions/runs/49001985959) passed all eight required jobs; optional pinned mx CPU snapshot skipped. No independent reviews or review threads had been submitted at the latest check. A focused review request has been posted on the PR ([comment](https://github.com/HelaFaye/OmniCortex/pull/49#issuecomment-7669217744)); PR #49 remains open/unmerged and is the integration gate for #50. |
+| [#47](https://github.com/HelaFaye/OmniCortex/pull/47) — deferred MCP discovery, old stacked branch | `feat/mcp-tool-discovery-v2`, head `73f377694ed2a4c4a5ee06fd0f4a0296295a9df7`, still based on old `feat/mcp-server-trust`. | Closed unmerged as superseded by #49 after #49's exact-head CI passed. |
+| [#50](https://github.com/HelaFaye/OmniCortex/pull/50) — production MCP discovery A/B benchmark | `feat/mcp-toolcall-bench-production`, stacked on #49's passing head `7adba1b31070db8c4ff25db18723445f3b0c7e1c`; see the PR for the live head SHA. | Replacement for stale PR #40. Preserves the synthetic benchmark and adds a production Studio-dispatch/fixture-hub A/B runner. Metric/provenance fixes distinguish eager expected-schema availability from deferred BM25 search recall, bind resume identity to credential-free API base, model/checkpoint/tokenizer and timeout/retry settings, require exact case/run/mode coverage, and keep fixture distractors inert by full MCP tool identity. The selected model ID is required and passed to Studio's dispatcher, so model-scoped permissions are evaluated against the inference model; summary counts non-error attempts as completed trials separately from task passes. Corrected exact head `cc048a5de8920180a4b5495470fa3e46fef45025` passed [workflow 49082145755](https://github.com/HelaFaye/OmniCortex/actions/runs/49082145755): all eight required jobs passed, including pytest; optional pinned mx CPU snapshot skipped. No model trials have run.
 
 ## Deferred discovery design and security
 
@@ -49,12 +49,21 @@ The current `scripts/toolcall_bench.py` is intentionally a deterministic synthet
 Keep this safe synthetic benchmark intact. A separate evaluation path should invoke Studio's real `chat_with_tools` and `mcp_tool_search` code with a controlled local fixture MCP server whose tools have only in-memory effects. The eager and deferred arms must use the same fixture catalog, tool implementations, trust/permission policy, model, prompt cases, sampling settings and backend. The fixture's trust/approval setup must be explicit and local to that harness; no live external MCP service should be called.
 
 Record, per paired trial:
-- expected-tool recall and exact argument match; task success; unneeded/false tool calls and failed discovery;
+- exact argument match; task success; unneeded/false tool calls and failed discovery;
+- deferred search recall separately from eager expected-schema availability;
 - prompt, completion and total token counts for every model request and whole task;
 - per-request and end-to-end latency, tool round count and repeated-run spread;
-- model/checkpoint ID, quantization, tokenizer, endpoint/backend build, case/catalog hashes, sampling parameters, warm-up/order and repository commit.
+- model/checkpoint ID or hash, tokenizer ID/revision/hash, quantization, credential-free API base path, endpoint/backend build, case/catalog hashes, sampling parameters, timeout/retries, warm-up/order and repository commit.
 
 Do not infer benefit from a microbenchmark or a synthetic BM25 fixture. The deferred arm must use the production catalog and production Studio dispatcher.
+
+
+
+## Production deferred-discovery benchmark
+
+The original #40 benchmark uses only simulated in-memory workspace/canned tools and does not exercise the production MCP dispatcher. The replacement branch `feat/mcp-toolcall-bench-production` preserves that harness, and adds an opt-in paired evaluation path that calls Studio's actual `chat_with_tools` and BM25 search/describe/call bridge using a controlled in-memory MCPHub-compatible fixture. The model HTTP endpoint is the only external connection. It records per-request latency/token usage, schema counts, end-to-end task time, call/argument grading, task pass rate, expected-tool retrieval and false retrievals. The fixture tests include a write action routed through actual permissions and a fixture-only approval callback.
+
+No model trials have run yet; the measured effect remains unknown. The runner measures the Studio dispatcher/catalog path but does not test MCP network transports or live external servers. The synthetic `toolcall` Studio job remains unchanged with `no_actions`.
 
 ## What is not claimed
 
@@ -65,12 +74,11 @@ Do not infer benefit from a microbenchmark or a synthetic BM25 fixture. The defe
 
 ## Ordered next steps
 
-1. Verify all required jobs on the final exact head of replacement PR #49; inspect its current-main diff and focused MCP discovery/trust tests.
-2. Merge only #49 after its exact-head checks pass and it receives approval. Then close #47 as superseded.
-3. Rebase PR #40's synthetic benchmark onto current `main` without changing its no-real-side-effects guarantee.
-4. Add the separate fixture-MCP/production-dispatch evaluation described above. Keep eager and deferred arms identical except for the discovery mode.
-5. Run repeated matched trials on a pinned local model/runtime and retain raw ledgers and provenance. Do not claim model benefit until measured.
+1. Obtain independent maintainer review/approval for PR #49. Exact-head workflow [49001985959](https://github.com/HelaFaye/OmniCortex/actions/runs/49001985959) passed all eight required jobs. An independent review request has been posted on [PR #49](https://github.com/HelaFaye/OmniCortex/pull/49) ([comment](https://github.com/HelaFaye/OmniCortex/pull/49#issuecomment-7669217744)); no reviewer approval or inline review findings are recorded yet. Do not self-approve or merge it.
+2. After #49 merges, retarget #50 to `main`; verify that its diff contains only the intended benchmark additions/fixes, then rerun required exact-head CI against the new base.
+3. Close stale PR #40 as superseded only after #50 is accepted and integrated.
+4. Run repeated matched trials on a pinned local model/runtime and retain raw ledgers and provenance. Do not claim model benefit until measured.
 
 ## Current merge state
 
-PRs #44, #45 and #48 are merged. PR #46 is closed unmerged as superseded. PRs #47, #49 and #40 remain open; #47 is superseded by #49. No force-push was used. Current `main` is `57613672862e54e4633d3c8f71d419bb4c6018cf`.
+PRs #44, #45 and #48 are merged. PR #46 is closed unmerged as superseded. PR #47 is closed unmerged as superseded by #49. PRs #49 and #50 remain open and unmerged; PR #40 remains open but stale, with #50 as its replacement candidate. No force-push was used. Current `main` is `57613672862e54e4633d3c8f71d419bb4c6018cf`.
