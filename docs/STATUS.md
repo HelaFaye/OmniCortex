@@ -1,5 +1,33 @@
 # Progress and plan
 
+## Merge batch complete — 2026-12-13
+
+The requested integration batch is merged. Current `main` before this documentation update is
+`5b88eb652b23a78f3b5edd0f52dad953df2106b3`. There are no open pull requests.
+
+| PR | Result | Exact-head verification |
+|---|---|---|
+| [#49](https://github.com/HelaFaye/OmniCortex/pull/49) — deferred MCP discovery | Merged at [`6b12b82`](https://github.com/HelaFaye/OmniCortex/commit/6b12b823089ee93803f5a78227c2f16e9a293686) | [49001985959](https://github.com/HelaFaye/OmniCortex/actions/runs/49001985959), all eight required jobs passed |
+| [#50](https://github.com/HelaFaye/OmniCortex/pull/50) — production MCP A/B harness | Merged at [`59779ec`](https://github.com/HelaFaye/OmniCortex/commit/59779ec584ef2ac481dc3e7530e8e28227dfd63b) | [49089170599](https://github.com/HelaFaye/OmniCortex/actions/runs/49089170599), all eight required jobs passed |
+| [#43](https://github.com/HelaFaye/OmniCortex/pull/43) — ROCm prefix discovery | Merged at [`7418c1d`](https://github.com/HelaFaye/OmniCortex/commit/7418c1d1bd880e0e069f3d8f713db6945d09025d) | [49090261202](https://github.com/HelaFaye/OmniCortex/actions/runs/49090261202), all eight required jobs passed |
+| [#42](https://github.com/HelaFaye/OmniCortex/pull/42) — LittleBit Qwen3 Q6_K GGUF import | Merged at [`8c56762`](https://github.com/HelaFaye/OmniCortex/commit/8c56762850a2718e3d312c921f5616924882f9ce) | [49090973419](https://github.com/HelaFaye/OmniCortex/actions/runs/49090973419), all eight required jobs passed |
+| [#41](https://github.com/HelaFaye/OmniCortex/pull/41) — emotion registry and mapping schema | Merged at [`5b88eb6`](https://github.com/HelaFaye/OmniCortex/commit/5b88eb652b23a78f3b5edd0f52dad953df2106b3) | [49091833704](https://github.com/HelaFaye/OmniCortex/actions/runs/49091833704), all eight required jobs passed on the final combined #41/#42 head |
+
+All five exact-head runs skipped the optional pinned mx CPU snapshot lane. They are software/CI evidence only.
+They do not establish MI50/gfx906, ROCm/HIP, KFD, Orange Pi or other physical accelerator qualification.
+The #49 merge proceeded under the explicit owner instruction despite no independent reviewer approval; the
+focused review request is retained in [the PR discussion](https://github.com/HelaFaye/OmniCortex/pull/49#issuecomment-7669217744).
+
+PR [#40](https://github.com/HelaFaye/OmniCortex/pull/40) was closed unmerged as superseded by #50.
+Older #46 and #47 are also closed unmerged as superseded. No open PRs remained at the final GitHub check.
+
+**Remaining evidence gaps:** no real-model eager/deferred A/B trials have been run; the GGUF importer has not
+been used for LittleBit training; the emotion registry remains provisional and is not a validated
+psychological ontology; and ROCm prefix resolver tests do not qualify physical GPU execution.
+
+The post-merge `main` test and Android workflows were triggered on `5b88eb652b23a78f3b5edd0f52dad953df2106b3`;
+their state is tracked separately from the passing PR-head checks while they finish.
+
 ## Emotion registry and versioned mapping foundation — 2026-12-07
 
 The emotion-registry foundation was merged in PR #41 at [`5b88eb6`](https://github.com/HelaFaye/OmniCortex/commit/5b88eb652b23a78f3b5edd0f52dad953df2106b3). Exact-head software workflow [49091833704](https://github.com/HelaFaye/OmniCortex/actions/runs/49091833704) passed, including the real `scripts/emotions.py build` CPU integration using `Qwen/Qwen3-0.6B` at immutable revision `167b8104f88905a951069f5f95f9776908da5f68`. It verifies `model.safetensors` SHA-256 `f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b`, extracts hidden states across all 28 layers, and checks the `[28, 4, 1024]` output tensor plus held-out metric plumbing using a 16-story synthetic dataset (3 training + 1 held-out example for each of four emotions). It does not gate on or claim scientific meaning for tiny-corpus accuracy. The separate Android APK workflow [49091833702](https://github.com/HelaFaye/OmniCortex/actions/runs/49091833702) was still running at this documentation update.
@@ -93,10 +121,14 @@ The selective Hermes-inspired MCP work is being integrated as separate, reviewab
 - PR [#45](https://github.com/HelaFaye/OmniCortex/pull/45), searchable conversation history, merged at `8f7a8bf4c56e5331293724db420490638d5df2da`. Exact-head workflow [48919270539](https://github.com/HelaFaye/OmniCortex/actions/runs/48919270539) passed; optional pinned mx CPU snapshot skipped.
 - Replacement PR [#48](https://github.com/HelaFaye/OmniCortex/pull/48), operator-controlled MCP server trust, merged at [`5761367`](https://github.com/HelaFaye/OmniCortex/commit/57613672862e54e4633d3c8f71d419bb4c6018cf). Exact-head workflow [48943639693](https://github.com/HelaFaye/OmniCortex/actions/runs/48943639693) passed on `98a2c5f0593f061b114757899ca77c3cc944e427`: pytest, Browser UI, llama.cpp integration, Kivy, Godot and Linux/macOS/Windows native installers. Optional pinned mx CPU snapshot skipped. Original PR #46 is closed unmerged as superseded.
 
-**Open / in review**
-- PR [#49](https://github.com/HelaFaye/OmniCortex/pull/49), BM25 deferred MCP discovery, merged at [`6b12b82`](https://github.com/HelaFaye/OmniCortex/commit/6b12b823089ee93803f5a78227c2f16e9a293686); exact-head workflow [49001985959](https://github.com/HelaFaye/OmniCortex/actions/runs/49001985959) passed all eight required jobs. The older PR #47 is closed unmerged as superseded.
-- PR [#47](https://github.com/HelaFaye/OmniCortex/pull/47), the old discovery branch based on `feat/mcp-server-trust`, is closed unmerged as superseded by #49.
-- Original PR [#40](https://github.com/HelaFaye/OmniCortex/pull/40) is closed as superseded. Its synthetic benchmark changes were reconstructed in PR #50, merged at [`59779ec`](https://github.com/HelaFaye/OmniCortex/commit/59779ec584ef2ac481dc3e7530e8e28227dfd63b). The replacement preserves the synthetic benchmark and adds the production-dispatch eager/deferred experiment. Exact-head workflow [49082145755](https://github.com/HelaFaye/OmniCortex/actions/runs/49082145755) passed all eight required jobs; optional pinned mx CPU snapshot skipped. No model trials have run.
+**Merged and superseded**
+
+- PR [#49](https://github.com/HelaFaye/OmniCortex/pull/49), deferred MCP discovery, merged at `6b12b823089ee93803f5a78227c2f16e9a293686`; exact-head run [49001985959](https://github.com/HelaFaye/OmniCortex/actions/runs/49001985959) passed all eight required jobs. The merge followed the explicit owner instruction; independent maintainer approval was not obtained.
+- PR [#50](https://github.com/HelaFaye/OmniCortex/pull/50), production-dispatch eager/deferred benchmark, merged at `59779ec584ef2ac481dc3e7530e8e28227dfd63b`; exact-head run [49089170599](https://github.com/HelaFaye/OmniCortex/actions/runs/49089170599) passed all eight required jobs.
+- PR [#43](https://github.com/HelaFaye/OmniCortex/pull/43), ROCm prefix discovery and installer probe consistency, merged at `7418c1d1bd880e0e069f3d8f713db6945d09025d`; exact-head run [49090261202](https://github.com/HelaFaye/OmniCortex/actions/runs/49090261202) passed all eight required jobs.
+- PR [#42](https://github.com/HelaFaye/OmniCortex/pull/42), dense Qwen3 Q6_K GGUF-to-BF16-safetensors import, merged at `8c56762850a2718e3d312c921f5616924882f9ce`; exact-head run [49090973419](https://github.com/HelaFaye/OmniCortex/actions/runs/49090973419) passed all eight required jobs, including real CPU import, reload and forward pass.
+- PR [#41](https://github.com/HelaFaye/OmniCortex/pull/41), provisional emotion registry and mapping schema, merged at `5b88eb652b23a78f3b5edd0f52dad953df2106b3`; final combined exact-head run [49091833704](https://github.com/HelaFaye/OmniCortex/actions/runs/49091833704) passed all eight required jobs, including the Qwen3 emotion-builder CPU smoke and full pytest.
+- PR [#40](https://github.com/HelaFaye/OmniCortex/pull/40) is closed unmerged as superseded by #50. PRs #46 and #47 are also closed unmerged as superseded.
 
 **Deferred-discovery implementation**
 - The branch adds an in-memory BM25 catalog over server/tool names, descriptions and top-level argument names, with exact-name priority and rare-term/coverage admission gates.
@@ -702,8 +734,7 @@ regression uses a fake executable in a temporary ROCm prefix with an empty
 PATH and requires the AMD device to be reported as `rocm:0` / `gfx906`.
 
 This is a discovery-path fix only. It does not prove KFD initialization,
-device-node access, HIP execution, GPU parity or MI50 hardware support. Exact
-branch CI is pending; physical Orange Pi/MI50 qualification remains separate.
+device-node access, HIP execution, GPU parity or MI50 hardware support. The branch was merged into `main` through PR [#43](https://github.com/HelaFaye/OmniCortex/pull/43) at `7418c1d1bd880e0e069f3d8f713db6945d09025d`. Exact-head workflow [49090261202](https://github.com/HelaFaye/OmniCortex/actions/runs/49090261202) passed all eight required jobs. This remains a discovery-path fix only; physical Orange Pi/MI50 qualification remains separate.
 
 
 ## ROCm installer probe consistency — 2026-12-11

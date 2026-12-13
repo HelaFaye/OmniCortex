@@ -1,11 +1,11 @@
 # LittleBit GGUF exploration handoff
 
-Updated 2026-12-07. Branch: feat/littlebit-gguf-exploration.
+Updated 2026-12-13. Merged into `main` through PR #42 at `8c56762850a2718e3d312c921f5616924882f9ce`.
 
 ## Baseline
 
 - Repository: HelaFaye/OmniCortex.
-- Branch base: main at dfdd97cfd1757ac85f1c73b04240a4d08fe9c829.
+- Final integrated verification head: `c58920fe9ac8f6145b41e89874e33c426f0e008a`; merged `main` now includes PR #42 and PR #41.
 - Root policy read: AGENTS.md.
 - Existing method guide: docs/LITTLEBIT.md.
 - Existing handoff: docs/LITTLEBIT_HANDOFF.md.
@@ -45,7 +45,7 @@ forward pass with finite logits. The importer requests `GgufConfig(dequantize=Tr
 and rejects residual quantizer state before save.
 
 
-The pinned dense Qwen3-0.6B Q6_K file has now passed the complete import/reload/CPU-forward smoke. This still does not establish tokenizer parity, greedy token-ID parity, next-token distribution fidelity, LittleBit training quality, or accelerator performance. No LittleBit training result or accelerator qualification is claimed.
+The pinned dense Qwen3-0.6B Q6_K file passed inspection, all-311-tensor import/dequantization, BF16 safetensors export/reload and CPU forward pass on PR #42 exact head [49090973419](https://github.com/HelaFaye/OmniCortex/actions/runs/49090973419). The full combined main-bound stack also passed workflow [49091833704](https://github.com/HelaFaye/OmniCortex/actions/runs/49091833704). This does not establish tokenizer parity, greedy token-ID parity, next-token distribution fidelity, LittleBit training quality, or accelerator performance. No LittleBit training result or accelerator qualification is claimed.
 
 ## Ordered next steps
 
