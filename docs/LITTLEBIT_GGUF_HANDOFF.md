@@ -34,31 +34,26 @@ The conversion is explicitly dequantization, not recovery. The source Q6_K weigh
 
 ## Verification state
 
-The first exact-head PR CI run completed the deterministic suite successfully:
-pytest and the existing llama.cpp, browser, Godot, Kivy and Linux/Windows installer
-jobs passed. The macOS ARM64 installer was queued at the last inspection. Those
-checks did not use a real GGUF file.
+PR #42 merged this importer into `main` at `8c56762850a2718e3d312c921f5616924882f9ce`. Exact-head workflow [49090973419](https://github.com/HelaFaye/OmniCortex/actions/runs/49090973419) passed all eight required jobs; the pinned mx CPU snapshot was skipped. The workflow ran the real-file CPU import lane as well as pytest, llama.cpp, Browser UI, Kivy, Godot and native installer checks.
 
-A dedicated real-model CI lane downloads the 0.6B Qwen3 Q6_K fixture at pinned HF
-revision `5110e2f`, checks its SHA-256, and uses the reviewed Transformers source
-revision plus pinned llama.cpp GGUF package. CI confirmed the fixture is dense
-Qwen3 MOSTLY_Q6_K and that Transformers dequantizes and loads all 311 tensors.
-The first attempt failed at serialization because the GGUF quantizer still marked
-the model non-serializable. The importer is now being changed to request
-`GgufConfig(dequantize=True)` and to reject residual quantizer state before save;
-the corrected exact-head CI result is pending.
+The dedicated real-model lane downloads the 0.6B Qwen3 Q6_K fixture at pinned HF
+revision `5110e2f`, checks its SHA-256, and uses pinned Transformers and llama.cpp
+GGUF package revisions. Exact-head CI [49090973419](https://github.com/HelaFaye/OmniCortex/actions/runs/49090973419)
+verified the fixture is dense Qwen3 MOSTLY_Q6_K, dequantized and loaded all 311
+tensors, exported a BF16 safetensors checkpoint, reloaded it, and passed a CPU
+forward pass with finite logits. The importer requests `GgufConfig(dequantize=True)`
+and rejects residual quantizer state before save.
 
 
-At handoff creation, code is not yet run against a real Qwen3 Q6_K file, and no model-quality or accelerator qualification is claimed. The deterministic tests cover metadata inventory, architecture/quantization/split rejection and loading-info guards only. CI must run on the exact branch head after the files are committed.
+The pinned dense Qwen3-0.6B Q6_K file has now passed the complete import/reload/CPU-forward smoke. This still does not establish tokenizer parity, greedy token-ID parity, next-token distribution fidelity, LittleBit training quality, or accelerator performance. No LittleBit training result or accelerator qualification is claimed.
 
 ## Ordered next steps
 
-1. Run inspect on the actual Qwen3 Q6_K GGUF and check that its architecture, file type, tensor distribution and split count match the guard.
-2. Run convert on a host with sufficient RAM/disk in a dedicated environment using a Transformers build whose actual GGUF mapping includes qwen3; preserve the emitted source manifest.
-3. Check all GGUF tensors were mapped and no parameters were left uninitialized; resolve any tokenizer/config mismatch before training.
-4. Run one small, reproducible Qwen3 training smoke only on BF16-capable hardware, retaining the exact converted checkpoint and LittleBit manifest.
-5. Run matched next-token fidelity, paired TestQA and frozen Truth Probe transfer; keep the Q6_K-derived reference distinct from a separate original BF16/FP16 comparison.
-6. Add architecture-specific support only after tensor coverage and numerical parity tests exist. Qwen3-MoE, Qwen3-VL, Qwen4 and DeepSeek-V4 remain separate investigations.
+1. Add deterministic tokenizer/config compatibility and source-manifest regression coverage around the already-passing dense Qwen3 import path.
+2. Verify greedy token-ID and next-token distribution parity against a pinned reference implementation; keep Q6_K-derived weights distinct from any original BF16/FP16 checkpoint comparison.
+3. Run one small, reproducible Qwen3 LittleBit training smoke only on BF16-capable hardware, retaining the exact converted checkpoint and LittleBit manifest.
+4. Run matched next-token fidelity, paired TestQA and frozen Truth Probe transfer; keep the Q6_K-derived teacher comparison separate from an original higher-precision checkpoint.
+5. Add architecture-specific support only after independent tensor coverage and numerical parity tests exist. Qwen3-MoE, Qwen3-VL, Qwen4 and DeepSeek-V4 remain separate investigations.
 
 ## Risks and boundaries
 

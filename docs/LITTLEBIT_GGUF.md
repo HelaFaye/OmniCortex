@@ -113,7 +113,7 @@ Keep a separate evaluation against the original, higher-precision HF checkpoint 
 
 ## What this prototype does not establish
 
-- A real Qwen3-0.6B Q6_K file was inspected in CI and all 311 GGUF tensors were dequantized and loaded by Transformers. The first serialization attempt exposed that the importer retained a non-serializable GGUF quantizer; the explicit `dequantize=True` fix is now being tested. A complete safetensors export, reload and forward pass are not yet confirmed.
+- A real Qwen3-0.6B Q6_K file was imported successfully in exact-head CI [49090973419](https://github.com/HelaFaye/OmniCortex/actions/runs/49090973419): its pinned SHA-256 was verified, all 311 GGUF tensors were dequantized and loaded by Transformers, a BF16 safetensors checkpoint was exported and reloaded, and a CPU forward pass completed with finite logits. This validates the file-conversion/import path for this pinned dense Qwen3 model only.
 - Conversion correctness on the actual GGUF, tokenizer parity, greedy token-ID parity and next-token distributions remain to be demonstrated.
 - It does not establish LittleBit numerical correctness or performance on CUDA, ROCm, MI50/gfx906, CPU inference or ARM.
 - The current pinned LittleBit trainer still requires a BF16-capable accelerator; MI50/gfx906 remains blocked by the upstream BF16 hard-code.
