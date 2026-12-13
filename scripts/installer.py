@@ -36,6 +36,8 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import accelerators
+
 ROOT = Path(__file__).resolve().parents[1]
 MIN_PY = (3, 10)
 SYSTEM = platform.system()            # Windows, Darwin, Linux
@@ -70,10 +72,11 @@ def _gpus() -> dict:
                     out["amd"].append(name or "AMD GPU")
             except OSError:
                 pass
-        if shutil.which("rocminfo"):
-            env = {k: v for k, v in os.environ.items() if k != "HSA_OVERRIDE_GFX_VERSION"}
+        env = {k: v for k, v in os.environ.items() if k != "HSA_OVERRIDE_GFX_VERSION"}
+        rocminfo = accelerators.rocminfo_command(env)
+        if rocminfo:
             try:
-                txt = subprocess.run(["rocminfo"], capture_output=True, text=True, timeout=20, env=env).stdout
+                txt = subprocess.run([rocminfo], capture_output=True, text=True, timeout=20, env=env).stdout
             except (OSError, subprocess.SubprocessError):
                 txt = ""
             gfx = sorted({g for g in re.findall(r"gfx[0-9a-f]{3,}", txt) if g != "gfx000"})
