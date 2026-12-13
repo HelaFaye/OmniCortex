@@ -1,5 +1,13 @@
 # Progress and plan
 
+## Production MCP benchmark — verification update (2026-12-13)
+
+PR [#50](https://github.com/HelaFaye/OmniCortex/pull/50) is at corrected head `cc048a5de8920180a4b5495470fa3e46fef45025`. Exact-head workflow [49082145755](https://github.com/HelaFaye/OmniCortex/actions/runs/49082145755) completed successfully: all eight required jobs passed, including pytest, Browser UI, llama.cpp, Kivy, Godot and Linux/macOS/Windows native installers. The optional pinned mx CPU snapshot was skipped. This is software/CI evidence only, not MI50/gfx906 or other accelerator hardware qualification.
+
+The selected model ID is required and forwarded to Studio's dispatcher so model-scoped `permissions.py` checks use the same model as inference. The summary records non-error attempts as completed trials separately from task passes; the corrected regression fixture expects two eager passes. No local-model A/B trials have run, so model accuracy, token savings and latency benefit remain unmeasured.
+
+PR [#49](https://github.com/HelaFaye/OmniCortex/pull/49) remains the integration dependency and is not merged. No independent review or inline review thread was present at the latest check. An independent security review request was posted on the PR, covering sequential discovery, original tool identity, operator trust and action permission enforcement ([review request](https://github.com/HelaFaye/OmniCortex/pull/49#issuecomment-7669217744)). Do not self-approve or merge it.
+
 ## Tool-call benchmark — 2026-12-07 (in progress)
 
 `scripts/toolcall_bench.py` runs tool-call cases against an OpenAI-compatible server. The model's tools are simulated:
@@ -34,12 +42,12 @@ The fixture tests cover eager dispatch, deferred search → describe → call, o
 
 The benchmark review corrected three measurement/provenance defects: eager mode now reports expected-schema availability rather than a meaningless zero BM25 search-recall score; endpoint identity retains the API base path while rejecting URL credentials/query/fragment; and completion requires exact expected `(case, run, mode)` coverage. Timeout and retry settings are part of run identity. Reports distinguish deferred search recall from eager schema availability and include latency spread. The resume identity also records the operator-supplied tokenizer identifier/revision/hash alongside checkpoint, quantization and backend metadata.
 
-**Verified baseline:** exact-head workflow [49012098287](https://github.com/HelaFaye/OmniCortex/actions/runs/49012098287) passed all eight required jobs on `3baa62a9bda5f7b943c079230eecd1b179f0424f`; optional pinned mx CPU snapshot skipped. A follow-up now forwards the selected model ID into Studio's dispatcher so model-scoped permissions are evaluated correctly, and corrects the completed-trial label. Its first exact-head run [49013021959](https://github.com/HelaFaye/OmniCortex/actions/runs/49013021959) reached 1,099 passed and 34 skipped, with one failure caused by an incorrect expected count in the new summary test (the fixture contains two passing eager rows, not one). The test expectation is corrected in the next commit and requires a clean exact-head rerun. No local model A/B trials have been run; accuracy, token reduction and latency benefit remain unmeasured. The runner measures Studio's dispatcher/catalog path, not MCP wire transport or live connectors.
+**Verified baseline:** exact-head workflow [49012098287](https://github.com/HelaFaye/OmniCortex/actions/runs/49012098287) passed all eight required jobs on `3baa62a9bda5f7b943c079230eecd1b179f0424f`; optional pinned mx CPU snapshot skipped. A follow-up forwards the selected model ID into Studio's dispatcher so model-scoped permissions are evaluated correctly, and corrects the completed-trial label. Its first exact-head run [49013021959](https://github.com/HelaFaye/OmniCortex/actions/runs/49013021959) reached 1,099 passed and 34 skipped, with one failure caused by an incorrect expected count in the summary test (the fixture contains two passing eager rows, not one). The assertion was corrected in `cc048a5de8920180a4b5495470fa3e46fef45025`; that exact head passed workflow [49082145755](https://github.com/HelaFaye/OmniCortex/actions/runs/49082145755), all eight required jobs, with the optional pinned mx CPU snapshot skipped. No local model A/B trials have been run; accuracy, token reduction and latency benefit remain unmeasured. The runner measures Studio's dispatcher/catalog path, not MCP wire transport or live connectors.
 
 Docs: [TOOLCALL_BENCH.md](TOOLCALL_BENCH.md).
 
 
-## Hermes Agent MCP workstreams — current integration state (2026-12-12)
+## Hermes Agent MCP workstreams — current integration state (2026-12-13)
 
 The selective Hermes-inspired MCP work is being integrated as separate, reviewable changes. No Hermes source was copied.
 
@@ -49,9 +57,9 @@ The selective Hermes-inspired MCP work is being integrated as separate, reviewab
 - Replacement PR [#48](https://github.com/HelaFaye/OmniCortex/pull/48), operator-controlled MCP server trust, merged at [`5761367`](https://github.com/HelaFaye/OmniCortex/commit/57613672862e54e4633d3c8f71d419bb4c6018cf). Exact-head workflow [48943639693](https://github.com/HelaFaye/OmniCortex/actions/runs/48943639693) passed on `98a2c5f0593f061b114757899ca77c3cc944e427`: pytest, Browser UI, llama.cpp integration, Kivy, Godot and Linux/macOS/Windows native installers. Optional pinned mx CPU snapshot skipped. Original PR #46 is superseded; do not merge its old branch.
 
 **Open / in review**
-- PR [#49](https://github.com/HelaFaye/OmniCortex/pull/49), BM25 deferred MCP discovery, is rebuilt on current `main` and remains open/unmerged pending review. Exact-head workflow [49001985959](https://github.com/HelaFaye/OmniCortex/actions/runs/49001985959) passed all eight required jobs on `7adba1b31070db8c4ff25db18723445f3b0c7e1c`; the optional pinned mx CPU snapshot was skipped.
+- PR [#49](https://github.com/HelaFaye/OmniCortex/pull/49), BM25 deferred MCP discovery, is rebuilt on current `main` and remains open/unmerged pending independent review; a focused review request is posted in [the PR discussion](https://github.com/HelaFaye/OmniCortex/pull/49#issuecomment-7669217744), but no independent review is submitted yet. Exact-head workflow [49001985959](https://github.com/HelaFaye/OmniCortex/actions/runs/49001985959) passed all eight required jobs on `7adba1b31070db8c4ff25db18723445f3b0c7e1c`; the optional pinned mx CPU snapshot was skipped.
 - PR [#47](https://github.com/HelaFaye/OmniCortex/pull/47), the old discovery branch based on `feat/mcp-server-trust`, is closed unmerged as superseded by #49.
-- Original PR [#40](https://github.com/HelaFaye/OmniCortex/pull/40) remains open and stale. Its synthetic benchmark changes were reconstructed in PR [#50](https://github.com/HelaFaye/OmniCortex/pull/50), stacked on #49. The replacement preserves the synthetic benchmark and adds the production-dispatch eager/deferred experiment. Benchmark corrections are committed; exact-head CI on the corrected branch is pending. No model trials have run.
+- Original PR [#40](https://github.com/HelaFaye/OmniCortex/pull/40) remains open and stale. Its synthetic benchmark changes were reconstructed in PR [#50](https://github.com/HelaFaye/OmniCortex/pull/50), stacked on #49. The replacement preserves the synthetic benchmark and adds the production-dispatch eager/deferred experiment. Corrected head `cc048a5de8920180a4b5495470fa3e46fef45025` passed exact-head workflow [49082145755](https://github.com/HelaFaye/OmniCortex/actions/runs/49082145755), all eight required jobs; optional pinned mx CPU snapshot skipped. No model trials have run.
 
 **Deferred-discovery implementation**
 - The branch adds an in-memory BM25 catalog over server/tool names, descriptions and top-level argument names, with exact-name priority and rare-term/coverage admission gates.
