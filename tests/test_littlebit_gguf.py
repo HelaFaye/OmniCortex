@@ -158,3 +158,25 @@ def test_loading_info_allows_only_tied_lm_head_missing():
         {"missing_keys": ["lm_head.weight"], "unexpected_keys": [], "mismatched_keys": [], "error_msgs": []},
         tie_word_embeddings=True,
     )
+
+
+
+def test_json_safe_normalizes_set_and_tuple_metadata_deterministically():
+    value = {
+        "architectures": {"Qwen3ForCausalLM", "Qwen3Model"},
+        "loading": {
+            "missing_keys": frozenset({"lm_head.weight", "embed_tokens.weight"}),
+            "nested": ("q_proj", "k_proj"),
+        },
+    }
+    normalized = littlebit_gguf._json_safe(value)
+    assert normalized == {
+        "architectures": ["Qwen3ForCausalLM", "Qwen3Model"],
+        "loading": {
+            "missing_keys": ["embed_tokens.weight", "lm_head.weight"],
+            "nested": ["q_proj", "k_proj"],
+        },
+    }
+    # A second serialization must not depend on hash/set iteration order.
+    import json
+    assert json.loads(json.dumps(normalized, sort_keys=True)) == normalized

@@ -201,6 +201,30 @@ def _dtype(torch, name: str):
     return mapping[name]
 
 
+def _json_safe(value: Any) -> Any:
+    """Normalize deterministic JSON-compatible manifest values from Transformers.
+
+    Some Transformers revisions expose loading-info collections as sets. Preserve
+    their contents as sorted arrays instead of allowing manifest serialization to
+    fail after the expensive dequantization and model save have completed.
+    """
+    if isinstance(value, dict):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (set, frozenset)):
+        normalized = [_json_safe(item) for item in value]
+        return sorted(
+            normalized,
+            key=lambda item: json.dumps(item, sort_keys=True, separators=(",", ":"), ensure_ascii=False),
+        )
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    if isinstance(value, Path):
+        return str(value)
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    raise TypeError(f"unsupported value in GGUF source manifest: {type(value).__name__}")
+
+
 def _verify_loading_info(info: dict[str, Any], tie_word_embeddings: bool) -> None:
     missing = set(info.get("missing_keys", []))
     unexpected = set(info.get("unexpected_keys", []))
@@ -372,7 +396,7 @@ def convert_gguf(
         raise LittleBitGGUFError("source GGUF changed during conversion; output must be treated as invalid")
 
     manifest_path = output / "omnicortex-gguf-source-manifest.json"
-    manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    manifest_path.write_text(json.dumps(_json_safe(manifest), indent=2, sort_keys=True) + "\n", encoding="utf-8")
     result = {
         "output_directory": str(output),
         "manifest": str(manifest_path),
