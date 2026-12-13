@@ -163,7 +163,7 @@ def test_summary_requires_exact_expected_trial_coverage():
     assert summary["desired_trials"] == 4
     assert summary["completed_trials"] == 3
     assert summary["modes"]["eager"]["trials"] == 2
-    assert summary["modes"]["eager"]["passed"] == 1
+    assert summary["modes"]["eager"]["passed"] == 2
     assert summary["missing_trials"] == [{"case":"case-b","run":0,"mode":"deferred"}]
     assert summary["unexpected_trials"] == [{"case":"unexpected-case","run":0,"mode":"deferred"}]
 
