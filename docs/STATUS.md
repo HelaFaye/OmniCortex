@@ -36,6 +36,7 @@ not independently establish those external bytes. Targeted tests are added to th
 Exact-head CI status and the final PR head will be recorded after publishing this branch.
 
 
+
 ## Production MCP benchmark — verification update (2026-12-13)
 
 PR [#50](https://github.com/HelaFaye/OmniCortex/pull/50) is at corrected head `cc048a5de8920180a4b5495470fa3e46fef45025`. Exact-head workflow [49082145755](https://github.com/HelaFaye/OmniCortex/actions/runs/49082145755) completed successfully: all eight required jobs passed, including pytest, Browser UI, llama.cpp, Kivy, Godot and Linux/macOS/Windows native installers. The optional pinned mx CPU snapshot was skipped. This is software/CI evidence only, not MI50/gfx906 or other accelerator hardware qualification.
@@ -206,6 +207,8 @@ pytest and the Playwright browser journey are still running. Branch updates canc
 so use the latest run associated with PR #31 when checking its final status.
 
 ## Where things stand
+
+The experimental branch [feat/littlebit-gguf-exploration](https://github.com/HelaFaye/OmniCortex/tree/feat/littlebit-gguf-exploration) investigates a Qwen3 Q6_K GGUF input bridge; it is not merged. Existing deterministic pytest, Linux/Windows, browser, Godot, Kivy and llama.cpp checks passed. The real-model CI lane verified and inspected a pinned Qwen3-0.6B Q6_K file and loaded/dequantized all 311 tensors, but its first safetensors serialization attempt failed because Transformers retained a non-serializable GGUF quantizer. The converter now requests explicit GGUF dequantization and fails closed if quantizer state remains; corrected CI is pending. No LittleBit training, model-fidelity result or accelerator qualification is claimed. See [LITTLEBIT_GGUF_HANDOFF.md](LITTLEBIT_GGUF_HANDOFF.md).
 
 The published `main` history includes the LittleBit integration from PR #13,
 merged on 2026-12-03 at [`3f8e587`](https://github.com/HelaFaye/OmniCortex/commit/3f8e587f9800082478b67791807fb24aed174f05). PR #11 merged into
