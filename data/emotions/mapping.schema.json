@@ -1,0 +1,508 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OmniCortex emotion mapping",
+  "description": "A versioned, provenance-bearing proposal that maps one model's local emotion-vector labels to explicit registry concepts. It does not assert cross-model representational equivalence.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "mapping_id",
+    "version",
+    "title",
+    "registry",
+    "source",
+    "measurement",
+    "mappings",
+    "provenance",
+    "verification",
+    "community_review"
+  ],
+  "properties": {
+    "schema": {
+      "const": "omnicortex-emotion-mapping/1"
+    },
+    "mapping_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "maxLength": 96
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "registry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "version",
+        "sha256"
+      ],
+      "properties": {
+        "schema": {
+          "const": "omnicortex-emotion-registry/1"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "emotion_vectors"
+      ],
+      "properties": {
+        "model": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "revision",
+            "architecture",
+            "checkpoint_sha256"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "revision": {
+              "type": "string",
+              "pattern": "^(?:[0-9a-f]{40}|local:[0-9a-f]{64})$"
+            },
+            "architecture": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "checkpoint_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
+        "emotion_vectors": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "format",
+            "artifact_sha256",
+            "labels",
+            "layers",
+            "selected_layer"
+          ],
+          "properties": {
+            "format": {
+              "const": "omnicortex-emotions/1"
+            },
+            "artifact_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "labels": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 512,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            },
+            "layers": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "selected_layer": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    },
+    "measurement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "method",
+        "metric",
+        "unit",
+        "dataset_sha256",
+        "sample_count",
+        "sample_unit",
+        "train_count",
+        "held_out_count"
+      ],
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "method": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "metric": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "dataset_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "sample_count": {
+          "type": "integer",
+          "minimum": 2
+        },
+        "sample_unit": {
+          "enum": [
+            "story",
+            "dialogue",
+            "prompt",
+            "example",
+            "document",
+            "token",
+            "other"
+          ]
+        },
+        "train_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "held_out_count": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "mappings": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 512,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source_label",
+          "source_index",
+          "canonical_id",
+          "relation",
+          "confidence",
+          "evidence"
+        ],
+        "properties": {
+          "source_label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "source_index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "canonical_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^oc:emotion:[a-z0-9][a-z0-9-]*$"
+          },
+          "relation": {
+            "enum": [
+              "equivalent",
+              "near_synonym",
+              "related",
+              "unmapped"
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "evidence": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "supporting",
+              "counterexamples"
+            ],
+            "properties": {
+              "supporting": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/sampleReference"
+                }
+              },
+              "counterexamples": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/sampleReference"
+                }
+              }
+            }
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "relation": {
+                  "const": "unmapped"
+                }
+              },
+              "required": [
+                "relation"
+              ]
+            },
+            "then": {
+              "properties": {
+                "canonical_id": {
+                  "type": "null"
+                },
+                "confidence": {
+                  "const": 0
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "canonical_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "canonical_id"
+              ]
+            },
+            "then": {
+              "properties": {
+                "relation": {
+                  "enum": [
+                    "equivalent",
+                    "near_synonym",
+                    "related"
+                  ]
+                },
+                "evidence": {
+                  "properties": {
+                    "supporting": {
+                      "minItems": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "created_at",
+        "tool",
+        "tool_version"
+      ],
+      "properties": {
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "tool": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "tool_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "unverified",
+            "provenance_checked",
+            "locally_reproduced",
+            "independently_reproduced"
+          ]
+        },
+        "checked_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "verifier": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "method": {
+          "type": "string",
+          "maxLength": 1000
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "provenance_checked",
+                  "locally_reproduced",
+                  "independently_reproduced"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "required": [
+              "checked_at"
+            ]
+          }
+        }
+      ]
+    },
+    "community_review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "draft",
+            "pending",
+            "accepted",
+            "rejected",
+            "superseded"
+          ]
+        },
+        "reviewer": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "reviewed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "review_notes": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "supersedes": {
+          "type": "string",
+          "maxLength": 160
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "accepted",
+                  "rejected"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "required": [
+              "reviewer",
+              "reviewed_at"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "sampleReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sample_id",
+        "sha256"
+      ],
+      "properties": {
+        "sample_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "properties": {
+        "measurement": {
+          "properties": {
+            "sample_count": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "sample_count"
+          ]
+        }
+      }
+    }
+  ]
+}

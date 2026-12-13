@@ -1,0 +1,424 @@
+{
+  "schema": "omnicortex-emotion-registry/1",
+  "version": "1.0.0",
+  "status": "seed",
+  "description": "A provisional, maintainer-curated vocabulary for explicit emotion mappings. This is not a universal psychological ontology and does not establish equivalence between model representations.",
+  "color_semantics": "identity_color identifies a registry concept; it is not a vector-lane index color.",
+  "concepts": [
+    {
+      "id": "oc:emotion:joy",
+      "label": "Joy",
+      "aliases": [
+        "happy",
+        "joyful",
+        "glad",
+        "cheerful",
+        "delighted",
+        "elated"
+      ],
+      "synonyms": [
+        "happiness",
+        "joyfulness"
+      ],
+      "identity_color": "#F4A261",
+      "relationships": [
+        {
+          "type": "related_to",
+          "target_id": "oc:emotion:contentment"
+        },
+        {
+          "type": "contrasts_with",
+          "target_id": "oc:emotion:sadness"
+        }
+      ],
+      "curation_status": "seed",
+      "definition": "A positive affective state involving pleasure or delight."
+    },
+    {
+      "id": "oc:emotion:sadness",
+      "label": "Sadness",
+      "aliases": [
+        "sad",
+        "unhappy",
+        "gloomy",
+        "melancholy"
+      ],
+      "synonyms": [
+        "sorrow"
+      ],
+      "identity_color": "#457B9D",
+      "relationships": [
+        {
+          "type": "contrasts_with",
+          "target_id": "oc:emotion:joy"
+        },
+        {
+          "type": "related_to",
+          "target_id": "oc:emotion:grief"
+        }
+      ],
+      "curation_status": "seed",
+      "definition": "A negatively valenced state associated with loss, disappointment, or low mood."
+    },
+    {
+      "id": "oc:emotion:fear",
+      "label": "Fear",
+      "aliases": [
+        "afraid",
+        "scared",
+        "frightened",
+        "terrified"
+      ],
+      "synonyms": [
+        "fright"
+      ],
+      "identity_color": "#9B5DE5",
+      "relationships": [
+        {
+          "type": "related_to",
+          "target_id": "oc:emotion:anxiety"
+        },
+        {
+          "type": "contrasts_with",
+          "target_id": "oc:emotion:calmness"
+        }
+      ],
+      "curation_status": "seed",
+      "definition": "An affective response to a perceived immediate threat or danger."
+    },
+    {
+      "id": "oc:emotion:anxiety",
+      "label": "Anxiety",
+      "aliases": [
+        "anxious",
+        "worried",
+        "nervous",
+        "on edge"
+      ],
+      "synonyms": [
+        "apprehension"
+      ],
+      "identity_color": "#6A4C93",
+      "relationships": [
+        {
+          "type": "related_to",
+          "target_id": "oc:emotion:fear"
+        },
+        {
+          "type": "contrasts_with",
+          "target_id": "oc:emotion:calmness"
+        }
+      ],
+      "curation_status": "seed",
+      "definition": "A state of apprehension or unease, often concerning uncertain or anticipated threat."
+    },
+    {
+      "id": "oc:emotion:anger",
+      "label": "Anger",
+      "aliases": [
+        "angry",
+        "mad",
+        "irate",
+        "enraged",
+        "furious"
+      ],
+      "synonyms": [
+        "rage",
+        "fury"
+      ],
+      "identity_color": "#D62828",
+      "relationships": [
+        {
+          "type": "related_to",
+          "target_id": "oc:emotion:frustration"
+        }
+      ],
+      "curation_status": "seed",
+      "definition": "A negatively valenced, high-arousal response to perceived offense, obstruction, or injustice."
+    },
+    {
+      "id": "oc:emotion:frustration",
+      "label": "Frustration",
+      "aliases": [
+        "frustrated",
+        "exasperated",
+        "annoyed",
+        "irritated"
+      ],
+      "synonyms": [
+        "exasperation"
+      ],
+      "identity_color": "#F77F00",
+      "relationships": [
+        {
+          "type": "related_to",
+          "target_id": "oc:emotion:anger"
+        }
+      ],
+      "curation_status": "seed",
+      "definition": "A response to blocked goals, unmet expectations, or persistent difficulty."
+    },
+    {
+      "id": "oc:emotion:calmness",
+      "label": "Calmness",
+      "aliases": [
+        "calm",
+        "serene",
+        "peaceful",
+        "relaxed"
+      ],
+      "synonyms": [
+        "tranquility",
+        "tranquillity"
+      ],
+      "identity_color": "#2A9D8F",
+      "relationships": [
+        {
+          "type": "contrasts_with",
+          "target_id": "oc:emotion:anxiety"
+        },
+        {
+          "type": "related_to",
+          "target_id": "oc:emotion:contentment"
+        }
+      ],
+      "curation_status": "seed",
+      "definition": "A low-arousal state of relative ease and reduced agitation."
+    },
+    {
+      "id": "oc:emotion:contentment",
+      "label": "Contentment",
+      "aliases": [
+        "content",
+        "satisfied",
+        "fulfilled"
+      ],
+      "synonyms": [
+        "satisfaction"
+      ],
+      "identity_color": "#70A288",
+      "relationships": [
+        {
+          "type": "related_to",
+          "target_id": "oc:emotion:joy"
+        },
+        {
+          "type": "related_to",
+          "target_id": "oc:emotion:calmness"
+        }
+      ],
+      "curation_status": "seed",
+      "definition": "A state of satisfaction with an existing situation or condition."
+    },
+    {
+      "id": "oc:emotion:surprise",
+      "label": "Surprise",
+      "aliases": [
+        "surprised",
+        "astonished",
+        "amazed",
+        "dumbstruck"
+      ],
+      "synonyms": [
+        "astonishment"
+      ],
+      "identity_color": "#FFCA3A",
+      "relationships": [],
+      "curation_status": "seed",
+      "definition": "An affective response to an unexpected event or information."
+    },
+    {
+      "id": "oc:emotion:disgust",
+      "label": "Disgust",
+      "aliases": [
+        "disgusted"
+      ],
+      "synonyms": [
+        "revulsion"
+      ],
+      "identity_color": "#588157",
+      "relationships": [],
+      "curation_status": "seed",
+      "definition": "A response of aversion or repulsion."
+    },
+    {
+      "id": "oc:emotion:pride",
+      "label": "Pride",
+      "aliases": [
+        "proud",
+        "triumphant"
+      ],
+      "synonyms": [
+        "self-satisfaction"
+      ],
+      "identity_color": "#C77DFF",
+      "relationships": [
+        {
+          "type": "related_to",
+          "target_id": "oc:emotion:joy"
+        },
+        {
+          "type": "contrasts_with",
+          "target_id": "oc:emotion:shame"
+        }
+      ],
+      "curation_status": "seed",
+      "definition": "A positive self-evaluative state associated with achievement or valued identity."
+    },
+    {
+      "id": "oc:emotion:shame",
+      "label": "Shame",
+      "aliases": [
+        "ashamed",
+        "humiliated",
+        "mortified",
+        "embarrassed"
+      ],
+      "synonyms": [
+        "humiliation"
+      ],
+      "identity_color": "#9D4EDD",
+      "relationships": [
+        {
+          "type": "related_to",
+          "target_id": "oc:emotion:guilt"
+        },
+        {
+          "type": "contrasts_with",
+          "target_id": "oc:emotion:pride"
+        }
+      ],
+      "curation_status": "seed",
+      "definition": "A painful self-evaluative state involving perceived failure or exposure to negative judgment."
+    },
+    {
+      "id": "oc:emotion:guilt",
+      "label": "Guilt",
+      "aliases": [
+        "guilty",
+        "remorseful"
+      ],
+      "synonyms": [
+        "remorse"
+      ],
+      "identity_color": "#B56576",
+      "relationships": [
+        {
+          "type": "related_to",
+          "target_id": "oc:emotion:shame"
+        }
+      ],
+      "curation_status": "seed",
+      "definition": "A self-evaluative response focused on an action or omission perceived as wrong."
+    },
+    {
+      "id": "oc:emotion:love",
+      "label": "Love",
+      "aliases": [
+        "loving",
+        "affectionate",
+        "infatuated"
+      ],
+      "synonyms": [
+        "affection"
+      ],
+      "identity_color": "#D1495B",
+      "relationships": [
+        {
+          "type": "related_to",
+          "target_id": "oc:emotion:gratitude"
+        }
+      ],
+      "curation_status": "seed",
+      "definition": "A strong affiliative or caring orientation toward another person or entity."
+    },
+    {
+      "id": "oc:emotion:loneliness",
+      "label": "Loneliness",
+      "aliases": [
+        "lonely",
+        "isolated"
+      ],
+      "synonyms": [
+        "social isolation"
+      ],
+      "identity_color": "#577590",
+      "relationships": [
+        {
+          "type": "related_to",
+          "target_id": "oc:emotion:grief"
+        }
+      ],
+      "curation_status": "seed",
+      "definition": "A distressing perceived gap between desired and experienced social connection."
+    },
+    {
+      "id": "oc:emotion:hope",
+      "label": "Hope",
+      "aliases": [
+        "hopeful",
+        "optimistic"
+      ],
+      "synonyms": [
+        "optimism"
+      ],
+      "identity_color": "#80B918",
+      "relationships": [
+        {
+          "type": "related_to",
+          "target_id": "oc:emotion:joy"
+        }
+      ],
+      "curation_status": "seed",
+      "definition": "A positive orientation toward a desired possible future."
+    },
+    {
+      "id": "oc:emotion:grief",
+      "label": "Grief",
+      "aliases": [
+        "grief-stricken",
+        "heartbroken"
+      ],
+      "synonyms": [
+        "bereavement"
+      ],
+      "identity_color": "#5C677D",
+      "relationships": [
+        {
+          "type": "related_to",
+          "target_id": "oc:emotion:sadness"
+        },
+        {
+          "type": "related_to",
+          "target_id": "oc:emotion:loneliness"
+        }
+      ],
+      "curation_status": "seed",
+      "definition": "A response to significant loss, often involving sadness and disruption."
+    },
+    {
+      "id": "oc:emotion:gratitude",
+      "label": "Gratitude",
+      "aliases": [
+        "grateful",
+        "thankful"
+      ],
+      "synonyms": [
+        "thankfulness"
+      ],
+      "identity_color": "#E09F3E",
+      "relationships": [
+        {
+          "type": "related_to",
+          "target_id": "oc:emotion:love"
+        },
+        {
+          "type": "related_to",
+          "target_id": "oc:emotion:joy"
+        }
+      ],
+      "curation_status": "seed",
+      "definition": "A positive response to a perceived benefit, kindness, or valued contribution."
+    }
+  ]
+}

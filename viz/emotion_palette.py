@@ -1,7 +1,7 @@
 """Shared emotion-lane colours for Studio and the Godot client.
 
-Colours identify positions in the source emotion-vector array, not strength ranks.
-Browser Bloom uses the first six entries for its compact trace view.
+Colours identify positions in the source emotion-vector array, not strength ranks or canonical emotion concepts.
+Registry identity colours are a separate semantic layer; unmapped vectors retain their lane colour. Browser Bloom uses the first six entries for its compact trace view.
 """
 
 EMOTION_PALETTE = (

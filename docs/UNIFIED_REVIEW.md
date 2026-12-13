@@ -36,6 +36,18 @@ and marked `related`, so a GGUF upload's results show on the original model's pa
 Groups: `quality`, `performance`, `features`, `emotions`, `activity`. Studio's record also carries
 `open.hub` (`/#hub=org/name`: the model's files in Studio, ready to download) and `open.review`.
 
+## Emotion identity and mapping status
+
+The card extras described below remain **self-reported source-label summaries**. They are not canonical
+emotion identities, and matching labels across models must not be interpreted as equivalent representations.
+
+The provisional registry and mapping contract are documented in [EMOTION_REGISTRY.md](EMOTION_REGISTRY.md).
+Registry-term lookup is vocabulary search only: model-local vectors receive canonical IDs only through an explicit,
+community-accepted mapping artifact.
+The initial implementation does not change `omnicortex-lookup/1`, board aggregation, or extension rendering.
+Future lookup revisions should retain per-source provenance and only combine measurements with compatible
+model/vector revisions, measurement definitions, datasets and sample units.
+
 ## Adding emotion and feature summaries to a card
 
 `score_cards.py build|submit --extras extras.json` adds a small, sanitised block:
