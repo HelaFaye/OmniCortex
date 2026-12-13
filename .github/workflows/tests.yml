@@ -60,20 +60,19 @@ jobs:
       - name: Run real Qwen3 Hugging Face/PyTorch emotion-vector build on CPU
         env:
           OC_RUN_EMOTION_MODEL_INTEGRATION: "1"
-          OC_EMOTION_MODEL_REPORT: artifacts/emotion-builder-qwen3-0.6b.json
+          OC_EMOTION_MODEL_REPORT: ${{ runner.temp }}/emotion-builder-qwen3-0.6b.json
           HF_HUB_DISABLE_PROGRESS_BARS: "1"
           HF_HUB_DISABLE_TELEMETRY: "1"
           OMP_NUM_THREADS: "2"
           MKL_NUM_THREADS: "2"
         run: |
-          mkdir -p artifacts
           python -m pytest -q -s -p no:cacheprovider tests/test_emotions_model_integration.py
       - name: Upload Qwen3 emotion-builder report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: emotion-builder-qwen3-0.6b-${{ github.run_id }}
-          path: artifacts/emotion-builder-qwen3-0.6b.json
+          path: ${{ runner.temp }}/emotion-builder-qwen3-0.6b.json
           if-no-files-found: ignore
           retention-days: 30
       - name: pytest
