@@ -66,7 +66,9 @@ import oc_security as sec
 import model_stats
 import jobs as oc_jobs
 import rag as oc_rag
+import chat_search as oc_chat_search
 import mcp_client as oc_mcp
+import mcp_tool_search as oc_mcp_search
 import context_compress as oc_compress
 import quant_select as oc_qsel
 import oc_pairing
@@ -1625,17 +1627,25 @@ def connectors() -> dict:
     live = {x["name"]: x for x in (hub.status() if hub else [])}
     out = []
     for name, spec in cfg.get("mcpServers", {}).items():
-        if not isinstance(spec, dict):
+        if not isinstance(spec, dict) or not (spec.get("command") or spec.get("url")):
+            # Trust-only plugin overrides are shown with their owning plugin row below.
             continue
         st = live.get(oc_mcp._safe(name)) or {}
         out.append({"name": name, "spec": oc_mcp.public_spec(spec), "transport": "http" if spec.get("url") else "stdio",
+                    "trust": oc_mcp.trust_level(spec),
                     "disabled": bool(spec.get("disabled")), "connected": bool(st.get("connected")),
                     "error": st.get("error"), "tools": [t["name"] for t in st.get("tools") or []]})
     plug = []
     try:
         for name, spec in (plugins().mcp_servers() or {}).items():
             st = live.get(oc_mcp._safe(name)) or {}
+            override = cfg.get("mcpServers", {}).get(name, {})
+            if not isinstance(override, dict):
+                override = {}
+            # A plugin's own spec cannot grant trust; only the separate operator entry can.
+            effective = {**spec, "trust": "unknown", **override}
             plug.append({"name": name, "plugin": True, "transport": "http" if spec.get("url") else "stdio",
+                         "trust": st.get("trust", oc_mcp.trust_level(effective)),
                          "connected": bool(st.get("connected")), "error": st.get("error"),
                          "tools": [t["name"] for t in st.get("tools") or []]})
     except Exception:
@@ -1691,8 +1701,9 @@ def with_permissions(decision: dict, model: str, info: dict, args: dict) -> dict
     (scripts/permissions.py): what the call would read, write, run or reach."""
     import permissions as P
     model = model if model and model != "auto" else str((PROC.get("model") or {}).get("name") or "")
-    p = P.check_call(permissions(), model, info["server"], info["tool"], args,
-                     read_only=(info.get("annotations") or {}).get("readOnlyHint"))
+    # MCP annotations are operator-trusted only for a server explicitly marked trusted.
+    read_only = (info.get("annotations") or {}).get("readOnlyHint") if info.get("trust") == "trusted" else False
+    p = P.check_call(permissions(), model, info["server"], info["tool"], args, read_only=read_only)
     # what the call would do, shown in the prompt; rules_action is tool approval's own answer
     out = {**decision, "rules_action": decision["action"], "model": model, "checks": p["checks"]}
     if P.RANK[p["effect"]] > P.RANK.get(decision["action"], 1):
@@ -1701,66 +1712,180 @@ def with_permissions(decision: dict, model: str, info: dict, args: dict) -> dict
 
 
 def chat_with_tools(wfile, payload: dict, msgs: list, hub, upstream=None) -> dict:
-    """Stream a chat in which the model may call MCP tools. Each call is shown
-    to the user and, unless auto-approved, waits for Allow/Deny."""
-    payload = {**payload, "tools": hub.openai_tools()}
+    """Stream MCP tool calls, optionally using progressive catalog discovery.
+
+    Search/describe are local read-only catalog operations. Real calls are resolved
+    back to the original MCP name and arguments before tool rules, trust and action
+    permissions are evaluated.
+    """
+    tool_defs = hub.openai_tools()
+    deferred = oc_mcp_search.should_defer(tool_defs)
+    catalog = oc_mcp_search.build_catalog(tool_defs) if deferred else []
+    searched: set[str] = set()
+    described: set[str] = set()
+    payload = {
+        **payload,
+        "tools": oc_mcp_search.BRIDGE_TOOLS if deferred else tool_defs,
+    }
     out = {"text": ""}
     for _ in range(MAX_TOOL_ROUNDS):
         payload["messages"] = msgs
-        out = proxy("/v1/chat/completions", payload, stream_to=wfile, hold_done=True, upstream=upstream, guard=True)
+        out = proxy("/v1/chat/completions", payload, stream_to=wfile, hold_done=True,
+                    upstream=upstream, guard=True)
         calls = out.get("tool_calls") or []
         if not calls:
             break
+        # Only expose names/schemas to later model rounds, after the corresponding
+        # search/describe result has actually been returned in the tool message.
+        searched_this_round: set[str] = set()
+        described_this_round: set[str] = set()
         msgs = msgs + [{"role": "assistant", "content": out["text"] or None, "tool_calls": [
             {"id": c["id"] or f"call_{i}", "type": "function",
              "function": {"name": c["name"], "arguments": c["arguments"] or "{}"}} for i, c in enumerate(calls)]}]
         for i, c in enumerate(calls):
             cid = c["id"] or f"call_{i}"
             key = os.urandom(8).hex()
-            try:
-                args = json.loads(c["arguments"] or "{}")
-                if not isinstance(args, dict):
-                    raise ValueError("arguments must be a JSON object")
-            except ValueError as e:
-                args, err = None, f"invalid arguments: {e}"
-            else:
-                err = None
+            bridge_name = c["name"]
+            call_name = bridge_name
+            call_args = None
+            local_tool = False
+            local_result = None
+            info = None
             decision = None
-            if err is None:
+            try:
+                call_args = json.loads(c["arguments"] or "{}")
+                if not isinstance(call_args, dict):
+                    raise ValueError("arguments must be a JSON object")
+                err = None
+            except ValueError as e:
+                err = f"invalid arguments: {e}"
+
+            if err is None and deferred:
+                if bridge_name == "oc_tool_search":
+                    local_tool = True
+                    query = call_args.get("query")
+                    if not isinstance(query, str) or not query.strip():
+                        err = "oc_tool_search requires a non-empty query string"
+                    else:
+                        results = oc_mcp_search.search_catalog(
+                            catalog, query, call_args.get("limit", 5)
+                        )
+                        searched_this_round.update(item["name"] for item in results)
+                        local_result = {
+                            "tools": results,
+                            "count": len(results),
+                            "hint": "Call oc_tool_describe with an exact returned name before oc_tool_call.",
+                        }
+                elif bridge_name == "oc_tool_describe":
+                    local_tool = True
+                    name = call_args.get("name")
+                    if not isinstance(name, str) or name not in searched:
+                        err = "oc_tool_describe requires an exact tool name returned by oc_tool_search in this chat turn"
+                    else:
+                        local_result = oc_mcp_search.describe_tool(catalog, name)
+                        if local_result is None:
+                            err = f"tool {name!r} is not in the connected MCP catalog"
+                        else:
+                            described_this_round.add(name)
+                elif bridge_name == "oc_tool_call":
+                    name = call_args.get("name")
+                    if not isinstance(name, str) or name not in described:
+                        err = "oc_tool_call requires an exact tool name previously returned by oc_tool_describe"
+                    else:
+                        nested = call_args.get("arguments")
+                        if not isinstance(nested, dict):
+                            err = "oc_tool_call arguments must be an object matching the described tool schema"
+                        else:
+                            call_name = name
+                            call_args = nested
+                else:
+                    err = (
+                        f"MCP tools are deferred in this chat. Search the catalog with "
+                        f"oc_tool_search, describe an exact result with oc_tool_describe, "
+                        f"then invoke it with oc_tool_call."
+                    )
+            elif err is None and bridge_name in oc_mcp_search.BRIDGE_NAMES:
+                err = "reserved local tool name; retry using the exposed MCP tools"
+
+            if err is None and local_tool:
+                decision = {
+                    "action": "allow", "by": "catalog",
+                    "reason": "local read-only MCP catalog operation",
+                    "trust": "local", "checks": [],
+                }
+            elif err is None:
                 try:
-                    info = hub.tool_info(c["name"])
-                    decision = tool_rules().decide(info["server"], info["tool"], args, info["annotations"],
-                                                   auto_approve=info["auto_approve"])
-                    decision = with_permissions(decision, payload.get("model") or "", info, args)
+                    # Resolve the original MCP tool. The bridge itself is never authorized
+                    # or dispatched as the underlying operation.
+                    info = hub.tool_info(call_name)
+                    trust = info.get("trust", "unknown")
+                    annotations = info["annotations"] if trust == "trusted" else {}
+                    auto_approve = info["auto_approve"] if trust == "trusted" else False
+                    decision = tool_rules().decide(
+                        info["server"], info["tool"], call_args, annotations,
+                        auto_approve=auto_approve,
+                    )
+                    if trust == "unknown" and decision["action"] == "allow" and decision.get("by") != "rule":
+                        decision = {**decision, "action": "ask", "by": "trust",
+                                    "reason": "server is unreviewed; approve this call or review its trust in Settings → Connectors"}
+                    elif trust == "untrusted" and decision["action"] != "deny":
+                        decision = {**decision, "action": "ask", "by": "trust",
+                                    "reason": "server is untrusted; each call needs one-time approval; annotations, autoApprove and standing allow rules are ignored"}
+                    elif trust == "unknown" and decision["action"] == "ask" and decision.get("by") != "rule":
+                        decision = {**decision, "by": "trust",
+                                    "reason": "server is unreviewed; annotations and autoApprove are ignored until it is marked trusted"}
+                    decision["trust"] = trust
+                    decision = with_permissions(
+                        decision, payload.get("model") or "", info, call_args
+                    )
                 except KeyError as e:
                     err = str(e).strip("'\"")
+
             need = err is None and decision["action"] == "ask"
-            sse(wfile, {"tool_call": {"key": key, "name": c["name"], "arguments": args if args is not None
-                                      else c["arguments"], "needs_approval": need,
-                                      "decision": decision and {k: decision[k] for k in ("action", "by", "reason")},
-                                      "checks": (decision or {}).get("checks") or []}})
+            displayed_name = call_name if deferred and bridge_name == "oc_tool_call" else bridge_name
+            displayed_args = call_args if call_args is not None else c["arguments"]
+            sse(wfile, {"tool_call": {
+                "key": key, "name": displayed_name, "arguments": displayed_args,
+                "bridge_name": bridge_name if bridge_name != displayed_name else None,
+                "needs_approval": need,
+                "decision": decision and {k: decision[k] for k in ("action", "by", "reason")},
+                "trust": (decision or {}).get("trust", "local" if deferred and local_tool else "unknown"),
+                "checks": (decision or {}).get("checks") or [],
+            }})
             if err is None and decision["action"] == "deny":
                 err = f"not allowed: {decision['reason']} (Settings -> Tool approval)"
             elif err is None and need:
                 with APPROVALS_LOCK:
-                    PENDING_CALLS[key] = {"server": info["server"], "tool": info["tool"], "args": args,
-                                          "model": decision.get("model", ""), "checks": decision.get("checks") or [],
-                                          "rules_action": decision.get("rules_action", "ask")}
+                    PENDING_CALLS[key] = {
+                        "server": info["server"], "tool": info["tool"], "args": call_args,
+                        "model": decision.get("model", ""),
+                        "checks": decision.get("checks") or [],
+                        "rules_action": decision.get("rules_action", "ask"),
+                        "trust": decision.get("trust", "unknown"),
+                    }
                 try:
                     if not wait_approval(key):
                         err = "the user declined this tool call"
                 finally:
                     with APPROVALS_LOCK:
                         PENDING_CALLS.pop(key, None)
-            if err is None:
+            if err is None and local_tool:
+                ok, result_text = True, json.dumps(local_result, ensure_ascii=False)
+            elif err is None:
                 try:
-                    ok, text = hub.call(c["name"], args)
+                    ok, result_text = hub.call(call_name, call_args)
                 except Exception as e:
-                    ok, text = False, f"{type(e).__name__}: {e}"
+                    ok, result_text = False, f"{type(e).__name__}: {e}"
             else:
-                ok, text = False, err
-            sse(wfile, {"tool_result": {"key": key, "ok": ok, "text": text[:4000]}})
-            msgs = msgs + [{"role": "tool", "tool_call_id": cid, "content": text if ok else f"Error: {text}"}]
+                ok, result_text = False, err
+            result_limit = 20000 if deferred and bridge_name == "oc_tool_describe" else 4000
+            sse(wfile, {"tool_result": {"key": key, "ok": ok, "text": result_text[:result_limit]}})
+            msgs = msgs + [{
+                "role": "tool", "tool_call_id": cid,
+                "content": result_text if ok else f"Error: {result_text}",
+            }]
+        searched.update(searched_this_round)
+        described.update(described_this_round)
     wfile.write(b"data: [DONE]\n\n")
     wfile.flush()
     return out
@@ -6274,6 +6399,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(404, {"error": str(e)})
         if self.path == "/v1/models":
             return self._json(200, openai_models())
+        url = urllib.parse.urlsplit(self.path)
+        if url.path == "/api/chats/search":
+            params = urllib.parse.parse_qs(url.query)
+            query = params.get("q", [""])[0]
+            limit = params.get("limit", ["20"])[0]
+            try:
+                return self._json(200, oc_chat_search.search_chats(STATE["chats_dir"], query, limit))
+            except (ValueError, OSError, oc_chat_search.SearchIndexError) as e:
+                return self._json(503, {"error": str(e)[:300]})
         if self.path == "/api/chats":
             return self._json(200, list_chats())
         if self.path.startswith("/api/chats/"):
@@ -6820,6 +6954,16 @@ border-radius:6px;border:1px solid #6f93ff;background:#6f93ff;color:#0b0b0a;curs
                         call = PENDING_CALLS.get(key)
                     if call is None:
                         return self._json(404, {"error": "that call is no longer waiting"})
+                    hub = STATE.get("mcp")
+                    current_spec = (hub.specs.get(call.get("server"), {}) if hub is not None else {})
+                    # Re-check the live operator setting as well as the trust snapshot on
+                    # the pending card. A downgrade while the card is open must take effect.
+                    untrusted = (
+                        call.get("trust") == "untrusted"
+                        or oc_mcp.trust_level(current_spec) == "untrusted"
+                    )
+                    if untrusted and remember != "deny":
+                        return self._json(400, {"error": "standing allow rules are disabled for an untrusted MCP server; change its trust in Settings → Connectors first"})
                     try:
                         if remember == "always":
                             # the quick "Always allow": this exact call stops asking, in both places
@@ -6850,7 +6994,7 @@ border-radius:6px;border:1px solid #6f93ff;background:#6f93ff;color:#0b0b0a;curs
                 hub.connect()
                 return self._json(200, {"servers": hub.status(), "config": str(hub.config_path)})
 
-            if self.path in ("/api/connectors/save", "/api/connectors/remove", "/api/connectors/toggle"):
+            if self.path in ("/api/connectors/save", "/api/connectors/remove", "/api/connectors/toggle", "/api/connectors/trust"):
                 if not self._owner_only():
                     return
                 req, path = self._read(), connectors_path()
@@ -6859,6 +7003,12 @@ border-radius:6px;border:1px solid #6f93ff;background:#6f93ff;color:#0b0b0a;curs
                         oc_mcp.save_server(path, req.get("name", ""), req.get("spec") or {}, req.get("old_name"))
                     elif self.path.endswith("/remove"):
                         oc_mcp.remove_server(path, str(req.get("name", "")))
+                    elif self.path.endswith("/trust"):
+                        name = str(req.get("name", ""))
+                        known = {c["name"] for c in connectors()["servers"] + connectors()["plugins"]}
+                        if name not in known:
+                            return self._json(404, {"error": f"no connector named {name!r}"})
+                        oc_mcp.set_trust(path, name, req.get("trust"))
                     else:
                         oc_mcp.set_disabled(path, str(req.get("name", "")), bool(req.get("disabled")))
                 except (OSError, ValueError) as e:
