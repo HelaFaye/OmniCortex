@@ -269,6 +269,11 @@ section.chat{position:relative}
   </div>
   <div id="tab-chats">
     <button id="newchat" style="width:100%;margin-bottom:.5rem">+ New chat</button>
+    <div style="display:flex;gap:.35rem;margin-bottom:.25rem">
+      <input id="chatSearch" placeholder="search saved chats" style="min-width:0">
+      <button id="chatSearchGo" title="Search previous user and assistant messages">Search</button>
+    </div>
+    <div id="chatSearchNote" class="note" style="margin:.1rem 0 .4rem">Searches message text and titles; all terms must appear in one message.</div>
     <div id="chats"></div>
   </div>
   <div id="tab-hub" style="display:none">
@@ -618,19 +623,42 @@ $('#alpha').oninput=async e=>{ const v=parseFloat(e.target.value); $('#av').text
 
 // ---------- chats
 async function loadChats(){
-  const cs=await (await fetch('/api/chats')).json();
-  $('#chats').innerHTML = cs.length ? cs.map(c=>`<div class="m${c.id===chat.id?' sel':''}" data-id="${esc(c.id)}">
+  const query=$('#chatSearch').value.trim();
+  let cs=[];
+  if(query){
+    try{
+      const r=await fetch('/api/chats/search?q='+encodeURIComponent(query));
+      const j=await r.json();
+      if(!r.ok){ $('#chatSearchNote').textContent=j.error||'chat search failed'; $('#chats').innerHTML=''; return; }
+      cs=j.results||[];
+      $('#chatSearchNote').textContent=`${cs.length} result(s) shown · checked ${j.indexed_chats} saved chat record(s) · all terms must appear in one message`;
+    }catch(err){ $('#chatSearchNote').textContent=String(err); return; }
+  }else{
+    cs=await (await fetch('/api/chats')).json();
+    $('#chatSearchNote').textContent='Searches saved user and assistant text and titles; images, tool payloads and reasoning metadata are excluded.';
+  }
+  $('#chats').innerHTML = cs.length ? cs.map(c=>`<div class="m${c.id===chat.id?' sel':''}" data-id="${esc(c.id)}" data-mid="${c.message_index??-1}">
     <button class="x" data-del="${esc(c.id)}" title="delete">×</button>
     <div class="mn">${esc(c.title||'Untitled')}</div>
-    <div class="mm">${c.n} messages · ${new Date(c.updated*1000).toLocaleString()}</div></div>`).join('')
-    : '<div class="note">Conversations are saved here automatically.</div>';
+    <div class="mm">${c.n} messages · ${new Date(c.updated*1000).toLocaleString()}</div>
+    ${c.snippet?`<div class="mm">${esc(c.role)} · ${esc(c.snippet)}</div>`:''}</div>`).join('')
+    : query ? '<div class="note">No matching conversations. Try fewer or more distinctive words.</div>'
+            : '<div class="note">Conversations are saved here automatically.</div>';
   $$('#chats .m').forEach(el=>el.onclick=async e=>{
     if(e.target.dataset.del){ e.stopPropagation(); if(confirm('Delete this chat?')){ await post('/api/chats/delete',{id:e.target.dataset.del});
-      if(chat.id===e.target.dataset.del) newChat(); loadChats(); } return; }
-    chat=await (await fetch('/api/chats/'+el.dataset.id)).json(); renderChat(); loadChats(); });
+      if(chat.id===e.target.dataset.del) newChat(); else loadChats(); } return; }
+    const messageIndex=Number(el.dataset.mid);
+    chat=await (await fetch('/api/chats/'+el.dataset.id)).json(); renderChat(); loadChats();
+    if(Number.isInteger(messageIndex)&&messageIndex>=0){
+      const target=$$('#log .msg')[messageIndex];
+      target?.scrollIntoView({block:'center'});
+    }
+  });
 }
-function newChat(){ chat={id:null,title:'New chat',messages:[]}; renderChat(); loadChats(); }
+function newChat(){ $('#chatSearch').value=''; chat={id:null,title:'New chat',messages:[]}; renderChat(); loadChats(); }
 $('#newchat').onclick=newChat;
+$('#chatSearchGo').onclick=loadChats;
+$('#chatSearch').onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); loadChats(); } };
 async function persist(){
   if(!chat.messages.length) return;
   if(chat.title==='New chat'){ const first=chat.messages.find(m=>m.role==='user'); chat.title=textOf(first?.content).slice(0,60)||'New chat'; }
@@ -698,11 +726,14 @@ function toolCard(box,t){
   const acts=(t.checks||[]).filter(c=>c.action!=='tool');
   const will=acts.length?`<div class="will">${acts.map(c=>`<div class="wl ${c.effect}"><span class="tag">${esc(c.action)}</span><code>${esc(c.target)}</code><span class="note" title="${esc(c.why)}">${esc(c.effect)}</span></div>`).join('')}</div>`:'';
   const waiting=t.needs_approval&&!t.decided&&!t.result;
-  el.innerHTML=`<span class="tn">🔧 ${esc(t.name)}</span> ${state}${waiting?will:''}<details ${waiting&&!acts.length?'open':''}><summary>${!waiting&&acts.length?'what it does, ':''}arguments</summary>${waiting?'':will}<pre>${esc(args)}</pre></details>`+
-    (waiting?`<div class="qp"><button class="pri" data-a="1" title="just this time">Allow once</button><button data-q="always" title="this exact call stops asking for this model (Settings → Permissions, Tool approval)">Always allow</button><button class="bad" data-a="0">Deny</button>
-      <select data-r title="a broader standing rule (Settings → Tool approval)"><option value="">more…</option>
-      <option value="tool">always allow this tool, any arguments</option><option value="args">always allow these exact arguments</option>
-      <option value="deny">always deny this tool</option></select></div>`:'')+
+  const untrusted=t.trust==='untrusted';
+  const trustTag=t.trust?`<span class="note" title="MCP server trust">${esc(t.trust)}</span>`:'';
+  const standingRules=untrusted
+    ? `<option value="">more…</option><option value="deny">always deny this tool</option>`
+    : `<option value="">more…</option><option value="tool">always allow this tool, any arguments</option><option value="args">always allow these exact arguments</option><option value="deny">always deny this tool</option>`;
+  el.innerHTML=`<span class="tn">🔧 ${esc(t.name)}</span> ${trustTag} ${state}${waiting?will:''}<details ${waiting&&!acts.length?'open':''}><summary>${!waiting&&acts.length?'what it does, ':''}arguments</summary>${waiting?'':will}<pre>${esc(args)}</pre></details>`+
+    (waiting?`<div class="qp"><button class="pri" data-a="1" title="just this time">Allow once</button>${untrusted?'':`<button data-q="always" title="this exact call stops asking for this model (Settings → Permissions, Tool approval)">Always allow</button>`}<button class="bad" data-a="0">Deny</button>
+      <select data-r title="a broader standing rule (Settings → Tool approval)">${standingRules}</select></div>`:'')+
     (!t.needs_approval&&t.decision&&t.decision.by!=='default'?`<div class="note">${esc(t.decision.action==='deny'?'blocked':'allowed')} by ${esc(t.decision.reason)} · <a href="/settings#tools">rules</a></div>`:'')+
     (t.result?`<details><summary>result</summary><pre>${esc(t.result.text)}</pre></details>`:'');
   el.querySelectorAll('button[data-a]').forEach(b=>b.onclick=async()=>{ t.decided=true; toolCard(box,t); await post('/api/tools/approve',{key:t.key,allow:b.dataset.a==='1'}); });

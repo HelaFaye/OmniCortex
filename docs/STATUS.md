@@ -35,6 +35,89 @@ actual `emotions.pt`, model snapshot tree and measurement dataset bytes; structu
 not independently establish those external bytes. Targeted tests are added to the existing pytest suite.
 Exact-head CI status and the final PR head will be recorded after publishing this branch.
 
+
+## Production MCP benchmark — verification update (2026-12-13)
+
+PR [#50](https://github.com/HelaFaye/OmniCortex/pull/50) is at corrected head `cc048a5de8920180a4b5495470fa3e46fef45025`. Exact-head workflow [49082145755](https://github.com/HelaFaye/OmniCortex/actions/runs/49082145755) completed successfully: all eight required jobs passed, including pytest, Browser UI, llama.cpp, Kivy, Godot and Linux/macOS/Windows native installers. The optional pinned mx CPU snapshot was skipped. This is software/CI evidence only, not MI50/gfx906 or other accelerator hardware qualification.
+
+The selected model ID is required and forwarded to Studio's dispatcher so model-scoped `permissions.py` checks use the same model as inference. The summary records non-error attempts as completed trials separately from task passes; the corrected regression fixture expects two eager passes. No local-model A/B trials have run, so model accuracy, token savings and latency benefit remain unmeasured.
+
+PR [#49](https://github.com/HelaFaye/OmniCortex/pull/49) remains the integration dependency and is not merged. No independent review or inline review thread was present at the latest check. An independent security review request was posted on the PR, covering sequential discovery, original tool identity, operator trust and action permission enforcement ([review request](https://github.com/HelaFaye/OmniCortex/pull/49#issuecomment-7669217744)). Do not self-approve or merge it.
+
+## Tool-call benchmark — 2026-12-07 (in progress)
+
+`scripts/toolcall_bench.py` runs tool-call cases against an OpenAI-compatible server. The model's tools are simulated:
+an in-memory workspace and canned results. Each case's calls, arguments, answer and resulting files are graded
+against expected actions in `exact`, `ordered_subset` or `subset` mode. It has 11 core cases
+(`qa/toolcall/core.json`), a Studio job (`toolcall`, permission preset `no_actions`), and stats recorded as
+`toolcall`. The run keeps a resumable ledger with an identity check and records the OmniCortex commit.
+Docs: [TOOLCALL_BENCH.md](TOOLCALL_BENCH.md).
+
+**Verified:**
+- `tests/test_toolcall_bench.py` passes: 7 tests against a scripted fake server.
+- Every core case passes with an ideal transcript.
+- Every case that expects a tool call or a file change fails without one.
+- Every forbidden call fails its case.
+
+**Not verified:** no real model has been run on the cases yet, so there's no measured score and the cases'
+difficulty is unknown.
+
+**Next:**
+1. Run the cases on a local model with `llama-server --jinja` and record the result here.
+2. Put the results on score cards.
+3. Compare a base model with its H-neuron-edited version.
+4. Add cases over the real MCP tools behind `permissions.py`.
+
+
+
+## Production MCP benchmark — 2026-12-12 (experimental)
+
+The original `scripts/toolcall_bench.py` remains the deterministic synthetic tool benchmark used by the Studio job. PR [#50](https://github.com/HelaFaye/OmniCortex/pull/50), stacked on deferred-discovery PR #49, adds a separate A/B path invoking Studio's production `chat_with_tools` dispatcher and BM25 bridge with an MCPHub-compatible in-memory fixture. The eager arm exposes the full fixture catalog; the deferred arm exposes the three production discovery bridge tools. Model inference alone reaches the configured endpoint.
+
+The fixture tests cover eager dispatch, deferred search → describe → call, original MCP tool identity/argument resolution, and action-permission approval for an in-memory write. Inert catalog distractors have no external execution implementation.
+
+The benchmark review corrected three measurement/provenance defects: eager mode now reports expected-schema availability rather than a meaningless zero BM25 search-recall score; endpoint identity retains the API base path while rejecting URL credentials/query/fragment; and completion requires exact expected `(case, run, mode)` coverage. Timeout and retry settings are part of run identity. Reports distinguish deferred search recall from eager schema availability and include latency spread. The resume identity also records the operator-supplied tokenizer identifier/revision/hash alongside checkpoint, quantization and backend metadata.
+
+**Verified baseline:** exact-head workflow [49012098287](https://github.com/HelaFaye/OmniCortex/actions/runs/49012098287) passed all eight required jobs on `3baa62a9bda5f7b943c079230eecd1b179f0424f`; optional pinned mx CPU snapshot skipped. A follow-up forwards the selected model ID into Studio's dispatcher so model-scoped permissions are evaluated correctly, and corrects the completed-trial label. Its first exact-head run [49013021959](https://github.com/HelaFaye/OmniCortex/actions/runs/49013021959) reached 1,099 passed and 34 skipped, with one failure caused by an incorrect expected count in the summary test (the fixture contains two passing eager rows, not one). The assertion was corrected in `cc048a5de8920180a4b5495470fa3e46fef45025`; that exact head passed workflow [49082145755](https://github.com/HelaFaye/OmniCortex/actions/runs/49082145755), all eight required jobs, with the optional pinned mx CPU snapshot skipped. No local model A/B trials have been run; accuracy, token reduction and latency benefit remain unmeasured. The runner measures Studio's dispatcher/catalog path, not MCP wire transport or live connectors.
+
+Docs: [TOOLCALL_BENCH.md](TOOLCALL_BENCH.md).
+
+
+## Hermes Agent MCP workstreams — current integration state (2026-12-13)
+
+The selective Hermes-inspired MCP work is being integrated as separate, reviewable changes. No Hermes source was copied.
+
+**Merged**
+- PR [#44](https://github.com/HelaFaye/OmniCortex/pull/44), MCP session recovery, merged at `5635f2fd69bb5d8620bbf44a751c3b94fed1ee3f`. Exact-head workflow [48916281481](https://github.com/HelaFaye/OmniCortex/actions/runs/48916281481) passed; optional pinned mx CPU snapshot skipped.
+- PR [#45](https://github.com/HelaFaye/OmniCortex/pull/45), searchable conversation history, merged at `8f7a8bf4c56e5331293724db420490638d5df2da`. Exact-head workflow [48919270539](https://github.com/HelaFaye/OmniCortex/actions/runs/48919270539) passed; optional pinned mx CPU snapshot skipped.
+- Replacement PR [#48](https://github.com/HelaFaye/OmniCortex/pull/48), operator-controlled MCP server trust, merged at [`5761367`](https://github.com/HelaFaye/OmniCortex/commit/57613672862e54e4633d3c8f71d419bb4c6018cf). Exact-head workflow [48943639693](https://github.com/HelaFaye/OmniCortex/actions/runs/48943639693) passed on `98a2c5f0593f061b114757899ca77c3cc944e427`: pytest, Browser UI, llama.cpp integration, Kivy, Godot and Linux/macOS/Windows native installers. Optional pinned mx CPU snapshot skipped. Original PR #46 is superseded; do not merge its old branch.
+
+**Open / in review**
+- PR [#49](https://github.com/HelaFaye/OmniCortex/pull/49), BM25 deferred MCP discovery, is rebuilt on current `main` and remains open/unmerged pending independent review; a focused review request is posted in [the PR discussion](https://github.com/HelaFaye/OmniCortex/pull/49#issuecomment-7669217744), but no independent review is submitted yet. Exact-head workflow [49001985959](https://github.com/HelaFaye/OmniCortex/actions/runs/49001985959) passed all eight required jobs on `7adba1b31070db8c4ff25db18723445f3b0c7e1c`; the optional pinned mx CPU snapshot was skipped.
+- PR [#47](https://github.com/HelaFaye/OmniCortex/pull/47), the old discovery branch based on `feat/mcp-server-trust`, is closed unmerged as superseded by #49.
+- Original PR [#40](https://github.com/HelaFaye/OmniCortex/pull/40) remains open and stale. Its synthetic benchmark changes were reconstructed in PR [#50](https://github.com/HelaFaye/OmniCortex/pull/50), stacked on #49. The replacement preserves the synthetic benchmark and adds the production-dispatch eager/deferred experiment. Corrected head `cc048a5de8920180a4b5495470fa3e46fef45025` passed exact-head workflow [49082145755](https://github.com/HelaFaye/OmniCortex/actions/runs/49082145755), all eight required jobs; optional pinned mx CPU snapshot skipped. No model trials have run.
+
+**Deferred-discovery implementation**
+- The branch adds an in-memory BM25 catalog over server/tool names, descriptions and top-level argument names, with exact-name priority and rare-term/coverage admission gates.
+- At 16 or more connected MCP tools, Studio presents `oc_tool_search`, `oc_tool_describe` and `oc_tool_call` rather than all full schemas. Search results contain names/descriptions; one exact schema is returned only after describe.
+- The sequence is staged: search result must return before describe, and describe result must return before call. Hidden direct MCP tool calls are rejected while deferral is active.
+- The real MCP name and argument object are re-resolved before existing operator tool rules, server-trust checks, action permissions and approval. The bridge function is not the authorization identity.
+
+**Production benchmark boundary**
+- The original `scripts/toolcall_bench.py` remains a synthetic harness with in-memory workspace and canned stub tools. It does not call live services.
+- The new experimental runner uses Studio's real `chat_with_tools` and production BM25 bridge with a local MCPHub-compatible fixture. It changes only the model-facing catalog mode and model transport, and the fixture's tool implementations operate in memory.
+- The fixture tests cover eager dispatch, staged deferred discovery, original MCP identity/arguments, permissions requiring approval for an in-memory write, and inert catalog distractors.
+- The A/B runner records per-request latency/token usage, end-to-end time, schema counts, deferred search recall, eager expected-schema availability, false retrievals and task grading. Whole-request token counts include conversation history and schemas; they are not an isolated schema-token estimate.
+- Resume identity includes the canonical API base path, model metadata, sampling settings, timeout and retries. URL credentials/query/fragment are rejected; credentials remain environment-only.
+- Completion is based on exact expected case/run/mode coverage, with missing and unexpected trial keys reported explicitly.
+- No measured model-selection accuracy, task-success improvement, token reduction or latency benefit is claimed. No local model trials have run yet.
+
+**Evidence and limitations**
+- The original PR #47 source heads passed historical workflows [48924370627](https://github.com/HelaFaye/OmniCortex/actions/runs/48924370627) and [48925099039](https://github.com/HelaFaye/OmniCortex/actions/runs/48925099039), but those runs do not replace exact-head evidence for #49. #49's exact-head run is listed above.
+- The fixed 16-tool threshold, English-oriented tokenization/stemming and top-level-only argument indexing have not been calibrated against model context budgets or multilingual catalogs.
+- Optional pinned mx CPU snapshot lanes are not MI50/gfx906 hardware qualification. No physical accelerator qualification is claimed.
+
+The consolidated review and merge history is in [HERMES_AGENT_REVIEW_HANDOFF.md](HERMES_AGENT_REVIEW_HANDOFF.md).
 ## Turnstone and 30 arXiv papers reviewed — 2026-12-07
 
 Reviewed turnstone at `20ee62d` and the abstracts of the 30 arXiv papers listed on 2026-12-03. The arXiv abstracts came
@@ -598,3 +681,126 @@ PR #37 adds a native-host smoke matrix to the existing `.github/workflows/tests.
 `tests/native_client_install_smoke.py` performs a clean client-only installation into a temporary user profile on each host, inspects the generated Linux desktop entry / Windows Start Menu shortcut / macOS application bundle, repeats the installation to check idempotence, downloads the pinned Godot 4.7.2-stable runtime and requires the upstream SHA-512 match, invokes the installed launcher's Godot version resolver, then runs a headless editor import and the client UI smoke test against the installed project.
 
 This matrix is native OS evidence for those three runner architectures only. It does not qualify Windows ARM64, Linux ARM64/ARMv7, physical Raspberry Pi/Armbian hardware, native package formats, upgrade/uninstall lifecycle, or real client-to-Studio pairing. Record the exact PR-head workflow result here after the matrix completes.
+
+
+## ROCm discovery from non-login environments — 2026-12-11
+
+A focused regression was found in `scripts/accelerators.py`: the AMD
+hardware detector invoked only the bare `rocminfo` command from PATH. A
+valid ROCm installation selected through `ROCM_PATH` or `HIP_PATH` could
+therefore be missed by a desktop launcher or service that did not source the
+interactive ROCm profile.
+
+The branch `fix/rocminfo-prefix-discovery` now resolves `rocminfo` from the
+explicit ROCm/HIP prefix first, then PATH, then `/opt/rocm`. It continues to
+remove `HSA_OVERRIDE_GFX_VERSION` from the inventory process so physical gfx
+identity is not replaced by a compatibility override. The new detector
+regression uses a fake executable in a temporary ROCm prefix with an empty
+PATH and requires the AMD device to be reported as `rocm:0` / `gfx906`.
+
+This is a discovery-path fix only. It does not prove KFD initialization,
+device-node access, HIP execution, GPU parity or MI50 hardware support. Exact
+branch CI is pending; physical Orange Pi/MI50 qualification remains separate.
+
+
+## ROCm installer probe consistency — 2026-12-11
+
+The cross-platform Setup wizard in `scripts/installer.py` had the same
+PATH-only ROCm probe as the worker inventory. It now calls the shared
+`accelerators.rocminfo_command()` resolver, retaining the installer’s
+existing removal of `HSA_OVERRIDE_GFX_VERSION` when identifying the real
+gfx target. `tests/test_installer.py` exercises the actual installer probe
+with a temporary `ROCM_PATH` and empty `PATH`. This keeps setup-time
+PyTorch selection and runtime hardware inventory consistent; the test remains
+synthetic and does not establish physical ROCm/KFD functionality.
+
+The follow-up environment-isolation regression makes the shared resolver honor
+the supplied environment map: when `PATH` is absent it uses the platform's
+default child-process search path (`os.defpath`), while an explicitly empty
+`PATH` disables PATH lookup rather than consulting the process-global PATH.
+The explicit `ROCM_PATH`/`HIP_PATH` prefix checks and final `/opt/rocm`
+fallback remain unchanged. Tests cover both omitted and empty PATH values.
+Exact-head CI for the final branch revision remains the acceptance gate.
+
+No hardware claim is added: these are resolver and installer tests using
+synthetic files, not proof of KFD initialization, MI50 HIP execution or
+Orange Pi/MI50 qualification.
+
+## ROCm resolver exact-head CI — 2026-12-11
+
+Exact-head workflow [48910594664](https://github.com/HelaFaye/OmniCortex/actions/runs/48910594664)
+passed on `af16c5bb938af5bf0dc5591854fb3bc2f69d0e1d`: pytest, pinned
+llama.cpp integration, Browser UI/Playwright, Godot native UI, Kivy desktop
+UI, and the Linux x86-64, Windows x64 and macOS ARM64 installer jobs all
+passed. The pinned mx-llama.cpp CPU slot-snapshot job was intentionally
+skipped. This is software/host CI evidence only, not ROCm/KFD/HIP or physical
+MI50 qualification.
+
+The resolver test coverage is being extended to assert that an explicit
+`ROCM_PATH` outranks a conflicting PATH binary and that `HIP_PATH` is used
+when `ROCM_PATH` is unset. The branch CI for that added coverage is the
+acceptance gate for the resulting head.
+
+## Browser test synchronization fix — 2026-12-11
+
+The follow-up resolver test run
+[48911843997](https://github.com/HelaFaye/OmniCortex/actions/runs/48911843997)
+exposed a failure in `browser_tests/test_studio_forms.py`, unrelated to ROCm:
+the jobs wizard test waited for the `/api/jobs/options` response but did not
+wait for the asynchronous `loadExtra()` renderer to apply that response.
+`openKind()` can render once immediately and again after the saved-profile
+lookup; during this interval `#allopts` may still show the previous job
+kind's controls or be about to be hidden. Playwright's summary click then
+timed out as the element became invisible.
+
+The test now records each options response's exact ordered flag list and waits
+until `#extra [data-flag]` and `#allopts.hidden` match that list before
+interacting. It asserts the summary is visible for non-empty schemas and that
+the details element is hidden for empty schemas. This retains real browser
+clicks and field interaction; it does not bypass the UI or reduce coverage.
+
+The exact-head workflow for this synchronization change is the acceptance
+gate. The previous resolver CI run passed native installers, Godot, Kivy and
+llama.cpp integration; pytest remained in progress, Browser UI failed this
+timing race, and the pinned mx CPU snapshot job was skipped. This is test
+harness stabilization, not an accelerator runtime change.
+
+
+## Browser test event-handler correction — 2026-12-11
+
+The first renderer-synchronization attempt in commit
+`b2e8b2b6aba698649fd13f96e5c19c177f249e52` failed because the Playwright
+`page.on("response")` callback called `response.json()` while handling the
+response event. The synchronous Playwright dispatcher cannot safely wait for
+the response body from inside that callback; the run ended with the options
+schema missing and a secondary `TargetClosedError` during browser teardown.
+
+The follow-up retains the Response object in the event callback and parses
+its JSON body in the main test flow after the response has been observed. It
+then waits until the actual rendered `data-flag` set and `#allopts.hidden`
+state exactly match that response before clicking/entering values. This is
+the intended fix for the two distinct races: event-handler body consumption
+and asynchronous DOM rendering. Exact-head CI is required before calling the
+browser test stable.
+
+
+## Exact-head resolver and browser regression CI — 2026-12-11
+
+Exact-head workflow
+[48914114665](https://github.com/HelaFaye/OmniCortex/actions/runs/48914114665)
+passed on `2ea8665da49709e4696b9b079814322d79e99386`:
+- pytest: **1,065 passed, 34 skipped, 7 warnings**;
+- Browser UI/Playwright: passed, including the all-job-kinds wizard and reversible advanced-option controls;
+- llama.cpp integration, Kivy desktop UI, Godot native UI: passed;
+- native installers for Linux x86-64, Windows x64 and macOS ARM64: passed;
+- pinned mx-llama.cpp CPU slot-snapshot integration: intentionally skipped.
+
+The browser test synchronization fix waits for the exact options API flag list
+to be rendered before interacting with advanced controls. The response handler
+only stores the Response object; its JSON body is parsed in the main test flow,
+avoiding blocking the synchronous Playwright event dispatcher.
+
+The resolver regressions cover explicit ROCM_PATH precedence, HIP_PATH fallback,
+an empty PATH, omitted PATH, and installer/runtime resolver consistency. All
+of these use synthetic paths and host CI. They do not establish physical KFD
+initialization, MI50 HIP parity, or RK3588 hardware compatibility.

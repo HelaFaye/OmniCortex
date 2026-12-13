@@ -636,16 +636,49 @@ are complementary.
   `tool_search` function. Local models get a client-side BM25 index.
 
 **OmniCortex today:** `scripts/permissions.py` allows, asks or denies each action by rule. `scripts/mcp_client.py`
-exposes every connected MCP tool to chat, with per-server `autoApprove`. `scripts/judge_agreement.py` measures two
-answer judges against each other (Cohen's kappa). Nothing evaluates which tools a model calls.
+exposes connected MCP tools to chat; per-server `trust` now gates whether MCP annotations and
+`autoApprove` are honored. `scripts/judge_agreement.py` measures two answer judges against each other
+(Cohen's kappa). Nothing evaluates which tools a model calls.
 
 | Item | Decision | Status |
 |---|---|---|
-| **Tool-call behaviour cases as a benchmark kind:** turnstone's case shape (prompt, setup files, expected actions, the three match modes, n runs), run against a local model with OmniCortex's permissions and MCP tools. Results go on a card per model, H-neuron settings included, so the effect of an edit on tool use is measured, not assumed. Fake tools in unit tests | adopt (base: benchmarking) | planned |
+| **Tool-call behaviour cases as a benchmark kind:** turnstone's case shape (prompt, setup files, expected actions, the three match modes, n runs), run against a local model with OmniCortex's permissions and MCP tools. Results go on a card per model, H-neuron settings included, so the effect of an edit on tool use is measured, not assumed. Fake tools in unit tests | adopt (base: benchmarking) | Synthetic path implemented in `scripts/toolcall_bench.py` with 11 core cases and the Studio job. A separate production-dispatch eager/deferred experiment is implemented in [PR #50](https://github.com/HelaFaye/OmniCortex/pull/50), `feat/mcp-toolcall-bench-production`. Its measurement/provenance corrections and model-scoped permission identity are committed; corrected exact head `cc048a5de8920180a4b5495470fa3e46fef45025` passed exact-head workflow [49082145755](https://github.com/HelaFaye/OmniCortex/actions/runs/49082145755), all eight required jobs; optional pinned mx CPU snapshot skipped. No model results yet. |
 | **An advisory judge for tool calls that ask:** the rule tier comes from `permissions.py`, the model tier from a configured judge endpoint. The verdict is shown beside the approval prompt and stored. Auto-approval only fails closed, is opt-in per profile, and never overrides a deny rule. Before anyone relies on it, `judge_agreement.py` reports its agreement with the user's own past decisions | adopt, advisory first | planned |
-| **Deferred MCP tools with a BM25 `tool_search`** past a threshold, since small local models lose accuracy when dozens of tool schemas fill their context. The tool-call cases above measure whether it helps | adopt, measured | planned |
+| **Deferred MCP tools with a BM25 `tool_search`** past a threshold, since small local models lose accuracy when dozens of tool schemas fill their context. The tool-call cases above measure whether it helps | adopt, measured | Implemented in replacement PR [#49](https://github.com/HelaFaye/OmniCortex/pull/49) on current `main`; exact-head workflow [49001985959](https://github.com/HelaFaye/OmniCortex/actions/runs/49001985959) passed all eight required jobs. PR #49 remains open/unmerged pending independent review; optional pinned mx CPU snapshot skipped. Production eager/deferred evaluation is implemented separately in PR [#50](https://github.com/HelaFaye/OmniCortex/pull/50); no model benefit is established. |
 | **Prompt optimizer by tree search** | defer: OmniCortex tunes weights and engines, not prompts; revisit after the tool-call cases exist | — |
 | **Cluster dashboard, RBAC/SSO, personas, chat channels** | reject for now: Carbide and Studio's remote hosts cover serving; OmniCortex is a single-user workbench | — |
+
+### Hermes Agent (reviewed 2026-12-11)
+
+[NousResearch/Hermes Agent](https://github.com/NousResearch/hermes-agent) was inspected at
+`56b897886c4709c56b915c6e8b3bf90654052fca`. It is a full agent runtime; OmniCortex is not adopting
+it as a replacement. The useful comparison is in its implementation, especially
+`tools/mcp/connection.py`, `tools/mcp/policy.py`, `tools/tool_search_catalog.py`,
+`tools/session_search_tool.py`, `evals/core_tool_deferral/` and
+`evals/session_search_schema/`. No Hermes source code was copied in this review or in PR #44.
+
+**Capabilities OmniCortex already has:** model/worker routing, a human-approved Director plan,
+document RAG, MCP tool rules combined with action-level permissions, Jobs, TestQA, held-out
+model evaluation and resumable serving benchmarks. Hermes' provider routing, general-purpose
+terminal backends, messaging gateway, multi-user RBAC and cluster dashboard would duplicate
+or broaden the current architecture.
+
+| Item | Decision | Status |
+|---|---|---|
+| **MCP session recovery and no-blind-retry semantics** | Adopt a smaller reactive reconnect supervisor. A request that times out or loses its transport after dispatch is *outcome unknown*; never replay it automatically. Preserve `tool_rules.py`, `permissions.py` and the current Studio approval path. | Merged in PR [#44](https://github.com/HelaFaye/OmniCortex/pull/44) at [`5635f2f`](https://github.com/HelaFaye/OmniCortex/commit/5635f2fd69bb5d8620bbf44a751c3b94fed1ee3f); exact-head workflow [48916281481](https://github.com/HelaFaye/OmniCortex/actions/runs/48916281481) passed. Recovery is reactive to failed operations/timeouts, not an independent idle heartbeat. Five bounded retries use 1/2/4/8/16-second backoff; manual Tools → Reconnect remains available after the retry budget. |
+| **Explicit MCP server trust posture** | Adopt operator-controlled unknown/trusted/untrusted states separately from disabled. Unknown ignores annotations/`autoApprove` unless an explicit tool rule allows; untrusted requires one-time approval and ignores all standing allows; trusted may use annotations and `autoApprove`, still subject to action permissions and deny rules. Plugin-supplied trust claims are stripped; only a trust-only `mcp.json` operator override can elevate a plugin transport. | Rebuilt on current `main` in integration branch [`feat/mcp-server-trust-rebased`](https://github.com/HelaFaye/OmniCortex/tree/feat/mcp-server-trust-rebased). Previous full CI passed on source implementation head `68e770d557e86f9b203d33057ed859d560a071b9` (workflow [48925415822](https://github.com/HelaFaye/OmniCortex/actions/runs/48925415822)); exact-head CI for this integrated candidate is pending. Original PR #46 remains open pending validation of the replacement. |
+| **Deferred MCP tool discovery with BM25** | Adopt and measure using Hermes' intent-token gates, exact-name matching, server/vendor labels and parameter-name indexing. Retain OmniCortex's original server/tool resolution and run every real call through the existing permission checks. | Implemented in open PR [#47](https://github.com/HelaFaye/OmniCortex/pull/47); documentation-inclusive workflow [48925099039](https://github.com/HelaFaye/OmniCortex/actions/runs/48925099039) passed. The branch still targets the old trust head and must be rebased after #46 is integrated. No model-quality benefit is established; PR #40 needs a matched production-bridge A/B extension. |
+| **Searchable conversation history** | Adopt a derived SQLite FTS5 index over the existing saved-chat JSON records. Keep JSON authoritative; index incrementally, support rebuild, exclude tool/reasoning/image payloads, store keyed token hashes rather than message bodies, and return source-chat links/snippets. This complements document RAG rather than replacing it. | Merged in PR [#45](https://github.com/HelaFaye/OmniCortex/pull/45) at [`8f7a8bf`](https://github.com/HelaFaye/OmniCortex/commit/8f7a8bf4c56e5331293724db420490638d5df2da); exact-head workflow [48919270539](https://github.com/HelaFaye/OmniCortex/actions/runs/48919270539) passed. User-facing history search only; not injected model memory. |
+| **Trajectory/batch infrastructure** | Borrow resumability and per-tool statistics only where useful. Do not adopt raw reasoning export or discard no-reasoning turns by default. Apply OmniCortex's benchmark provenance, secret handling and held-out rules. | Selective reference; no wholesale port planned. |
+| **Skills and lifecycle management** | Consider small, versioned procedural playbooks that call existing scripts/Jobs. Pin important procedures and make archival recoverable; do not create a second plugin system or autonomously rewrite project instructions. | Deferred. |
+| **Worktree-isolated coding workers** | Consider later as an opt-in Director worker type. A child must use a separate worktree/branch, return a diff and test evidence, and never merge or apply changes automatically. | Deferred; the existing human-reviewed worker model remains the default. |
+| **Hermes cron, chat channels and multi-user runtime** | Do not duplicate the current Jobs/orchestrator or add messaging/RBAC scope without a separate product requirement. | Deferred/rejected for current scope. |
+
+Useful evaluation references: Hermes' tool-deferral battery checks tool selection, arguments,
+multi-step behavior, false discovery, task success, token use and latency with isolated fixtures.
+Its session-search schema A/B harness holds the seeded store and grader fixed. Reuse that
+experimental design, but compare against OmniCortex's own models and retain repeated runs,
+equal denominators, transcripts and failure accounting.
 
 ### arXiv papers (reviewed 2026-12-07)
 

@@ -94,7 +94,10 @@ def test_official_client_and_studios_hub(server, tmp_path):
 
     # Studio's hub, with the token named by file rather than written into mcp.json
     cfg = tmp_path / "mcp.json"
-    cfg.write_text(json.dumps({"mcpServers": {"box": {"url": base + "/mcp", "token_file": str(tok)}}}))
+    # This fixture explicitly exercises an operator-trusted Connector Test probe.
+    cfg.write_text(json.dumps({"mcpServers": {"box": {
+        "url": base + "/mcp", "token_file": str(tok), "trust": "trusted"
+    }}}))
     hub = mcp_client.MCPHub(cfg)
     hub.connect()
     st = hub.status()[0]
