@@ -238,7 +238,8 @@ _limit(resource.RLIMIT_CORE, 0)
 
 # Container sandbox for model-written code: set by --sandbox (or by callers via
 # configure_sandbox). None means the rlimited local interpreter.
-SANDBOX = {"engine": None, "image": "python:3.12-slim"}
+# Pin a digest for reproducible, tamper-evident runs: OC_SANDBOX_IMAGE=python:3.12-slim@sha256:<digest>
+SANDBOX = {"engine": None, "image": os.environ.get("OC_SANDBOX_IMAGE") or "python:3.12-slim"}
 
 
 def resolve_sandbox(engine: str | None) -> str:
