@@ -2166,7 +2166,12 @@ def decay_loop():
 
 def harvest_autotrain_loop():
     """Fix This Mistake's micro-tune: when enough new pairs wait and the computer has been idle long enough."""
-    from omnicortex_remote import presence as oc_presence
+    try:
+        import remote_hosts  # noqa: F401  (puts the agent package on the path, as _sysmon_loop does)
+        from omnicortex_remote import presence as oc_presence
+    except Exception as e:      # a crashed thread would stop auto-train silently
+        print(f"[studio] harvest auto-train is off: {e}", file=sys.stderr)
+        return
     while True:
         time.sleep(300)
         try:
