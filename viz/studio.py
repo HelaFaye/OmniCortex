@@ -5473,6 +5473,10 @@ class Handler(BaseHTTPRequestHandler):
                                                  "(Remote → Add a host)"})
             inv, code = got
             name = re.sub(r"[^A-Za-z0-9_.-]", "-", inv["name"] or str(req.get("name") or "host"))[:32].strip("-") or "host"
+            if not inv["name"]:
+                # the host chose this name, so it may not take over an existing link's (and its traffic);
+                # a name the owner put on the invite replaces that link, which is how a host is re-paired
+                name = remote().free_name(name)
             tok = secrets.token_urlsafe(32)
             import remote_hosts
             remote().add({"name": name, "method": "callhome", "url": f"callhome:{name}", "token": "",

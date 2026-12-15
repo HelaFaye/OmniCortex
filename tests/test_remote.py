@@ -1045,3 +1045,22 @@ def test_receive_file_error_does_not_echo_the_body(tmp_path):
         assert rows[0]["status"] == "failed" and "SECRET" not in json.dumps(rows)
     finally:
         srv.shutdown()
+
+
+def test_host_chosen_name_does_not_take_over_a_link(studio_srv, tmp_path, backend):
+    """Audit finding: an invite with no name let the claiming host pick one, and
+    Remote.add replaced any link of that name, redirecting its traffic."""
+    import studio
+    studio.remote().add({"name": "laptop", "method": "direct", "url": "https://10.0.0.9:47871", "token": "x"})
+    try:
+        st, inv = call(studio_srv, "/api/remote/invite", {})
+        assert st == 200
+        ag = nsr.Agent(tmp_path / "host")
+        ag.cfg.update(detect=False, backends=[{"kind": "llama-server", "url": backend}], name="laptop")
+        entry = nsr.claim_invite(ag, inv["invite"])
+        names = {h["name"]: h for h in studio.remote().hosts()}
+        assert names["laptop"]["url"] == "https://10.0.0.9:47871"
+        assert entry.get("name", "laptop-2") == "laptop-2" and names["laptop-2"]["method"] == "callhome"
+    finally:
+        for n in ("laptop", "laptop-2"):
+            studio.remote().remove(n)

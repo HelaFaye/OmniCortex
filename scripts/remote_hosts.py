@@ -547,6 +547,16 @@ class Remote:
             raise RemoteError(f"no remote host {name!r}")
         return h
 
+    def free_name(self, base: str) -> str:
+        """base, or base-2, base-3...: a name no link (of any kind) has yet."""
+        taken = {x.get("name") for x in self.load_links()}
+        if base not in taken:
+            return base
+        n = 2
+        while f"{base[:28]}-{n}" in taken:
+            n += 1
+        return f"{base[:28]}-{n}"
+
     def add(self, rec: dict) -> dict:
         links = [x for x in self.load_links() if x["name"] != rec["name"]]
         rec = {"kind": "agent", "added": time.time(), **rec}
