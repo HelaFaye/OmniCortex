@@ -1,6 +1,7 @@
 """oc_requirements: the feature catalog, version checks, per-OS fixes and
 environment snapshots."""
 import json
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -178,12 +179,19 @@ def test_check_project(monkeypatch):
 def test_project_venv_is_used(tmp_path):
     venv = tmp_path / ".venv" / "bin"
     venv.mkdir(parents=True)
-    (venv / "python").symlink_to(sys.executable)
+    # A symlink to the test interpreter would run outside its virtualenv when pytest itself runs in one
+    # (no pyvenv.cfg beside the link), so numpy would come from the base Python. Forward to the exact
+    # interpreter instead so the project's "virtualenv" has the packages the test run has.
+    py = venv / "python"
+    py.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n')
+    py.chmod(0o755)
     r = nr.infer_project(str(tmp_path))
     assert r["venv"] == str(tmp_path / ".venv")
     out = nr.check_project({"venv": r["venv"], "items": nr.normalize_items([{"kind": "package", "name": "numpy"}])},
                            hw={"devices": []}, vendors=set())
     assert out["items"][0]["status"] == "ok" and "virtualenv" in out["python_from"]
+    from importlib import metadata
+    assert out["items"][0]["have"] == metadata.version("numpy")
 
 
 def shutil_which(n):

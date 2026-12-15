@@ -1,5 +1,29 @@
 # Progress and plan
 
+## Test-suite portability fixes from a local audit — 2026-12-15
+
+A local run of the full pytest suite on `main` at `adf9327` (Arch Linux x86-64, Ryzen 7 7730U, Python 3.11
+venv, CPU PyTorch 2.15.0, Godot 4.8 dev on PATH) reported 1137 passed, 28 skipped and 8 failed. None of the
+failures was a product defect:
+
+- **Godot import dirtied the checkout (7 failures).** `tests/test_clients.py::godot_project_imported` imports
+  `plugins/godot-client/client` in place; Godot 4.4+ then writes `.uid` files for the three
+  `client/tests/*.gd` scripts, which had none committed (the other eight scripts did). Later pinned-verifier
+  tests refuse a dirty checkout. Reproduced in a clean worktree with one
+  `godot --headless --editor --path plugins/godot-client/client --quit`. Fixed by committing the three
+  Godot-generated `.uid` files; the new Godot-free `test_godot_client_scripts_have_committed_uids` keeps CI
+  (which has no Godot in the pytest job) from regressing.
+- **`test_project_venv_is_used` failed whenever pytest runs from a virtualenv (1 failure).** The test linked
+  the fake project's `.venv/bin/python` to `sys.executable`; without a `pyvenv.cfg` beside the link that runs
+  the base interpreter (`sys.prefix=/usr`), which may lack numpy. Reproduced with a uv-managed Python 3.11
+  venv. The fake interpreter now forwards to the exact test interpreter, and the test also checks that the
+  reported numpy version is the test run's own. `scripts/oc_requirements.py` was correct and is unchanged.
+
+Verified only: `tests/test_requirements.py` and `tests/test_clients.py` (19 passed, 8 Godot parse tests skipped
+without Godot) in a Linux container, plus the reproducing venv. The seven verifier tests were not rerun on the
+audit machine with Godot after the fix, and the audit's Vulkan inference, Studio, browser-UI and native-client
+checks were not run (blocked by the local Claude Code sandbox).
+
 ## Merge batch complete — 2026-12-13
 
 The requested integration batch is merged. Current `main` before this documentation update is
