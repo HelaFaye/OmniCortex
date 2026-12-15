@@ -92,9 +92,8 @@ def load(args):
 
 
 def fit_predict(Xtr, ytr, Xte, C):
-    from sklearn.linear_model import LogisticRegression
-    clf = LogisticRegression(penalty="l1", C=C, solver="liblinear",
-                             max_iter=5000)
+    from sk_compat import logistic_regression
+    clf = logistic_regression("l1", C, solver="liblinear", max_iter=5000)
     clf.fit(Xtr, ytr)
     return clf.decision_function(Xte), int((clf.coef_ != 0).sum())
 
