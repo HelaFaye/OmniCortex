@@ -240,6 +240,7 @@ def test_end_to_end_against_fake_endpoints(tmp_path):
     try:
         assert tq.main(["--endpoint", f"good={url}@good", "--endpoint", f"bad={url}/v1@bad",
                         "--kind", "reasoning", "code_exec", "constraints", "--allow-exec", "--concurrency", "4",
+                        "--sandbox", "none", "--permissions", "code_local",
                         "--cache", str(tmp_path / "cache"), "--out", str(out)]) == 0
     finally:
         srv.shutdown()

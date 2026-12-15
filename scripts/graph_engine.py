@@ -43,6 +43,7 @@ import copy
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import time
@@ -578,18 +579,25 @@ def _n_grounding(n, i, env, run):
 @node("code_tests", "Run code against tests", "Verification", inputs=[("code", "text", True), ("tests", "text", True)],
       outputs=[("pass", "text"), ("fail", "text")],
       params=[{"name": "timeout", "kind": "float", "default": 10.0},
-              {"name": "sandbox", "kind": "choice", "choices": ["none", "docker", "podman"], "default": "docker"}],
+              {"name": "sandbox", "kind": "choice", "choices": ["docker", "podman", "auto", "none"], "default": "docker",
+               "help": "none runs the code with this machine's Python (rlimits only) and needs a profile that "
+                       "allows it, such as code_local"}],
       acts=["exec"],
       help="Run the code with the tests (one assertion block per line group) in TestQA's sandbox; needs the "
            "permission to start the sandbox.")
 def _n_code(n, i, env, run):
     import testqa
     p = n["params"]
-    testqa.configure_sandbox(p.get("sandbox") if p.get("sandbox") != "none" else "none", None)
-    env.permit("exec", testqa.SANDBOX["engine"] or sys.executable, n.get("profile", ""))
+    # The engine travels with this call: a module-wide setting could be changed by another
+    # run between the permission check and the run.
+    engine = testqa.resolve_sandbox(p.get("sandbox") or "docker")
+    if engine != "none" and not shutil.which(engine):
+        raise RuntimeError(f"sandbox {engine} is not installed")
+    engine = None if engine == "none" else engine
+    env.permit("exec", engine or sys.executable, n.get("profile", ""))
     code = testqa._code_blocks(_text(i["code"])) or _text(i["code"])
     tests = [t for t in re.split(r"\n\s*\n", _text(i["tests"])) if t.strip()]
-    verdict, detail = testqa.run_code(code, tests, float(p.get("timeout") or 10))
+    verdict, detail = testqa.run_code(code, tests, float(p.get("timeout") or 10), engine=engine)
     return _verdict(verdict == "correct", code, f"{verdict}: {detail}")
 
 
