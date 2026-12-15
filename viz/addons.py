@@ -209,6 +209,23 @@ def _fetch(url: str, limit: int = MAX_PACKAGE) -> bytes:
     return data
 
 
+def package_url(repo: str, url: str | None) -> str:
+    """Where a package listed in a repository's index lives. An index fetched
+    over the web may only point at web addresses: a path or file:// address in
+    it would make this computer read one of its own files."""
+    url = str(url or "")
+    if not url:
+        raise AddonError("the index gives no url for this add-on")
+    if re.match(r"^https?://", repo):
+        full = urllib.parse.urljoin(repo, url)
+        if not re.match(r"^https?://", full):
+            raise AddonError(f"{url}: an add-on index on the web can only point at web addresses")
+        return full
+    if re.match(r"^https?://", url):
+        return url
+    return str(Path(repo).expanduser().parent / url.removeprefix("file://"))
+
+
 CACHE_PARTS = ("__pycache__", ".godot")
 CACHE_SUFFIXES = (".pyc", ".pyo")
 
@@ -334,9 +351,7 @@ class Packages:
             if a.get("name") == name and (repo is None or a["repo"] == repo):
                 if not a.get("sha256"):
                     raise AddonError(f"{name}: the index gives no sha256, so it cannot be checked")
-                url = a["url"] if re.match(r"^https?://|^/", a["url"] or "") else urllib.parse.urljoin(a["repo"], a["url"]) \
-                    if re.match(r"^https?://", a["repo"]) else str(Path(a["repo"]).expanduser().parent / a["url"])
-                return self.install_bytes(_fetch(url), a["sha256"])
+                return self.install_bytes(_fetch(package_url(a["repo"], a["url"])), a["sha256"])
         raise AddonError(f"no add-on {name!r} in the repositories")
 
     def uninstall(self, name: str) -> None:

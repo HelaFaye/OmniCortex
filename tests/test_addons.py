@@ -284,3 +284,15 @@ def test_pack_leaves_out_bytecode(tmp_path):
     names = zipfile.ZipFile(out).namelist()
     assert sorted(names) == ["hello/hi.py", "hello/plugin.json"]
     A.unpack(out.read_bytes(), tmp_path / "installed")
+
+
+def test_web_index_cannot_point_at_a_local_file():
+    repo = "https://example.org/oc/index.json"
+    assert A.package_url(repo, "pkgs/a.zip") == "https://example.org/oc/pkgs/a.zip"
+    assert A.package_url(repo, "/pkgs/a.zip") == "https://example.org/pkgs/a.zip"
+    for bad in ("file:///etc/passwd", "ftp://example.org/a.zip"):
+        with pytest.raises(A.AddonError):
+            A.package_url(repo, bad)
+    # an index on this computer is the owner's own and may use paths
+    assert A.package_url("/srv/oc/index.json", "a.zip") == "/srv/oc/a.zip"
+    assert A.package_url("/srv/oc/index.json", "/elsewhere/a.zip") == "/elsewhere/a.zip"
