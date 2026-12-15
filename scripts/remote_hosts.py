@@ -840,6 +840,9 @@ class Remote:
         finally:
             conn.close()
         if r.status == 409:
+            # the host's "start at this offset instead" answer; a 409 without a size is a refusal
+            if out.get("size") is None:
+                raise RemoteError(out.get("error") or "HTTP 409")
             return out
         if r.status >= 400:
             raise RemoteError(out.get("error") or f"HTTP {r.status}")

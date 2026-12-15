@@ -29,3 +29,46 @@ def test_harvest_autotrain_loop_imports_presence(monkeypatch):
     with pytest.raises(SystemExit):
         studio.harvest_autotrain_loop()
     assert calls and importlib.util.find_spec("omnicortex_remote") is not None
+
+
+def _answering(status, body):
+    """A one-shot HTTP server that answers every request with status and JSON body."""
+    import json
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class H(BaseHTTPRequestHandler):
+        def _any(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            self.rfile.read(n)
+            data = json.dumps(body).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        do_PUT = do_GET = do_POST = _any
+
+        def log_message(self, *a):
+            pass
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def test_upload_409_without_size_is_a_failure():
+    """Audit finding: Studio treated a host's 409 refusal with no size as a
+    resume hint and reported the upload as done."""
+    import remote_hosts
+    rem = remote_hosts.Remote(lambda: [], lambda links: None)
+    srv = _answering(409, {"error": "this partial upload belongs to another controller"})
+    rec = {"url": f"http://127.0.0.1:{srv.server_port}", "token": "t", "name": "h"}
+    try:
+        with pytest.raises(remote_hosts.RemoteError, match="another controller"):
+            rem._put(rec, "/upload/a.gguf?offset=0", b"x")
+        srv.shutdown()
+        srv = _answering(409, {"error": "offset mismatch; resume from size", "size": 5})
+        rec["url"] = f"http://127.0.0.1:{srv.server_port}"
+        assert rem._put(rec, "/upload/a.gguf?offset=0", b"x")["size"] == 5
+    finally:
+        srv.shutdown()

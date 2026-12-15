@@ -90,11 +90,14 @@ MODES = ("lan", "vpn", "ssh", "tunnel", "callhome", "loopback")
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTVWXYZ23456789"   # no 0/O, 1/I/L, U
 CODE_LEN = 10                                      # ~49 bits
 PAIR_TTL = 600
-MAX_ATTEMPTS = 5
+# Wrong pairing proofs a code survives. Each address is also throttled per minute; with a ~49-bit code,
+# 200 guesses have about a 1 in 3 trillion chance, and a handful of bogus proofs from anyone who can reach
+# the port no longer ends the code before its owner uses it.
+MAX_ATTEMPTS = 200
 MAX_JSON = 32 * 1024 * 1024    # chat requests can carry images
 MAX_CHUNK = 64 * 1024 * 1024
 ALLOW_DEFAULT = {"chat": True, "load": True, "receive": True, "install": True, "delete": False, "trace": True,
-                 "jobs": False, "restart": True, "busy": True}
+                 "jobs": False, "restart": True, "busy": True, "fetch_local": False}
 ALLOW_TEXT = {"chat": "chat with the models",
               "trace": "check replies with OmniCortex's tracer (runs a model file once more, for a 3D view)",
               "load": "load and unload models",
@@ -104,7 +107,10 @@ ALLOW_TEXT = {"chat": "chat with the models",
               "jobs": "run OmniCortex jobs (evaluations, benchmarks, training) with the OmniCortex folder on this "
                       "computer; they run Python code, so only for controllers you trust",
               "restart": "restart this agent (it starts again by itself)",
-              "busy": "mark this computer busy or free and unload its models (Studio's automation rules)"}
+              "busy": "mark this computer busy or free and unload its models (Studio's automation rules)",
+              "fetch_local": "make this computer download from its own or link-local addresses (127.0.0.1, "
+                             "169.254.x, cloud metadata); off, a controller cannot reach services that only listen "
+                             "here"}
 KNOWN_BACKENDS = (("lmstudio", "http://127.0.0.1:1234"), ("ollama", "http://127.0.0.1:11434"),
                   ("llama-server", "http://127.0.0.1:8080"), ("vllm", "http://127.0.0.1:8000"))
 ROLE_LINE = "This computer is the HOST: it runs the models. Controllers send it instructions over MCP."
@@ -283,7 +289,7 @@ class Pairing:
 
     def consume(self, proof: str, fingerprint: str) -> str | None:
         """-> the code when `proof` matches (the code is then used up), else None.
-        Five wrong proofs end the code."""
+        MAX_ATTEMPTS wrong proofs end the code."""
         with self.store.lock:
             p = self.current()
             if not p:
@@ -425,6 +431,41 @@ class PinnedHTTPSConnection(http.client.HTTPSConnection):
         if self.fingerprint and not hmac.compare_digest(self.seen, self.fingerprint):
             self.sock.close()
             raise ssl.SSLError("the other computer's certificate does not match the one pinned at pairing")
+
+
+def fetch_address_refused(ip: str) -> str:
+    """Why receive_file may not download from this address without the
+    owner's fetch_local switch, or "" when it may. LAN, VPN and public
+    addresses are fine: that is where Studio and its transfer servers are.
+    Loopback, link-local (cloud metadata), multicast and unspecified
+    addresses reach this computer's own services."""
+    try:
+        a = ipaddress.ip_address(ip.split("%", 1)[0])
+    except ValueError:
+        return f"{ip} is not an IP address"
+    if getattr(a, "ipv4_mapped", None):
+        a = a.ipv4_mapped
+    if a.is_loopback:
+        return f"{ip} is this computer"
+    if a.is_link_local:
+        return f"{ip} is link-local (cloud metadata lives there)"
+    if a.is_multicast or a.is_unspecified or a.is_reserved:
+        return f"{ip} is not a host address"
+    return ""
+
+
+def check_fetch_host(host: str, port: int) -> None:
+    """Refuse a URL whose host resolves to an address fetch_address_refused
+    names (every address, so a name with one bad A record is refused)."""
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as e:
+        raise ToolError(f"cannot resolve {host}: {e}") from None
+    for info in infos:
+        why = fetch_address_refused(info[4][0])
+        if why:
+            raise ToolError(f"receive_file will not download from {host}: {why}. The host owner can allow it "
+                            "in the OmniCortex Remote console (fetch_local)")
 
 
 def open_conn(base: str, fingerprint: str | None, timeout: float):
@@ -1335,9 +1376,15 @@ class Agent:
         if u.scheme not in ("http", "https") or not u.hostname or u.username or u.password:
             raise ToolError("receive_file requires an http(s) URL with a host and no embedded credentials")
         try:
-            _ = u.port
+            port = u.port or (443 if u.scheme == "https" else 80)
         except ValueError as exc:
             raise ToolError("invalid receive_file URL port") from exc
+        # the Studio this host calls home to is trusted at its own address and port, even on loopback (a tunnel)
+        joined = {(c.hostname, c.port or (443 if c.scheme == "https" else 80))
+                  for c in map(urllib.parse.urlsplit, list(self.callhome))}
+        local_ok = bool(self.cfg["allow"].get("fetch_local")) or (u.hostname, port) in joined
+        if not local_ok:
+            check_fetch_host(u.hostname, port)
 
         sha = str(a.get("sha256") or "").lower()
         if sha and not re.fullmatch(r"[0-9a-f]{64}", sha):
@@ -1407,6 +1454,7 @@ class Agent:
                     sha,
                     a.get("token", ""),
                     a.get("fingerprint"),
+                    local_ok,
                 ),
             ).start()
         except Exception:
@@ -1422,7 +1470,7 @@ class Agent:
             "note": "runs in the background; the transfers tool shows progress",
         }
 
-    def _download(self, tid, url, dest: Path, sha, token, fingerprint):
+    def _download(self, tid, url, dest: Path, sha, token, fingerprint, local_ok=False):
         t = self.transfers[tid]
         part = dest.with_name(dest.name + ".part")
         conn = None
@@ -1469,6 +1517,13 @@ class Agent:
             if token:
                 headers["Authorization"] = f"Bearer {token}"
 
+            if not local_ok:
+                # check where the connection really went: the name may resolve
+                # differently now than when receive_file checked it
+                conn.connect()
+                why = fetch_address_refused(conn.sock.getpeername()[0])
+                if why:
+                    raise ToolError(f"receive_file will not download from {u.hostname}: {why}")
             conn.request("GET", u.path + (f"?{u.query}" if u.query else ""), headers=headers)
             r = conn.getresponse()
 
@@ -1504,8 +1559,8 @@ class Agent:
                 return
 
             if r.status not in (200, 206):
-                detail = r.read(200).decode(errors="replace")
-                raise ToolError(f"HTTP {r.status}: {detail}")
+                # no body: it would carry whatever the address answered back to the controller
+                raise ToolError(f"HTTP {r.status} {r.reason}"[:120])
 
             raw_length = response_header(r, "Content-Length")
             content_length = None
@@ -1917,12 +1972,17 @@ class ApiHandler(HeaderDeadlineMixin, BaseHTTPRequestHandler):
 
     def _controller(self):
         ip = self.client_address[0]
+        auth = self.headers.get("Authorization", "")
+        c = self.agent.controllers.check(auth[7:].strip() if auth.lower().startswith("bearer ") else "")
+        if c is not None:
+            # a valid token first: in ssh and tunnel modes every client is 127.0.0.1, so a few bad
+            # tokens from anyone would otherwise lock out every paired controller (tokens are 256-bit
+            # random, so letting them through the throttle does not make guessing practical)
+            return c
         if self.throttle.blocked(ip):
             self.close_connection = True
             self._send(429, {"error": "too many failed attempts; wait a minute"})
             return None
-        auth = self.headers.get("Authorization", "")
-        c = self.agent.controllers.check(auth[7:].strip() if auth.lower().startswith("bearer ") else "")
         if c is None:
             self.close_connection = True
             self.throttle.fail(ip)
@@ -2123,7 +2183,16 @@ class ApiHandler(HeaderDeadlineMixin, BaseHTTPRequestHandler):
     def _v1(self, path, who):
         try:
             self.agent.need("chat")
-            raw = self._body()
+        except ToolError as e:
+            return self._send(403, {"error": {"message": str(e)}})
+        raw = self._body()      # read first, so the connection stays in step
+        try:
+            # the same guards as the MCP chat tool: no new work while too hot or marked busy
+            self.agent.too_hot()
+            self.agent.not_busy()
+        except ToolError as e:
+            return self._send(503, {"error": {"message": str(e), "type": "host_unavailable"}})
+        try:
             body = json.loads(raw or b"{}")
             b = self.agent.backend_for(body.get("model", ""))
         except ToolError as e:
