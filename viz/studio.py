@@ -166,7 +166,7 @@ def scan_models():
     (mmproj-*.gguf) are not models; they are attached to the models in the
     same directory so vision just works when loaded.
     """
-    found, seen = [], set()
+    found, seen, used = [], set(), set()
     for root in STATE["models_dirs"]:
         for path in sorted(glob.glob(os.path.join(root, "**", "*.gguf"),
                                      recursive=True)):
@@ -190,6 +190,7 @@ def scan_models():
             if ck not in _META_CACHE:
                 _META_CACHE[ck] = _gguf_meta(path)
             meta = _META_CACHE[ck]
+            used.add(ck)
             projectors = sorted(p for p in glob.glob(os.path.join(os.path.dirname(path), "*.gguf"))
                                 if is_mmproj(p))
             found.append({
@@ -215,7 +216,34 @@ def scan_models():
                           "size": sum(os.path.getsize(w) for w in weights),
                           "id": f"{os.path.basename(os.path.dirname(d))}/{os.path.basename(d)}".lower(),
                           "publisher": os.path.basename(os.path.dirname(d)), "mmproj": None})
+    # forget metadata of files that changed or went away, so the cache stays the size of the library
+    if len(_META_CACHE) > 2 * len(used) + 64:
+        for ck in [k for k in _META_CACHE if k not in used]:
+            _META_CACHE.pop(ck, None)
+    _SCAN_CACHE.update(t=time.monotonic(), dirs=tuple(STATE["models_dirs"]), models=found)
     return found
+
+
+_SCAN_CACHE = {"t": 0.0, "dirs": (), "models": []}
+SCAN_TTL = 10.0
+
+
+def recent_models():
+    """The last scan if it is under SCAN_TTL seconds old (same folders), else a new one. For lookups on every
+    request (find_model on /v1); a miss there scans again, so a model added a moment ago is still found."""
+    c = _SCAN_CACHE
+    if c["dirs"] == tuple(STATE["models_dirs"]) and time.monotonic() - c["t"] < SCAN_TTL:
+        return c["models"]
+    return scan_models()
+
+
+def _match_model(ref_l, models, st):
+    for m in models:
+        alias = (st.get(_key(m["path"]), {}).get("served_name") or "").lower()
+        if ref_l in (m["id"], m["name"].lower(), m["path"].lower(), alias) or \
+                ref_l == m["name"].lower()[:-5]:
+            return m
+    return None
 
 
 def find_model(ref, models=None):
@@ -224,12 +252,15 @@ def find_model(ref, models=None):
         return None
     ref_l = ref.lower()
     st = load_settings()
-    for m in models or scan_models():
-        alias = (st.get(_key(m["path"]), {}).get("served_name") or "").lower()
-        if ref_l in (m["id"], m["name"].lower(), m["path"].lower(), alias) or \
-                ref_l == m["name"].lower()[:-5]:
-            return m
-    return None
+    if models is not None:
+        return _match_model(ref_l, models, st)
+    cached = _SCAN_CACHE["models"]
+    m = _match_model(ref_l, recent_models(), st)
+    if m is not None and os.path.exists(m["path"]):
+        return m
+    if m is None and _SCAN_CACHE["models"] is not cached:
+        return None                 # recent_models() just scanned afresh
+    return _match_model(ref_l, scan_models(), st)
 
 
 _GPU_CACHE = {"t": 0.0, "gpus": []}

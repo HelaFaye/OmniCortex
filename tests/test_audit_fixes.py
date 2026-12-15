@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "viz"))
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "tests"))
+from test_studio import studio_srv  # noqa: E402,F401
 
 
 def test_harvest_autotrain_loop_imports_presence(monkeypatch):
@@ -82,3 +83,37 @@ def test_receive_page_writes_only_accepted_files_at_their_size():
     assert "rec.accepted.get(String(m.id))" in begin and "rec.accepted.delete" in begin
     assert begin.index("rec.accepted") < begin.index("uniqueHandle")      # checked before any file is made
     assert "more data than the offered size" in html
+
+
+def test_find_model_reuses_a_recent_scan_and_rescans_on_a_miss(studio_srv, tmp_path, monkeypatch):
+    """Audit finding: every /v1 lookup rescanned every models folder."""
+    import studio
+    d = tmp_path / "models" / "pub" / "repo"
+    d.mkdir(parents=True)
+    (d / "a.gguf").write_bytes(b"GGUF")
+    monkeypatch.setitem(studio.STATE, "models_dirs", [str(tmp_path / "models")])
+    calls = []
+    real = studio.scan_models
+    monkeypatch.setattr(studio, "scan_models", lambda: calls.append(1) or real())
+    studio._SCAN_CACHE.update(t=0.0)
+    assert studio.find_model("repo/a")["name"] == "a.gguf"
+    assert studio.find_model("repo/a")["name"] == "a.gguf"
+    assert len(calls) == 1
+    (d / "b.gguf").write_bytes(b"GGUF")
+    assert studio.find_model("repo/b")["name"] == "b.gguf"      # a miss scans again
+    assert len(calls) == 2
+    (d / "a.gguf").unlink()
+    assert studio.find_model("repo/a") is None                   # a hit on a deleted file scans again
+
+
+def test_meta_cache_stays_bounded(studio_srv, tmp_path, monkeypatch):
+    import studio
+    d = tmp_path / "models" / "pub" / "repo"
+    d.mkdir(parents=True)
+    monkeypatch.setitem(studio.STATE, "models_dirs", [str(tmp_path / "models")])
+    monkeypatch.setattr(studio, "_META_CACHE", {})
+    f = d / "a.gguf"
+    for i in range(200):
+        f.write_bytes(b"GGUF" + b"x" * i)
+        studio.scan_models()
+    assert len(studio._META_CACHE) <= 2 * 1 + 64 + 1
