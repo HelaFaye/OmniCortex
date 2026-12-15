@@ -290,3 +290,23 @@ def test_secret_writer_does_not_follow_predictable_tmp_symlink(tmp_path):
     if os.name == "posix":
         assert target.stat().st_mode & 0o777 == 0o600
         assert target.parent.stat().st_mode & 0o777 == 0o700
+
+
+def test_changing_a_targets_url_drops_its_token(tmp_path, monkeypatch):
+    """Audit finding: register_target overwrote the URL but kept the old token,
+    so re-registering a name sent the old receiver's token to a new address."""
+    monkeypatch.setattr(transfer_mcp, "STATE", tmp_path / "state.json")
+    monkeypatch.setattr(transfer_mcp, "SECRETS", tmp_path / "secrets")
+    monkeypatch.setattr(transfer_mcp, "_keyring", lambda: None)
+    r = transfer_mcp.register("box", "https://box.example:8765", token="s" * 40)
+    assert r["token_store"] == "file" and transfer_mcp.load_token("box") == "s" * 40
+    # same address, new hint: the token stays
+    r = transfer_mcp.register("box", "https://box.example:8765", destination_hint="models")
+    assert r["token_store"] == "kept" and transfer_mcp.load_token("box") == "s" * 40
+    # new address without a token: the old token is gone, not sent there
+    r = transfer_mcp.register("box", "https://attacker.example:8765")
+    assert transfer_mcp.load_token("box") == "" and r["token_store"] == "none"
+    assert any("token was deleted" in w for w in r["warnings"])
+    # new address with its own token
+    r = transfer_mcp.register("box", "https://other.example:8765", token="n" * 40)
+    assert transfer_mcp.load_token("box") == "n" * 40

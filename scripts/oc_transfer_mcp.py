@@ -231,6 +231,33 @@ def get_target(name: str) -> dict:
     return t
 
 
+def register(name: str, url: str, token: str = "", cafile: str = "",
+             destination_hint: str = "") -> dict:
+    """Add or update a target. A stored token belongs to the receiver it was
+    given for: when the URL or CA file of an existing target changes and no
+    new token comes with it, the old token is deleted rather than sent to the
+    new address."""
+    name = validate_target_name(name)
+    if not url.startswith(("https://", "http://")):
+        raise ValueError("url must be http(s)://")
+    d = load()
+    old = d["targets"].get(name)
+    moved = old is not None and (old.get("url"), old.get("cafile") or "") != (url, cafile or "")
+    warn = []
+    if moved and not token:
+        delete_token(name)
+        warn.append("the URL or CA file changed, so the stored token was deleted; "
+                    "register again with the new receiver's token")
+    d["targets"][name] = {"url": url, "cafile": cafile, "destination_hint": destination_hint}
+    save(d)
+    where = store_token(name, token) if token else ("kept" if old is not None and not moved and load_token(name)
+                                                      else "none")
+    if url.startswith("http://") and not sec.is_loopback(url.split("/")[2].rsplit(":", 1)[0]):
+        warn.append("plaintext http:// target: only safe through a VPN tunnel")
+    return {"ok": True, "name": name, "token_store": where, "warnings": warn,
+            "target": public(name, d["targets"][name])}
+
+
 def _redact(text: str, token: str) -> str:
     return text.replace(token, "***") if token else text
 
@@ -286,18 +313,7 @@ if FastMCP:
                         destination_hint: str = "") -> dict:
         """Register a remote OmniCortex transfer receiver. The token is moved to
         the OS keyring (or a 0600 file) and is never echoed back."""
-        name = validate_target_name(name)
-        if not url.startswith(("https://", "http://")):
-            raise ValueError("url must be http(s)://")
-        d = load()
-        d["targets"][name] = {"url": url, "cafile": cafile, "destination_hint": destination_hint}
-        save(d)
-        where = store_token(name, token) if token else "none"
-        warn = []
-        if url.startswith("http://") and not sec.is_loopback(url.split("/")[2].rsplit(":", 1)[0]):
-            warn.append("plaintext http:// target: only safe through a VPN tunnel")
-        return {"ok": True, "name": name, "token_store": where, "warnings": warn,
-                "target": public(name, d["targets"][name])}
+        return register(name, url, token, cafile, destination_hint)
 
     @mcp.tool(annotations=_ann(**DESTROY))
     def remove_target(name: str) -> dict:
