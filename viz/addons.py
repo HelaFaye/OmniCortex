@@ -209,6 +209,17 @@ def _fetch(url: str, limit: int = MAX_PACKAGE) -> bytes:
     return data
 
 
+CACHE_PARTS = ("__pycache__", ".godot")
+CACHE_SUFFIXES = (".pyc", ".pyo")
+
+
+def _is_cache(name: str) -> bool:
+    """Python bytecode or Godot's import cache: Python runs a .pyc in place of
+    its .py, so a package could hide code from review in one."""
+    parts = Path(name.replace("\\", "/")).parts
+    return any(p in CACHE_PARTS for p in parts) or name.lower().endswith(CACHE_SUFFIXES)
+
+
 def unpack(data: bytes, dest_root: Path) -> tuple[str, Path]:
     """Check a package (.zip) and unpack it into dest_root/<name>. -> (name, folder).
     plugin.json may sit at the top or in one top folder. No absolute paths, .., links or devices."""
@@ -228,6 +239,8 @@ def unpack(data: bytes, dest_root: Path) -> tuple[str, Path]:
             raise AddonError(f"unsafe path in package: {n}")
         if (i.external_attr >> 16) & 0o170000 in (0o120000, 0o020000, 0o060000, 0o010000):
             raise AddonError(f"links and device files are not allowed: {n}")
+        if _is_cache(n):
+            raise AddonError(f"compiled or cache files are not allowed (ship the source): {n}")
     if "plugin.json" in names:
         prefix = ""
     else:
@@ -347,7 +360,8 @@ def pack(folder: str | Path, out_dir: str | Path) -> Path:
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for p in sorted(folder.rglob("*")):
             rel = p.relative_to(folder)
-            if p.is_file() and not any(part in ("__pycache__", ".git", ".venv", "venv", ".godot") for part in rel.parts):
+            if p.is_file() and not any(part in ("__pycache__", ".git", ".venv", "venv", ".godot") for part in rel.parts) \
+                    and not p.name.lower().endswith(CACHE_SUFFIXES):
                 z.write(p, f"{m['name']}/{rel.as_posix()}")
     return out
 

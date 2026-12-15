@@ -43,12 +43,16 @@ def _inside(root: Path, rel: str) -> Path:
 
 
 def digest(folder: Path) -> str:
-    """SHA-256 over every file's path and content (caches and VCS folders aside)."""
+    """SHA-256 over every file's path and content (.git aside).
+
+    Python bytecode and Godot's import cache count: Python runs a .pyc in
+    __pycache__ in place of its .py, so leaving them out would let bytecode
+    hide code from the review that approved the hash. Add-on scripts run with
+    -B and PYTHONDONTWRITEBYTECODE=1, so running one writes no bytecode."""
     h = hashlib.sha256()
     for p in sorted(folder.rglob("*")):
         rel = p.relative_to(folder).as_posix()
-        # caches a program rebuilds (Python bytecode, git, Godot's import cache) are not the add-on's code
-        if not p.is_file() or any(part in ("__pycache__", ".git", ".godot") for part in p.relative_to(folder).parts):
+        if not p.is_file() or ".git" in p.relative_to(folder).parts:
             continue
         h.update(rel.encode() + b"\0")
         with open(p, "rb") as f:
@@ -228,7 +232,9 @@ class Plugins:
                 out[f"plugin:{p['name']}:{j['kind']}"] = {
                     "title": j.get("title") or j["kind"], "group": "Plugins: " + p["name"],
                     "argv": [_inside(folder, j["script"])], "help": j.get("help", ""), "fields": fields,
-                    **({"interp": j["interp"]} if isinstance(j.get("interp"), list) else {})}
+                    # -B: running an add-on writes no bytecode, which would change its hash
+                    **({"interp": j["interp"]} if isinstance(j.get("interp"), list)
+                       else {"interp": [sys.executable, "-B"]} if str(j["script"]).endswith(".py") else {})}
         return out
 
     def checks(self) -> list[dict]:
@@ -245,10 +251,10 @@ class Plugins:
             raise PluginError(f"plugin {plugin} has no check {check!r}")
         folder = Path(p["folder"])
         script = _inside(folder, c["script"])
-        interp = c["interp"] if isinstance(c.get("interp"), list) else ([sys.executable] if script.suffix == ".py" else [])
+        interp = c["interp"] if isinstance(c.get("interp"), list) else ([sys.executable, "-B"] if script.suffix == ".py" else [])
         try:
             r = subprocess.run([*interp, str(script)], input=json.dumps(payload), capture_output=True, text=True,
-                               timeout=timeout, cwd=str(folder), env=dict(os.environ, PYTHONUNBUFFERED="1", **self.env))
+                               timeout=timeout, cwd=str(folder), env=dict(os.environ, PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1", **self.env))
         except subprocess.TimeoutExpired:
             raise PluginError(f"{plugin}/{check} took longer than {timeout:.0f}s") from None
         if r.returncode != 0:
@@ -301,10 +307,10 @@ class Plugins:
             raise PluginError(f"plugin {plugin} has no node {node_type!r}")
         folder = Path(p["folder"])
         script = _inside(folder, n["script"])
-        interp = n["interp"] if isinstance(n.get("interp"), list) else ([sys.executable] if script.suffix == ".py" else [])
+        interp = n["interp"] if isinstance(n.get("interp"), list) else ([sys.executable, "-B"] if script.suffix == ".py" else [])
         try:
             r = subprocess.run([*interp, str(script)], input=json.dumps(payload, default=str), capture_output=True,
-                               text=True, timeout=timeout, cwd=str(folder), env=dict(os.environ, PYTHONUNBUFFERED="1", **self.env))
+                               text=True, timeout=timeout, cwd=str(folder), env=dict(os.environ, PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1", **self.env))
         except subprocess.TimeoutExpired:
             raise PluginError(f"{plugin}/{node_type} took longer than {timeout:.0f}s") from None
         if r.returncode != 0:
@@ -385,7 +391,8 @@ class Plugins:
         for p in self.enabled():
             spec = p["manifest"].get("mcp")
             if spec:
-                out["plugin-" + p["name"]] = {**spec, "cwd": spec.get("cwd") or p["folder"]}
+                env = {**(spec.get("env") or {}), "PYTHONDONTWRITEBYTECODE": "1"}
+                out["plugin-" + p["name"]] = {**spec, "cwd": spec.get("cwd") or p["folder"], "env": env}
         return out
 
     def summary(self) -> list[dict]:
