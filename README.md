@@ -160,7 +160,8 @@ The research, datasets and software OmniCortex uses are credited in
 ## Security
 
 Every network service follows one policy. Loopback binds work without
-credentials. Any other bind requires a 256-bit token, and TLS unless you
+credentials, but refuse requests from other websites and from DNS-rebinding
+hostnames (`launch.py --secure` adds a token on loopback too). Any other bind requires a 256-bit token, and TLS unless you
 explicitly state the port is behind a VPN or TLS proxy. WebRTC transfers are
 always DTLS-encrypted and can be verified with an out-of-band code. See
 [docs/SECURITY.md](docs/SECURITY.md) for the threat model and checklist.

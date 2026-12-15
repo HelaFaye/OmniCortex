@@ -277,7 +277,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path == "/api/login":
             n = int(self.headers.get("Content-Length", 0))
-            req = json.loads(self.rfile.read(n) or b"{}")
+            req = sec.read_json_body(self, 1024 * 1024)
             if STATE["token"] and hmac.compare_digest(str(req.get("token", "")),
                                                       STATE["token"]):
                 body = b'{"ok":true}'
@@ -294,7 +294,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._ok():
             return self._send(401, json.dumps({"error": "unauthorized"}))
         n = int(self.headers.get("Content-Length", 0))
-        req = json.loads(self.rfile.read(n) or b"{}")
+        req = sec.read_json_body(self, 1024 * 1024)
         if self.path == "/api/run":
             cmd = req.get("cmd")
             if not isinstance(cmd, list) or not cmd:
@@ -485,7 +485,7 @@ def main():
     print(f"root: {STATE['root']}")
     c = collection_state()
     print(f"collection: {c['attempted']} attempted, {c['pairs']} pairs")
-    srv = ThreadingHTTPServer((a.host, a.port), Handler)
+    srv = ThreadingHTTPServer((a.host, a.port), sec.guarded_handler(Handler, a.host))
     if tls:
         srv.socket = sec.server_ssl_context(a.tls_cert, a.tls_key).wrap_socket(
             srv.socket, server_side=True, do_handshake_on_connect=False)

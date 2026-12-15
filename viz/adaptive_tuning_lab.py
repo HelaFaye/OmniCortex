@@ -215,7 +215,7 @@ def main(argv=None):
     a = p.parse_args(argv)
     sec.loopback_only(a.host, "the Adaptive Tuning lab", a.allow_unauthenticated)
     threading.Thread(target=live_state, daemon=True).start()
-    s = ThreadingHTTPServer((a.host, a.port), H)
+    s = ThreadingHTTPServer((a.host, a.port), sec.guarded_handler(H, a.host))
     print(f"OmniCortex Adaptive Tuning: http://{a.host}:{a.port}/")
     s.serve_forever()
 

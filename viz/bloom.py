@@ -578,7 +578,7 @@ def main():
           "plugins/godot-client/client/")
     print("This is the presentation view. Bloom blurs neighbours together, so "
           "use\nviz/timeline.py to decide anything.")
-    ThreadingHTTPServer((a.host, a.port), Handler).serve_forever()
+    ThreadingHTTPServer((a.host, a.port), sec.guarded_handler(Handler, a.host)).serve_forever()
 
 
 if __name__ == "__main__":

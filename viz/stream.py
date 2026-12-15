@@ -215,7 +215,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path == "/api/login":
             n = int(self.headers.get("Content-Length", 0))
-            req = json.loads(self.rfile.read(n) or b"{}")
+            req = sec.read_json_body(self, 1024 * 1024)
             if STATE["token"] and hmac.compare_digest(str(req.get("token", "")),
                                                       STATE["token"]):
                 body = b'{"ok":true}'
@@ -237,15 +237,15 @@ class Handler(BaseHTTPRequestHandler):
             # trace produced anywhere on the network can drive this viewer.
             n = int(self.headers.get("Content-Length", 0))
             try:
-                fr = json.loads(self.rfile.read(n) or b"{}")
+                fr = sec.read_json_body(self, 32 * 1024 * 1024)
                 STATE["pushed"] = time.time()
                 publish(fr)
-            except json.JSONDecodeError:
+            except ValueError:
                 return self._send(400, json.dumps({"error": "bad json"}))
             return self._send(200, json.dumps({"ok": True}))
         if self.path == "/api/tier":
             n = int(self.headers.get("Content-Length", 0))
-            req = json.loads(self.rfile.read(n) or b"{}")
+            req = sec.read_json_body(self, 1024 * 1024)
             if req.get("tier") in TIERS:
                 STATE["tier"] = req["tier"]
                 return self._send(200, json.dumps({"ok": True,
@@ -483,7 +483,7 @@ def main():
         threading.Thread(target=relay, args=(a.source,), daemon=True).start()
 
     scheme = "https" if a.tls_cert else "http"
-    srv = ThreadingHTTPServer((a.host, a.port), Handler)
+    srv = ThreadingHTTPServer((a.host, a.port), sec.guarded_handler(Handler, a.host))
     if a.tls_cert:
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.load_cert_chain(a.tls_cert, a.tls_key or a.tls_cert)

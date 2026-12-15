@@ -275,7 +275,8 @@ def main(argv=None) -> int:
     a = p.parse_args(argv)
     token = Path(a.admin_token_file).read_text().strip() if a.admin_token_file else ""
     board = Board(a.db, a.tasks, a.verify_hf)
-    srv = ThreadingHTTPServer((a.host, a.port), make_handler(board, token))
+    import oc_security as sec
+    srv = ThreadingHTTPServer((a.host, a.port), sec.guarded_handler(make_handler(board, token), a.host))
     if a.tls_cert and a.tls_key:
         import ssl
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)

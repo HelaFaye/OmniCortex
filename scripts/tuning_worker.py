@@ -583,7 +583,7 @@ def main(argv=None):
     srv = None
     try:
         srv = oc_http.BoundedThreadingHTTPServer(
-            (a.host, a.port), app(store, token), max_threads=a.max_threads
+            (a.host, a.port), sec.guarded_handler(app(store, token), a.host), max_threads=a.max_threads
         )
         if tls:
             srv.socket = sec.server_ssl_context(a.tls_cert, a.tls_key).wrap_socket(

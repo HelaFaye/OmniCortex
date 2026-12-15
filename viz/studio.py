@@ -6092,8 +6092,19 @@ class Handler(BaseHTTPRequestHandler):
     PAGES = {"/", "/setup", "/settings", "/lab", "/review", "/projects", "/workers", "/jobs", "/connect", "/remote",
              "/link", "/system", "/features", "/graphs", "/addons", "/work"}
 
+    def _guard(self) -> bool:
+        """Refuse DNS-rebinding and cross-site browser requests before any route runs
+        (scripts/oc_security.py guard_request). True when the request may go on."""
+        refused = sec.guard_request(self, STATE.get("bind_host") or "127.0.0.1", STATE.get("allowed_hosts") or ())
+        if refused:
+            sec.refuse_request(self, *refused)
+            return False
+        return True
+
     def do_GET(self):
         self._route = None
+        if not self._guard():
+            return
         base = self.path.split("?", 1)[0].split("#", 1)[0]
         if base != "/" and base.rstrip("/") in self.PAGES:       # /workers/ and /workers?x are /workers
             self.path = base.rstrip("/")
@@ -6556,6 +6567,8 @@ border-radius:6px;border:1px solid #6f93ff;background:#6f93ff;color:#0b0b0a;curs
 
     def do_POST(self):
         self._route = None
+        if not self._guard():
+            return
         if self._addon_removed():
             return
         if self.path == "/api/login":
@@ -7239,6 +7252,10 @@ def build_parser():
     p.add_argument("--port", type=int, default=7870)
     p.add_argument("--host", default="127.0.0.1",
                    help="non-loopback binds require a token, and TLS unless --allow-plaintext")
+    p.add_argument("--allowed-host", action="append", default=[], metavar="NAME",
+                   help="on a loopback bind, also answer requests whose Host header is NAME (for example "
+                        "a name a local reverse proxy forwards; repeatable; '*' allows any name and turns "
+                        "off DNS-rebinding protection). Also read from $OC_ALLOWED_HOSTS.")
     p.add_argument("--backend-port", type=int, default=8080, help="local port for llama-server")
     p.add_argument("--download-dir",
                    help="where hub downloads land (default: first --models-dir)")
@@ -7384,6 +7401,7 @@ def main(argv=None):
     tls = bool(a.tls_cert and a.tls_key)
     STATE["tls"] = tls
     STATE["bind_host"] = a.host
+    STATE["allowed_hosts"] = tuple(a.allowed_host)
     try:
         for w in sec.check_bind(a.host, STATE["token"] or "", tls=tls,
                                 allow_plaintext=a.allow_plaintext):

@@ -129,8 +129,8 @@ def _json(handler, value, code=200):
 
 
 def _read_json(handler):
-    n = int(handler.headers.get("Content-Length", "0"))
-    return json.loads(handler.rfile.read(n) or b"{}")
+    import oc_security as sec
+    return sec.read_json_body(handler, 1024 * 1024)
 
 
 def _scan_models(root):
@@ -251,7 +251,7 @@ def main():
     sec.loopback_only(a.host, "the Quantization Lab", a.allow_unauthenticated)
     STATE["models_dir"] = os.path.expanduser(a.models_dir[0]) if a.models_dir else os.path.expanduser("~/.models")
     STATE["profiles_dir"] = os.path.expanduser(a.profiles_dir)
-    server = ThreadingHTTPServer((a.host, a.port), Handler)
+    server = ThreadingHTTPServer((a.host, a.port), sec.guarded_handler(Handler, a.host))
     print(f"OmniCortex Quantization Lab: http://{a.host}:{a.port}")
     print(f"models: {STATE['models_dir']}")
     print(f"profiles: {STATE['profiles_dir']}")
