@@ -56,6 +56,7 @@ import hmac
 import http.client
 import ipaddress
 import json
+import math
 import os
 import platform
 import re
@@ -90,12 +91,69 @@ MODES = ("lan", "vpn", "ssh", "tunnel", "callhome", "loopback")
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTVWXYZ23456789"   # no 0/O, 1/I/L, U
 CODE_LEN = 10                                      # ~49 bits
 PAIR_TTL = 600
+MAX_PAIR_TTL = 3600
+MAX_BUSY_SECONDS = 31 * 86400        # a controller's "busy" lasts at most a month
+
+
+def pair_ttl(v) -> float:
+    """A pairing code's life in seconds, kept between 30 seconds and an hour."""
+    try:
+        t = float(v or PAIR_TTL)
+    except (TypeError, ValueError):
+        t = PAIR_TTL
+    return min(max(t, 30.0), MAX_PAIR_TTL) if math.isfinite(t) else PAIR_TTL
+
+
+def busy_until(minutes, until) -> float | None:
+    """When a controller's busy mark ends, never more than MAX_BUSY_SECONDS away, so a
+    huge or broken value cannot leave the host refusing work (or failing to say until when)."""
+    now = time.time()
+    try:
+        mins = float(minutes or 0)
+        end = now + mins * 60 if mins > 0 else (float(until) if until else None)
+    except (TypeError, ValueError):
+        raise ToolError("minutes and until must be numbers")
+    if end is None:
+        return None
+    if not math.isfinite(end):
+        end = now + MAX_BUSY_SECONDS
+    return min(end, now + MAX_BUSY_SECONDS)
+
+
+_SECRET_KEY = re.compile(r"token|secret|passw|auth|key|cookie|signature", re.I)
+
+
+def log_args(args) -> str:
+    """Tool arguments as they go in the activity log: values under secret-looking keys are
+    hidden, and web addresses lose their query, fragment and user part, which can carry tokens."""
+    def clean(v, k=""):
+        if isinstance(v, dict):
+            return {kk: clean(vv, str(kk)) for kk, vv in v.items()}
+        if isinstance(v, list):
+            return [clean(x, k) for x in v]
+        if isinstance(v, str):
+            if _SECRET_KEY.search(k):
+                return "…"
+            if re.match(r"^[a-z][a-z0-9+.-]*://", v, re.I):
+                try:
+                    u = urllib.parse.urlsplit(v)
+                    host = u.hostname or ""
+                    host = f"[{host}]" if ":" in host else host
+                    return urllib.parse.urlunsplit((u.scheme, host + (f":{u.port}" if u.port else ""), u.path, "", ""))
+                except ValueError:
+                    return "…"
+        return v
+    try:
+        return json.dumps(clean(dict(args or {})))
+    except (TypeError, ValueError):
+        return ""
 # Wrong pairing proofs a code survives. Each address is also throttled per minute; with a ~49-bit code,
 # 200 guesses have about a 1 in 3 trillion chance, and a handful of bogus proofs from anyone who can reach
 # the port no longer ends the code before its owner uses it.
 MAX_ATTEMPTS = 200
 MAX_JSON = 32 * 1024 * 1024    # chat requests can carry images
 MAX_CHUNK = 64 * 1024 * 1024
+UPLOAD_SLOTS = 4                     # chunk bodies held in memory at once (4 x 64 MiB)
 ALLOW_DEFAULT = {"chat": True, "load": True, "receive": True, "install": True, "delete": False, "trace": True,
                  "jobs": False, "restart": True, "busy": True, "fetch_local": False}
 ALLOW_TEXT = {"chat": "chat with the models",
@@ -981,6 +1039,8 @@ class Agent:
         self.download_slots = threading.BoundedSemaphore(4)
         self.active_download_names: set[str] = set()
         self.upload_owners: dict[str, tuple[str, float]] = {}
+        self.upload_writing: set[str] = set()       # names with a chunk being written right now
+        self.upload_slots = threading.BoundedSemaphore(UPLOAD_SLOTS)
         self.lock = threading.RLock()
         self.fingerprint = ""            # of the certificate the API serves, "" without TLS
         self.link = {"mode": "stdio", "urls": []}
@@ -1186,16 +1246,18 @@ class Agent:
             self.set_busy(None)
             b = None
         if b:
-            until = f" until {time.strftime('%Y-%m-%d %H:%M', time.localtime(b['until']))}" if b.get("until") else ""
+            try:
+                until = f" until {time.strftime('%Y-%m-%d %H:%M', time.localtime(b['until']))}" if b.get("until") else ""
+            except (OverflowError, OSError, ValueError, TypeError):
+                until = ""
             raise ToolError(f"{BUSY_PREFIX} {b.get('why') or 'busy'}{until}; use another host for now")
 
     def t_set_busy(self, a):
         self.need("busy")
         if a.get("busy"):
-            mins = float(a.get("minutes") or 0)
             self.set_busy({"why": str(a.get("reason") or "a controller's automation rule")[:300], "source": "controller",
-                           "since": time.time(), "until": time.time() + mins * 60 if mins > 0 else
-                           (float(a["until"]) if a.get("until") else None)}, unload=bool(a.get("unload")))
+                           "since": time.time(), "until": busy_until(a.get("minutes"), a.get("until"))},
+                          unload=bool(a.get("unload")))
         elif (self.busy or {}).get("source") != "owner":          # the owner's own use is not a controller's to end
             self.set_busy(None)
         return {"busy": self.busy}
@@ -1829,7 +1891,7 @@ class Agent:
                 a["__stream"] = stream
             out = fn(a)
             self.note(who, name, True, str(args.get("model", "")) if name in ("chat", "trace_reply")
-                      else json.dumps(args or {})[:120])
+                      else log_args(args)[:120])
             text = (out["reply"] if name == "chat" else f"trace of {out['bytes']} bytes" if name == "trace_reply"
                     else json.dumps(out, indent=1))
             return {"content": [{"type": "text", "text": text}], "structuredContent": out, "isError": False}
@@ -2067,6 +2129,80 @@ class ApiHandler(HeaderDeadlineMixin, BaseHTTPRequestHandler):
         self._send(200, {"token": token, "controller_id": rec["id"], "host": ag.cfg["name"], "role": "host",
                          "fingerprint": ag.fingerprint, "confirm": pair_proof(code, ag.fingerprint, "accept")})
 
+    def _upload(self, c, name, inc, part, off, data, q):
+        """One chunk of a resumable upload. The transfer lock is held only to check and
+        reserve the name; writing, fsync and the final hash run outside it, so a large
+        upload does not stall downloads and status polling."""
+        ag = self.agent
+        now = time.time()
+        with ag.transfer_lock:
+            # Expire abandoned upload reservations after 24 hours.
+            for key, (_, updated) in list(ag.upload_owners.items()):
+                if now - float(updated) > 86400 and key not in ag.upload_writing:
+                    ag.upload_owners.pop(key, None)
+            if name in ag.active_download_names:
+                return self._send(409, {"error": "a download is already writing this filename"})
+            if name in ag.upload_writing:
+                return self._send(409, {"error": "another chunk of this file is still being written; retry"})
+            owner = ag.upload_owners.get(name)
+            if owner is not None and owner[0] != c["id"]:
+                return self._send(409, {"error": "this partial upload belongs to another controller"})
+            if part.is_symlink() or (part.exists() and not part.is_file()):
+                return self._send(400, {"error": "partial upload path is not a regular file"})
+            have = part.stat().st_size if part.exists() else 0
+            if off != have:
+                return self._send(409, {"error": "offset mismatch; resume from size", "size": have})
+            if data:
+                if have + len(data) > (100 << 30):
+                    return self._send(413, {"error": "uploads are limited to 100 GiB"})
+                if shutil.disk_usage(inc).free < len(data) + (256 << 20):
+                    return self._send(507, {"error": "the host's disk is nearly full"})
+                if owner is None and len(ag.upload_owners) >= 256:
+                    return self._send(429, {"error": "too many active upload reservations"})
+            if data or owner is not None:
+                ag.upload_owners[name] = (c["id"], now)
+            ag.upload_writing.add(name)
+        try:
+            if data:
+                flags = os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0)
+                if have:
+                    flags |= os.O_APPEND
+                elif part.exists():
+                    flags |= os.O_TRUNC
+                else:
+                    flags |= os.O_CREAT | os.O_EXCL
+                fd = os.open(part, flags, 0o600)
+                try:
+                    if hasattr(os, "fchmod"):
+                        os.fchmod(fd, 0o600)
+                    with os.fdopen(fd, "ab" if have else "wb") as f:
+                        fd = -1
+                        f.write(data)
+                        f.flush()
+                        os.fsync(f.fileno())
+                finally:
+                    if fd >= 0:
+                        os.close(fd)
+            new_size = have + len(data)
+            if not q.get("final"):
+                return self._send(200, {"file": name, "complete": False, "size": new_size})
+            digest = str(q.get("sha256") or "").lower()
+            if not re.fullmatch(r"[0-9a-f]{64}", digest):
+                return self._send(400, {"error": "final upload requires a valid SHA-256 query parameter"})
+            ok = not part.is_symlink() and part.is_file() and file_sha256(part) == digest
+            with ag.transfer_lock:
+                if not ok:
+                    part.unlink(missing_ok=True)
+                    ag.upload_owners.pop(name, None)
+                    return self._send(422, {"error": "SHA-256 differs; the partial file was removed, send it again"})
+                os.replace(part, inc / name)
+                ag.upload_owners.pop(name, None)
+            ag.note(c["name"], "sent a file", True, name)
+            return self._send(200, {"file": name, "complete": True, "size": (inc / name).stat().st_size})
+        finally:
+            with ag.transfer_lock:
+                ag.upload_writing.discard(name)
+
     def do_PUT(self):
         path = self.path.split("?")[0]
         if not path.startswith("/upload/"):
@@ -2086,86 +2222,16 @@ class ApiHandler(HeaderDeadlineMixin, BaseHTTPRequestHandler):
             q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query))
             inc = self.agent.incoming()
             part = inc / (name + ".part")
-            data = self._body(MAX_CHUNK)
             off = int(q.get("offset", 0))
-            now = time.time()
-
-            with self.agent.transfer_lock:
-                # Expire abandoned upload reservations after 24 hours.
-                for key, (_, updated) in list(self.agent.upload_owners.items()):
-                    if now - float(updated) > 86400:
-                        self.agent.upload_owners.pop(key, None)
-
-                if name in self.agent.active_download_names:
-                    return self._send(409, {"error": "a download is already writing this filename"})
-
-                owner = self.agent.upload_owners.get(name)
-                if owner is not None and owner[0] != c["id"]:
-                    return self._send(409, {"error": "this partial upload belongs to another controller"})
-
-                if part.is_symlink() or (part.exists() and not part.is_file()):
-                    return self._send(400, {"error": "partial upload path is not a regular file"})
-
-                have = part.stat().st_size if part.exists() else 0
-                if off != have:
-                    return self._send(409, {"error": "offset mismatch; resume from size", "size": have})
-
-                if data:
-                    if have + len(data) > (100 << 30):
-                        return self._send(413, {"error": "uploads are limited to 100 GiB"})
-                    if shutil.disk_usage(inc).free < len(data) + (256 << 20):
-                        return self._send(507, {"error": "the host's disk is nearly full"})
-                    if owner is None and len(self.agent.upload_owners) >= 256:
-                        return self._send(429, {"error": "too many active upload reservations"})
-
-                    self.agent.upload_owners[name] = (c["id"], now)
-
-                    flags = os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0)
-                    if have:
-                        flags |= os.O_APPEND
-                    elif part.exists():
-                        flags |= os.O_TRUNC
-                    else:
-                        flags |= os.O_CREAT | os.O_EXCL
-
-                    fd = os.open(part, flags, 0o600)
-                    try:
-                        if hasattr(os, "fchmod"):
-                            os.fchmod(fd, 0o600)
-                        with os.fdopen(fd, "ab" if have else "wb") as f:
-                            fd = -1
-                            f.write(data)
-                            f.flush()
-                            os.fsync(f.fileno())
-                    finally:
-                        if fd >= 0:
-                            os.close(fd)
-                elif owner is not None:
-                    self.agent.upload_owners[name] = (c["id"], now)
-
-                new_size = have + len(data)
-                if q.get("final"):
-                    digest = str(q.get("sha256") or "").lower()
-                    if not re.fullmatch(r"[0-9a-f]{64}", digest):
-                        return self._send(400, {"error": "final upload requires a valid SHA-256 query parameter"})
-
-                    if part.is_symlink() or not part.is_file() or file_sha256(part) != digest:
-                        part.unlink(missing_ok=True)
-                        self.agent.upload_owners.pop(name, None)
-                        return self._send(
-                            422,
-                            {"error": "SHA-256 differs; the partial file was removed, send it again"},
-                        )
-
-                    os.replace(part, inc / name)
-                    self.agent.upload_owners.pop(name, None)
-                    self.agent.note(c["name"], "sent a file", True, name)
-                    return self._send(
-                        200,
-                        {"file": name, "complete": True, "size": (inc / name).stat().st_size},
-                    )
-
-                return self._send(200, {"file": name, "complete": False, "size": new_size})
+            # at most UPLOAD_SLOTS chunk bodies in memory at once, not one per connection
+            if not self.agent.upload_slots.acquire(timeout=60):
+                self.close_connection = True
+                return self._send(503, {"error": "the host is busy receiving other uploads; try again shortly"})
+            try:
+                data = self._body(MAX_CHUNK)
+                return self._upload(c, name, inc, part, off, data, q)
+            finally:
+                self.agent.upload_slots.release()
 
         except ToolError as e:
             self.close_connection = True
@@ -2280,7 +2346,7 @@ class ConsoleHandler(HeaderDeadlineMixin, BaseHTTPRequestHandler):
         try:
             req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
             if self.path == "/api/pair/open":
-                ag.pairing.open(float(req.get("ttl") or PAIR_TTL))
+                ag.pairing.open(pair_ttl(req.get("ttl")))
             elif self.path == "/api/pair/close":
                 ag.pairing.close()
             elif self.path == "/api/controllers/revoke":

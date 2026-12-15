@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -1064,3 +1065,75 @@ def test_host_chosen_name_does_not_take_over_a_link(studio_srv, tmp_path, backen
     finally:
         for n in ("laptop", "laptop-2"):
             studio.remote().remove(n)
+
+
+def test_busy_and_pairing_times_are_bounded():
+    now = time.time()
+    assert nsr.busy_until(1e308, None) <= now + nsr.MAX_BUSY_SECONDS + 5
+    assert nsr.busy_until(None, float("inf")) <= now + nsr.MAX_BUSY_SECONDS + 5
+    assert nsr.busy_until(None, 1e300) <= now + nsr.MAX_BUSY_SECONDS + 5
+    assert abs(nsr.busy_until(30, None) - (now + 1800)) < 5
+    assert nsr.busy_until(None, None) is None
+    with pytest.raises(nsr.ToolError):
+        nsr.busy_until("lots", None)
+    assert nsr.pair_ttl(1e308) == nsr.MAX_PAIR_TTL
+    assert nsr.pair_ttl(float("nan")) == nsr.PAIR_TTL
+    assert nsr.pair_ttl(1) == 30 and nsr.pair_ttl(None) == nsr.PAIR_TTL
+
+
+def test_huge_busy_minutes_do_not_break_every_call(tmp_path, backend):
+    ag, rt, url = make_agent(tmp_path, backend)
+    try:
+        r = ag.call_tool("set_busy", {"busy": True, "minutes": 1e308}, "t")
+        assert not r["isError"], r
+        r = ag.call_tool("chat", {"messages": [{"role": "user", "content": "hi"}]}, "t")
+        assert r["isError"] and r["content"][0]["text"].startswith(nsr.BUSY_PREFIX)
+    finally:
+        rt.close_api()
+
+
+def test_activity_log_hides_tokens_in_arguments():
+    out = nsr.log_args({"url": "https://u:pw@h.example:8443/f.gguf?token=abc#x", "token": "s3cret",
+                        "nested": {"api_key": "k"}, "file": "a.gguf"})
+    assert "abc" not in out and "s3cret" not in out and "pw" not in out and '"k"' not in out
+    assert "https://h.example:8443/f.gguf" in out and "a.gguf" in out
+
+
+def test_upload_hash_runs_outside_the_transfer_lock(tmp_path, backend, monkeypatch):
+    ag, rt, url = make_agent(tmp_path, backend)
+    try:
+        token = nsr.pair_direct(url, nsr.norm_code(ag.pairing.open()["code"]), "studio")["token"]
+        started, release = threading.Event(), threading.Event()
+        real = nsr.file_sha256
+
+        def slow_hash(p):
+            started.set()
+            release.wait(10)
+            return real(p)
+        monkeypatch.setattr(nsr, "file_sha256", slow_hash)
+        body = b"hello"
+        digest = hashlib.sha256(body).hexdigest()
+        result = {}
+
+        def send():
+            conn = nsr.open_conn(url, None, 20)
+            try:
+                conn.request("PUT", f"/upload/big.gguf?offset=0&final=1&sha256={digest}", body=body,
+                             headers={"Authorization": f"Bearer {token}"})
+                r = conn.getresponse()
+                result["status"], result["body"] = r.status, json.loads(r.read())
+            finally:
+                conn.close()
+        t = threading.Thread(target=send)
+        t.start()
+        assert started.wait(10)
+        got = ag.transfer_lock.acquire(timeout=2)       # downloads and polling can still take the lock
+        assert got
+        ag.transfer_lock.release()
+        assert "big.gguf" in ag.upload_writing
+        release.set()
+        t.join(10)
+        assert result["status"] == 200 and result["body"]["complete"], result
+        assert (ag.incoming() / "big.gguf").read_bytes() == body and not ag.upload_writing
+    finally:
+        rt.close_api()
