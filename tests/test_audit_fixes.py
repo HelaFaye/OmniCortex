@@ -72,3 +72,13 @@ def test_upload_409_without_size_is_a_failure():
         assert rem._put(rec, "/upload/a.gguf?offset=0", b"x")["size"] == 5
     finally:
         srv.shutdown()
+
+
+def test_receive_page_writes_only_accepted_files_at_their_size():
+    """Audit finding: the receive page wrote any file-begin the peer sent, outside
+    the batch the user accepted, with no cap at the declared size."""
+    html = (ROOT / "web" / "model_transfer.html").read_text()
+    begin = html[html.index("async function beginReceive"):html.index("async function finishReceive")]
+    assert "rec.accepted.get(String(m.id))" in begin and "rec.accepted.delete" in begin
+    assert begin.index("rec.accepted") < begin.index("uniqueHandle")      # checked before any file is made
+    assert "more data than the offered size" in html
