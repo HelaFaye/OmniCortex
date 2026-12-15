@@ -127,3 +127,14 @@ def test_names_starting_with_a_dash_are_not_options():
     with pytest.raises(nsr.ToolError):
         nsr.not_an_option("-oProxyCommand=evil")
     assert nsr.not_an_option("qwen3-8b") == "qwen3-8b"
+
+
+def test_scoreboard_rate_limit_forgets_quiet_addresses():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import scoreboard_server as sb
+    lim = sb.SubmitLimit(limit=2, window=100, max_addresses=10)
+    assert lim.allow("a", 0) and lim.allow("a", 1) and not lim.allow("a", 2)
+    for i in range(50):                             # one new address every 50 s
+        assert lim.allow(f"10.0.0.{i}", 200 + 50 * i)
+    assert len(lim.hits) <= 11                      # only recent ones are kept
+    assert lim.allow("a", 5000)                     # its window has passed
