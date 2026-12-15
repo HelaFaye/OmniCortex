@@ -1,5 +1,43 @@
 # Progress and plan
 
+## Audit fixes — 2026-12-15 (branch `fix/audit-findings`, not merged)
+
+Three independent audits of `main` at `adf9327` agreed on one critical finding (the Studio ran code for
+any website: no token by default and no Host/Origin check), one break (the sparse classifier fails on
+scikit-learn 1.10), and that the `code_sandboxed` preset was not a sandbox. The branch fixes every
+finding that held up when checked against the code, one commit per area.
+
+**Behaviour changes, each with an opt-out:**
+
+- Every local server refuses requests whose `Host` is not the bound address or `localhost`, and
+  cross-site browser requests (Origin / `Sec-Fetch-Site`). Extra names: `--allowed-host` or
+  `OC_ALLOWED_HOSTS`. The Studio token stays opt-in (`launch.py --secure`).
+- `code_sandboxed` runs commands in a container; TestQA defaults to one when Docker or Podman is
+  present. The old local behaviour is the explicit `code_local` preset.
+- Tool-approval rules: `..` is resolved before matching, values over the match limit ask, and new
+  "exact" rules match only the exact call. Exact rules saved before this change stay loose until re-made.
+- Add-on digests include bytecode and packages may not ship it; add-on folders that already hold
+  `.pyc` files show as changed once.
+- Remote agent: downloads from the host's own loopback or link-local addresses are off
+  (`fetch_local` owner switch); the pairing attempt cap is 200 instead of 5.
+- CI tests Python 3.11 and 3.13, so check names gain the Python version.
+
+**Not changed, with reasons:** licence choice (owner decision); repository size and module splitting
+(large refactors with no defect to fix); broad `except`/`pass` cleanup and packaging (no specific
+failure found); `AGENTS.md` rules for other targets (owner's own instructions); signing add-on indexes
+(needs a key-management design: the docs now say an index is a publisher you trust); pinning Actions to
+commit SHAs and the sandbox image to a digest (follow-up; `OC_SANDBOX_IMAGE` added). The tuning
+worker's job timeout was already capped at 24 hours.
+
+**Verified here:** the 17 touched test files, run with local stand-ins for the `regex` and `tqdm`
+packages: 325 passed, 3 skipped, 5 failed. The same 5 fail on `main` in this environment (they need
+`torch`, `scikit-learn` or real `tqdm`). `ruff --select F821,F822,F823,E9,F63,F7 .` passes. The
+`model_transfer.py` aiohttp middleware and the WebRTC page change are covered only by a static test and
+a parse check. The full suite has not been run with all requirements installed.
+
+**Next steps:** run the full suite with requirements installed on this branch and on `main`; review the
+PR; re-make any exact tool rules; decide on Actions SHA pinning and index signing.
+
 ## Merge batch complete — 2026-12-13
 
 The requested integration batch is merged. Current `main` before this documentation update is
