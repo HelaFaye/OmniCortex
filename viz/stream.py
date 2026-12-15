@@ -214,7 +214,6 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if self.path == "/api/login":
-            n = int(self.headers.get("Content-Length", 0))
             req = sec.read_json_body(self, 1024 * 1024)
             if STATE["token"] and hmac.compare_digest(str(req.get("token", "")),
                                                       STATE["token"]):
@@ -235,7 +234,6 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/push":
             # scripts/autotrace.py posts already-reduced frames here, so a
             # trace produced anywhere on the network can drive this viewer.
-            n = int(self.headers.get("Content-Length", 0))
             try:
                 fr = sec.read_json_body(self, 32 * 1024 * 1024)
                 STATE["pushed"] = time.time()
@@ -244,7 +242,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, json.dumps({"error": "bad json"}))
             return self._send(200, json.dumps({"ok": True}))
         if self.path == "/api/tier":
-            n = int(self.headers.get("Content-Length", 0))
             req = sec.read_json_body(self, 1024 * 1024)
             if req.get("tier") in TIERS:
                 STATE["tier"] = req["tier"]

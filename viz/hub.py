@@ -359,7 +359,6 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, json.dumps({"error": "not found"}))
 
     def do_POST(self):
-        n = int(self.headers.get("Content-Length", 0))
         req = sec.read_json_body(self, 1024 * 1024)
         if self.path == "/api/login":
             if STATE["token"] and hmac.compare_digest(str(req.get("token", "")),

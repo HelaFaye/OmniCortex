@@ -276,7 +276,6 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if self.path == "/api/login":
-            n = int(self.headers.get("Content-Length", 0))
             req = sec.read_json_body(self, 1024 * 1024)
             if STATE["token"] and hmac.compare_digest(str(req.get("token", "")),
                                                       STATE["token"]):
@@ -293,7 +292,6 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not self._ok():
             return self._send(401, json.dumps({"error": "unauthorized"}))
-        n = int(self.headers.get("Content-Length", 0))
         req = sec.read_json_body(self, 1024 * 1024)
         if self.path == "/api/run":
             cmd = req.get("cmd")

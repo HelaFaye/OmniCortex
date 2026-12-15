@@ -198,7 +198,6 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path != "/api/sweep":
             return self._send(404, json.dumps({"error": "not found"}))
-        n = int(self.headers.get("Content-Length", 0))
         req = sec.read_json_body(self, 1024 * 1024)
         eval_path = os.path.join(ROOT, "data", "consistency_samples.jsonl")
         if not os.path.exists(eval_path):
