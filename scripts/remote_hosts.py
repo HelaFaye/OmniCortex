@@ -136,7 +136,10 @@ class Tunnels:
                    "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=30", "-o", "BatchMode=yes"]
             if ssh.get("port"):
                 cmd += ["-p", str(int(ssh["port"]))]
-            cmd.append(str(ssh["target"]))
+            target = str(ssh["target"])
+            if not target or target.startswith("-"):
+                raise RemoteError(f"invalid ssh target {target[:80]!r}")
+            cmd += ["--", target]
             p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
             self.procs[rec["name"]] = p
         end = time.time() + wait
@@ -191,7 +194,7 @@ class CallHomeHub:
 
     @staticmethod
     def _valid_host(host: str) -> bool:
-        return isinstance(host, str) and 0 < len(host) <= 128 and "\\0" not in host
+        return isinstance(host, str) and 0 < len(host) <= 128 and "\0" not in host
 
     def _prune_hosts_locked(self, now: float) -> None:
         for host, last_seen in list(self.seen.items()):

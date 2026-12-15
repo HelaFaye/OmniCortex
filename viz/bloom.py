@@ -34,7 +34,9 @@ SwiftShader and it still runs, slowly.
 
     python viz/bloom.py runs/trace-abc
     python viz/bloom.py --demo            # synthetic trace: try the clients without a model
-    python viz/bloom.py runs/trace-abc --theme cool --port 7880 --host 0.0.0.0
+    python viz/bloom.py runs/trace-abc --theme cool --port 7880
+    # another device on the LAN: bloom has no login, so binding beyond loopback needs
+    python viz/bloom.py runs/trace-abc --host 0.0.0.0 --allow-unauthenticated
 
 Serves a page; open the URL it prints. Positions are sent once and only
 intensities stream per frame, so a 40-frame trace is a few hundred kilobytes

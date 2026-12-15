@@ -433,6 +433,14 @@ class PinnedHTTPSConnection(http.client.HTTPSConnection):
             raise ssl.SSLError("the other computer's certificate does not match the one pinned at pairing")
 
 
+def not_an_option(value: str) -> str:
+    """A model name for a command line: one starting with - would be read as an option."""
+    value = str(value)
+    if not value or value.startswith("-"):
+        raise ToolError(f"invalid model name {value[:80]!r}")
+    return value
+
+
 def fetch_address_refused(ip: str) -> str:
     """Why receive_file may not download from this address without the
     owner's fetch_local switch, or "" when it may. LAN, VPN and public
@@ -591,7 +599,7 @@ class Backend:
         if self.kind == "lmstudio":
             exe = lms_cli()
             if exe:
-                cmd = [exe, "load", model, "-y"]
+                cmd = [exe, "load", not_an_option(model), "-y"]
                 if context_length:
                     cmd += ["--context-length", str(int(context_length))]
                 if gpu:
@@ -615,7 +623,7 @@ class Backend:
             exe = lms_cli()
             if not exe:
                 raise ToolError("unloading in LM Studio needs its lms command (LM Studio → Developer → install lms)")
-            r = subprocess.run([exe, "unload", model], capture_output=True, text=True, timeout=300)
+            r = subprocess.run([exe, "unload", not_an_option(model)], capture_output=True, text=True, timeout=300)
             if r.returncode != 0:
                 raise ToolError(f"lms unload failed: {(r.stderr or r.stdout).strip()[-500:]}")
             return {"unloaded": model}
@@ -1703,7 +1711,7 @@ class Agent:
             exe = shutil.which("ollama")
             if not exe:
                 raise ToolError("the ollama command is not installed on this host")
-            name = re.sub(r"[^a-z0-9._-]+", "-", (a.get("name") or stem).lower())
+            name = re.sub(r"[^a-z0-9._-]+", "-", (a.get("name") or stem).lower()).lstrip("-.") or "model"
             mf = self.incoming() / f"{name}.Modelfile"
             mf.write_text(f"FROM {src}\n", encoding="utf-8")
             r = subprocess.run([exe, "create", name, "-f", str(mf)], capture_output=True, text=True, timeout=3600)

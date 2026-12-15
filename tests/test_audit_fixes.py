@@ -117,3 +117,13 @@ def test_meta_cache_stays_bounded(studio_srv, tmp_path, monkeypatch):
         f.write_bytes(b"GGUF" + b"x" * i)
         studio.scan_models()
     assert len(studio._META_CACHE) <= 2 * 1 + 64 + 1
+
+
+def test_names_starting_with_a_dash_are_not_options():
+    """Audit finding: model and ssh names starting with - reached lms, ollama and
+    ssh as options."""
+    sys.path.insert(0, str(ROOT / "remote"))
+    from omnicortex_remote import agent as nsr
+    with pytest.raises(nsr.ToolError):
+        nsr.not_an_option("-oProxyCommand=evil")
+    assert nsr.not_an_option("qwen3-8b") == "qwen3-8b"
