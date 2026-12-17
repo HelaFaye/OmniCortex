@@ -11,13 +11,13 @@ Something missing or credited wrongly? Please open an issue.
 
 | Work | Used for |
 |---|---|
-| **H-Neurons**: Gao et al. (2025), *H-Neurons: On the Existence, Impact, and Origin of Hallucination-Associated Neurons in LLMs*, [arXiv:2512.01797](https://arxiv.org/abs/2512.01797); code at [thunlp/H-Neurons](https://github.com/thunlp/H-Neurons) | The method OmniCortex grew from: CETT, sparse classifiers over MLP neurons, and suppressing the neurons tied to over-confident answers. What changed from upstream is listed in [RESEARCH_NOTES.md](RESEARCH_NOTES.md). |
+| **H-Neurons**: Gao et al. (2025), *H-Neurons: On the Existence, Impact, and Origin of Hallucination-Associated Neurons in LLMs*, [arXiv:2512.01797](https://arxiv.org/abs/2512.01797); code at [thunlp/H-Neurons](https://github.com/thunlp/H-Neurons) (MIT at the pinned revision) | Research and adapted pipeline lineage: CETT, sparse classifiers over MLP neurons, and suppression of neurons tied to over-confident answers. The adapted code paths and preserved upstream MIT notice are mapped in [the source register](licensing/SOURCE_REGISTER.md) and `licensing/third-party/H-NEURONS-MIT.txt`. Method use alone does not make unrelated OmniCortex files MIT-derived. What changed from upstream is listed in [RESEARCH_NOTES.md](RESEARCH_NOTES.md). |
 
 ## Reading what a model computes
 
 | Work | Used for |
 |---|---|
-| Rudrendu Paul & Sourav Nandy, [RudrenduPaul/NeuronScope](https://github.com/RudrenduPaul/NeuronScope) (MIT) | The `trace`, `activations`, `patch` and `circuit` operations and their versioned JSON in `interventions.py`; and the reason this project is now called OmniCortex |
+| Rudrendu Paul & Sourav Nandy, [RudrenduPaul/NeuronScope](https://github.com/RudrenduPaul/NeuronScope) (MIT) | Design/functional reference for the single-prompt interpretability workflow and project rename. OmniCortex's `scripts/interventions.py` is a separate Hugging Face Transformers implementation; the pinned-source comparison found no copied implementation blocks in the reviewed operations. See [the source register](licensing/SOURCE_REGISTER.md). NeuronScope's MIT license is not asserted as a license for OmniCortex code. |
 | [TransformerLens](https://github.com/TransformerLensOrg/TransformerLens) and [nnsight](https://nnsight.net/) | The hook-point vocabulary (`resid_pre`, `attn_out`, `mlp_out`, `mlp_post`) and the activation- and path-patching workflows `interventions.py` follows |
 | Wang et al. (2022), *Interpretability in the Wild: a Circuit for Indirect Object Identification in GPT-2 small*, [arXiv:2211.00593](https://arxiv.org/abs/2211.00593) | Path patching and the clean/corrupted prompt design of `act-patch` and `path-patch` |
 | Joseph Bloom et al., [SAELens](https://github.com/decoderesearch/SAELens) (MIT) | Its dictionary format, and its catalogue of pretrained releases that `features.py import --release` downloads from |

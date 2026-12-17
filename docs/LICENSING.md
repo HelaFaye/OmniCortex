@@ -67,3 +67,10 @@ A public issue or pull request does not, by itself, assign a contributor's copyr
 The project is preparing a BSL 1.1 proposal as described above. The draft is not operative. Any final license will identify the versions and materials it covers. A future license change will not automatically revoke rights that were validly granted under an earlier license.
 
 **This notice is not legal advice and should not be treated as a substitute for review by qualified intellectual-property counsel.**
+
+
+## 2026-12-17 source-register update
+
+The reviewed current `main` source baseline is `adf932704803756dd7126d66b8dcafc95187be29`. The preliminary file/path and upstream-source register is now in [`licensing/SOURCE_REGISTER.md`](licensing/SOURCE_REGISTER.md). It records the current LittleBit pin, H-Neurons and NeuronScope references, the ComfyUI custom-node boundary, the llama.cpp release pin, and unresolved Android/browser/native artifact notices.
+
+This update does not make BSL effective, grant production-use rights, resolve the historical README wording, determine rights to every contribution, or clear the GPL-3.0 ComfyUI extension boundary. Keep the current rights-reserved notice and release hold.

@@ -60,13 +60,17 @@ repository and cached for a week. `--path` still takes a folder you already have
 
 ## Where these come from
 
-`trace`, `activations`, `patch` and `circuit` follow
-[RudrenduPaul/NeuronScope](https://github.com/RudrenduPaul/NeuronScope) (MIT). It wraps TransformerLens to do
-the same single-prompt operations from a CLI and an MCP server, and its README is clear about what
-single-component ablation does not capture. This implementation:
+`trace`, `activations`, `patch` and `circuit` are a separate Hugging Face Transformers
+implementation of single-prompt interpretability workflows also explored by
+[RudrenduPaul/NeuronScope](https://github.com/RudrenduPaul/NeuronScope) (MIT). The reviewed implementation
+uses a different model backend, activation hooks, attribution calculations and response structure; the
+pinned-source comparison found no copied implementation blocks in these operations. See
+[the licensing source register](licensing/SOURCE_REGISTER.md) for the exact revisions and comparison scope.
+NeuronScope's MIT license applies to its own source and is not asserted as a license for OmniCortex code.
+This implementation:
 - needs no TransformerLens;
 - works on the models OmniCortex serves and edits;
-- adds the deeper tools that README points to: mean ablation, position-resolved activation patching with
-  clean and corrupted prompts, path patching, SAE-feature ablation and Neuronpedia lookups.
+- adds mean ablation, position-resolved activation patching with clean and corrupted prompts, path patching,
+  SAE-feature ablation and Neuronpedia lookups.
 
 It is also the reason this project is no longer called OmniCortex.

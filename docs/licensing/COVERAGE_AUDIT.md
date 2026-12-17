@@ -68,3 +68,30 @@ Do not remove the licensing hold in `docs/RELEASE_HANDOFF.md`, publish a usable 
 - third-party component boundaries and required notices are verified;
 - the BSL Additional Use Grant and Change License are approved by counsel; and
 - the exact release source and artifacts have matching license/notice documentation.
+
+
+## 2026-12-17 addendum — current main and source register
+
+**Current main reviewed:** `adf932704803756dd7126d66b8dcafc95187be29`. The original audit baseline above remains a historical snapshot; this addendum records subsequent scope evidence rather than silently rewriting the earlier audit.
+
+The current source inventory is in [`SOURCE_REGISTER.md`](SOURCE_REGISTER.md). It confirms these points and leaves them open:
+
+- `scripts/interventions.py` explicitly says several operations follow RudrenduPaul/NeuronScope (MIT). This is a provenance lead; no line-by-line source comparison was completed in this licensing pass.
+- H-Neurons remains a credited research lineage and MIT source repository. Method attribution alone does not prove source copying or authorize a project-wide MIT license.
+- OmniCortex ComfyUI custom-node source remains in this repository and is installed into ComfyUI's custom-node extension area. No final GPL-3.0 combined-work determination is made.
+- The LittleBit source checkout remains external and pinned at `8d119d30b64c25f8750f82cceeb7bd0044221b78`; the source repository declares CC BY-NC 4.0. Model/checkpoint, base-model, tokenizer and dataset terms remain separate.
+- v0.1.1 release assets include native archives, Android APK and browser extensions, but this update has not generated or verified a complete artifact-level SBOM/notice bundle.
+- The BSL draft, US$2,000,000 threshold and `GPL-2.0-or-later` Change License remain proposals only.
+
+No root `LICENSE`, SPDX headers, `.reuse/dep5`, version-specific Licensed Work manifest or new release artifact was added. The root license hold remains in force.
+
+
+## 2026-12-17 addendum — source comparisons completed in part
+
+This addendum refines the preliminary H-Neurons and NeuronScope findings above; it does not remove the licensing hold.
+
+- **H-Neurons:** exact pinned upstream MIT text is retained at `docs/licensing/third-party/H-NEURONS-MIT.txt`. The source register maps the current adapted pipeline files: `scripts/classifier.py`, `scripts/extract_activations.py`, `scripts/oc_common.py`, `scripts/intervene_model.py`, and `scripts/collect_responses_lmstudio.py`. Preserve the MIT notice for those adapted files. `scripts/sample_balanced_ids.py`, `scripts/make_answer_tokens.py`, and `scripts/clip_neurons.py` remain separately classified; method or behavior similarity alone is not treated as copied code.
+- **NeuronScope:** the exact pinned `core/trace.py`, TransformerLens backend and schema were compared with OmniCortex's `scripts/interventions.py`. The reviewed implementation uses a distinct Hugging Face backend and materially different calculations, summaries and interventions; no copied implementation blocks were identified in the reviewed operations. Keep attribution as a design/functional reference, but do not classify the reviewed file as MIT-derived on current evidence.
+- These are bounded source comparisons, not a full repository or Git-history audit. All remaining H-Neurons/NeuronScope-derived or generated material must be checked before a final Licensed Work manifest. The ComfyUI GPL-3.0 custom-node boundary, LittleBit CC BY-NC restrictions, contributor/rightsholder clearance, BSL draft terms, and artifact-specific SBOM/notices remain release blockers.
+
+The source register records exact revisions, path-level treatment, comparison scope and limitations. It is not legal clearance.
