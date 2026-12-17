@@ -15,6 +15,10 @@ The maintainer identifies original, project-specific work not copied or adapted 
 
 No OmniCortex version has been publicly distributed under BSL 1.1. Prior public pre-alpha source snapshots or artifacts were not BSL distributions and do not start a BSL Change Date. No BSL Change Date is currently running or assigned; each future BSL-covered version must record its own exact Change Date in its completed license.
 
+## Exact-path inventory
+
+The preliminary [`BSL-SCOPE-MANIFEST-DRAFT.md`](BSL-SCOPE-MANIFEST-DRAFT.md) defines the approach, while [`FILE_SCOPE_REGISTER.csv`](FILE_SCOPE_REGISTER.csv) records 642 tracked paths with Git blob SHAs at source commit `08b944e17dfb10176de097ff5f3f7a987b1f92e9`. Its initial labels are path-based triage only; they do not establish authorship, provenance, license, ownership or Licensed Work inclusion. The final manifest must be reviewed and approved file by file.
+
 ## Separate license conditions — Licensed Work versus dependencies and assets
 
 **Current legal state:** OmniCortex has no operative root project license. The Business Source License 1.1 (BSL) and its parameters described below are proposals only. Until the rights holder, contributors, and exact Licensed Work manifest are approved, no reader should treat the BSL draft as a grant for the repository or its release artifacts.
@@ -143,6 +147,6 @@ The root licensing hold remains in force. No root `LICENSE`, source headers, fil
 
 The selected proposal remains BSL 1.1 with the US$2,000,000 worldwide consolidated Gross Receipts threshold for the Additional Use Grant's Production Use permission and `GPL-2.0-or-later` as the Change License. These are draft policy choices, not an operative grant.
 
-The current main reviewed for this update is `a309ef25ff733f9c0e52151e8dce3e180c56cdbc`; its recursive Git tree contains 641 entries. No root `LICENSE`, `LICENCE`, `COPYING`, `NOTICE` or `THIRD_PARTY_NOTICES` file is present. The version-specific Licensed Work manifest, rights-holder confirmation, ComfyUI boundary decision, artifact-level SBOM/notices and counsel review remain release gates. The preliminary [`BSL-SCOPE-MANIFEST-DRAFT.md`](BSL-SCOPE-MANIFEST-DRAFT.md) is only a scope inventory and does not clear or include candidate files.
+The current main reviewed for this update is `a309ef25ff733f9c0e52151e8dce3e180c56cdbc`; its recursive Git tree contains 641 entries. No root `LICENSE`, `LICENCE`, `COPYING`, `NOTICE` or `THIRD_PARTY_NOTICES` file is present. The version-specific Licensed Work manifest, rights-holder confirmation, ComfyUI boundary decision, artifact-level SBOM/notices and counsel review remain release gates. The preliminary [`BSL-SCOPE-MANIFEST-DRAFT.md`](BSL-SCOPE-MANIFEST-DRAFT.md) and [`FILE_SCOPE_REGISTER.csv`](FILE_SCOPE_REGISTER.csv) are review inventories only; neither clears or includes candidate files.
 
 The maintainer-authorship declaration is recorded in `SOURCE_REGISTER.md`. It does not extend to the H-Neurons MIT adaptations, LittleBit CC BY-NC material, ComfyUI GPL-3.0 application or unresolved custom-node boundary, llama.cpp and nested dependencies, or separately licensed model/data assets.
