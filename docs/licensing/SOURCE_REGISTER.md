@@ -98,3 +98,23 @@ Accordingly, this register records NeuronScope as a design/functional reference 
 ### Remaining source-review limits
 
 Neither comparison audits every OmniCortex file, the full commit/PR history, generated code, or all contributors. Revisit the mapping if new upstream-derived code is found. Third-party source-derived files must remain separately identified in any future BSL Licensed Work manifest; the BSL proposal cannot replace their MIT obligations.
+
+
+## 2026-12-17 contributor-attribution spot-check
+
+GitHub path-history records show commits authored under the `claude` login with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` trailers in multiple files relevant to the proposed BSL Licensed Work and the H-Neurons adaptations:
+
+| Path | Path-history result | Claude-attributed commits |
+|---|---:|---|
+| `scripts/classifier.py` | 3 commits | 1: `1900db3f9c64bf58faf1df6bebe55b45192cceb2` (CLIP/SigLIP H-Neurons extension) |
+| `scripts/extract_activations.py` | 5 commits | 3: `6a22e4a008b917491b2804571b4b456d83872577`, `f4b7ae361ce0be384d1b1e06a8b54039c081a171`, `c084e47de72df4171a47dd70c2f578df8a6540c5` |
+| `scripts/intervene_model.py` | 5 commits | 2: `f4b7ae361ce0be384d1b1e06a8b54039c081a171`, `c084e47de72df4171a47dd70c2f578df8a6540c5` |
+| `scripts/collect_responses_lmstudio.py` | 2 commits | 1: `c084e47de72df4171a47dd70c2f578df8a6540c5` |
+| `clients/kivy/omnicortex_client/app.py` | 4 commits | 3: `e6cf440d39ea04e5d09915d6f780893a4d1edaa1`, `01fcb271b90d900030accb3578c6905f7e432236`, `92eb6096933bc9b81857846edba74cc8a8170021` |
+| `integrations/nemo_gym/omnicortex_testqa/app.py` | 1 commit | 1: `6526b37de2b5c6c312b7098ed8b8f2a4fcd9ad7f` |
+
+Additional repository path-history samples found Claude-attributed commits in `docs/` (4 in the first 100 results) and `tests/` (2 in the first 100 results). The NeMo integration path is entirely represented by the Claude-attributed commit in the returned path history. The Kivy client and H-Neurons scripts contain both Claude-attributed and HelaFaye-authored commits.
+
+This overlaps the source-adaptation findings above: H-Neurons MIT obligations remain attached to code adapted from upstream, while Git metadata separately records AI-tool participation in subsequent edits/extensions. Neither attribution determines whether the tool output is copyrightable, who owns it, or whether an assignment/license grant exists.
+
+Before adopting any BSL 1.1 terms or defining a Licensed Work, obtain a human maintainer/rightsholder determination for the AI-assisted paths, preserve all applicable third-party notices, and map mixed-origin files at commit/hunk level where needed. The BSL proposal remains non-operative. These path-history samples are not a complete repository-wide contributor ledger or legal clearance.
