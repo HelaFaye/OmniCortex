@@ -9,7 +9,11 @@
 
 OmniCortex is not ready for a root-level Business Source License 1.1 grant. The repository contains original code, upstream-derived work, optional integrations, third-party dependency declarations, and release artifacts with independent license obligations. There is no root `LICENSE`, `NOTICE`, or `THIRD_PARTY_NOTICES.md`; the README's former statement "MIT, following upstream H-Neurons" does not identify a precise file-level scope.
 
-The BSL draft therefore limits its proposed Licensed Work to material the Licensor owns or is authorized to license, but the actual file/path manifest remains a release blocker.
+The maintainer identifies original, project-specific work not copied or adapted from third-party material and not otherwise attributable to another rights holder as their own. The actual file/path manifest remains a release blocker because the repository also contains upstream adaptations, integrations and separately licensed components.
+
+## BSL distribution status
+
+No OmniCortex version has been publicly distributed under BSL 1.1. Prior public pre-alpha source snapshots or artifacts were not BSL distributions and do not start a BSL Change Date. No BSL Change Date is currently running or assigned; each future BSL-covered version must record its own exact Change Date in its completed license.
 
 ## Separate license conditions — Licensed Work versus dependencies and assets
 
@@ -75,7 +79,7 @@ The draft BSL applies only to the defined Licensed Work. Its Additional Use Gran
 
 ## Required follow-up, in order
 
-1. Extend source-level and commit/hunk-level provenance review to the remaining upstream-derived, generated and AI-assisted paths not covered by the completed H-Neurons and NeuronScope comparisons.
+1. Extend source-level and commit/hunk-level provenance review to the remaining upstream-derived, generated, copied and otherwise unclassified paths not covered by the completed H-Neurons and NeuronScope comparisons.
 2. Enumerate every source file proposed for the Licensed Work and assign one status: project-owned candidate, third-party licensed, adapted/upstream-derived, generated, external integration, or unresolved.
 3. Verify all contributors and contributions across the complete Git history and pull-request record; obtain any required assignments, CLAs, or BSD-compatible contribution grants. The inspected 100-commit sample is not a complete ownership audit; recent commit-author metadata alone is not sufficient.
 4. Resolve the GPL-3.0 boundary for ComfyUI custom nodes and any other GPL-linked components.
@@ -133,3 +137,12 @@ Apache-2.0 is compatible with GPL-3.0 but not with GPL-2.0-only. The proposed BS
 This does not make a pre-Change-Date BSL distribution automatically compatible with Apache-2.0 or other third-party terms. A mixed work before the Change Date must satisfy both the BSL terms and the other component licenses. Whether Apache-2.0 files belong inside the defined BSL Licensed Work or should be kept outside as separately licensed material remains unresolved and requires counsel review. The `-or-later` suffix is not blanket permission to relicense or combine every dependency.
 
 The root licensing hold remains in force. No root `LICENSE`, source headers, file manifest, or release artifacts were created by this review.
+
+
+## 2026-12-17 BSL policy selection and current-main refresh
+
+The selected proposal remains BSL 1.1 with the US$2,000,000 worldwide consolidated Gross Receipts threshold for the Additional Use Grant's Production Use permission and `GPL-2.0-or-later` as the Change License. These are draft policy choices, not an operative grant.
+
+The current main reviewed for this update is `a309ef25ff733f9c0e52151e8dce3e180c56cdbc`; its recursive Git tree contains 641 entries. No root `LICENSE`, `LICENCE`, `COPYING`, `NOTICE` or `THIRD_PARTY_NOTICES` file is present. The version-specific Licensed Work manifest, rights-holder confirmation, ComfyUI boundary decision, artifact-level SBOM/notices and counsel review remain release gates.
+
+The maintainer-authorship declaration is recorded in `SOURCE_REGISTER.md`. It does not extend to the H-Neurons MIT adaptations, LittleBit CC BY-NC material, ComfyUI GPL-3.0 application or unresolved custom-node boundary, llama.cpp and nested dependencies, or separately licensed model/data assets.
