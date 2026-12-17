@@ -868,3 +868,6 @@ No OmniCortex version has been publicly distributed under BSL 1.1. The existing 
 The maintainer's authorship declaration covers only original project-specific work, not upstream-derived code or separately licensed components. The H-Neurons-adapted files retain MIT obligations; LittleBit remains CC BY-NC 4.0; Qwen3 assets have their own model/tokenizer/data terms; ComfyUI is GPL-3.0 and its custom-node extension boundary remains unresolved; llama.cpp and all packaged dependencies retain their own notices.
 
 Remaining release gates: complete the file-level Licensed Work manifest and source/history review; resolve the ComfyUI extension boundary; finish platform-artifact SBOM/notice bundles; confirm all rights needed for the proposed grant; and obtain qualified counsel's review of the Additional Use Grant and Change License. No root license or release notice bundle was added by this update.
+
+
+The preliminary file-scope inventory is in `docs/licensing/BSL-SCOPE-MANIFEST-DRAFT.md`. It identifies candidate review queues and known exclusions against the 641-file baseline; it is not the final Licensed Work manifest and applies no license to any path.
