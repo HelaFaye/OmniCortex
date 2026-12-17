@@ -11,6 +11,29 @@ OmniCortex is not ready for a root-level Business Source License 1.1 grant. The 
 
 The BSL draft therefore limits its proposed Licensed Work to material the Licensor owns or is authorized to license, but the actual file/path manifest remains a release blocker.
 
+## Separate license conditions — Licensed Work versus dependencies and assets
+
+**Current legal state:** OmniCortex has no operative root project license. The Business Source License 1.1 (BSL) and its parameters described below are proposals only. Until the rights holder, contributors, and exact Licensed Work manifest are approved, no reader should treat the BSL draft as a grant for the repository or its release artifacts.
+
+The BSL, if adopted, can cover only the specifically identified work the Licensor owns or is authorized to license. It cannot absorb third-party code, research adaptations, models, datasets, external applications, package dependencies, or binaries merely because OmniCortex calls, installs, wraps, or distributes them.
+
+| Material | Separate license / condition | Required handling |
+|---|---|---|
+| Original OmniCortex-authored source selected for a future Licensed Work | **BSL-1.1 proposal only** | Define a file/path manifest and rights holder first. The draft's US$2,000,000 worldwide consolidated Gross Receipts threshold and `GPL-2.0-or-later` Change License are not operative until approved. Apply the final Additional Use Grant and Change Date only to that defined work and version. |
+| H-Neurons-adapted pipeline files | **MIT-derived/adapted source** | Preserve the MIT copyright and permission notice for `scripts/classifier.py`, `scripts/extract_activations.py`, `scripts/oc_common.py`, `scripts/intervene_model.py`, and `scripts/collect_responses_lmstudio.py`. A BSL root license must not erase these obligations; keep them outside the BSL scope unless counsel clears a lawful separate treatment. |
+| NeuronScope comparison | **MIT upstream reference; no copied implementation blocks identified in the reviewed operations** | Retain attribution as a design/functional reference. Do not label the reviewed `scripts/interventions.py` MIT-derived solely because it implements similar concepts. The comparison is limited to the stated pinned files and is not repository-wide clearance. |
+| LittleBit source and LittleBit checkpoints | **CC BY-NC 4.0**, independently of OmniCortex | Preserve attribution and license notices. The noncommercial condition applies to the licensed material; the BSL cannot grant commercial rights in LittleBit source or checkpoints. Record the exact source/checkpoint revision and hashes. |
+| Qwen3 base model and related tokenizer/data assets | **Separate model, tokenizer, dataset, and artifact terms**; the identified Qwen3 base-model terms are Apache-2.0 | Verify each actual file/revision and its model card. Do not assume the base-model license replaces LittleBit's checkpoint terms or vice versa. |
+| ComfyUI application | **GPL-3.0** at the pinned upstream source snapshot | If the application is redistributed, comply with GPL-3.0, including applicable license, notice, and corresponding-source obligations. Keep optional Manager/LLM node packs separately inventoried and pinned. |
+| OmniCortex ComfyUI custom nodes | **GPL-3.0 extension/combined-work boundary unresolved** | Do not put these files in the BSL Licensed Work or distribute a combined package on an assumed license theory until counsel resolves the extension boundary. The fact that the reviewed node code calls Studio over HTTP and did not copy ComfyUI implementation does not settle the legal question. |
+| llama.cpp tools and binaries | **MIT at upstream repository level**, with separate licenses for vendored dependencies and static-link closure | Retain upstream and nested dependency notices; inspect the actual binaries in each release. |
+| Python packages, Kivy/Android runtime, browser extensions, remote agent, containers, and OS packages | **Per-component/per-artifact licenses** | Resolve exact versions and generate an SBOM/notice bundle from each actual release archive, APK, extension, and container. |
+| Models, checkpoints, weights, datasets, tokenizers, adapters, and user-provided inputs | **Per-asset terms** | Exclude from any project-wide grant unless individually identified and licensed for the intended use. |
+
+### BSL conditions are not dependency licenses
+
+The draft BSL applies only to the defined Licensed Work. Its Additional Use Grant and Change License do not amend or waive conditions attached to included dependencies. The proposed `GPL-2.0-or-later` Change License permits a GPL-3.0 path; Apache-2.0 is compatible with GPL-3.0 but not GPL-2.0-only. If Apache-2.0 material is part of a combined work after the Change Date, the GPL-3.0 option—not GPL-2.0-only—would be required for that combined work, assuming all other included components are compatible and their conditions/notices are met. Before the Change Date, the BSL terms and each third-party component's own conditions still apply. This is not blanket permission to combine or relicense all dependencies.
+
 ## Verified repository facts
 
 - The recursive Git tree for the inspected baseline contained 656 entries and was not truncated.
