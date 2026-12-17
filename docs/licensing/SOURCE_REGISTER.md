@@ -151,3 +151,12 @@ Path history reports the GitHub `claude` author login and `Co-Authored-By: Claud
 - `f4b7ae361ce0be384d1b1e06a8b54039c081a171` — final rename/attribution update.
 
 The custom-node file `plugins/comfyui/comfy_nodes/omnicortex_nodes/__init__.py` also has Claude attribution in `f4b7ae361ce0be384d1b1e06a8b54039c081a171`. This is Git metadata, not a determination of copyrightability, authorship, ownership or assignment. Include these paths in the same human maintainer/rightsholder review as the other AI-assisted files above.
+
+
+## 2026-12-17 AI-assisted output rights — conditional terms review
+
+The contributor-history spot-check records Claude-attributed commits across H-Neurons-adapted scripts, the Kivy client, the NeMo Gym integration, the ComfyUI wrapper/custom node, tests and documentation. GitHub `claude` author metadata and `Co-Authored-By` trailers record attribution but do not establish the service path, account holder, applicable contract, copyright authorship, or the specific human expressive contribution.
+
+Anthropic's current [Consumer Terms of Service](https://www.anthropic.com/legal/consumer-terms) (effective 2025-10-08) govern individual Claude services, including Claude Code use through individual plans; section 4 assigns the user Anthropic's right, title and interest, if any, in Outputs, subject to compliance. Its [Commercial Terms of Service](https://www.anthropic.com/legal/commercial-terms) (effective 2025-06-17) govern API and other commercial offerings that reference them; section B says Customer owns Outputs and Anthropic assigns its right, title and interest, if any, subject to compliance. The actual plan/account, service path, agreement version, output date and any marketplace/provider-specific terms have not been established for these commits.
+
+A provider's assignment of rights, if any, does not establish copyrightability or resolve third-party source/input rights. The U.S. Copyright Office's [Part 2 report on AI copyrightability](https://www.copyright.gov/newsnet/2025/1060.html) states that protection depends on sufficient human-authored expressive elements; prompting alone is insufficient, while human modification/selection/arrangement may qualify based on the facts. Retain the AI-tool provenance, determine human authorship and rights at the file/hunk level where possible, and do not infer that every AI-assisted path is either owned or unowned. This remains a blocker to defining the BSL Licensed Work manifest until the relevant contributors, human contributions and contractual path are identified.
