@@ -12,6 +12,8 @@ Keep the licensing hold. Do not add a root BSL file, BSL source headers, a root 
 
 ## Candidate and excluded file scope
 
+The working scope inventory is in [`BSL-SCOPE-MANIFEST-DRAFT.md`](BSL-SCOPE-MANIFEST-DRAFT.md). It records candidate review queues and known exclusions but is not a final Licensed Work manifest; exact paths and hashes still require approval.
+
 | Path / material | Current evidence | Treatment / remaining work |
 |---|---|---|
 | Original core Python, Studio, CLI and service code under `scripts/**`, `viz/**`, `web/**`, `remote/**`, `clients/**` | The maintainer claims original, project-specific work not identified as upstream-derived or otherwise third-party material as their own work. The directories also contain integrations and files with separate provenance. | Candidate for the BSL Licensed Work only after a file-level scope manifest separates original project work from MIT-adapted files, third-party components, external integrations and any other rights-holder material. |
