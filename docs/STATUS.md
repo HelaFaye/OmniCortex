@@ -842,7 +842,7 @@ initialization, MI50 HIP parity, or RK3588 hardware compatibility.
 
 ## Licensing/source-provenance register — 2026-12-17
 
-The initial source-register review used `main@adf932704803756dd7126d66b8dcafc95187be29`; the source/code baseline refreshed for the licensing review was `main@ab275b86fcd83aba854e00503f6db4274bc95530`. Added `docs/licensing/SOURCE_REGISTER.md`. This records the LittleBit CC BY-NC 4.0 code pin, H-Neurons/NeuronScope MIT source references, ComfyUI GPL-3.0 integration boundary, llama.cpp v0.1.1 release pin, candidate path groups and artifact-level notice gaps.
+The initial source-register review used `main@adf932704803756dd7126d66b8dcafc95187be29`; the source/code baseline refreshed for that licensing review was `main@ab275b86fcd83aba854e00503f6db4274bc95530`. Added `docs/licensing/SOURCE_REGISTER.md`, which records the LittleBit CC BY-NC 4.0 source pin, H-Neurons/NeuronScope MIT references, ComfyUI GPL-3.0 integration boundary, llama.cpp release pin, candidate path groups and artifact-level notice gaps.
 
 The existing `docs/LICENSING.md` interim rights-reserved posture remains unchanged in substance. The BSL 1.1 proposal is not an effective license. No root license, SPDX/REUSE metadata or release notices have been applied. Rights clearance, source comparisons, ComfyUI boundary review and artifact-specific SBOM/notice generation remain outstanding. PR #51 test-isolation work is separate from this licensing documentation.
 
@@ -871,3 +871,6 @@ Remaining release gates: complete the file-level Licensed Work manifest and sour
 
 
 The preliminary file-scope inventory is in `docs/licensing/BSL-SCOPE-MANIFEST-DRAFT.md`. It identifies candidate review queues and known exclusions against the 641-file baseline; it is not the final Licensed Work manifest and applies no license to any path.
+
+
+The 642-file exact-path/blob inventory was added as `docs/licensing/FILE_SCOPE_REGISTER.csv`, keyed to source commit `08b944e17dfb10176de097ff5f3f7a987b1f92e9`. Its initial categories are triage only; the final BSL path manifest still requires file-by-file source, contributor and rights-holder review.
