@@ -36,7 +36,13 @@ The maintainer identifies original, project-specific OmniCortex work that is not
 
 This declaration is limited to original project-specific material. It does not claim ownership of upstream-derived source, third-party libraries, models, datasets, weights, fonts, artwork, or other assets. It does not change the rights attached to valid earlier grants or the terms applicable to third-party material.
 
-## 3. Candidate review queues — not yet included
+## 3. Exact-path inventory and initial classification
+
+The companion [`FILE_SCOPE_REGISTER.csv`](FILE_SCOPE_REGISTER.csv) lists all **642 tracked blob files** present at source commit `08b944e17dfb10176de097ff5f3f7a987b1f92e9`, with each path's Git blob SHA, file mode, byte size and initial review disposition. The CSV is a reproducibility aid. Its categories are triage labels based on path, extension and already established exclusions; they are **not** a completed human source review, ownership finding, license determination or approval for inclusion. The CSV itself was created after the source commit and is not one of those 642 baseline entries.
+
+Initial counts: 303 candidate-code review; 92 documentation-content review; 136 test/fixture review; 29 build/config/dependency review; 20 data/model/fixture review; 21 asset/generated-content review; 12 external-model integration review; 8 llama.cpp/tool/binary review; 7 installer/shell entrypoint review; 7 other external integration review; 5 known MIT-adapted exclusions; 1 third-party MIT notice; and 1 ComfyUI GPL extension legal hold. All candidate and review categories remain unapproved pending file-level provenance and rights review.
+
+## 4. Candidate review queues — not yet included
 
 The following areas contain potential original OmniCortex work, but none is included automatically. Every file must be reviewed for upstream origin, human contribution history, generated content, third-party notices, and distribution context before it can appear in the final BSL manifest.
 
@@ -53,7 +59,7 @@ The following areas contain potential original OmniCortex work, but none is incl
 | `docs/**`, root documentation and project metadata | Decide whether documentation is included under BSL or receives a separate documentation license. Preserve copied upstream documentation and third-party notices. |
 | `.github/**`, `docker/**`, root configuration/build files | Review configuration, workflow snippets, actions, container base images, package manifests and copied examples; their presence in the repository does not make all dependencies part of the Licensed Work. |
 
-## 4. Known exclusions and legal holds
+## 5. Known exclusions and legal holds
 
 | Material or exact path | Current license / boundary | Required treatment |
 |---|---|---|
@@ -71,7 +77,7 @@ The following areas contain potential original OmniCortex work, but none is incl
 | Python packages, Kivy/Android runtimes, browser libraries, OS packages, containers and base images | Per-component licenses | Not part of the BSL Licensed Work merely because installed or packaged by OmniCortex. Generate resolved-version SBOMs/notices for each artifact. |
 | User-provided files, imported weights, private datasets and downloaded assets | User/third-party ownership and terms | Exclude unless separately identified and authorized for the intended distribution. |
 
-## 5. Version and distribution record
+## 6. Version and distribution record
 
 No OmniCortex version has been publicly distributed under BSL 1.1. Earlier public source snapshots and pre-alpha artifacts were not BSL distributions and do not start a BSL Change Date. No Change Date is currently running or assigned.
 
@@ -91,7 +97,7 @@ For a future BSL-covered version, complete this record before first public distr
 
 Do not calculate a Change Date from an earlier GitHub repository publication, source snapshot, or pre-alpha artifact distributed under the interim rights-reserved notice.
 
-## 6. Remaining gates
+## 7. Remaining gates
 
 1. Complete file-by-file provenance and contribution review for the candidate areas above.
 2. Confirm the legal identity of the Licensor and the maintainer's authority to license each included file.
