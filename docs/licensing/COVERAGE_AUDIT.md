@@ -29,8 +29,8 @@ The BSL draft therefore limits its proposed Licensed Work to material the Licens
 |---|---|---|
 | OmniCortex-authored core Python, web UI, Studio, CLI, and service code | Candidate for BSL Licensed Work | Confirm copyright holder and inspect source for copied/adapted upstream code; generate a reviewed path manifest. |
 | OmniCortex-authored documentation and tests | Candidate, but decide whether documentation is included | Confirm ownership; consider a separate documentation license rather than applying software terms to prose. |
-| H-Neurons-derived portions | Exclude until source-level comparison and rights analysis | `docs/CREDITS.md` credits upstream H-Neurons and describes methods adapted from it; upstream MIT does not automatically establish a project-wide license. |
-| NeuronScope-derived or adapted intervention code | Exclude until source-level comparison and license/attribution review | `docs/CREDITS.md` identifies operations and versioned JSON in `interventions.py` as related to NeuronScope. Compare the exact upstream revision and retain its MIT requirements where applicable. |
+| H-Neurons-derived portions | Keep separately identified; exclude from any BSL Licensed Work unless their MIT-derived material is separately licensed or the scope is otherwise legally cleared | `SOURCE_REGISTER.md` maps the reviewed adapted pipeline files and retains the exact upstream MIT notice. The comparison is scoped; review remaining H-Neurons-related paths and history before finalizing a file manifest. |
+| `scripts/interventions.py` / NeuronScope attribution | Reviewed operations currently treated as a distinct implementation; retain attribution | The pinned `trace.py`, TransformerLens backend and schema were compared in `SOURCE_REGISTER.md`; no copied implementation blocks were identified in the reviewed operations/schema. This bounded comparison is not repository-wide clearance. |
 | llama.cpp source, vendored subcomponents, and statically linked binaries | Keep separately licensed; exclude from BSL Licensed Work | The release build compiles and packages llama.cpp tools. Audit the exact pinned source, vendor build graph, notices, and each binary. |
 | LittleBit source and implementation | Exclude | External pinned SamsungLabs/LittleBit revision carries CC BY-NC 4.0 as documented in `docs/LITTLEBIT.md`; the OmniCortex license cannot remove its noncommercial condition. |
 | ComfyUI itself | Exclude | Installed separately; upstream ComfyUI is GPL-3.0. |
@@ -52,7 +52,7 @@ The BSL draft therefore limits its proposed Licensed Work to material the Licens
 
 ## Required follow-up, in order
 
-1. Perform a source-level provenance comparison for all material identified as upstream-derived in `docs/CREDITS.md`, beginning with H-Neurons and NeuronScope.
+1. Extend source-level and commit/hunk-level provenance review to the remaining upstream-derived, generated and AI-assisted paths not covered by the completed H-Neurons and NeuronScope comparisons.
 2. Enumerate every source file proposed for the Licensed Work and assign one status: project-owned candidate, third-party licensed, adapted/upstream-derived, generated, external integration, or unresolved.
 3. Verify all contributors and contributions across the complete Git history and pull-request record; obtain any required assignments, CLAs, or BSD-compatible contribution grants. The inspected 100-commit sample is not a complete ownership audit; recent commit-author metadata alone is not sufficient.
 4. Resolve the GPL-3.0 boundary for ComfyUI custom nodes and any other GPL-linked components.
