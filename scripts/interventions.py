@@ -19,8 +19,10 @@ changes when they are removed or swapped (docs/INTERVENTIONS.md).
 Every result is one JSON document stamped with "schema_version" and "operation", the same from the
 command line, the Jobs page and the MCP tools.
 
-`trace`, `activations`, `patch` and `circuit` follow RudrenduPaul/NeuronScope (MIT), which wraps
-TransformerLens for the same single-prompt operations. This version works on the Hugging Face models
+`trace`, `activations`, `patch` and `circuit` are a Hugging Face Transformers reimplementation of
+single-prompt interpretability workflows also explored by RudrenduPaul/NeuronScope (MIT). The pinned-source
+comparison and its limits are recorded in `docs/licensing/SOURCE_REGISTER.md`; no copied implementation
+blocks were identified in the reviewed operations. This version works on the Hugging Face models
 OmniCortex already loads (Llama, Qwen, Gemma, Mistral, GPT-2, GPT-NeoX…) without TransformerLens. It
 also adds what that tool leaves to others: clean/corrupted activation patching over chosen positions,
 mean ablation, path patching and SAE-feature ablation.
