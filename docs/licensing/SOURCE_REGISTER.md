@@ -1,7 +1,7 @@
 # OmniCortex source and license register
 
 **Review date:** 2026-12-17  
-**Reviewed default-branch baseline:** `main@adf932704803756dd7126d66b8dcafc95187be29`  
+**Reviewed default-branch baseline:** `main@ab275b86fcd83aba854e00503f6db4274bc95530`  
 **Status:** preliminary path/source register; not a complete SBOM, license grant, rights opinion or release notice bundle.
 
 ## Current project licensing posture
@@ -16,7 +16,7 @@ Keep the licensing hold. Do not add a root BSL file, BSL source headers, a root 
 |---|---|---|
 | Original core Python, Studio, CLI and service code under `scripts/**`, `viz/**`, `web/**`, `remote/**`, `clients/**` | Mixed project code and integrations; current commit history has not been fully rights-audited | Candidate for a future project license only after file-level author and upstream-origin review. |
 | Tests, browser tests, docs, plugin manifests and generated data | Heterogeneous original material, fixtures and referenced datasets | Classify each source file; decide whether prose/docs have separate terms. |
-| `scripts/interventions.py` | Its module header says `trace`, `activations`, `patch` and `circuit` follow RudrenduPaul/NeuronScope (MIT) | Source comparison against an exact upstream revision has not been completed. Preserve MIT if upstream code is actually incorporated/adapted; do not assume the entire repository is MIT. |
+| `scripts/interventions.py` | Compared against `RudrenduPaul/NeuronScope@7b36f97577343709a54d62b5069b5551b73e5eee` in the 2026-12-17 source review | The reviewed operations use a separate Hugging Face Transformers implementation; no copied implementation blocks were identified in the compared operations/schema. Retain attribution as a functional/design reference; do not currently classify the reviewed operations as MIT-derived. This is not a repository-wide clearance. |
 | H-Neurons-related pipeline/features | `README.md` and `docs/CREDITS.md` identify H-Neurons research lineage; upstream H-Neurons is MIT | Methods/research attribution is not proof that source code is copied. Perform source-level comparison and map any copied/adapted files. |
 | `plugins/comfyui/comfy_nodes/omnicortex_nodes/**` | OmniCortex-authored custom-node source is installed into ComfyUI's custom-node extension directory | GPL-3.0 host boundary unresolved. Obtain legal review; do not include in a BSL Licensed Work until cleared. |
 | External ComfyUI application | Installed separately by optional integration; upstream project is GPL-3.0 | Keep separate from OmniCortex-authored code and retain its GPL notices and dependencies if redistributed. |
@@ -34,7 +34,7 @@ Keep the licensing hold. Do not add a root BSL file, BSL source headers, a root 
 | [SamsungLabs/LittleBit](https://github.com/SamsungLabs/LittleBit) | Exact code pin `8d119d30b64c25f8750f82cceeb7bd0044221b78` | CC BY-NC 4.0; the source repository's LICENSE and README identify the license. |
 | [thunlp/H-Neurons](https://github.com/thunlp/H-Neurons) | Public repository; current inspected source reference `53aff9e0b4cb6f83d3285cd46006b2e001dae30a` | MIT at repository level; not a blanket OmniCortex license. |
 | [RudrenduPaul/NeuronScope](https://github.com/RudrenduPaul/NeuronScope) | Public repository; current inspected source reference `7b36f97577343709a54d62b5069b5551b73e5eee` | MIT at repository level; compare exact source before assigning to OmniCortex files. |
-| [ComfyUI](https://github.com/comfyanonymous/ComfyUI) | External host application | GPL-3.0; exact runtime checkout/version is not pinned by this source register. |
+| [ComfyUI](https://github.com/Comfy-Org/ComfyUI) | License-text snapshot `Comfy-Org/ComfyUI@54b3ffae67eac45e521394004a2cdec39181b26f` | Root `LICENSE` at that source snapshot is GPL-3.0. OmniCortex's installer still clones/pulls a selected branch, so the installed runtime revision remains unpinned and must be recorded per release. |
 | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) | Release pin `b13001` → `fb8774a79f7138415cb6d48d5fc85c632bfcdc0f` | MIT at repository level; preserve nested dependency licenses. |
 
 Other methods and research references listed in `docs/CREDITS.md` are not automatically software dependencies or copied code. Verify the exact source and license only where implementation, data or assets are actually used.
@@ -49,10 +49,17 @@ The current draft proposes:
 
 All values remain draft-only. The named Licensor, exact Licensed Work path manifest, contributors' rights, historic README statement, ComfyUI boundary, release artifact notices and legal/accounting review remain blockers. The BSL cannot grant commercial rights to LittleBit CC BY-NC assets or any other third-party work.
 
+
+### Apache-2.0 material and the proposed Change License
+
+The proposed Change License is `GPL-2.0-or-later`. Apache-2.0 is compatible with GPL version 3, but not with GPL version 2.0-only; the Apache Software Foundation describes this distinction in its [GPL compatibility note](https://www.apache.org/licenses/GPL-compatibility). Therefore, if Apache-2.0 material is part of a combined work that later uses the BSL Change License, the GPL-3.0 option—not a GPL-2.0-only option—would be needed for that combined work, assuming every other included component is compatible and all applicable notices/conditions are met.
+
+This does not clear the pre-Change-Date position. MariaDB's [BSL adoption FAQ](https://mariadb.com/bsl-faq-adopting/) explains that a mixed work before the Change Date is bound by both the BSL terms and the other code's license. Whether Apache-2.0 files should be included in the defined BSL Licensed Work, or should instead be kept outside it as separately licensed material, remains a scope and legal-review question. Do not treat the `-or-later` suffix as automatic permission to combine all dependencies under BSL or GPL.
+
 ## Next required work
 
 1. Complete contributor and copyright-holder review over the full Git history and PR records.
-2. Compare H-Neurons and NeuronScope-derived implementation paths against exact upstream sources.
+2. Extend the file/hunk-level source and history review beyond the H-Neurons paths already mapped and the NeuronScope operations already compared; classify any remaining generated, adapted or AI-assisted material before publishing a Licensed Work manifest.
 3. Resolve the ComfyUI custom-node licensing boundary.
 4. Classify every file intended for a BSL or alternative licensed work manifest.
 5. Generate separate SBOMs/notices for Linux/macOS/Windows archives, Android APK, browser extensions, PyInstaller/remote-agent artifact and statically linked llama.cpp tools.
