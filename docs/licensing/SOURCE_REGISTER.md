@@ -12,7 +12,7 @@ Keep the licensing hold. Do not add a root BSL file, BSL source headers, a root 
 
 ## Candidate and excluded file scope
 
-The working scope inventory is in [`BSL-SCOPE-MANIFEST-DRAFT.md`](BSL-SCOPE-MANIFEST-DRAFT.md). It records candidate review queues and known exclusions but is not a final Licensed Work manifest; exact paths and hashes still require approval.
+The working scope inventory is in [`BSL-SCOPE-MANIFEST-DRAFT.md`](BSL-SCOPE-MANIFEST-DRAFT.md). The companion [`FILE_SCOPE_REGISTER.csv`](FILE_SCOPE_REGISTER.csv) records all 642 tracked blob paths at `08b944e17dfb10176de097ff5f3f7a987b1f92e9`, with blob SHAs and conservative initial triage labels. These are not rights or ownership findings. Exact path/hash approvals still require file-level source and rights review.
 
 | Path / material | Current evidence | Treatment / remaining work |
 |---|---|---|
