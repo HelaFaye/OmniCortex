@@ -118,3 +118,29 @@ Additional repository path-history samples found Claude-attributed commits in `d
 This overlaps the source-adaptation findings above: H-Neurons MIT obligations remain attached to code adapted from upstream, while Git metadata separately records AI-tool participation in subsequent edits/extensions. Neither attribution determines whether the tool output is copyrightable, who owns it, or whether an assignment/license grant exists.
 
 Before adopting any BSL 1.1 terms or defining a Licensed Work, obtain a human maintainer/rightsholder determination for the AI-assisted paths, preserve all applicable third-party notices, and map mixed-origin files at commit/hunk level where needed. The BSL proposal remains non-operative. These path-history samples are not a complete repository-wide contributor ledger or legal clearance.
+
+
+## 2026-12-17 ComfyUI boundary verification
+
+The current ComfyUI source was pinned for this review to [`Comfy-Org/ComfyUI@54b3ffae67eac45e521394004a2cdec39181b26f`](https://github.com/Comfy-Org/ComfyUI/tree/54b3ffae67eac45e521394004a2cdec39181b26f). Its root `LICENSE` blob `f288702d2fa16d3cdf0035b15a9fcbc552cd88e7` is the full GNU GPL version 3 text.
+
+### What OmniCortex actually installs
+
+The reviewed OmniCortex paths are:
+- `plugins/comfyui/comfy.py`: lifecycle wrapper, URLs, clone/pull logic, virtual-environment and PyTorch selection, and copy of the local node package.
+- `plugins/comfyui/install.py`, `node.py`, `run.py`, and `update.py`: clone/pull external ComfyUI and optional node repositories into an external `~/.omnicortex/comfyui` tree, then install requirements.
+- `plugins/comfyui/comfy_nodes/omnicortex_nodes/__init__.py`: OmniCortex's custom-node classes. They declare the ComfyUI custom-node interface (`INPUT_TYPES`, `FUNCTION`, `CATEGORY`, `RETURN_TYPES`, and `NODE_CLASS_MAPPINGS`) and call OmniCortex Studio HTTP endpoints. The reviewed file does not import ComfyUI implementation modules or contain an identified copied ComfyUI code block.
+- `plugins/comfyui/plugin.json` and `plugins/comfyui/page/index.html`: OmniCortex plugin metadata/UI, not ComfyUI upstream application source.
+
+The installer does not vendor the ComfyUI repository into OmniCortex. It clones ComfyUI at install time, and its `update` action pulls the selected branch. The current installed source revision is therefore **not pinned** by this register. The optional ComfyUI-Manager and three LLM node packs are separately cloned and also need their own immutable revisions and license/notice review before any release image or reproducible build can include them.
+
+This comparison is evidence that the reviewed OmniCortex files are a separately authored host-management wrapper and custom-node implementation, not a copy of ComfyUI source. It does **not** resolve whether a custom node installed into ComfyUI's extension directory is a GPL-3.0 derivative/combined work in the relevant distribution context. Keep the custom-node boundary as a legal review hold; do not place `plugins/comfyui/comfy_nodes/omnicortex_nodes/**` in the proposed BSL Licensed Work until resolved. If redistributing ComfyUI itself, comply with GPL-3.0 and its corresponding-source and notice obligations.
+
+### Contributor history for the ComfyUI integration
+
+Path history reports the GitHub `claude` author login and `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` trailer for three revisions of `plugins/comfyui/comfy.py`:
+- `752af9e87ab3eaeb6e4001f7ddb83d4045471f31` — initial add-on/ComfyUI tab;
+- `651411b6b548947e35d25a5f74b7ac6d0215018e` — rename;
+- `f4b7ae361ce0be384d1b1e06a8b54039c081a171` — final rename/attribution update.
+
+The custom-node file `plugins/comfyui/comfy_nodes/omnicortex_nodes/__init__.py` also has Claude attribution in `f4b7ae361ce0be384d1b1e06a8b54039c081a171`. This is Git metadata, not a determination of copyrightability, authorship, ownership or assignment. Include these paths in the same human maintainer/rightsholder review as the other AI-assisted files above.
