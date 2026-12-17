@@ -2,7 +2,7 @@
 
 **Current status:** interim notice; no general project-wide software license is yet in effect  
 **Draft proposal:** Business Source License 1.1 with a US$2,000,000 worldwide consolidated Gross Receipts threshold for the Additional Use Grant's Production Use permission  
-**Last reviewed:** 2026-12-04
+**Last reviewed:** 2026-12-17
 
 ## Current permissions
 
@@ -10,7 +10,7 @@ OmniCortex is publicly viewable on GitHub, but the project has not yet adopted a
 
 Except for permissions that apply through GitHub's platform terms and rights that cannot be restricted under applicable law, no general permission is currently granted to use, reproduce, modify, distribute, sublicense, incorporate, or create derivative works from those materials outside GitHub.
 
-The proposed BSL terms in [the draft](licensing/BUSL-1.1-DRAFT.md) are not an effective license. They do not currently grant production-use permission to any organization, regardless of its revenue. No OmniCortex version has been publicly distributed under BSL 1.1, so no BSL Change Date has started. Earlier public source snapshots and pre-alpha artifacts were not BSL distributions and must not be used to calculate a BSL Change Date. Each future BSL-covered version must state its own exact Change Date in the completed license. No root `LICENSE` file or BSL source headers should be added until the rights-clearance gates in the draft and [coverage audit](licensing/COVERAGE_AUDIT.md) are complete and qualified counsel has reviewed the terms. A preliminary scope inventory is available in [BSL-SCOPE-MANIFEST-DRAFT.md](licensing/BSL-SCOPE-MANIFEST-DRAFT.md); it is a review aid, not the final version-specific Licensed Work manifest.
+The proposed BSL terms in [the draft](licensing/BUSL-1.1-DRAFT.md) are not an effective license. They do not currently grant production-use permission to any organization, regardless of its revenue. No OmniCortex version has been publicly distributed under BSL 1.1, so no BSL Change Date has started. Earlier public source snapshots and pre-alpha artifacts were not BSL distributions and must not be used to calculate a BSL Change Date. Each future BSL-covered version must state its own exact Change Date in the completed license. No root `LICENSE` file or BSL source headers should be added until the rights-clearance gates in the draft and [coverage audit](licensing/COVERAGE_AUDIT.md) are complete and qualified counsel has reviewed the terms. A preliminary scope inventory is available in [BSL-SCOPE-MANIFEST-DRAFT.md](licensing/BSL-SCOPE-MANIFEST-DRAFT.md), with an exact-path/blob inventory in [FILE_SCOPE_REGISTER.csv](licensing/FILE_SCOPE_REGISTER.csv); both are review aids, not the final version-specific Licensed Work manifest.
 
 ## Proposed BSL 1.1 policy — not yet effective
 
