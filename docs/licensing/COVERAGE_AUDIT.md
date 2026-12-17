@@ -99,7 +99,7 @@ The source register records exact revisions, path-level treatment, comparison sc
 
 ## 2026-12-17 addendum — refreshed default branch and mixed-license compatibility
 
-**Current default branch reviewed:** `main@ab275b86fcd83aba854e00503f6db4274bc95530`. The historical audit snapshot and earlier `adf932704803756dd7126d66b8dcafc95187be29` review point above are retained as dated evidence, not represented as the current head. The contributor-attribution follow-up is PR #53; its documentation branch head at this refresh is `e32fa11c563f787e1326e208687b5a8d12ba6b1a`.
+**Current default branch reviewed:** `main@ab275b86fcd83aba854e00503f6db4274bc95530`. The historical audit snapshot and earlier `adf932704803756dd7126d66b8dcafc95187be29` review point above are retained as dated evidence, not represented as the current head. The contributor-attribution follow-up is PR #53; check its live branch head before merge.
 
 The refreshed `docs/licensing/SOURCE_REGISTER.md` records the current baseline and the source-comparison limits. The following remain unchanged: there is no root operative `LICENSE`; the BSL 1.1 draft and US$2,000,000 Additional Use Grant remain proposals; the ComfyUI custom-node extension boundary remains unresolved; LittleBit source/checkpoint terms remain separate; and release-specific SBOMs/notices are incomplete.
 
