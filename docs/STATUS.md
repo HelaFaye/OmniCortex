@@ -854,6 +854,17 @@ The current source register and coverage audit were refreshed against `main@ab27
 
 ## Licensing provenance closeout — 2026-12-17
 
-Documentation PR #53 merged to `main` at `a309ef25ff733f9c0e52151e8dce3e180c56cdbc`; its PR head was `e317cffa29b5d6815915594ece28218cfa4cb4d8`. The merge refreshes the source register/coverage audit, adds AI-assisted contributor-history evidence and clarifies the BSL Change License compatibility analysis. It does not adopt a root license or grant additional rights.
+Documentation PR #53 merged to `main` at `a309ef25ff733f9c0e52151e8dce3e180c56cdbc`; its PR head was `e317cffa29b5d6815915594ece28218cfa4cb4d8`. The merge refreshes the source register and coverage audit, records the maintainer's scope declaration, and clarifies third-party license boundaries and BSL Change License compatibility. It does not adopt a root license or grant additional rights.
 
 Merge-push test run [50036739127](https://github.com/HelaFaye/OmniCortex/actions/runs/50036739127) completed successfully on `a309ef25ff733f9c0e52151e8dce3e180c56cdbc`. All ten jobs passed: llama.cpp integration, pinned mx CPU slot-snapshot integration, macOS/Windows/Linux native installer smoke tests, Kivy desktop UI, Browser Playwright, LittleBit Qwen3 Q6_K CPU import, Godot headless UI and pytest. The self-hosted hardware lanes remain distinct and are not implied by these hosted CI results.
+
+
+## BSL 1.1 policy direction — 2026-12-17
+
+The selected target remains BSL 1.1 for a specifically defined, rights-cleared Licensed Work, with the proposed US$2,000,000 worldwide consolidated Gross Receipts threshold for qualifying Production Use and `GPL-2.0-or-later` as the Change License. The proposal is not operative; the root licensing hold remains in force.
+
+No OmniCortex version has been publicly distributed under BSL 1.1. The existing public pre-alpha source/artifacts were not distributed under BSL, so no BSL Change Date has started. Each future BSL-covered version must carry its own exact Change Date in the completed standard license.
+
+The maintainer's authorship declaration covers only original project-specific work, not upstream-derived code or separately licensed components. The H-Neurons-adapted files retain MIT obligations; LittleBit remains CC BY-NC 4.0; Qwen3 assets have their own model/tokenizer/data terms; ComfyUI is GPL-3.0 and its custom-node extension boundary remains unresolved; llama.cpp and all packaged dependencies retain their own notices.
+
+Remaining release gates: complete the file-level Licensed Work manifest and source/history review; resolve the ComfyUI extension boundary; finish platform-artifact SBOM/notice bundles; confirm all rights needed for the proposed grant; and obtain qualified counsel's review of the Additional Use Grant and Change License. No root license or release notice bundle was added by this update.
