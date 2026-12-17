@@ -60,3 +60,41 @@ All values remain draft-only. The named Licensor, exact Licensed Work path manif
 7. Obtain qualified legal review of the proposed BSL parameters and any final grant.
 
 This register must be refreshed when the source pin or release artifact changes. It is not legal advice.
+
+
+## 2026-12-17 source-level comparison addendum
+
+The comparisons below used the exact revisions listed in this register. They are scoped source reviews, not a complete similarity analysis, legal opinion, or full-history contributor audit.
+
+### H-Neurons — MIT source adaptations
+
+Reviewed upstream: [`thunlp/H-Neurons@53aff9e0b4cb6f83d3285cd46006b2e001dae30a`](https://github.com/thunlp/H-Neurons/tree/53aff9e0b4cb6f83d3285cd46006b2e001dae30a). Its `LICENSE` is MIT, copyright THUNLP (2026). The full license text is retained at [`third-party/H-NEURONS-MIT.txt`](third-party/H-NEURONS-MIT.txt); it is a third-party notice, not OmniCortex's root license.
+
+The following current-main files explicitly replace, adapt, or implement the corresponding upstream pipeline stages and should be treated conservatively as MIT-derived/adapted pending final rights review. Preserve the upstream copyright and permission notice when distributing these files:
+
+| OmniCortex path | Upstream comparison | Classification |
+|---|---|---|
+| `scripts/classifier.py` | Header identifies two changes from upstream `scripts/classifier.py`; the training/classification pipeline is substantially rewritten for bounded memory, float32/SAGA, explicit index mapping and MoE support. | Adapted H-Neurons pipeline code; retain MIT notice. |
+| `scripts/extract_activations.py` and `scripts/oc_common.py` | Extractor header says it replaces the upstream extractor; shared machinery refactors CETT capture, layer filtering, device/offload handling, sequence construction and token-region handling. | Adapted H-Neurons pipeline code; retain MIT notice. |
+| `scripts/intervene_model.py` | Implements the upstream H-Neuron selected-`down_proj`-column scaling/export workflow with additional profile, model-shape and selection guards. | Adapted H-Neurons intervention code; retain MIT notice. |
+| `scripts/collect_responses_lmstudio.py` | Header says it replaces upstream `collect_responses.py`; it substantially changes sampling transport, concurrency, reasoning handling, truncation policy and resumability. | Adapted H-Neurons data-collection stage; retain MIT notice. |
+
+The exact-line checks found little literal line reuse in several heavily rewritten files. That does not negate the files' explicit replacement/adaptation history; the source headers and `docs/RESEARCH_NOTES.md` describe their upstream relationship. A line-overlap count is only a triage aid, not a legal substantial-similarity test.
+
+The following have **not** been classified as MIT-derived solely from functional resemblance or method use:
+- `scripts/sample_balanced_ids.py`: its header says behavior is unchanged and it adds an exclusion option, but the reviewed source comparison did not identify substantial verbatim implementation reuse. Keep the H-Neurons attribution; re-evaluate against full history before any file-level license manifest.
+- `scripts/make_answer_tokens.py`: the replacement uses the local tokenizer and saved answer string instead of the upstream LLM token-selection stage; no upstream implementation block was identified in the reviewed file.
+- `scripts/clip_neurons.py`: a CLIP/SigLIP extension of the H-Neurons method; no H-Neurons source-code copying was established by this comparison.
+- References to CETT, sparse classifiers, or suppression as a research method do not by themselves make every implementation using those ideas MIT-licensed.
+
+### NeuronScope — design reference; no copied implementation identified in reviewed operations
+
+Reviewed upstream: [`RudrenduPaul/NeuronScope@7b36f97577343709a54d62b5069b5551b73e5eee`](https://github.com/RudrenduPaul/NeuronScope/tree/7b36f97577343709a54d62b5069b5551b73e5eee), MIT (copyright Rudrendu Paul and Sourav Nandy, 2026). Compared its `neuronscope/core/trace.py`, `neuronscope/backends/transformer_lens.py`, and `neuronscope/schema.py` with OmniCortex's `scripts/interventions.py`.
+
+The reviewed OmniCortex operations use a separate Hugging Face Transformers model wrapper and hook implementation; NeuronScope uses its TransformerLens backend and activation cache. The attribution calculation, activation summaries, patching options, response fields, and circuit flow also differ. No copied implementation blocks were identified in the reviewed operations or schema comparison. Similar operation names, the versioned JSON envelope, and shared interpretability concepts are not by themselves evidence that NeuronScope source code was copied.
+
+Accordingly, this register records NeuronScope as a design/functional reference and preserves attribution, but does not currently identify `scripts/interventions.py` as MIT-derived code. This is limited to the reviewed files and pinned revisions; it is not a repository-wide clearance. The project rename is a separate attribution.
+
+### Remaining source-review limits
+
+Neither comparison audits every OmniCortex file, the full commit/PR history, generated code, or all contributors. Revisit the mapping if new upstream-derived code is found. Third-party source-derived files must remain separately identified in any future BSL Licensed Work manifest; the BSL proposal cannot replace their MIT obligations.
