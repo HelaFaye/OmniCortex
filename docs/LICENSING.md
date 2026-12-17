@@ -10,7 +10,7 @@ OmniCortex is publicly viewable on GitHub, but the project has not yet adopted a
 
 Except for permissions that apply through GitHub's platform terms and rights that cannot be restricted under applicable law, no general permission is currently granted to use, reproduce, modify, distribute, sublicense, incorporate, or create derivative works from those materials outside GitHub.
 
-The proposed BSL terms in [the draft](licensing/BUSL-1.1-DRAFT.md) are not an effective license. They do not currently grant production-use permission to any organization, regardless of its revenue. No root `LICENSE` file or BSL source headers should be added until the rights-clearance gates in the draft and [coverage audit](licensing/COVERAGE_AUDIT.md) are complete and qualified counsel has reviewed the terms.
+The proposed BSL terms in [the draft](licensing/BUSL-1.1-DRAFT.md) are not an effective license. They do not currently grant production-use permission to any organization, regardless of its revenue. No OmniCortex version has been publicly distributed under BSL 1.1, so no BSL Change Date has started. Earlier public source snapshots and pre-alpha artifacts were not BSL distributions and must not be used to calculate a BSL Change Date. Each future BSL-covered version must state its own exact Change Date in the completed license. No root `LICENSE` file or BSL source headers should be added until the rights-clearance gates in the draft and [coverage audit](licensing/COVERAGE_AUDIT.md) are complete and qualified counsel has reviewed the terms.
 
 ## Proposed BSL 1.1 policy — not yet effective
 
@@ -71,6 +71,6 @@ The project is preparing a BSL 1.1 proposal as described above. The draft is not
 
 ## 2026-12-17 source-register update
 
-The reviewed current `main` source baseline is `adf932704803756dd7126d66b8dcafc95187be29`. The preliminary file/path and upstream-source register is now in [`licensing/SOURCE_REGISTER.md`](licensing/SOURCE_REGISTER.md). It records the current LittleBit pin, H-Neurons and NeuronScope references, the ComfyUI custom-node boundary, the llama.cpp release pin, and unresolved Android/browser/native artifact notices.
+The reviewed current `main` source baseline is `a309ef25ff733f9c0e52151e8dce3e180c56cdbc`. The preliminary file/path and upstream-source register is now in [`licensing/SOURCE_REGISTER.md`](licensing/SOURCE_REGISTER.md). It records the current LittleBit pin, H-Neurons and NeuronScope references, the ComfyUI custom-node boundary, the llama.cpp release pin, and unresolved Android/browser/native artifact notices.
 
 This update does not make BSL effective, grant production-use rights, resolve the historical README wording, determine rights to every contribution, or clear the GPL-3.0 ComfyUI extension boundary. Keep the current rights-reserved notice and release hold.
