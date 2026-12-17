@@ -84,3 +84,14 @@ The current source inventory is in [`SOURCE_REGISTER.md`](SOURCE_REGISTER.md). I
 - The BSL draft, US$2,000,000 threshold and `GPL-2.0-or-later` Change License remain proposals only.
 
 No root `LICENSE`, SPDX headers, `.reuse/dep5`, version-specific Licensed Work manifest or new release artifact was added. The root license hold remains in force.
+
+
+## 2026-12-17 addendum — source comparisons completed in part
+
+This addendum refines the preliminary H-Neurons and NeuronScope findings above; it does not remove the licensing hold.
+
+- **H-Neurons:** exact pinned upstream MIT text is retained at `docs/licensing/third-party/H-NEURONS-MIT.txt`. The source register maps the current adapted pipeline files: `scripts/classifier.py`, `scripts/extract_activations.py`, `scripts/oc_common.py`, `scripts/intervene_model.py`, and `scripts/collect_responses_lmstudio.py`. Preserve the MIT notice for those adapted files. `scripts/sample_balanced_ids.py`, `scripts/make_answer_tokens.py`, and `scripts/clip_neurons.py` remain separately classified; method or behavior similarity alone is not treated as copied code.
+- **NeuronScope:** the exact pinned `core/trace.py`, TransformerLens backend and schema were compared with OmniCortex's `scripts/interventions.py`. The reviewed implementation uses a distinct Hugging Face backend and materially different calculations, summaries and interventions; no copied implementation blocks were identified in the reviewed operations. Keep attribution as a design/functional reference, but do not classify the reviewed file as MIT-derived on current evidence.
+- These are bounded source comparisons, not a full repository or Git-history audit. All remaining H-Neurons/NeuronScope-derived or generated material must be checked before a final Licensed Work manifest. The ComfyUI GPL-3.0 custom-node boundary, LittleBit CC BY-NC restrictions, contributor/rightsholder clearance, BSL draft terms, and artifact-specific SBOM/notices remain release blockers.
+
+The source register records exact revisions, path-level treatment, comparison scope and limitations. It is not legal clearance.
