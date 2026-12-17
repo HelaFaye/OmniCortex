@@ -842,7 +842,7 @@ initialization, MI50 HIP parity, or RK3588 hardware compatibility.
 
 ## Licensing/source-provenance register — 2026-12-17
 
-The initial source-register review used `main@adf932704803756dd7126d66b8dcafc95187be29`; the refreshed licensing baseline is `main@ab275b86fcd83aba854e00503f6db4274bc95530`. and added `docs/licensing/SOURCE_REGISTER.md`. This records the LittleBit CC BY-NC 4.0 code pin, H-Neurons/NeuronScope MIT source references, ComfyUI GPL-3.0 integration boundary, llama.cpp v0.1.1 release pin, candidate path groups and artifact-level notice gaps.
+The initial source-register review used `main@adf932704803756dd7126d66b8dcafc95187be29`; the source/code baseline refreshed for the licensing review was `main@ab275b86fcd83aba854e00503f6db4274bc95530`. Added `docs/licensing/SOURCE_REGISTER.md`. This records the LittleBit CC BY-NC 4.0 code pin, H-Neurons/NeuronScope MIT source references, ComfyUI GPL-3.0 integration boundary, llama.cpp v0.1.1 release pin, candidate path groups and artifact-level notice gaps.
 
 The existing `docs/LICENSING.md` interim rights-reserved posture remains unchanged in substance. The BSL 1.1 proposal is not an effective license. No root license, SPDX/REUSE metadata or release notices have been applied. Rights clearance, source comparisons, ComfyUI boundary review and artifact-specific SBOM/notice generation remain outstanding. PR #51 test-isolation work is separate from this licensing documentation.
 
@@ -850,3 +850,10 @@ The existing `docs/LICENSING.md` interim rights-reserved posture remains unchang
 ## Licensing re-review — 2026-12-17
 
 The current source register and coverage audit were refreshed against `main@ab275b86fcd83aba854e00503f6db4274bc95530`. The NeuronScope comparison is now described consistently with its bounded result: no copied implementation blocks were identified in the reviewed operations, not a repository-wide clearance. The BSL remains draft-only; its `GPL-2.0-or-later` Change License requires a GPL-3.0 route if Apache-2.0 material is included in a combined work after the Change Date, and does not resolve pre-Change-Date mixed-license obligations. The ComfyUI custom-node boundary, rights-holder clearance and artifact-specific SBOM/notices remain release holds. No operative root license or release asset was added.
+
+
+## Licensing provenance closeout — 2026-12-17
+
+Documentation PR #53 merged to `main` at `a309ef25ff733f9c0e52151e8dce3e180c56cdbc`; its PR head was `e317cffa29b5d6815915594ece28218cfa4cb4d8`. The merge refreshes the source register/coverage audit, adds AI-assisted contributor-history evidence and clarifies the BSL Change License compatibility analysis. It does not adopt a root license or grant additional rights.
+
+Merge-push test run [50036739127](https://github.com/HelaFaye/OmniCortex/actions/runs/50036739127) is not yet complete. At this status update, llama.cpp integration, mx CPU slot-snapshot integration, browser Playwright, LittleBit Qwen3 Q6_K CPU import, Kivy desktop UI, Godot UI and Windows/Linux native installers passed; pytest remained in progress and the macOS ARM64 installer remained queued. Do not mark overall main CI green until those jobs conclude.
