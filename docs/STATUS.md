@@ -842,6 +842,11 @@ initialization, MI50 HIP parity, or RK3588 hardware compatibility.
 
 ## Licensing/source-provenance register — 2026-12-17
 
-Reviewed current `main@adf932704803756dd7126d66b8dcafc95187be29` and added `docs/licensing/SOURCE_REGISTER.md`. This records the LittleBit CC BY-NC 4.0 code pin, H-Neurons/NeuronScope MIT source references, ComfyUI GPL-3.0 integration boundary, llama.cpp v0.1.1 release pin, candidate path groups and artifact-level notice gaps.
+The initial source-register review used `main@adf932704803756dd7126d66b8dcafc95187be29`; the refreshed licensing baseline is `main@ab275b86fcd83aba854e00503f6db4274bc95530`. and added `docs/licensing/SOURCE_REGISTER.md`. This records the LittleBit CC BY-NC 4.0 code pin, H-Neurons/NeuronScope MIT source references, ComfyUI GPL-3.0 integration boundary, llama.cpp v0.1.1 release pin, candidate path groups and artifact-level notice gaps.
 
 The existing `docs/LICENSING.md` interim rights-reserved posture remains unchanged in substance. The BSL 1.1 proposal is not an effective license. No root license, SPDX/REUSE metadata or release notices have been applied. Rights clearance, source comparisons, ComfyUI boundary review and artifact-specific SBOM/notice generation remain outstanding. PR #51 test-isolation work is separate from this licensing documentation.
+
+
+## Licensing re-review — 2026-12-17
+
+The current source register and coverage audit were refreshed against `main@ab275b86fcd83aba854e00503f6db4274bc95530`. The NeuronScope comparison is now described consistently with its bounded result: no copied implementation blocks were identified in the reviewed operations, not a repository-wide clearance. The BSL remains draft-only; its `GPL-2.0-or-later` Change License requires a GPL-3.0 route if Apache-2.0 material is included in a combined work after the Change Date, and does not resolve pre-Change-Date mixed-license obligations. The ComfyUI custom-node boundary, rights-holder clearance and artifact-specific SBOM/notices remain release holds. No operative root license or release asset was added.
