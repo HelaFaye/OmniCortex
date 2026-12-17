@@ -1,9 +1,9 @@
 # BSL coverage and rights-clearance audit
 
 **Status:** preliminary; not a completed software bill of materials or legal opinion  
-**Repository baseline inspected:** `main` at `97e779104f148236f97030a3dc7e92fdf8228265`  
+**Historical repository baseline inspected:** `main` at `97e779104f148236f97030a3dc7e92fdf8228265` (the original audit snapshot; current main is recorded in the 2026-12-17 refresh below)  
 **Draft branch:** `licensing/busl-1.1-draft`  
-**Last reviewed:** 2026-12-04
+**Last reviewed:** 2026-12-17
 
 ## Executive finding
 
@@ -29,8 +29,8 @@ The BSL draft therefore limits its proposed Licensed Work to material the Licens
 |---|---|---|
 | OmniCortex-authored core Python, web UI, Studio, CLI, and service code | Candidate for BSL Licensed Work | Confirm copyright holder and inspect source for copied/adapted upstream code; generate a reviewed path manifest. |
 | OmniCortex-authored documentation and tests | Candidate, but decide whether documentation is included | Confirm ownership; consider a separate documentation license rather than applying software terms to prose. |
-| H-Neurons-derived portions | Exclude until source-level comparison and rights analysis | `docs/CREDITS.md` credits upstream H-Neurons and describes methods adapted from it; upstream MIT does not automatically establish a project-wide license. |
-| NeuronScope-derived or adapted intervention code | Exclude until source-level comparison and license/attribution review | `docs/CREDITS.md` identifies operations and versioned JSON in `interventions.py` as related to NeuronScope. Compare the exact upstream revision and retain its MIT requirements where applicable. |
+| H-Neurons-derived portions | Keep separately identified; exclude from any BSL Licensed Work unless their MIT-derived material is separately licensed or the scope is otherwise legally cleared | `SOURCE_REGISTER.md` maps the reviewed adapted pipeline files and retains the exact upstream MIT notice. The comparison is scoped; review remaining H-Neurons-related paths and history before finalizing a file manifest. |
+| `scripts/interventions.py` / NeuronScope attribution | Reviewed operations currently treated as a distinct implementation; retain attribution | The pinned `trace.py`, TransformerLens backend and schema were compared in `SOURCE_REGISTER.md`; no copied implementation blocks were identified in the reviewed operations/schema. This bounded comparison is not repository-wide clearance. |
 | llama.cpp source, vendored subcomponents, and statically linked binaries | Keep separately licensed; exclude from BSL Licensed Work | The release build compiles and packages llama.cpp tools. Audit the exact pinned source, vendor build graph, notices, and each binary. |
 | LittleBit source and implementation | Exclude | External pinned SamsungLabs/LittleBit revision carries CC BY-NC 4.0 as documented in `docs/LITTLEBIT.md`; the OmniCortex license cannot remove its noncommercial condition. |
 | ComfyUI itself | Exclude | Installed separately; upstream ComfyUI is GPL-3.0. |
@@ -45,14 +45,14 @@ The BSL draft therefore limits its proposed Licensed Work to material the Licens
 
 1. BSL 1.1's standard grant permits copying, modification, derivative works, redistribution, and non-production use. The Additional Use Grant may add limited production permission, but it must not further restrict the standard grant.
 2. The Change License must be GPL version 2 or later, or a license compatible with GPL version 2 or later. The current proposal is GPL-2.0-or-later.
-3. MariaDB's adoption FAQ expressly explains that BSL and GPL are incompatible before the Change Date when combined in a single covered work, because BSL's production-use limitation is not permitted by GPL. This makes source-level and artifact-level boundaries important, not cosmetic.
+3. Before the Change Date, a mixed work is subject to both the BSL terms and the other component licenses. Combining BSL code with GPL-covered code can be difficult because the BSL production-use limitation is not permitted by GPL; publishing BSL source does not convert it into GPL software. Keep the Licensed Work boundary and distribution context explicit (see the [MariaDB BSL adoption FAQ](https://mariadb.com/bsl-faq-adopting/)).
 4. The BSL applies separately for each version. A Change Date no later than the fourth anniversary of first public distribution must be recorded for each version.
 5. BSL 1.1's standard Terms, Covenants, and Notice must not be rewritten. Only the permitted parameter fields and an Additional Use Grant that does not impose extra restrictions may be supplied.
 6. BSL 1.1 provides that any use of the Licensed Work in violation of the License automatically terminates the recipient's rights for the current and all other versions. The standard text does not provide a general notice-and-cure period; do not import a cure period from a custom-license draft. A later below-threshold revenue assessment does not itself reinstate rights after termination.
 
 ## Required follow-up, in order
 
-1. Perform a source-level provenance comparison for all material identified as upstream-derived in `docs/CREDITS.md`, beginning with H-Neurons and NeuronScope.
+1. Extend source-level and commit/hunk-level provenance review to the remaining upstream-derived, generated and AI-assisted paths not covered by the completed H-Neurons and NeuronScope comparisons.
 2. Enumerate every source file proposed for the Licensed Work and assign one status: project-owned candidate, third-party licensed, adapted/upstream-derived, generated, external integration, or unresolved.
 3. Verify all contributors and contributions across the complete Git history and pull-request record; obtain any required assignments, CLAs, or BSD-compatible contribution grants. The inspected 100-commit sample is not a complete ownership audit; recent commit-author metadata alone is not sufficient.
 4. Resolve the GPL-3.0 boundary for ComfyUI custom nodes and any other GPL-linked components.
@@ -72,11 +72,11 @@ Do not remove the licensing hold in `docs/RELEASE_HANDOFF.md`, publish a usable 
 
 ## 2026-12-17 addendum — current main and source register
 
-**Current main reviewed:** `adf932704803756dd7126d66b8dcafc95187be29`. The original audit baseline above remains a historical snapshot; this addendum records subsequent scope evidence rather than silently rewriting the earlier audit.
+**Main reviewed in this earlier 2026-12-17 addendum:** `adf932704803756dd7126d66b8dcafc95187be29`. This was the review point for that addendum, not the current default-branch head; the latest main refresh is recorded below.
 
 The current source inventory is in [`SOURCE_REGISTER.md`](SOURCE_REGISTER.md). It confirms these points and leaves them open:
 
-- `scripts/interventions.py` explicitly says several operations follow RudrenduPaul/NeuronScope (MIT). This is a provenance lead; no line-by-line source comparison was completed in this licensing pass.
+- The first addendum recorded NeuronScope source comparison as pending. The subsequent 2026-12-17 comparison in `SOURCE_REGISTER.md` inspected `core/trace.py`, the TransformerLens backend and schema against `scripts/interventions.py`; no copied implementation blocks were identified in the reviewed operations. That bounded result does not clear unreviewed files or full history.
 - H-Neurons remains a credited research lineage and MIT source repository. Method attribution alone does not prove source copying or authorize a project-wide MIT license.
 - OmniCortex ComfyUI custom-node source remains in this repository and is installed into ComfyUI's custom-node extension area. No final GPL-3.0 combined-work determination is made.
 - The LittleBit source checkout remains external and pinned at `8d119d30b64c25f8750f82cceeb7bd0044221b78`; the source repository declares CC BY-NC 4.0. Model/checkpoint, base-model, tokenizer and dataset terms remain separate.
@@ -95,3 +95,18 @@ This addendum refines the preliminary H-Neurons and NeuronScope findings above; 
 - These are bounded source comparisons, not a full repository or Git-history audit. All remaining H-Neurons/NeuronScope-derived or generated material must be checked before a final Licensed Work manifest. The ComfyUI GPL-3.0 custom-node boundary, LittleBit CC BY-NC restrictions, contributor/rightsholder clearance, BSL draft terms, and artifact-specific SBOM/notices remain release blockers.
 
 The source register records exact revisions, path-level treatment, comparison scope and limitations. It is not legal clearance.
+
+
+## 2026-12-17 addendum — refreshed default branch and mixed-license compatibility
+
+**Current default branch reviewed:** `main@ab275b86fcd83aba854e00503f6db4274bc95530`. The historical audit snapshot and earlier `adf932704803756dd7126d66b8dcafc95187be29` review point above are retained as dated evidence, not represented as the current head. The contributor-attribution follow-up is PR #53; check its live branch head before merge.
+
+The refreshed `docs/licensing/SOURCE_REGISTER.md` records the current baseline and the source-comparison limits. The following remain unchanged: there is no root operative `LICENSE`; the BSL 1.1 draft and US$2,000,000 Additional Use Grant remain proposals; the ComfyUI custom-node extension boundary remains unresolved; LittleBit source/checkpoint terms remain separate; and release-specific SBOMs/notices are incomplete.
+
+### Apache-2.0 and `GPL-2.0-or-later`
+
+Apache-2.0 is compatible with GPL-3.0 but not with GPL-2.0-only. The proposed BSL Change License is `GPL-2.0-or-later`, which permits a GPL-3.0 path. If Apache-2.0 material is included in a combined work after the Change Date, the GPL-3.0 option—not GPL-2.0-only—would be needed for that combined work, provided all other included components are compatible and their license conditions/notices are met ([Apache Software Foundation compatibility note](https://www.apache.org/licenses/GPL-compatibility)).
+
+This does not make a pre-Change-Date BSL distribution automatically compatible with Apache-2.0 or other third-party terms. A mixed work before the Change Date must satisfy both the BSL terms and the other component licenses. Whether Apache-2.0 files belong inside the defined BSL Licensed Work or should be kept outside as separately licensed material remains unresolved and requires counsel review. The `-or-later` suffix is not blanket permission to relicense or combine every dependency.
+
+The root licensing hold remains in force. No root `LICENSE`, source headers, file manifest, or release artifacts were created by this review.
