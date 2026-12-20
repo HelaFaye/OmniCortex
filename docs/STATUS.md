@@ -2,7 +2,7 @@
 
 ## LittleBit hosted CPU benchmark — CI implementation added (2026-12-19)
 
-A dedicated CPU-only A/B workflow is being added on branch `bench/littlebit-cpu-ci-20261219`, based on
+A dedicated, path-gated CPU-only A/B job in `.github/workflows/tests.yml` is being added on branch `bench/littlebit-cpu-ci-20261219`, based on
 `main@44a4f96e0074c5513ae1f081149e203a6973a160`. It uses a separately maintained, published LittleBit
 Qwen3-0.6B GGUF research checkpoint and a pinned Qwen3-0.6B Q8_0 reference, each verified by SHA-256.
 The patched runtime and its llama.cpp submodule are pinned to immutable commits. Five fresh-process,
