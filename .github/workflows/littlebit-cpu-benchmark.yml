@@ -3,16 +3,7 @@ name: LittleBit hosted CPU throughput benchmark
 on:
   push:
     branches: [main]
-  pull_request:
-    paths:
-      - "scripts/littlebit_cpu_bench.py"
-      - "tests/test_littlebit_cpu_bench.py"
-      - ".github/workflows/littlebit-cpu-benchmark.yml"
-      - "docs/LITTLEBIT.md"
-      - "docs/LITTLEBIT_GGUF_HANDOFF.md"
-      - "docs/STATUS.md"
-      - "docs/ROADMAP.md"
-      - "AGENTS.md"
+  workflow_call:
   workflow_dispatch:
 
 permissions:
