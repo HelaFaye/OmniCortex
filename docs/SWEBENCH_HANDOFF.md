@@ -76,13 +76,19 @@ The workflow now installs `huggingface_hub>=1.2.0,<2.0` and uses
 revision. Hugging Face documents header-aware 429 retry handling in
 `huggingface_hub` 1.2.0+; the SHA-256 checks remain the final acceptance
 condition. The workflow also exports resolved download paths to both the
-current shell and subsequent CI steps. The revised exact-head run is the
-acceptance gate; this mitigation has not yet been validated by a successful
-download in CI.
+current shell and subsequent CI steps. The revised exact-head run [50590408306](https://github.com/HelaFaye/OmniCortex/actions/runs/50590408306) is the acceptance gate. The revised exact-head run [50590408306](https://github.com/HelaFaye/OmniCortex/actions/runs/50590408306) has now built the CPU server, downloaded both model files and the pinned retrieval parquet using the Hub SDK, and passed all three SHA-256 checks. This validates the recovery on this run. LittleBit Q1_0 generation is currently in progress; no paired prediction artifact or task-resolution result is available yet.
 
 The general PR suite [50588495707](https://github.com/HelaFaye/OmniCortex/actions/runs/50588495707)
 passed all required jobs, including pytest. The optional pinned mx CPU snapshot
 job was skipped. This is repository software CI evidence only.
+
+## Latest exact-head CI update — 2026-12-19 (PST)
+
+Prediction run [50590408306](https://github.com/HelaFaye/OmniCortex/actions/runs/50590408306) completed the pinned runtime build and verified downloads for both models and the BM25 test parquet. The LittleBit Q1_0 prediction step remains active; the dense Q8_0 arm, paired-ID validation and artifact upload are pending. No prediction result or score is claimed.
+
+Full PR suite [50590408319](https://github.com/HelaFaye/OmniCortex/actions/runs/50590408319) finished with 1,136 passed, 36 skipped and 2 failed. All non-pytest jobs passed, including browser UI, llama.cpp, all three native installers, Kivy, Godot and the Qwen3 Q6_K importer; the optional mx snapshot was skipped. The pytest failures were assertion mismatches: the stats ingestion adapter maps the source row's `id` to the stored `task` field, and the expected Studio log omitted the deliberate `graded` qualifier. The tests are corrected to assert the persisted `task` field and current log wording; the importer behavior itself produced the expected graded denominator (4) and excluded 2 infrastructure, 2 ambiguous and 1 incomplete cases.
+
+The run also uploaded the real Qwen3 Q6_K importer report and Qwen3 emotion-builder smoke report. These are CPU execution/plumbing evidence only, not model-quality or cross-model emotion validation.
 
 ## Upstream report schema and safe import
 

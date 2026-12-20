@@ -11,6 +11,12 @@ Qwen3-0.6B Q1_0 runtime checkpoint to a dense Q8_0 reference on identical
 SWE-bench Lite BM25-retrieval tasks. It is a single-shot retrieval baseline,
 not an interactive coding agent.
 
+**Latest exact-head update (2026-12-19 PST):**
+
+- Revised prediction run [50590408306](https://github.com/HelaFaye/OmniCortex/actions/runs/50590408306) built the pinned CPU runtime, downloaded the LittleBit and Q8_0 models plus the pinned BM25 parquet through `huggingface_hub`, and passed all three SHA-256 checks. LittleBit Q1_0 prediction generation is now in progress; reference generation, paired validation and artifact upload have not yet completed.
+- Full suite run [50590408319](https://github.com/HelaFaye/OmniCortex/actions/runs/50590408319) completed with **1,136 passed, 36 skipped, 2 failed**. All other required jobs passed: Browser UI, llama.cpp integration, Linux/macOS/Windows installers, Kivy, Godot, and the real Qwen3 Q6_K importer. The optional mx CPU snapshot was skipped. The Q6_K importer and emotion-builder smoke artifacts were uploaded; the latter's tiny synthetic held-out set is only a plumbing check.
+- Both pytest failures were stale/mis-shaped test assertions, not failures in the importer behavior: the persisted stats record uses `task` (not `id`) for the task identifier, and the Studio log now correctly says `graded outcomes resolved`. The PR adds corresponding assertion corrections and reruns the suite.
+
 **First workflow attempt:** [50588495774](https://github.com/HelaFaye/OmniCortex/actions/runs/50588495774)
 built the pinned runtime and server successfully, then failed because the raw
 Hugging Face resolver returned HTTP 429 for the dense Q8_0 download. The

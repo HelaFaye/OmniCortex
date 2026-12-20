@@ -309,7 +309,7 @@ def test_jobs_run_log_and_reject_injection(studio_srv, tmp_path):
         time.sleep(0.1)
     assert js[0]["status"] == "done"
     _, log = call(studio_srv, f"/api/jobs/{job['id']}/log")
-    assert "1/2 resolved" in log["log"]
+    assert "1/2 graded outcomes resolved" in log["log"]
     code, err = call(studio_srv, "/api/jobs", {"kind": "swe_import", "values": {"report": "--help", "model": "m"}})
     assert code == 400 and "may not start" in err["error"]
     code, _ = call(studio_srv, "/api/jobs", {"kind": "rm", "values": {}})
