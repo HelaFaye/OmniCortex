@@ -158,7 +158,7 @@ def cpu_fingerprint(path: Path = Path("/proc/cpuinfo")) -> dict[str, Any]:
     """Return the first logical CPU identity and exposed ISA feature flags."""
     if not path.is_file():
         return {}
-    fields: dict[str, str] = {}
+    fields: dict[str, Any] = {}
     features: set[str] = set()
     names = {
         "vendor_id": "cpu_vendor_id",
@@ -247,6 +247,10 @@ def markdown_report(report: dict[str, Any]) -> str:
         f"- llama-bench build commit: {report['runtime']['llama_bench_build_commit'] or 'not reported'}",
         f"- Runner: {report['environment']['platform']} / {report['environment']['architecture']}",
         f"- CPU: {report['environment']['cpu_info'] or 'not reported'}",
+        f"- CPU vendor/family/model/stepping: {report['environment'].get('cpu_vendor_id', 'n/a')} / {report['environment'].get('cpu_family', 'n/a')} / {report['environment'].get('cpu_model', 'n/a')} / {report['environment'].get('cpu_stepping', 'n/a')}",
+        f"- CPU governor: {report['environment'].get('cpu_governor') or 'not exposed'}",
+        f"- CPU ISA flags: {', '.join(report['environment'].get('cpu_features', [])) or 'not exposed'}",
+        f"- CMake settings: {', '.join(f'{key}={value}' for key, value in report.get('build', {}).get('settings', {}).items()) or 'not available'}",
         f"- Settings: {report['settings']['threads']} threads; prompt {report['settings']['prompt_tokens']} tokens; generation {report['settings']['generation_tokens']} tokens; batch {report['settings']['batch_size']}; microbatch {report['settings']['ubatch_size']}; {report['settings']['repetitions']} paired repetitions; CPU only.",
         "",
         "## Results",
