@@ -167,11 +167,11 @@ def livebench_import(a) -> int:
 
 # ---------------------------------------------------------------- SWE-bench
 
-PATCH_TAG_RE = re.compile(r"<patch>\\s*(.*?)\\s*</patch>", re.S)
-PATCH_FENCE_RE = re.compile(r"\\x60{3}[^\\r\\n]*\\r?\\n(.*?)\\x60{3}", re.S)
+PATCH_TAG_RE = re.compile(r"<patch>\s*(.*?)\s*</patch>", re.S)
+PATCH_FENCE_RE = re.compile(r"\x60{3}[^\r\n]*\r?\n(.*?)\x60{3}", re.S)
 SWE_INSTRUCTIONS = ("You will be given a GitHub issue and parts of the repository. Write a patch that resolves "
-                    "the issue. Reply with a single unified diff (as produced by `git diff`) inside <patch></patch> "
-                    "tags and nothing else.\\n\\n")
+                    "the issue. Reply with a single unified diff (as produced by git diff) inside <patch></patch> "
+                    "tags and nothing else.\n\n")
 
 
 def extract_patch(text: str) -> str:
@@ -186,10 +186,10 @@ def extract_patch(text: str) -> str:
     for match in PATCH_FENCE_RE.finditer(body):
         candidate = match.group(1).strip()
         if patch_ok(candidate):
-            return candidate + "\\n"
+            return candidate + "\n"
 
     if patch_ok(body):
-        return body.rstrip() + "\\n"
+        return body.rstrip() + "\n"
     return ""
 
 
