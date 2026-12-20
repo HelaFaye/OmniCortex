@@ -58,8 +58,12 @@ jobs:
           fi
 
   littlebit_cpu_benchmark:
-    name: LittleBit Qwen3-0.6B CPU throughput A/B
+    name: LittleBit Qwen3-0.6B CPU throughput A/B (replica ${{ matrix.replica }})
     needs: benchmark_changes
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2, 3]
     if: needs.benchmark_changes.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -67,6 +71,7 @@ jobs:
       LITTLEBIT_BUILD_DIR: ${{ github.workspace }}/.littlebit-gguf-build
       LITTLEBIT_JOBS: "2"
       LITTLEBIT_NATIVE: "ON"
+      LITTLEBIT_BENCH_REPLICA: "${{ matrix.replica }}"
     steps:
       - name: Checkout OmniCortex
         uses: actions/checkout@v4
@@ -119,7 +124,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: littlebit-cpu-throughput-${{ github.run_id }}-${{ github.run_attempt }}
+          name: littlebit-cpu-throughput-${{ github.run_id }}-replica-${{ matrix.replica }}-${{ github.run_attempt }}
           path: artifacts/littlebit-cpu-bench/
           if-no-files-found: warn
           retention-days: 30

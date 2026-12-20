@@ -310,13 +310,13 @@ The dedicated `littlebit_cpu_benchmark` job in `.github/workflows/tests.yml` mea
 GGUF checkpoint against a pinned Qwen3-0.6B Q8_0 GGUF reference. It checks exact source SHA-256 values,
 builds the separately maintained `GeniusDevam/littlebit-gguf` runtime at
 `9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c` and its `ggml-org/llama.cpp` submodule at
-`6aee50801d091f78b3baacd505f5e95d8e8f6838`, then runs 20 fresh-process pairs in alternating AB/BA
+`6aee50801d091f78b3baacd505f5e95d8e8f6838`, then runs three independent hosted runner replicas, each performing 20 fresh-process pairs in alternating AB/BA
 order on the GitHub-hosted CPU runner. CPU identity, ISA flags, governor when exposed, and effective CMake settings are retained.
 
 The measured workloads are `llama-bench` prompt processing (`pp128`) and generation (`tg32`), with four
 CPU threads, batch 2048, microbatch 512, CPU-only execution and one internal repetition per process. The
 report includes every trial, median/mean/spread, process wall time, peak RSS, model file sizes and source/runtime
-provenance; raw stdout/stderr are uploaded as a CI artifact. It is intentionally isolated from the fast test
+provenance, including replica identity; raw stdout/stderr are uploaded as a CI artifact. It is intentionally isolated from the fast test
 workflow and can also be invoked manually.
 
 **Interpretation boundary:** this is a performance-only experiment using an independently published

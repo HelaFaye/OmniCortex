@@ -246,6 +246,7 @@ def markdown_report(report: dict[str, Any]) -> str:
         f"- llama.cpp submodule: {report['runtime']['llama_cpp_commit']}",
         f"- llama-bench build commit: {report['runtime']['llama_bench_build_commit'] or 'not reported'}",
         f"- Runner: {report['environment']['platform']} / {report['environment']['architecture']}",
+        f"- Benchmark replica: {report['environment'].get('benchmark_replica') or 'single run'}",
         f"- CPU: {report['environment']['cpu_info'] or 'not reported'}",
         f"- CPU vendor/family/model/stepping: {report['environment'].get('cpu_vendor_id', 'n/a')} / {report['environment'].get('cpu_family', 'n/a')} / {report['environment'].get('cpu_model', 'n/a')} / {report['environment'].get('cpu_stepping', 'n/a')}",
         f"- CPU governor: {report['environment'].get('cpu_governor') or 'not exposed'}",
@@ -362,6 +363,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             "runner_os": os.environ.get("RUNNER_OS"),
             "runner_arch": os.environ.get("RUNNER_ARCH"),
             "image_os": os.environ.get("ImageOS"),
+            "benchmark_replica": os.environ.get("LITTLEBIT_BENCH_REPLICA"),
         },
         "settings": {
             "threads": args.threads,
