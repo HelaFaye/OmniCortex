@@ -129,8 +129,8 @@ remains blocked pending a reviewed, numerically validated FP16/FP32 adaptation.
 A dedicated, path-gated `littlebit_cpu_benchmark` job in `.github/workflows/tests.yml` measures prompt-processing and generation throughput for
 an independently published Qwen3-0.6B LittleBit GGUF checkpoint versus a pinned Qwen3-0.6B Q8_0 reference.
 Both models are SHA-256 pinned; the patched GGUF runtime and llama.cpp submodule are pinned to immutable
-commits. The path-gated PR job is isolated from routine pytest; the lane also runs on main pushes and also runs on manual `workflow_dispatch` of the existing tests workflow. Five fresh-process pairs alternate AB/BA order on an Ubuntu 24.04 CPU runner and upload per-run
-JSON/logs, median/mean/spread, elapsed time and peak RSS. No measurements are available yet: the first branch dispatch failed at workflow startup before creating jobs. This is a performance-only, CI-host-specific
+commits. The path-gated PR job is isolated from routine pytest; the lane also runs on main pushes and on manual `workflow_dispatch` of the existing tests workflow. Five fresh-process pairs alternate AB/BA order on an Ubuntu 24.04 CPU runner and upload per-run
+JSON/logs, median/mean/spread, elapsed time and peak RSS. No measurements are available yet: an initial invalid workflow revision failed before job creation, then the detector and dependent-job probe passed in [run #50584160795](https://github.com/HelaFaye/OmniCortex/actions/runs/50584160795). The full benchmark job is queued on the current PR head. This is a performance-only, CI-host-specific
 microbenchmark; it is not OmniCortex's official HF/PyTorch LittleBit trainer, model-quality validation,
 TTFT/server performance, MI50/gfx906 qualification or physical hardware evidence. The checkpoint publisher
 labels its model experimental and low quality. See [LITTLEBIT.md](LITTLEBIT.md) for exact pins and limits.
