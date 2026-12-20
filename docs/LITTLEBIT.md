@@ -306,7 +306,7 @@ The experimental feat/littlebit-gguf-exploration branch starts with a single-fil
 
 ## Hosted CPU performance benchmark (separate GGUF research implementation)
 
-The `littlebit-cpu-benchmark.yml` workflow measures CPU throughput for a published Qwen3-0.6B LittleBit
+The dedicated `littlebit_cpu_benchmark` job in `.github/workflows/tests.yml` measures CPU throughput for a published Qwen3-0.6B LittleBit
 GGUF checkpoint against a pinned Qwen3-0.6B Q8_0 GGUF reference. It checks exact source SHA-256 values,
 builds the separately maintained `GeniusDevam/littlebit-gguf` runtime at
 `9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c` and its `ggml-org/llama.cpp` submodule at
