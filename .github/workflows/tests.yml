@@ -18,11 +18,6 @@ on:
         required: false
         type: boolean
         default: false
-      littlebit_cpu_benchmark:
-        description: "Run the LittleBit GGUF hosted CPU throughput A/B benchmark"
-        required: false
-        type: boolean
-        default: false
 permissions:
   contents: read
 concurrency:
@@ -47,7 +42,6 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          MANUAL_RUN: ${{ github.event.inputs.littlebit_cpu_benchmark }}
         run: |
           case "$EVENT_NAME" in
             pull_request)
@@ -63,7 +57,7 @@ jobs:
               run=true
               ;;
             workflow_dispatch)
-              if [[ "$MANUAL_RUN" == "true" ]]; then run=true; else run=false; fi
+              run=true
               ;;
             *)
               run=false
