@@ -12,7 +12,7 @@ peak RSS. The job is configured to upload the report and raw per-trial logs. It 
 This is a performance microbenchmark of that published GGUF implementation on a GitHub-hosted CPU runner.
 It is not the OmniCortex SamsungLabs/LittleBit HF trainer, the GGUF importer, a quality comparison, an
 MI50/gfx906 result, or physical hardware qualification. The checkpoint publisher describes it as experimental
-and low quality. The manual dispatch [run #530](https://github.com/HelaFaye/OmniCortex/actions/runs/50583563174) ended in GitHub `startup_failure` before any jobs were created (zero jobs and zero artifacts). The benchmark has therefore not executed and no A/B throughput data exists. The ordinary test suite passed on the earlier exact head `b4add8a4c18b5cab24d1c3c865bfdde7e9826990`; the current workflow revisions have not yet received a valid job-backed run.
+and low quality. The initial manual dispatch [run #530](https://github.com/HelaFaye/OmniCortex/actions/runs/50583563174) failed before job creation because earlier workflow edits contained a truncated path-matcher and an unsupported `runner.temp` reference in job-level `env`; both are corrected. The detector and dependent-job probe succeeded in [run #50584160795](https://github.com/HelaFaye/OmniCortex/actions/runs/50584160795). The latest exact-head PR workflow, [run #50584323875](https://github.com/HelaFaye/OmniCortex/actions/runs/50584323875), is queued behind earlier tests. The full benchmark has not yet produced samples or an artifact, so no A/B throughput data is available.
 
 
 ## Merge batch complete — 2026-12-13
