@@ -126,7 +126,7 @@ remains blocked pending a reviewed, numerically validated FP16/FP32 adaptation.
 
 ### Hosted CPU performance microbenchmark (2026-12-19)
 
-A separate `littlebit-cpu-benchmark.yml` workflow measures prompt-processing and generation throughput for
+A dedicated, path-gated `littlebit_cpu_benchmark` job in `.github/workflows/tests.yml` measures prompt-processing and generation throughput for
 an independently published Qwen3-0.6B LittleBit GGUF checkpoint versus a pinned Qwen3-0.6B Q8_0 reference.
 Both models are SHA-256 pinned; the patched GGUF runtime and llama.cpp submodule are pinned to immutable
 commits. Five fresh-process pairs alternate AB/BA order on an Ubuntu 24.04 CPU runner and upload per-run
