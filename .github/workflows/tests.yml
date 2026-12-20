@@ -47,7 +47,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          MANUAL_RUN: ${{ inputs.littlebit_cpu_benchmark }}
+          MANUAL_RUN: ${{ github.event.inputs.littlebit_cpu_benchmark }}
         run: |
           case "$EVENT_NAME" in
             pull_request)
