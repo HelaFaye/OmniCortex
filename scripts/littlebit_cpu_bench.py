@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 from typing import Any, Sequence
 
-SCHEMA = "omnicortex-littlebit-cpu-throughput/1"
+SCHEMA = "omnicortex-littlebit-cpu-throughput/2"
 RSS_MARKER = "OMNICORTEX_BENCH_RSS_KIB="
 ELAPSED_MARKER = "OMNICORTEX_BENCH_ELAPSED_SEC="
 
@@ -154,13 +154,71 @@ def parse_time_markers(stderr: str) -> tuple[int | None, float | None]:
     return (int(rss.group(1)) if rss else None, float(elapsed.group(1)) if elapsed else None)
 
 
-def cpu_description() -> str | None:
-    path = Path("/proc/cpuinfo")
+def cpu_fingerprint(path: Path = Path("/proc/cpuinfo")) -> dict[str, Any]:
+    """Return the first logical CPU identity and exposed ISA feature flags."""
+    if not path.is_file():
+        return {}
+    fields: dict[str, str] = {}
+    features: set[str] = set()
+    names = {
+        "vendor_id": "cpu_vendor_id",
+        "cpu family": "cpu_family",
+        "model": "cpu_model",
+        "stepping": "cpu_stepping",
+        "microcode": "cpu_microcode",
+        "model name": "cpu_model_name",
+        "hardware": "cpu_model_name",
+    }
+    seen_processor = False
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        key, separator, value = line.partition(":")
+        if not separator:
+            continue
+        normalized = key.strip().lower()
+        value = value.strip()
+        if normalized == "processor":
+            if seen_processor:
+                break
+            seen_processor = True
+        if normalized in {"flags", "features"}:
+            features.update(value.split())
+        elif normalized in names:
+            fields[names[normalized]] = value
+    if features:
+        fields["cpu_features"] = sorted(features)
+    return fields
+
+
+def cpu_governor() -> str | None:
+    path = Path("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor")
     if path.is_file():
-        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-            if line.lower().startswith(("model name", "hardware")) and ":" in line:
-                return line.split(":", 1)[1].strip()
-    return platform.processor() or None
+        return path.read_text(encoding="utf-8", errors="replace").strip() or None
+    return None
+
+
+def cmake_build_metadata(executable: str) -> dict[str, Any]:
+    """Capture the effective CMake cache options used to compile llama-bench."""
+    build_dir = Path(executable).expanduser().resolve().parent.parent
+    cache_path = build_dir / "CMakeCache.txt"
+    if not cache_path.is_file():
+        return {"available": False, "cache_path": str(cache_path), "settings": {}}
+    wanted = {
+        "CMAKE_BUILD_TYPE",
+        "CMAKE_CXX_COMPILER",
+        "CMAKE_CXX_COMPILER_ID",
+        "CMAKE_CXX_COMPILER_VERSION",
+        "CMAKE_CXX_FLAGS",
+        "CMAKE_GENERATOR",
+    }
+    settings: dict[str, str] = {}
+    for line in cache_path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if not line or line.startswith(("//", "#")) or "=" not in line:
+            continue
+        left, value = line.split("=", 1)
+        name = left.split(":", 1)[0]
+        if name.startswith("GGML_") or name in wanted:
+            settings[name] = value
+    return {"available": True, "cache_path": str(cache_path), "settings": dict(sorted(settings.items()))}
 
 
 def markdown_report(report: dict[str, Any]) -> str:
@@ -175,12 +233,13 @@ def markdown_report(report: dict[str, Any]) -> str:
         "",
         "## Inputs",
         "",
-        "| Model | SHA-256 | File size |",
-        "|---|---|---:|",
+        "| Model | llama-bench model type | SHA-256 | File size |",
+        "|---|---|---|---:|",
     ]
     for label in ("littlebit", "reference"):
         model = report["models"][label]
-        lines.append(f"| {label} | {model['sha256']} | {model['file_size_bytes']:,} bytes |")
+        model_type = model.get("runtime_model_type") or "not reported"
+        lines.append(f"| {label} | {model_type} | {model['sha256']} | {model['file_size_bytes']:,} bytes |")
     lines.extend([
         "",
         f"- Runtime repository: {report['runtime']['repository']} at {report['runtime']['repository_commit']}",
@@ -287,11 +346,14 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             "llama_bench_build_commit": None,
         },
         "models": models,
+        "build": cmake_build_metadata(executable),
         "environment": {
             "platform": platform.platform(),
             "architecture": platform.machine(),
             "python": sys.version.split()[0],
-            "cpu_info": cpu_description(),
+            "cpu_info": cpu_fingerprint().get("cpu_model_name") or platform.processor() or None,
+            **cpu_fingerprint(),
+            "cpu_governor": cpu_governor(),
             "logical_cpu_count": os.cpu_count(),
             "runner_os": os.environ.get("RUNNER_OS"),
             "runner_arch": os.environ.get("RUNNER_ARCH"),
@@ -389,6 +451,16 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                     "stdout_log": str(stdout_path.relative_to(output)),
                     "stderr_log": str(stderr_path.relative_to(output)),
                 })
+
+    for label in ("littlebit", "reference"):
+        reported_types = sorted({
+            str(trial["measurements"]["prefill"].get("model_type"))
+            for trial in report["trials"] if trial["model"] == label and trial["measurements"]["prefill"].get("model_type")
+        })
+        if len(reported_types) == 1:
+            models[label]["runtime_model_type"] = reported_types[0]
+        elif len(reported_types) > 1:
+            raise BenchmarkError(f"{label} runtime model type changed between trials: {reported_types}")
 
     report["status"] = (
         "complete" if len(report["trials"]) == args.repetitions * 2 and not report["failures"]
