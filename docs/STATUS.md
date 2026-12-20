@@ -7,12 +7,12 @@ A dedicated, path-gated CPU-only A/B job in `.github/workflows/tests.yml` is bei
 Qwen3-0.6B GGUF research checkpoint and a pinned Qwen3-0.6B Q8_0 reference, each verified by SHA-256.
 The patched runtime and its llama.cpp submodule are pinned to immutable commits. Five fresh-process,
 alternating-order CPU trials measure prompt-processing and generation throughput, process elapsed time and
-peak RSS. CI uploads the report and raw per-trial logs.
+peak RSS. The job is configured to upload the report and raw per-trial logs. It runs for matching PR changes, every main push, or an explicitly selected `workflow_dispatch` input.
 
 This is a performance microbenchmark of that published GGUF implementation on a GitHub-hosted CPU runner.
 It is not the OmniCortex SamsungLabs/LittleBit HF trainer, the GGUF importer, a quality comparison, an
 MI50/gfx906 result, or physical hardware qualification. The checkpoint publisher describes it as experimental
-and low quality. Exact-head CI evidence and the artifact link will be added after the workflow runs.
+and low quality. The exact-head CI result and artifact link will be recorded after the gated job completes; no A/B throughput data is available yet.
 
 
 ## Merge batch complete — 2026-12-13
