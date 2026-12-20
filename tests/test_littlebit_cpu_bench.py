@@ -90,3 +90,49 @@ def test_command_forces_cpu_and_one_measurement_per_process():
     assert command[command.index("-t") + 1] == "4"
     assert command[command.index("-r") + 1] == "1"
     assert command[command.index("-o") + 1] == "json"
+
+
+
+def test_cpu_fingerprint_reads_identity_and_instruction_features(tmp_path):
+    source = tmp_path / "cpuinfo"
+    source.write_text("""processor : 0
+vendor_id : GenuineIntel
+cpu family : 6
+model : 173
+stepping : 4
+microcode : 0x1234
+model name : Example Xeon
+flags : fpu avx avx2 avx512f fma
+
+processor : 1
+model name : ignored second CPU
+""", encoding="utf-8")
+    info = bench.cpu_fingerprint(source)
+    assert info["cpu_vendor_id"] == "GenuineIntel"
+    assert info["cpu_family"] == "6"
+    assert info["cpu_model"] == "173"
+    assert info["cpu_stepping"] == "4"
+    assert info["cpu_microcode"] == "0x1234"
+    assert info["cpu_model_name"] == "Example Xeon"
+    assert info["cpu_features"] == ["avx", "avx2", "avx512f", "fma"]
+
+
+def test_cmake_build_metadata_captures_native_cpu_settings(tmp_path):
+    build_dir = tmp_path / "build"
+    binary_dir = build_dir / "bin"
+    binary_dir.mkdir(parents=True)
+    executable = binary_dir / "llama-bench"
+    executable.write_text("", encoding="utf-8")
+    (build_dir / "CMakeCache.txt").write_text("""CMAKE_BUILD_TYPE:STRING=Release
+CMAKE_CXX_COMPILER:FILEPATH=/usr/bin/g++
+GGML_NATIVE:BOOL=ON
+GGML_AVX512:BOOL=ON
+NOT_RELEVANT:BOOL=ON
+""", encoding="utf-8")
+    metadata = bench.cmake_build_metadata(str(executable))
+    assert metadata["available"] is True
+    assert metadata["settings"]["CMAKE_BUILD_TYPE"] == "Release"
+    assert metadata["settings"]["CMAKE_CXX_COMPILER"] == "/usr/bin/g++"
+    assert metadata["settings"]["GGML_NATIVE"] == "ON"
+    assert metadata["settings"]["GGML_AVX512"] == "ON"
+    assert "NOT_RELEVANT" not in metadata["settings"]
