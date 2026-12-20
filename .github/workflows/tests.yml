@@ -9,7 +9,7 @@
 name: tests
 on:
   push:
-    branches: [main]
+    branches: [main, "bench/littlebit-cpu-ci-20261219"]
   pull_request:
   workflow_dispatch:
     inputs:
