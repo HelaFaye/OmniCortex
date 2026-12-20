@@ -1,0 +1,87 @@
+# SWE-bench Lite pilot handoff
+
+**Updated:** 2026-12-19  
+**Repository:** `HelaFaye/OmniCortex`  
+**Branch:** `bench/swebench-lite-pilot-20261220`  
+**Base:** `main` at `44a4f96e0074c5513ae1f081149e203a6973a160`
+
+## Purpose and scope
+
+Add reproducible coding-task evidence alongside LittleBit throughput measurements.
+The existing `scripts/benchmarks.py swebench predict` path is a single-shot
+retrieval baseline: it sends a prepared issue + BM25-retrieved-code prompt to an
+OpenAI-compatible endpoint and extracts a unified diff. It is **not** a
+SWE-agent-style interactive coding agent.
+
+The CI pilot compares two CPU inference arms on identical examples:
+
+1. LittleBit Qwen3-0.6B GGUF, filename ending `q4_k`, runtime tensor type
+   `Q1_0`.
+2. Dense Qwen3-0.6B Q8_0 reference.
+
+The reference is a comparison arm, not a quality-equivalent model. The goal is
+to check whether the compressed checkpoint can produce usable patch-shaped
+outputs relative to the dense reference, not to infer model-quality equivalence.
+
+## Immutable inputs
+
+| Input | Pin / identity |
+|---|---|
+| LittleBit runtime | `GeniusDevam/littlebit-gguf@9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c` |
+| llama.cpp submodule | `6aee50801d091f78b3baacd505f5e95d8e8f6838` |
+| LittleBit GGUF | `littlebit-qwen3-0.6b-q4_k.gguf`, SHA-256 `32b4d986f6738a6a985eed80eaeece31a788876b0caa46aea5d2fa59468c2245` |
+| Dense reference GGUF | `Qwen3-0.6B-Q8_0.gguf`, SHA-256 `9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031` |
+| Retrieval dataset | `princeton-nlp/SWE-bench_Lite_bm25_13K@8d4bee9605fd8d72f14373a7f64d070c92f575c8` |
+| Test parquet SHA-256 | `6089b58194f0298428bee5d2e707f47c6a4865ecc42cae557d5ea20e5c6d8cde` |
+
+The pilot takes the first N records in the pinned test parquet (default N=3,
+manually selectable as 1, 3 or 5) and enforces identical ordered instance IDs
+for both model arms. Inference is CPU-only, greedy (`temperature=0`), with
+four threads, 32,768 context tokens and at most 2,048 generated tokens.
+
+## CI boundary: prediction only
+
+The workflow builds the pinned LittleBit runtime plus `llama-server`, verifies
+the model and dataset hashes, generates both prediction JSONL files, and uploads
+server logs and a manifest. The manifest counts non-empty patches and
+structurally valid unified diffs. Those are format/coverage diagnostics only;
+they are not resolution results.
+
+Docker-based SWE-bench scoring is intentionally not attempted on a standard
+GitHub-hosted public Linux runner. Current GitHub runner documentation lists
+14 GB SSD, 16 GB RAM and 4 CPUs for the standard x64 Linux runner. The SWE-bench
+maintainers recommend at least 120 GB free disk, 16 GB RAM and 8 CPU cores for
+local evaluation. A real scored run therefore needs a suitable larger or
+self-hosted x86-64 runner, or a separately configured cloud evaluation service.
+No cloud evaluator credentials are configured by this change.
+
+## Result record
+
+No SWE-bench resolution result is claimed by the prediction workflow. Record
+the workflow run URL, artifact ID, instance IDs, patch-validity counts, runtime
+and model hashes here after the first successful run. Keep prediction files and
+raw server logs; do not infer a score from patch presence or diff syntax.
+
+## Scored-run procedure (follow-up)
+
+1. Use the exact prediction JSONL files from the CI artifact.
+2. Run the official SWE-bench Docker harness against the matching
+   `princeton-nlp/SWE-bench_Lite` test dataset.
+3. Give LittleBit and Q8_0 different `run_id` values. The official harness
+   caches by `run_id` + `instance_id`; reusing a run ID with changed
+   predictions can silently reuse stale results.
+4. Preserve `logs/evaluation/<run_id>/results.json`, task logs and the full
+   dataset/revision identity. Report resolved, unresolved, infrastructure,
+   ambiguous, empty-patch and incomplete counts separately.
+5. Import only after checking how the current report schema classifies
+   infrastructure/ambiguous failures; these are not model failures.
+6. Never train on any Lite/Verified test instance used in the evaluation.
+
+## Unresolved
+
+- CI prediction outputs and exact coverage have not yet been verified.
+- No Docker evaluation has run; resolved-task count remains unknown.
+- The pilot slice is too small for a stable model-quality estimate or
+  leaderboard comparison.
+- The existing `swebench import` path should be checked against the
+  contemporary upstream report schema before it is used for production stats.
