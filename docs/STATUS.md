@@ -2,50 +2,49 @@
 
 ## SWE-bench Lite paired prediction pilot — PR #57 (2026-12-20)
 
-The opt-in prediction-only workflow is under review in
-[PR #57](https://github.com/HelaFaye/OmniCortex/pull/57), branch
-`bench/swebench-lite-pilot-20261220`, based on `main` at
-`44a4f96e0074c5513ae1f081149e203a6973a160`. Keep the PR draft/unmerged.
-The workflow compares LittleBit Qwen3-0.6B Q1_0 with a dense Q8_0 reference
-using the same ordered SWE-bench Lite BM25 tasks. It is a single-shot
-retrieval baseline, not an interactive coding agent.
+PR #57 remains open, draft and unmerged on
+`bench/swebench-lite-pilot-20261220`; keep `main` unchanged. Base:
+`44a4f96e0074c5513ae1f081149e203a6973a160`.
 
-**Exact-head full-suite result:** [50591305375](https://github.com/HelaFaye/OmniCortex/actions/runs/50591305375)
-passed all required jobs on `ea506685`: **1,138 pytest passed, 36 skipped**,
-plus Browser UI, llama.cpp integration, Qwen3 Q6_K importer, Kivy, Godot and
-Linux/macOS/Windows installer jobs. The optional mx CPU snapshot was skipped.
-This does not qualify physical MI50/gfx906, ROCm/HIP or target hardware.
+**Previous full-suite result:** [50642793336](https://github.com/HelaFaye/OmniCortex/actions/runs/50642793336)
+passed the exact previous head with **1,138 pytest passed, 36 skipped**, plus
+all required UI, llama.cpp integration, importer and native installer jobs.
+This is software CI evidence only; it does not qualify MI50/gfx906 or physical
+accelerator behavior.
 
-**Exact-head prediction attempt:** [50591305331](https://github.com/HelaFaye/OmniCortex/actions/runs/50591305331)
-built the pinned CPU runtime, downloaded both models and the dataset, and
-passed all three SHA-256 checks. It generated all three LittleBit rows and two
-dense-reference rows before reaching the 60-minute job limit. Artifact
-[17354355946](https://github.com/HelaFaye/OmniCortex/actions/runs/50591305331/artifacts/17354355946)
-contains both partial JSONL files and server logs. LittleBit produced 0/3
-extractable patches; the dense arm produced one fenced unified-diff candidate
-and one empty result, while its third task was interrupted. The first dense
-candidate included a `python` Markdown fence and explanatory prose, exposing
-a false positive in the old patch validator. No manifest, paired coverage
-validation or SWE-bench resolution score was produced.
+**Prediction run failure:** [50642793353](https://github.com/HelaFaye/OmniCortex/actions/runs/50642793353)
+built the pinned CPU runtime and passed immutable model/dataset revision and
+SHA-256 checks. All three LittleBit requests hit the 900-second HTTP read
+timeout. The server log shows sustained generation near 2.4 tokens/sec and
+requests being cut off at the client deadline. The CLI discarded those
+exceptions, wrote no LittleBit JSONL, and nevertheless returned exit code 0.
+Dense Q8_0 completed all three outputs. Paired validation failed because the
+LittleBit output file did not exist. Artifact
+[17375444690](https://github.com/HelaFaye/OmniCortex/actions/runs/50642793353/artifacts/17375444690)
+retains both server logs and the dense predictions. No paired result or
+SWE-bench resolution score was produced.
 
-**Corrective changes on the current branch:** patch extraction now unwraps a
-fenced block only when the block itself is a complete unified diff, and
-validation requires file headers at the beginning plus at least one hunk.
-The two model servers now use the pinned llama.cpp `--reasoning off` mode and
-the same Qwen3 non-thinking sampling settings (temperature 0.7, top-p 0.8,
-top-k 20, seed 42); the generation cap remains 2,048 tokens. The workflow
-timeout is now 120 minutes to accommodate both CPU arms. Exact-head CI must
-revalidate these changes before any prediction result is accepted.
+**Corrective changes now on the branch, pending exact-head verification:**
+- `testqa.ask` supports OpenAI-compatible SSE response streaming. In stream
+  mode, the HTTP read timeout applies between chunks, so a long completion
+  does not fail merely because total generation exceeds 900 seconds.
+- `swebench predict` writes request failures as durable JSONL error records,
+  rewrites output atomically after each task, retries failed records on the
+  next invocation, and exits nonzero when errors or tasks remain missing.
+- The workflow gives each stream a 600-second inactivity timeout, allows the
+  dense arm and validation to run even when a generation step fails, writes
+  an explicit incomplete manifest/summary, and still uploads diagnostic logs
+  and predictions.
+- Regression coverage exercises SSE delta/usage parsing and failure-record
+  retry/replace behavior.
 
-The earlier raw Hugging Face download failure in [50588495774](https://github.com/HelaFaye/OmniCortex/actions/runs/50588495774)
-was addressed by using `huggingface_hub>=1.2.0` with immutable revisions and
-SHA-256 verification. That recovery passed in run #50591305331.
+**Current gate:** run the focused tests and full required CI on the new head,
+then inspect the paired artifact. Require three successful responses per arm,
+identical ordered IDs and zero request errors before treating the pilot as
+complete. Docker scoring remains separate and is not implied by patch syntax.
 
-**Current gate:** rerun the prediction pilot with the corrected generation
-mode and patch parser, confirm paired task coverage and inspect both server
-logs. Official Docker-based task resolution remains a separate follow-up
-requiring sufficiently provisioned x86-64 infrastructure; patch syntax alone
-never counts as a resolved issue. See [SWEBENCH_HANDOFF.md](SWEBENCH_HANDOFF.md).
+See [SWEBENCH_HANDOFF.md](SWEBENCH_HANDOFF.md).
+
 
 ---
 

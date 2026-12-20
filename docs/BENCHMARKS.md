@@ -133,7 +133,12 @@ temperature 0.7, top-p 0.8, top-k 20 and seed 42; each response is capped at
 2,048 tokens. These are Qwen3's documented non-thinking sampling
 recommendations, applied equally to both arms. The prediction importer unwraps
 a code fence only when its contents are a complete unified diff and rejects
-fenced/prose-wrapped responses as patch artifacts.
+fenced/prose-wrapped responses as patch artifacts. Hosted CI requests use
+OpenAI-compatible SSE streaming; the configured request timeout is a
+between-chunk inactivity limit, not a whole-response deadline. Failed
+requests remain in the prediction JSONL as explicit error records and are
+eligible for retry on a subsequent invocation. The workflow records an
+incomplete manifest and still uploads logs when either arm fails.
 
 The CI pilot uses `huggingface_hub>=1.2.0` and
 `hf_hub_download` against immutable model/dataset revisions so the Hub SDK

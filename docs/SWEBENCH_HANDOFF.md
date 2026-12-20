@@ -80,13 +80,31 @@ issue.
   was interrupted at the 60-minute workflow limit. Partial artifact:
   [17354355946](https://github.com/HelaFaye/OmniCortex/actions/runs/50591305331/artifacts/17354355946).
   The wrapped dense response exposed the old extractor's permissive check.
-- The current corrective commit tightens patch extraction/validation, applies
-  `--reasoning off` and Qwen3 non-thinking sampling to both arms, and increases
-  the workflow timeout to 120 minutes. These changes are not yet qualified
-  until the exact-head CI rerun succeeds and its paired artifact is inspected.
+- The exact-head rerun [50642793353](https://github.com/HelaFaye/OmniCortex/actions/runs/50642793353)
+  built the pinned CPU runtime, verified all model/dataset hashes, completed
+  both generation steps, and uploaded artifact
+  [17375444690](https://github.com/HelaFaye/OmniCortex/actions/runs/50642793353/artifacts/17375444690).
+  The LittleBit Q1_0 client timed out on all three requests at exactly 900
+  seconds. The server log shows sustained generation around 2.4 tokens/sec;
+  each request was terminated at the client's read timeout before a response
+  was saved. The prediction CLI logged each failure but returned success and
+  left the LittleBit JSONL absent. Dense Q8_0 generated all three records in
+  roughly 5-7 minutes each. Its third response includes placeholder-like
+  source comments and is not evidence of a correct patch.
+- Paired validation then failed with a missing LittleBit JSONL. The artifact
+  retained both server logs and the dense predictions, but no LittleBit JSONL
+  or manifest. No SWE-bench scoring ran.
+- The follow-up correction adds OpenAI-compatible SSE streaming. Its
+  request timeout bounds read inactivity between chunks rather than the whole
+  response; the CI pilot uses 600 seconds to tolerate long prompt prefill
+  while allowing generation to continue. Request failures are now durably
+  written as JSONL error records, retried on a later invocation, and return a
+  nonzero status. Both model-arm steps allow validation to run, which writes
+  an incomplete manifest and summary before failing the job when any request,
+  file or coverage error remains.
 
 No paired result, task-resolution score or model-quality conclusion is claimed
-from the interrupted prediction attempt.
+from run #50642793353.
 
 ## CI boundary: prediction only
 
@@ -138,7 +156,8 @@ official SWE-bench resolution score or the raw harness report.
 
 ## Unresolved
 
-- CI prediction outputs and exact coverage have not yet been verified.
+- The SSE streaming and durable request-error changes need exact-head CI
+  validation; inspect both JSONL files, request-error counts and server logs.
 - No Docker evaluation has run; resolved-task count remains unknown.
 - The pilot slice is too small for a stable model-quality estimate or
   leaderboard comparison.

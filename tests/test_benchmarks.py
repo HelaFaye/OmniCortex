@@ -1,6 +1,7 @@
 import json
 import sys
 import threading
+from types import SimpleNamespace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -40,6 +41,89 @@ class Fake(BaseHTTPRequestHandler):
 
     def log_message(self, *a):
         pass
+
+
+class FakeStreaming(BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        assert body["stream"] is True
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.end_headers()
+        events = [
+            {"choices": [{"delta": {"reasoning_content": "private reasoning "}}]},
+            {"choices": [{"delta": {"content": "first "}}]},
+            {"choices": [{"delta": {"content": "second"}}]},
+            {"choices": [], "usage": {"completion_tokens": 2}},
+        ]
+        for event in events:
+            self.wfile.write(("data: " + json.dumps(event) + "\n\n").encode())
+            self.wfile.flush()
+        self.wfile.write(b"data: [DONE]\n\n")
+        self.wfile.flush()
+
+    def log_message(self, *a):
+        pass
+
+
+def test_testqa_streamed_chat_completion():
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), FakeStreaming)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    usage = {}
+    args = SimpleNamespace(temperature=0.7, max_tokens=32, api_key="", request_timeout=5)
+    try:
+        reply = bm.tq.ask(f"http://127.0.0.1:{srv.server_port}", "m", "prompt", args,
+                          usage=usage, stream=True)
+    finally:
+        srv.shutdown()
+    assert reply == "<think>private reasoning </think>first second"
+    assert usage == {"completion_tokens": 2}
+
+
+def test_swebench_predict_request_error_is_durable_and_retryable(tmp_path):
+    class FailOnce(BaseHTTPRequestHandler):
+        calls = 0
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            type(self).calls += 1
+            if type(self).calls == 1:
+                self.send_response(503)
+                self.end_headers()
+                return
+            reply = f"Here you go:\n<patch>\n{PATCH}</patch>"
+            out = json.dumps({"choices": [{"message": {"content": reply}}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            self.wfile.write(out)
+
+        def log_message(self, *a):
+            pass
+
+    FailOnce.calls = 0
+    ds = tmp_path / "one.jsonl"
+    ds.write_text(json.dumps({"instance_id": "org__a-1", "repo": "org/a",
+                              "problem_statement": "issue A", "text": "issue A"}) + "\n")
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), FailOnce)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    out = tmp_path / "retry.jsonl"
+    endpoint = f"http://127.0.0.1:{srv.server_port}/v1@m"
+    args = ["swebench", "predict", "--endpoint", endpoint,
+            "--dataset", str(ds), "--out", str(out)]
+    try:
+        assert bm.main(args) == 1
+        failed = [json.loads(line) for line in out.read_text().splitlines()]
+        assert len(failed) == 1 and "error" in failed[0]
+        assert "model_patch" not in failed[0]
+        assert bm.main(args) == 0
+    finally:
+        srv.shutdown()
+    retried = [json.loads(line) for line in out.read_text().splitlines()]
+    assert len(retried) == 1
+    assert retried[0]["model_patch"] == PATCH
+    assert "error" not in retried[0]
 
 
 def test_swebench_predict_and_import(tmp_path):

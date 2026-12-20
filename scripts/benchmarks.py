@@ -203,40 +203,67 @@ def swebench_predict(a) -> int:
     label, url, model = tq.parse_endpoint("m=" + a.endpoint)
     rows = load_rows(a.dataset, a.split)
     if a.instance_ids:
-        rows = [r for r in rows if r["instance_id"] in set(a.instance_ids)]
+        wanted = set(a.instance_ids)
+        rows = [r for r in rows if r["instance_id"] in wanted]
     if a.limit:
         rows = rows[:a.limit]
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    done = set()
+    records = {}
     if out.exists():
-        done = {json.loads(l)["instance_id"] for l in out.read_text().splitlines() if l.strip()}
+        for line in out.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                row = json.loads(line)
+                records[row["instance_id"]] = row
+
     ask_args = SimpleNamespace(temperature=a.temperature, max_tokens=a.max_tokens, api_key=a.api_key,
                                request_timeout=a.request_timeout)
     name = a.model_name or model or label
-    n_patch = 0
+    task_ids = [r["instance_id"] for r in rows]
+    done = {iid for iid in task_ids if iid in records and "error" not in records[iid]}
     todo = [r for r in rows if r["instance_id"] not in done]
-    print(f"{len(rows)} instances, {len(rows) - len(todo)} already answered in {out}; asking {name} for {len(todo)}",
+
+    def save_records():
+        # Rewrite atomically so each completed response or request error survives
+        # runner termination, and a retried error replaces rather than duplicates it.
+        tmp = out.with_name(out.name + ".tmp")
+        ordered = [records[r["instance_id"]] for r in rows if r["instance_id"] in records]
+        selected = set(task_ids)
+        ordered.extend(v for k, v in records.items() if k not in selected)
+        with tmp.open("w", encoding="utf-8") as f:
+            for record in ordered:
+                f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        tmp.replace(out)
+
+    save_records()
+    n_patch = 0
+    print(f"{len(rows)} instances, {len(done)} already answered in {out}; asking {name} for {len(todo)}",
           flush=True)
     for i, r in enumerate(todo):
-        print(f"PROGRESS {i}/{len(todo)} {r['instance_id']}", flush=True)
+        iid = r["instance_id"]
+        print(f"PROGRESS {i}/{len(todo)} {iid}", flush=True)
         # *_bm25_* and *_oracle variants carry a ready prompt with retrieved code in "text";
         # the plain datasets only have the issue, which rarely suffices.
         prompt = r.get("text") or (SWE_INSTRUCTIONS + "Repository: " + r["repo"] + "\n\nIssue:\n" + r["problem_statement"])
         try:
-            reply = tq.ask(url, model, prompt, ask_args)
+            reply = tq.ask(url, model, prompt, ask_args, stream=a.stream)
         except Exception as e:
-            print(f"{r['instance_id']}: request failed: {e}", file=sys.stderr)
+            records[iid] = {"instance_id": iid, "model_name_or_path": name,
+                            "error": f"{type(e).__name__}: {e}"[:500]}
+            save_records()
+            print(f"{iid}: request failed and recorded: {e}", file=sys.stderr)
             continue
         patch = extract_patch(reply)
         n_patch += bool(patch)
-        with out.open("a") as f:
-            f.write(json.dumps({"instance_id": r["instance_id"], "model_name_or_path": name,
-                                "model_patch": patch}) + "\n")
-        print(f"{r['instance_id']}: {'patch' if patch else 'no patch'} ({len(reply)} characters of reply)", flush=True)
+        records[iid] = {"instance_id": iid, "model_name_or_path": name, "model_patch": patch}
+        save_records()
+        print(f"{iid}: {'patch' if patch else 'no patch'} ({len(reply)} characters of reply)", flush=True)
+    failed = [iid for iid in task_ids if iid in records and "error" in records[iid]]
+    missing = [iid for iid in task_ids if iid not in records]
     print(f"PROGRESS {len(todo)}/{len(todo)} done", flush=True)
-    print(f"wrote {out}; {n_patch} patches this run")
-    return 0
+    print(f"wrote {out}; {n_patch} patches this run; {len(failed)} request errors; {len(missing)} missing",
+          flush=True)
+    return 1 if failed or missing else 0
 
 
 def swebench_evaluate(a) -> int:
@@ -473,7 +500,10 @@ def main(argv=None) -> int:
     pr.add_argument("--model-name")
     pr.add_argument("--max-tokens", type=int, default=4096)
     pr.add_argument("--temperature", type=float, default=0.7)
-    pr.add_argument("--request-timeout", type=float, default=1800)
+    pr.add_argument("--request-timeout", type=float, default=1800,
+                    help="HTTP read timeout in seconds; with --stream this is an inactivity timeout between chunks")
+    pr.add_argument("--stream", action="store_true",
+                    help="stream OpenAI-compatible SSE responses (recommended for long generations)")
     pr.add_argument("--api-key", default="")
     pr.add_argument("--out", required=True)
     ev = sw.add_parser("evaluate")

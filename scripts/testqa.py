@@ -461,7 +461,8 @@ def message_for(task: dict) -> dict:
                                         {"type": "image_url", "image_url": {"url": url}}]}
 
 
-def ask(url: str, model: str | None, message, a, usage: dict | None = None) -> str:
+def ask(url: str, model: str | None, message, a, usage: dict | None = None, stream: bool = False) -> str:
+    import json
     import requests
     if isinstance(message, str):
         message = {"role": "user", "content": message}
@@ -469,15 +470,45 @@ def ask(url: str, model: str | None, message, a, usage: dict | None = None) -> s
             "max_tokens": a.max_tokens}
     if model:
         body["model"] = model
+    if stream:
+        body["stream"] = True
     headers = {"Authorization": f"Bearer {a.api_key}"} if a.api_key else {}
-    r = requests.post(f"{url}/chat/completions", json=body, headers=headers, timeout=a.request_timeout)
-    r.raise_for_status()
-    d = r.json()
-    if usage is not None:
-        usage.update(d.get("usage") or {})
-    msg = d["choices"][0]["message"]
-    txt = msg.get("content") or ""
-    rc = msg.get("reasoning_content") or msg.get("reasoning")
+    timeout = (10, a.request_timeout) if stream else a.request_timeout
+
+    with requests.post(f"{url}/chat/completions", json=body, headers=headers,
+                       timeout=timeout, stream=stream) as r:
+        r.raise_for_status()
+        if stream and "text/event-stream" in r.headers.get("Content-Type", ""):
+            content, reasoning = [], []
+            for line in r.iter_lines(decode_unicode=True):
+                if not line:
+                    continue
+                if isinstance(line, bytes):
+                    line = line.decode("utf-8")
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    break
+                event = json.loads(data)
+                if usage is not None:
+                    usage.update(event.get("usage") or {})
+                for choice in event.get("choices") or []:
+                    delta = choice.get("delta") or {}
+                    part = delta.get("content")
+                    if isinstance(part, str):
+                        content.append(part)
+                    reason = delta.get("reasoning_content") or delta.get("reasoning")
+                    if isinstance(reason, str):
+                        reasoning.append(reason)
+            txt, rc = "".join(content), "".join(reasoning)
+        else:
+            d = r.json()
+            if usage is not None:
+                usage.update(d.get("usage") or {})
+            msg = d["choices"][0]["message"]
+            txt = msg.get("content") or ""
+            rc = msg.get("reasoning_content") or msg.get("reasoning")
     if rc and "</think>" not in txt:
         txt = f"<think>{rc}</think>{txt}"
     return txt
