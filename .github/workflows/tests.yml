@@ -51,6 +51,8 @@ jobs:
             else
               echo "run=false" >> "$GITHUB_OUTPUT"
             fi
+          elif [[ "$EVENT_NAME" == "push" && "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
@@ -62,7 +64,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     env:
-      LITTLEBIT_BUILD_DIR: ${{ runner.temp }}/littlebit-gguf-build
+      LITTLEBIT_BUILD_DIR: ${{ github.workspace }}/.littlebit-gguf-build
       LITTLEBIT_JOBS: "2"
     steps:
       - name: Checkout OmniCortex
