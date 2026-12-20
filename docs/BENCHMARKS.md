@@ -77,7 +77,7 @@ python scripts/benchmarks.py swebench predict --endpoint http://127.0.0.1:7870/v
     --dataset princeton-nlp/SWE-bench_Lite_bm25_13K --limit 50 --out runs/swe/preds.jsonl
 python scripts/benchmarks.py swebench evaluate --predictions runs/swe/preds.jsonl \
     --dataset princeton-nlp/SWE-bench_Lite --run-id my-model-1 --max-workers 2
-python scripts/benchmarks.py swebench import --report my-model.my-model-1.json --model my-model \
+python scripts/benchmarks.py swebench import --report logs/evaluation/my-model-1/results.json --model my-model \
     --publish-stats http://127.0.0.1:7870
 ```
 
@@ -89,8 +89,39 @@ python scripts/benchmarks.py swebench import --report my-model.my-model-1.json -
 - `evaluate` calls `swebench.harness.run_evaluation`, which applies each patch
   in a Docker container and runs the repository's tests. It needs Docker and
   plenty of disk (see the SWE-bench README).
-- `import` records resolved as correct, empty patches as abstained, and the
-  rest as wrong, all under subject `code`.
+- `import` reads the harness report at `logs/evaluation/<run_id>/results.json`
+  (the current upstream location), records completed resolved/empty/failed
+  instances under subject `code`, and does not turn missing or infrastructure-
+  failed tasks into model errors. Use a new `run_id` for every changed prediction
+  set: the harness caches by `run_id` and `instance_id`.
+
+
+
+### Hosted-CI prediction pilot
+
+The opt-in [SWE-bench Lite prediction workflow](../.github/workflows/swebench-lite-pilot.yml)
+compares the LittleBit Qwen3-0.6B GGUF (runtime tensor type `Q1_0`) with the
+dense Qwen3-0.6B Q8_0 reference on the same fixed-order examples from
+`princeton-nlp/SWE-bench_Lite_bm25_13K`. The retrieval dataset revision and
+parquet hash, both model hashes, LittleBit/llama.cpp commits, prompts' ordered
+instance IDs, and generation settings are kept in the artifact manifest.
+This is a **single-shot retrieval baseline**, not an agent that can inspect the
+repository interactively, run commands, or revise a patch.
+
+The hosted workflow intentionally generates predictions and validates patch
+format only; it does **not** claim SWE-bench tasks resolved. Official scoring
+applies each patch in a Docker environment and runs the repository's tests.
+The SWE-bench maintainers recommend at least 120 GB free disk, 16 GB RAM and
+8 CPU cores, while standard public GitHub Linux runners provide 14 GB SSD,
+16 GB RAM and 4 CPUs. The standard runner is therefore not an appropriate
+host for the full Docker scoring phase. A scored run needs a suitably sized
+x86-64 self-hosted/larger runner or a separately configured cloud evaluation
+service. See [the handoff](SWEBENCH_HANDOFF.md).
+
+The three-to-five-task pilot is exploratory and not leaderboard-comparable.
+It measures output/patch-generation behavior on a tiny, fixed slice; a
+structurally valid diff is not evidence that the patch applies or passes tests.
+The dense Q8_0 model is a reference arm, not a quality-equivalent checkpoint.
 
 ### Retraining on SWE-bench deficits
 
