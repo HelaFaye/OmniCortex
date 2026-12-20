@@ -45,7 +45,19 @@ jobs:
         run: |
           git diff --name-only "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/changed-files.txt"
           cat "$RUNNER_TEMP/changed-files.txt"
-          if grep -Eq '^(scripts/littlebit_cpu_bench.py|tests/test_littlebit_cpu_bench.py|\.github/workflows/littlebit-cpu-benchmark.yml|docs/LITTLEBIT\.md|docs/LITTLEBIT_GGUF_HANDOFF\.md|docs/STATUS\.md|docs/ROADMAP\.md|AGENTS\.md)  pytest:
+          if grep -Eq '^(scripts/littlebit_cpu_bench.py|tests/test_littlebit_cpu_bench.py|\.github/workflows/littlebit-cpu-benchmark.yml|docs/LITTLEBIT\.md|docs/LITTLEBIT_GGUF_HANDOFF\.md|docs/STATUS\.md|docs/ROADMAP\.md|AGENTS\.md)$' "$RUNNER_TEMP/changed-files.txt"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  littlebit-cpu-benchmark:
+    name: LittleBit hosted CPU throughput benchmark
+    needs: benchmark_changes
+    if: needs.benchmark_changes.outputs.run == 'true'
+    uses: ./.github/workflows/littlebit-cpu-benchmark.yml
+
+  pytest:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
