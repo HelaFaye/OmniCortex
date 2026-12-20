@@ -245,14 +245,22 @@ def swebench_import(a) -> int:
     rep = json.loads(Path(a.report).read_text())
     resolved = set(rep.get("resolved_ids", []))
     empty = set(rep.get("empty_patch_ids", []))
-    failed = set(rep.get("unresolved_ids", [])) | set(rep.get("error_ids", []))
+    # SWE-bench schema v2 retains infrastructure and ambiguous cases in its
+    # official unresolved/error sets. They are not evidence of model failure
+    # and must not pollute OmniCortex's graded model statistics.
+    infra = set(rep.get("infra_failure_ids", []))
+    ambiguous = set(rep.get("ambiguous_failure_ids", []))
+    incomplete = set(rep.get("incomplete_ids", []))
+    failed = (set(rep.get("unresolved_ids", [])) | set(rep.get("error_ids", []))) - infra - ambiguous
+    failed -= resolved | empty
     rows = ([{"id": f"swebench:{i}", "kind": "swebench", "subject": "code", "verdict": "correct"} for i in resolved]
             + [{"id": f"swebench:{i}", "kind": "swebench", "subject": "code", "verdict": "abstained"} for i in empty]
-            + [{"id": f"swebench:{i}", "kind": "swebench", "subject": "code", "verdict": "wrong"}
-               for i in failed - resolved - empty])
+            + [{"id": f"swebench:{i}", "kind": "swebench", "subject": "code", "verdict": "wrong"} for i in failed])
     total = len(rows)
-    print(f"SWE-bench, {a.model}: {len(resolved)}/{total} resolved ({len(resolved) / max(1, total):.1%}), "
-          f"{len(empty)} without a patch")
+    print(f"SWE-bench, {a.model}: {len(resolved)}/{total} graded outcomes resolved "
+          f"({len(resolved) / max(1, total):.1%}), {len(empty)} without a patch")
+    print(f"excluded from graded stats: {len(infra)} infrastructure, {len(ambiguous)} ambiguous, "
+          f"{len(incomplete)} incomplete")
     n = record(a.stats_model or a.model, rows, a, "swebench")
     if n:
         print(f"recorded {n} results as stats for {a.stats_model or a.model}")

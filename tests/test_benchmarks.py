@@ -130,3 +130,23 @@ def test_swebench_train_data(tmp_path):
         assert benchmarks.patch_ok(benchmarks.extract_patch(r["messages"][1]["content"]))
     assert dpo and all(p["chosen"][0]["content"] != p["rejected"][0]["content"] for p in dpo)
     assert 0.2 <= 4 / len(sft) <= 0.3
+
+def test_swebench_import_excludes_infrastructure_ambiguous_and_incomplete(tmp_path):
+    report = {
+        "resolved_ids": ["solved"],
+        "empty_patch_ids": ["empty"],
+        "unresolved_ids": ["wrong", "infra", "ambiguous"],
+        "error_ids": ["unknown_error", "infra_error", "ambiguous_error"],
+        "infra_failure_ids": ["infra", "infra_error"],
+        "ambiguous_failure_ids": ["ambiguous", "ambiguous_error"],
+        "incomplete_ids": ["not_submitted"],
+    }
+    path = tmp_path / "official-results.json"
+    path.write_text(json.dumps(report))
+    stats = tmp_path / "stats"
+    assert bm.main(["swebench", "import", "--report", str(path), "--model", "m",
+                    "--record-stats", str(stats)]) == 0
+    graded = model_stats.StatsStore(stats).summary("m")["graded"]
+    assert (graded["n"], graded["correct"], graded["wrong"], graded["abstained"]) == (4, 1, 2, 1)
+    ids = {row["id"] for row in model_stats.StatsStore(stats).read_all("m")}
+    assert ids == {"swebench:solved", "swebench:empty", "swebench:wrong", "swebench:unknown_error"}

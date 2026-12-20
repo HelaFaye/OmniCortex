@@ -90,10 +90,13 @@ python scripts/benchmarks.py swebench import --report logs/evaluation/my-model-1
   in a Docker container and runs the repository's tests. It needs Docker and
   plenty of disk (see the SWE-bench README).
 - `import` reads the harness report at `logs/evaluation/<run_id>/results.json`
-  (the current upstream location), records completed resolved/empty/failed
-  instances under subject `code`, and does not turn missing or infrastructure-
-  failed tasks into model errors. Use a new `run_id` for every changed prediction
-  set: the harness caches by `run_id` and `instance_id`.
+  (the current upstream location). It records resolved, empty-patch and
+  non-resolved model outcomes under subject `code`, but excludes report IDs
+  tagged as infrastructure failures, ambiguous failures or incomplete tasks.
+  This is an OmniCortex graded-stat denominator; it does not rewrite the
+  official SWE-bench report or its benchmark score. Use a new `run_id` for
+  every changed prediction set: the harness caches by `run_id` and
+  `instance_id`.
 
 
 

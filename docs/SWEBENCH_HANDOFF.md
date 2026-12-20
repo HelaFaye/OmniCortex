@@ -84,6 +84,24 @@ The general PR suite [50588495707](https://github.com/HelaFaye/OmniCortex/action
 passed all required jobs, including pytest. The optional pinned mx CPU snapshot
 job was skipped. This is repository software CI evidence only.
 
+## Upstream report schema and safe import
+
+Inspected the current official
+`SWE-bench/SWE-bench@swebench/harness/reporting.py` source on 2026-12-19
+(blob `87aab4513554f245a14f7b7a0a33016b2c7d1394`). Schema version 2 retains
+`infra_failure_ids` and `ambiguous_failure_ids` inside the official
+`unresolved_ids` / `error_ids` sets. It also emits `incomplete_ids` for
+tasks without predictions. The official scoring report and denominator are
+unchanged by those advisory classifications.
+
+OmniCortex's importer now excludes IDs tagged infrastructure/ambiguous from
+graded model statistics and does not create rows for incomplete tasks. It
+continues to count resolved IDs as correct, empty patches as abstentions and
+other unresolved/error IDs as wrong. Regression coverage verifies that only
+the four classifiable examples in a synthetic schema-v2 report enter graded
+stats. This changes OmniCortex's downstream stats denominator, not the
+official SWE-bench resolution score or the raw harness report.
+
 ## Scored-run procedure (follow-up)
 
 1. Use the exact prediction JSONL files from the CI artifact.
