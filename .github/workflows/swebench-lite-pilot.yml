@@ -108,16 +108,24 @@ jobs:
               repo_type="dataset",
               revision=os.environ["SWE_DATASET_REV"],
           )
-          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
-              env.write(f"REFERENCE_MODEL={model}\n")
-              env.write(f"SWE_DATASET_FILE={dataset}\n")
+          Path(os.environ["RUNNER_TEMP"], "swebench-models", "hf-paths.txt").write_text(
+              f"{model}\n{dataset}\n", encoding="utf-8"
+          )
           print("Q8_0 model:", Path(model).stat().st_size, "bytes")
           print("SWE-bench retrieval parquet:", Path(dataset).stat().st_size, "bytes")
           PY
+          mapfile -t hf_paths < "$RUNNER_TEMP/swebench-models/hf-paths.txt"
+          test "${#hf_paths[@]}" -eq 2
+          REFERENCE_MODEL="${hf_paths[0]}"
+          SWE_DATASET_FILE="${hf_paths[1]}"
           printf '%s  %s\n' "$LITTLEBIT_SHA256" "$RUNNER_TEMP/swebench-models/littlebit-qwen3-0.6b-q4_k.gguf" | sha256sum --check
           printf '%s  %s\n' "$REFERENCE_SHA256" "$REFERENCE_MODEL" | sha256sum --check
           printf '%s  %s\n' "$SWE_DATASET_SHA256" "$SWE_DATASET_FILE" | sha256sum --check
-          echo "LITTLEBIT_MODEL=$RUNNER_TEMP/swebench-models/littlebit-qwen3-0.6b-q4_k.gguf" >> "$GITHUB_ENV"
+          {
+            echo "LITTLEBIT_MODEL=$RUNNER_TEMP/swebench-models/littlebit-qwen3-0.6b-q4_k.gguf"
+            echo "REFERENCE_MODEL=$REFERENCE_MODEL"
+            echo "SWE_DATASET_FILE=$SWE_DATASET_FILE"
+          } >> "$GITHUB_ENV"
           df -h "$GITHUB_WORKSPACE"
           free -h
           nproc
