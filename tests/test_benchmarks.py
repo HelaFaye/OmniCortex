@@ -148,5 +148,6 @@ def test_swebench_import_excludes_infrastructure_ambiguous_and_incomplete(tmp_pa
                     "--record-stats", str(stats)]) == 0
     graded = model_stats.StatsStore(stats).summary("m")["graded"]
     assert (graded["n"], graded["correct"], graded["wrong"], graded["abstained"]) == (4, 1, 2, 1)
-    ids = {row["id"] for row in model_stats.StatsStore(stats).read_all("m")}
+    rows = [json.loads(line) for file in stats.glob("*.jsonl") for line in file.read_text().splitlines()]
+    ids = {row["id"] for row in rows}
     assert ids == {"swebench:solved", "swebench:empty", "swebench:wrong", "swebench:unknown_error"}
