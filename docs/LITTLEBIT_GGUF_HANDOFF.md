@@ -73,7 +73,7 @@ checkpoint, not for the HF/PyTorch trainer described in the main LittleBit hando
 `32b4d986f6738a6a985eed80eaeece31a788876b0caa46aea5d2fa59468c2245`, and Qwen3-0.6B Q8_0 reference
 SHA-256 `9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031`.
 
-The CI lane runs five fresh-process pairs on Ubuntu 24.04 CPU, alternating A/B order. It records pp128 and
+The dedicated job in `tests.yml` is path-gated for relevant PR changes, runs on each main push, and can be explicitly requested through `workflow_dispatch`. It stays separate from the routine pytest job. It runs five fresh-process pairs on Ubuntu 24.04 CPU, alternating A/B order. It records pp128 and
 tg32 throughput, process elapsed time, peak RSS, exact build/model provenance, all samples and raw logs.
 It is a performance-only microbenchmark, not a quality benchmark. The independent checkpoint publisher
 describes the model as experimental and low quality. No result should be attributed to OmniCortex's official
