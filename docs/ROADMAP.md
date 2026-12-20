@@ -124,6 +124,17 @@ operator acknowledgement, not sandboxing. The upstream trainer hard-codes
 BF16 for student/teacher training and saved parameters. MI50/gfx906 training
 remains blocked pending a reviewed, numerically validated FP16/FP32 adaptation.
 
+### Hosted CPU performance microbenchmark (2026-12-19)
+
+A separate `littlebit-cpu-benchmark.yml` workflow measures prompt-processing and generation throughput for
+an independently published Qwen3-0.6B LittleBit GGUF checkpoint versus a pinned Qwen3-0.6B Q8_0 reference.
+Both models are SHA-256 pinned; the patched GGUF runtime and llama.cpp submodule are pinned to immutable
+commits. Five fresh-process pairs alternate AB/BA order on an Ubuntu 24.04 CPU runner and upload per-run
+JSON/logs, median/mean/spread, elapsed time and peak RSS. This is a performance-only, CI-host-specific
+microbenchmark; it is not OmniCortex's official HF/PyTorch LittleBit trainer, model-quality validation,
+TTFT/server performance, MI50/gfx906 qualification or physical hardware evidence. The checkpoint publisher
+labels its model experimental and low quality. See [LITTLEBIT.md](LITTLEBIT.md) for exact pins and limits.
+
 ### LittleBit from GGUF (exploration, 2026-12-07)
 
 PR #42 merged this dense Qwen3 Q6_K import path into `main` at [`8c56762`](https://github.com/HelaFaye/OmniCortex/commit/8c56762850a2718e3d312c921f5616924882f9ce). Exact-head CI [49090973419](https://github.com/HelaFaye/OmniCortex/actions/runs/49090973419) verified the pinned `lmstudio-community/Qwen3-0.6B-GGUF` file, imported/dequantized all 311 tensors, exported BF16 safetensors, reloaded the checkpoint and passed a CPU forward pass. This validates the pinned dense Qwen3 import path only; it is not recovery of original HF weights and does not demonstrate LittleBit training, quality/fidelity or accelerator support. Qwen3-MoE, Qwen3-VL, Qwen4 and DeepSeek-V4 require independent tensor coverage, tokenizer/config checks and parity tests. See [LITTLEBIT_GGUF.md](LITTLEBIT_GGUF.md) and [LITTLEBIT_GGUF_HANDOFF.md](LITTLEBIT_GGUF_HANDOFF.md).

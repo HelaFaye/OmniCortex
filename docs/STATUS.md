@@ -1,5 +1,20 @@
 # Progress and plan
 
+## LittleBit hosted CPU benchmark — CI implementation added (2026-12-19)
+
+A dedicated CPU-only A/B workflow is being added on branch `bench/littlebit-cpu-ci-20261219`, based on
+`main@44a4f96e0074c5513ae1f081149e203a6973a160`. It uses a separately maintained, published LittleBit
+Qwen3-0.6B GGUF research checkpoint and a pinned Qwen3-0.6B Q8_0 reference, each verified by SHA-256.
+The patched runtime and its llama.cpp submodule are pinned to immutable commits. Five fresh-process,
+alternating-order CPU trials measure prompt-processing and generation throughput, process elapsed time and
+peak RSS. CI uploads the report and raw per-trial logs.
+
+This is a performance microbenchmark of that published GGUF implementation on a GitHub-hosted CPU runner.
+It is not the OmniCortex SamsungLabs/LittleBit HF trainer, the GGUF importer, a quality comparison, an
+MI50/gfx906 result, or physical hardware qualification. The checkpoint publisher describes it as experimental
+and low quality. Exact-head CI evidence and the artifact link will be added after the workflow runs.
+
+
 ## Merge batch complete — 2026-12-13
 
 The requested integration batch is merged. Current `main` before this documentation update is

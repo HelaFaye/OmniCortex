@@ -302,3 +302,28 @@ LittleBit training or establish numerical correctness on CUDA, ROCm, MI50, ARM, 
 ## GGUF input bridge exploration
 
 The experimental feat/littlebit-gguf-exploration branch starts with a single-file dense Qwen3 Q6_K GGUF. It adds a metadata-only inspector and a guarded GGUF-to-Transformers safetensors import path, described in [LITTLEBIT_GGUF.md](LITTLEBIT_GGUF.md). This is a dequantization bridge into the existing LittleBit trainer, not direct GGUF training and not recovery of the original pre-quantized weights. No real model conversion, LittleBit training, quality result or hardware qualification is claimed until the branch's handoff checks are completed. Qwen3-MoE, Qwen3-VL, Qwen4 and DeepSeek-V4 remain out of scope for this first prototype.
+
+
+## Hosted CPU performance benchmark (separate GGUF research implementation)
+
+The `littlebit-cpu-benchmark.yml` workflow measures CPU throughput for a published Qwen3-0.6B LittleBit
+GGUF checkpoint against a pinned Qwen3-0.6B Q8_0 GGUF reference. It checks exact source SHA-256 values,
+builds the separately maintained `GeniusDevam/littlebit-gguf` runtime at
+`9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c` and its `ggml-org/llama.cpp` submodule at
+`6aee50801d091f78b3baacd505f5e95d8e8f6838`, then runs five fresh-process pairs in alternating AB/BA
+order on the GitHub-hosted CPU runner.
+
+The measured workloads are `llama-bench` prompt processing (`pp128`) and generation (`tg32`), with four
+CPU threads, batch 2048, microbatch 512, CPU-only execution and one internal repetition per process. The
+report includes every trial, median/mean/spread, process wall time, peak RSS, model file sizes and source/runtime
+provenance; raw stdout/stderr are uploaded as a CI artifact. It is intentionally isolated from the fast test
+workflow and can also be invoked manually.
+
+**Interpretation boundary:** this is a performance-only experiment using an independently published
+experimental checkpoint and its separately maintained patched llama.cpp runtime. It does not run
+OmniCortex's pinned SamsungLabs/LittleBit HF/PyTorch trainer or the OmniCortex GGUF importer. The two files
+have different quantization and sizes; the result is not a quality-equivalent comparison. No perplexity,
+TestQA, KL, Truth Probe, H-Neuron/CETT, output fidelity, time-to-first-token, server concurrency, MI50/gfx906,
+ROCm/HIP, ARM, or physical-hardware qualification is implied. The upstream publisher cautions that this
+Qwen3-0.6B research checkpoint is low quality and is intended to test sub-1-bit tooling rather than practical
+chat quality.

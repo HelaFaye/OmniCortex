@@ -62,3 +62,19 @@ The pinned dense Qwen3-0.6B Q6_K file passed inspection, all-311-tensor import/d
 - The converter writes full-precision-typed weights and tokenizer files, so storage/RAM use will exceed the Q6_K GGUF size.
 - The LittleBit upstream license is CC BY-NC 4.0; upstream remains external and pinned, not vendored.
 - LittleBit's BF16-only trainer still excludes MI50/gfx906 until an independently reviewed and hardware-validated precision adaptation exists.
+
+
+## Hosted CPU throughput benchmark — 2026-12-19
+
+A separate CI performance lane is added for the published `GeniusDevam/littlebit-gguf` Qwen3-0.6B research
+checkpoint, not for the HF/PyTorch trainer described in the main LittleBit handoff. It uses runtime commit
+`9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c`, pinned llama.cpp submodule
+`6aee50801d091f78b3baacd505f5e95d8e8f6838`, LittleBit GGUF SHA-256
+`32b4d986f6738a6a985eed80eaeece31a788876b0caa46aea5d2fa59468c2245`, and Qwen3-0.6B Q8_0 reference
+SHA-256 `9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031`.
+
+The CI lane runs five fresh-process pairs on Ubuntu 24.04 CPU, alternating A/B order. It records pp128 and
+tg32 throughput, process elapsed time, peak RSS, exact build/model provenance, all samples and raw logs.
+It is a performance-only microbenchmark, not a quality benchmark. The independent checkpoint publisher
+describes the model as experimental and low quality. No result should be attributed to OmniCortex's official
+SamsungLabs/LittleBit implementation, and no MI50/gfx906 or other accelerator support is implied.
