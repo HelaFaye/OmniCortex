@@ -28,7 +28,7 @@ jobs:
   predict:
     name: SWE-bench Lite paired prediction pilot (unscored)
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       LITTLEBIT_BUILD_DIR: ${{ github.workspace }}/.littlebit-swebench-build
       LITTLEBIT_JOBS: "2"
