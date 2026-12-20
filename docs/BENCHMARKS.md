@@ -123,6 +123,13 @@ It measures output/patch-generation behavior on a tiny, fixed slice; a
 structurally valid diff is not evidence that the patch applies or passes tests.
 The dense Q8_0 model is a reference arm, not a quality-equivalent checkpoint.
 
+The CI pilot uses `huggingface_hub>=1.2.0` and
+`hf_hub_download` against immutable model/dataset revisions so the Hub SDK
+can honor its documented `RateLimit`-header-aware retry behavior for HTTP
+429 resolver responses. The downloaded model and parquet still must match
+their pinned SHA-256 digests; retries do not relax provenance checks.
+
+
 ### Retraining on SWE-bench deficits
 
 Never retrain on the instances you evaluate on. SWE-bench's train split comes

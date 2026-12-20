@@ -1,6 +1,6 @@
 # SWE-bench Lite pilot handoff
 
-**Updated:** 2026-12-19  
+**Updated:** 2026-12-19 (PST)  
 **Repository:** `HelaFaye/OmniCortex`  
 **Branch:** `bench/swebench-lite-pilot-20261220`  
 **Base:** `main` at `44a4f96e0074c5513ae1f081149e203a6973a160`
@@ -61,6 +61,28 @@ No SWE-bench resolution result is claimed by the prediction workflow. Record
 the workflow run URL, artifact ID, instance IDs, patch-validity counts, runtime
 and model hashes here after the first successful run. Keep prediction files and
 raw server logs; do not infer a score from patch presence or diff syntax.
+
+## First CI attempt and download recovery — 2026-12-19
+
+The first exact-head pilot workflow [50588495774](https://github.com/HelaFaye/OmniCortex/actions/runs/50588495774)
+successfully checked out the immutable runtime and llama.cpp revisions and
+built `llama-server`. It then failed before model inference: the raw
+Hugging Face `/resolve/` download for the dense Q8_0 reference returned HTTP
+429 after the LittleBit asset had downloaded. No predictions were generated
+and no artifact was uploaded.
+
+The workflow now installs `huggingface_hub>=1.2.0,<2.0` and uses
+`hf_hub_download` for the immutable Qwen3 model revision and pinned dataset
+revision. Hugging Face documents header-aware 429 retry handling in
+`huggingface_hub` 1.2.0+; the SHA-256 checks remain the final acceptance
+condition. The workflow also exports resolved download paths to both the
+current shell and subsequent CI steps. The revised exact-head run is the
+acceptance gate; this mitigation has not yet been validated by a successful
+download in CI.
+
+The general PR suite [50588495707](https://github.com/HelaFaye/OmniCortex/actions/runs/50588495707)
+passed all required jobs, including pytest. The optional pinned mx CPU snapshot
+job was skipped. This is repository software CI evidence only.
 
 ## Scored-run procedure (follow-up)
 

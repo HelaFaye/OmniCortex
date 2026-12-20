@@ -1,5 +1,37 @@
 # Progress and plan
 
+## SWE-bench Lite paired prediction pilot — PR #57 (2026-12-19)
+
+The opt-in prediction-only workflow is under review in
+[PR #57](https://github.com/HelaFaye/OmniCortex/pull/57), branch
+`bench/swebench-lite-pilot-20261220`, based on `main` at
+`44a4f96e0074c5513ae1f081149e203a6973a160`. Keep the PR draft/unmerged.
+The workflow builds pinned LittleBit/llama.cpp CPU inference and compares its
+Qwen3-0.6B Q1_0 runtime checkpoint to a dense Q8_0 reference on identical
+SWE-bench Lite BM25-retrieval tasks. It is a single-shot retrieval baseline,
+not an interactive coding agent.
+
+**First workflow attempt:** [50588495774](https://github.com/HelaFaye/OmniCortex/actions/runs/50588495774)
+built the pinned runtime and server successfully, then failed because the raw
+Hugging Face resolver returned HTTP 429 for the dense Q8_0 download. The
+prediction stage did not run; no artifact or SWE-bench score was produced.
+The workflow now uses `huggingface_hub>=1.2.0` and `hf_hub_download` for
+pinned model/dataset revisions, retaining SHA-256 verification. This recovery
+must pass exact-head CI before prediction results can be reported.
+
+The full repository PR suite [50588495707](https://github.com/HelaFaye/OmniCortex/actions/runs/50588495707)
+passed all required jobs, including pytest, Browser UI, llama.cpp integration,
+Kivy/Godot and all three native installer targets. The optional mx CPU slot
+snapshot job was skipped. This does not qualify physical MI50/gfx906, ROCm/HIP,
+or target-hardware performance.
+
+**Current gate:** revised prediction run and artifact not yet verified. Docker
+resolution scoring remains a separate follow-up requiring sufficiently
+provisioned x86-64 infrastructure; patch formatting does not count as a
+resolved SWE-bench issue. See [SWEBENCH_HANDOFF.md](SWEBENCH_HANDOFF.md).
+
+---
+
 ## Merge batch complete — 2026-12-13
 
 The requested integration batch is merged. Current `main` before this documentation update is

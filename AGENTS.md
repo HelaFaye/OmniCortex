@@ -41,6 +41,7 @@ These shared rules apply throughout this repository. More-specific nested AGENTS
 ## 6. Review upstream and dependencies regularly
 Applies to forks and to copied/vendored code, submodules, patches, generated code, and material dependencies.
 - At least monthly while an integration is active, and before releases/major integration work, check authoritative upstream commits, supported branches, tags/releases, changelogs, compatibility notes, security advisories, and fixes for known local issues.
+- For Hugging Face Hub model/dataset downloads in CI, prefer `huggingface_hub>=1.2.0` so 429 resolver responses use the SDK's RateLimit-header-aware retry policy. Always pin immutable revisions and verify artifact hashes; never fall back to an unpinned branch to work around a rate limit.
 - When touching an upstream-derived component, check again; compare the exact local pin/vendor/submodule revision with the relevant upstream revision. Verify the real source repository and fork parent.
 - Record date, upstream repository and exact refs/versions inspected, relevant changes, and whether adopted/deferred/rejected with reason. Use existing dependency/plan/progress/handoff docs; add a tracker only when useful.
 - Do not blindly merge or update to latest. Preserve local adaptations and patch provenance; review diffs and API/ABI changes; adopt focused, reversible updates. Explain intentional pins and unvalidated newer versions.
