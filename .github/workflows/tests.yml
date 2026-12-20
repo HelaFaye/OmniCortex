@@ -9,7 +9,7 @@
 name: tests
 on:
   push:
-    branches: [main]
+    branches: [main, bench/littlebit-cpu-ci-20261219]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -378,6 +378,7 @@ jobs:
     name: LittleBit Qwen3-0.6B CPU throughput A/B
     if: >-
       (github.event_name == 'pull_request' && github.head_ref == 'bench/littlebit-cpu-ci-20261219') ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/bench/littlebit-cpu-ci-20261219') ||
       (github.event_name == 'workflow_dispatch' && inputs.littlebit_cpu_benchmark)
     runs-on: ubuntu-24.04
     timeout-minutes: 50
