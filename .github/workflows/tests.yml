@@ -18,6 +18,11 @@ on:
         required: false
         type: boolean
         default: false
+      littlebit_cpu_benchmark:
+        description: "Run the LittleBit GGUF hosted CPU throughput A/B benchmark"
+        required: false
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -30,7 +35,6 @@ env:
 jobs:
   benchmark_changes:
     name: Detect LittleBit benchmark input changes
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     outputs:
       run: ${{ steps.detect.outputs.run }}
@@ -40,16 +44,32 @@ jobs:
           fetch-depth: 0
       - id: detect
         env:
+          EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          MANUAL_RUN: ${{ inputs.littlebit_cpu_benchmark }}
         run: |
-          git diff --name-only "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/changed-files.txt"
-          cat "$RUNNER_TEMP/changed-files.txt"
-          if grep -Eq '^(scripts/littlebit_cpu_bench.py|tests/test_littlebit_cpu_bench.py|\.github/workflows/tests.yml|docs/LITTLEBIT\.md|docs/LITTLEBIT_GGUF_HANDOFF\.md|docs/STATUS\.md|docs/ROADMAP\.md|AGENTS\.md)$' "$RUNNER_TEMP/changed-files.txt"; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
+          case "$EVENT_NAME" in
+            pull_request)
+              git diff --name-only "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/changed-files.txt"
+              cat "$RUNNER_TEMP/changed-files.txt"
+              if grep -Eq '^(scripts/littlebit_cpu_bench.py|tests/test_littlebit_cpu_bench.py|\.github/workflows/tests\.yml|docs/LITTLEBIT\.md|docs/LITTLEBIT_GGUF_HANDOFF\.md|docs/STATUS\.md|docs/ROADMAP\.md|AGENTS\.md)$' "$RUNNER_TEMP/changed-files.txt"; then
+                run=true
+              else
+                run=false
+              fi
+              ;;
+            push)
+              run=true
+              ;;
+            workflow_dispatch)
+              if [[ "$MANUAL_RUN" == "true" ]]; then run=true; else run=false; fi
+              ;;
+            *)
+              run=false
+              ;;
+          esac
+          echo "run=$run" >> "$GITHUB_OUTPUT"
 
   littlebit_cpu_benchmark:
     name: LittleBit Qwen3-0.6B CPU throughput A/B
