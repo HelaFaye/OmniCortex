@@ -1,6 +1,8 @@
 name: LittleBit hosted CPU throughput benchmark
 
 on:
+  push:
+    branches: [bench/littlebit-cpu-ci-20261219]
   pull_request:
     paths:
       - "scripts/littlebit_cpu_bench.py"
