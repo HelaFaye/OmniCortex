@@ -126,6 +126,15 @@ It measures output/patch-generation behavior on a tiny, fixed slice; a
 structurally valid diff is not evidence that the patch applies or passes tests.
 The dense Q8_0 model is a reference arm, not a quality-equivalent checkpoint.
 
+Both arms use the pinned llama.cpp `--reasoning off` control (Qwen3 chat
+template `enable_thinking=false`) so the bounded generation budget is spent on
+the requested patch rather than a hidden thinking trace. Sampling is identical:
+temperature 0.7, top-p 0.8, top-k 20 and seed 42; each response is capped at
+2,048 tokens. These are Qwen3's documented non-thinking sampling
+recommendations, applied equally to both arms. The prediction importer unwraps
+a code fence only when its contents are a complete unified diff and rejects
+fenced/prose-wrapped responses as patch artifacts.
+
 The CI pilot uses `huggingface_hub>=1.2.0` and
 `hf_hub_download` against immutable model/dataset revisions so the Hub SDK
 can honor its documented `RateLimit`-header-aware retry behavior for HTTP

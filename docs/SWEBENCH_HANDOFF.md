@@ -1,6 +1,6 @@
 # SWE-bench Lite pilot handoff
 
-**Updated:** 2026-12-19 (PST)  
+**Updated:** 2026-12-20 (PST)  
 **Repository:** `HelaFaye/OmniCortex`  
 **Branch:** `bench/swebench-lite-pilot-20261220`  
 **Base:** `main` at `44a4f96e0074c5513ae1f081149e203a6973a160`
@@ -9,19 +9,17 @@
 
 Add reproducible coding-task evidence alongside LittleBit throughput measurements.
 The existing `scripts/benchmarks.py swebench predict` path is a single-shot
-retrieval baseline: it sends a prepared issue + BM25-retrieved-code prompt to an
-OpenAI-compatible endpoint and extracts a unified diff. It is **not** a
-SWE-agent-style interactive coding agent.
+retrieval baseline: it sends a prepared issue plus BM25-retrieved code to an
+OpenAI-compatible endpoint and extracts a unified diff. It is **not** an
+interactive SWE-agent.
 
-The CI pilot compares two CPU inference arms on identical examples:
+The pilot compares two CPU inference arms on identical ordered examples:
 
-1. LittleBit Qwen3-0.6B GGUF, filename ending `q4_k`, runtime tensor type
-   `Q1_0`.
+1. LittleBit Qwen3-0.6B GGUF, asset filename ending `q4_k`, runtime tensor
+   type `Q1_0`.
 2. Dense Qwen3-0.6B Q8_0 reference.
 
-The reference is a comparison arm, not a quality-equivalent model. The goal is
-to check whether the compressed checkpoint can produce usable patch-shaped
-outputs relative to the dense reference, not to infer model-quality equivalence.
+The reference is a comparison arm, not a quality-equivalent checkpoint.
 
 ## Immutable inputs
 
@@ -34,61 +32,76 @@ outputs relative to the dense reference, not to infer model-quality equivalence.
 | Retrieval dataset | `princeton-nlp/SWE-bench_Lite_bm25_13K@8d4bee9605fd8d72f14373a7f64d070c92f575c8` |
 | Test parquet SHA-256 | `6089b58194f0298428bee5d2e707f47c6a4865ecc42cae557d5ea20e5c6d8cde` |
 
-The pilot takes the first N records in the pinned test parquet (default N=3,
-manually selectable as 1, 3 or 5) and enforces identical ordered instance IDs
-for both model arms. Inference is CPU-only, greedy (`temperature=0`), with
-four threads, 32,768 context tokens and at most 2,048 generated tokens.
+The workflow takes the first N records in the pinned test parquet (default N=3;
+manual dispatch offers 1, 3 or 5) and requires both arms to receive the same
+ordered instance IDs. Inference is CPU-only with context size 32,768 and at
+most 2,048 generated tokens.
+
+## Generation configuration
+
+Both server invocations use the pinned llama.cpp CLI flag `--reasoning off`,
+which sets the chat-template `enable_thinking=false` value in the pinned
+runtime source. The model pair therefore does not spend the bounded output
+budget on Qwen3's hidden thinking trace. Both arms use the same non-thinking
+Qwen3 sampling settings: temperature 0.7, top-p 0.8, top-k 20 and seed 42.
+The manifest records all of these settings. Qwen3's official guidance
+recommends temperature 0.7 and top-p 0.8 for non-thinking mode:
+[Qwen3 quickstart](https://github.com/QwenLM/Qwen3/blob/main/docs/source/getting_started/quickstart.md).
+Pinned llama.cpp implements `--reasoning off` in
+[`common/arg.cpp`](https://github.com/ggml-org/llama.cpp/blob/6aee50801d091f78b3baacd505f5e95d8e8f6838/common/arg.cpp).
+
+Patch extraction accepts a `<patch>` body or a fenced code block only when
+the extracted body begins with unified-diff file headers and contains a hunk.
+It discards the Markdown fence and any explanation outside the fence. Patch
+format validation is still not evidence that a patch applies or resolves an
+issue.
+
+## CI results and corrective history
+
+- The first pilot attempt [50588495774](https://github.com/HelaFaye/OmniCortex/actions/runs/50588495774)
+  built the pinned server but failed before inference because Hugging Face
+  returned HTTP 429 for the dense model resolver. The workflow was corrected
+  to use `huggingface_hub>=1.2.0`, immutable revisions and SHA-256 checks.
+- Prediction run [50590408306](https://github.com/HelaFaye/OmniCortex/actions/runs/50590408306)
+  confirmed runtime build, downloads and all three hashes, then was cancelled
+  during the first LittleBit prediction when a new PR commit superseded it.
+- Full suite run [50590408319](https://github.com/HelaFaye/OmniCortex/actions/runs/50590408319)
+  exposed two stale assertions in the test changes (stats rows store the
+  source identifier as `task`; Studio log wording includes `graded outcomes`).
+  They were corrected in commit `ea506685`.
+- Full suite run [50591305375](https://github.com/HelaFaye/OmniCortex/actions/runs/50591305375)
+  then passed on `ea506685`: **1,138 passed, 36 skipped**. All other required
+  jobs passed; the optional mx CPU slot snapshot was skipped.
+- Prediction run [50591305331](https://github.com/HelaFaye/OmniCortex/actions/runs/50591305331)
+  passed build, immutable revision verification, downloads and three hashes.
+  The LittleBit arm returned three empty extracted patches. The dense Q8_0 arm
+  completed two rows: the first contained a unified diff inside a `python`
+  code fence plus explanatory prose; the second was empty. The third request
+  was interrupted at the 60-minute workflow limit. Partial artifact:
+  [17354355946](https://github.com/HelaFaye/OmniCortex/actions/runs/50591305331/artifacts/17354355946).
+  The wrapped dense response exposed the old extractor's permissive check.
+- The current corrective commit tightens patch extraction/validation, applies
+  `--reasoning off` and Qwen3 non-thinking sampling to both arms, and increases
+  the workflow timeout to 120 minutes. These changes are not yet qualified
+  until the exact-head CI rerun succeeds and its paired artifact is inspected.
+
+No paired result, task-resolution score or model-quality conclusion is claimed
+from the interrupted prediction attempt.
 
 ## CI boundary: prediction only
 
-The workflow builds the pinned LittleBit runtime plus `llama-server`, verifies
-the model and dataset hashes, generates both prediction JSONL files, and uploads
-server logs and a manifest. The manifest counts non-empty patches and
-structurally valid unified diffs. Those are format/coverage diagnostics only;
-they are not resolution results.
+The hosted workflow builds the pinned LittleBit runtime plus `llama-server`,
+verifies model and dataset hashes, generates both prediction JSONL files, and
+uploads server logs and a manifest. The manifest counts clean extracted
+patches and identical task coverage. These are prediction/format diagnostics
+only; they are not resolution results.
 
 Docker-based SWE-bench scoring is intentionally not attempted on a standard
-GitHub-hosted public Linux runner. Current GitHub runner documentation lists
-14 GB SSD, 16 GB RAM and 4 CPUs for the standard x64 Linux runner. The SWE-bench
-maintainers recommend at least 120 GB free disk, 16 GB RAM and 8 CPU cores for
-local evaluation. A real scored run therefore needs a suitable larger or
-self-hosted x86-64 runner, or a separately configured cloud evaluation service.
-No cloud evaluator credentials are configured by this change.
-
-## Result record
-
-No SWE-bench resolution result is claimed by the prediction workflow. Record
-the workflow run URL, artifact ID, instance IDs, patch-validity counts, runtime
-and model hashes here after the first successful run. Keep prediction files and
-raw server logs; do not infer a score from patch presence or diff syntax.
-
-## First CI attempt and download recovery — 2026-12-19
-
-The first exact-head pilot workflow [50588495774](https://github.com/HelaFaye/OmniCortex/actions/runs/50588495774)
-successfully checked out the immutable runtime and llama.cpp revisions and
-built `llama-server`. It then failed before model inference: the raw
-Hugging Face `/resolve/` download for the dense Q8_0 reference returned HTTP
-429 after the LittleBit asset had downloaded. No predictions were generated
-and no artifact was uploaded.
-
-The workflow now installs `huggingface_hub>=1.2.0,<2.0` and uses
-`hf_hub_download` for the immutable Qwen3 model revision and pinned dataset
-revision. Hugging Face documents header-aware 429 retry handling in
-`huggingface_hub` 1.2.0+; the SHA-256 checks remain the final acceptance
-condition. The workflow also exports resolved download paths to both the
-current shell and subsequent CI steps. The revised exact-head run [50590408306](https://github.com/HelaFaye/OmniCortex/actions/runs/50590408306) is the acceptance gate. The revised exact-head run [50590408306](https://github.com/HelaFaye/OmniCortex/actions/runs/50590408306) has now built the CPU server, downloaded both model files and the pinned retrieval parquet using the Hub SDK, and passed all three SHA-256 checks. This validates the recovery on this run. LittleBit Q1_0 generation is currently in progress; no paired prediction artifact or task-resolution result is available yet.
-
-The general PR suite [50588495707](https://github.com/HelaFaye/OmniCortex/actions/runs/50588495707)
-passed all required jobs, including pytest. The optional pinned mx CPU snapshot
-job was skipped. This is repository software CI evidence only.
-
-## Latest exact-head CI update — 2026-12-19 (PST)
-
-Prediction run [50590408306](https://github.com/HelaFaye/OmniCortex/actions/runs/50590408306) completed the pinned runtime build and verified downloads for both models and the BM25 test parquet. The LittleBit Q1_0 prediction step remains active; the dense Q8_0 arm, paired-ID validation and artifact upload are pending. No prediction result or score is claimed.
-
-Full PR suite [50590408319](https://github.com/HelaFaye/OmniCortex/actions/runs/50590408319) finished with 1,136 passed, 36 skipped and 2 failed. All non-pytest jobs passed, including browser UI, llama.cpp, all three native installers, Kivy, Godot and the Qwen3 Q6_K importer; the optional mx snapshot was skipped. The pytest failures were assertion mismatches: the stats ingestion adapter maps the source row's `id` to the stored `task` field, and the expected Studio log omitted the deliberate `graded` qualifier. The tests are corrected to assert the persisted `task` field and current log wording; the importer behavior itself produced the expected graded denominator (4) and excluded 2 infrastructure, 2 ambiguous and 1 incomplete cases.
-
-The run also uploaded the real Qwen3 Q6_K importer report and Qwen3 emotion-builder smoke report. These are CPU execution/plumbing evidence only, not model-quality or cross-model emotion validation.
+GitHub-hosted public Linux runner. Current standard x64 runners do not satisfy
+the SWE-bench maintainers' recommended disk and CPU headroom. A scored run
+needs a sufficiently provisioned x86-64 self-hosted/larger runner or a
+separately configured cloud evaluation service. No cloud evaluator credentials
+are configured by this PR.
 
 ## Upstream report schema and safe import
 

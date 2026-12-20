@@ -1,40 +1,51 @@
 # Progress and plan
 
-## SWE-bench Lite paired prediction pilot — PR #57 (2026-12-19)
+## SWE-bench Lite paired prediction pilot — PR #57 (2026-12-20)
 
 The opt-in prediction-only workflow is under review in
 [PR #57](https://github.com/HelaFaye/OmniCortex/pull/57), branch
 `bench/swebench-lite-pilot-20261220`, based on `main` at
 `44a4f96e0074c5513ae1f081149e203a6973a160`. Keep the PR draft/unmerged.
-The workflow builds pinned LittleBit/llama.cpp CPU inference and compares its
-Qwen3-0.6B Q1_0 runtime checkpoint to a dense Q8_0 reference on identical
-SWE-bench Lite BM25-retrieval tasks. It is a single-shot retrieval baseline,
-not an interactive coding agent.
+The workflow compares LittleBit Qwen3-0.6B Q1_0 with a dense Q8_0 reference
+using the same ordered SWE-bench Lite BM25 tasks. It is a single-shot
+retrieval baseline, not an interactive coding agent.
 
-**Latest exact-head update (2026-12-19 PST):**
+**Exact-head full-suite result:** [50591305375](https://github.com/HelaFaye/OmniCortex/actions/runs/50591305375)
+passed all required jobs on `ea506685`: **1,138 pytest passed, 36 skipped**,
+plus Browser UI, llama.cpp integration, Qwen3 Q6_K importer, Kivy, Godot and
+Linux/macOS/Windows installer jobs. The optional mx CPU snapshot was skipped.
+This does not qualify physical MI50/gfx906, ROCm/HIP or target hardware.
 
-- Revised prediction run [50590408306](https://github.com/HelaFaye/OmniCortex/actions/runs/50590408306) built the pinned CPU runtime, downloaded the LittleBit and Q8_0 models plus the pinned BM25 parquet through `huggingface_hub`, and passed all three SHA-256 checks. LittleBit Q1_0 prediction generation is now in progress; reference generation, paired validation and artifact upload have not yet completed.
-- Full suite run [50590408319](https://github.com/HelaFaye/OmniCortex/actions/runs/50590408319) completed with **1,136 passed, 36 skipped, 2 failed**. All other required jobs passed: Browser UI, llama.cpp integration, Linux/macOS/Windows installers, Kivy, Godot, and the real Qwen3 Q6_K importer. The optional mx CPU snapshot was skipped. The Q6_K importer and emotion-builder smoke artifacts were uploaded; the latter's tiny synthetic held-out set is only a plumbing check.
-- Both pytest failures were stale/mis-shaped test assertions, not failures in the importer behavior: the persisted stats record uses `task` (not `id`) for the task identifier, and the Studio log now correctly says `graded outcomes resolved`. The PR adds corresponding assertion corrections and reruns the suite.
+**Exact-head prediction attempt:** [50591305331](https://github.com/HelaFaye/OmniCortex/actions/runs/50591305331)
+built the pinned CPU runtime, downloaded both models and the dataset, and
+passed all three SHA-256 checks. It generated all three LittleBit rows and two
+dense-reference rows before reaching the 60-minute job limit. Artifact
+[17354355946](https://github.com/HelaFaye/OmniCortex/actions/runs/50591305331/artifacts/17354355946)
+contains both partial JSONL files and server logs. LittleBit produced 0/3
+extractable patches; the dense arm produced one fenced unified-diff candidate
+and one empty result, while its third task was interrupted. The first dense
+candidate included a `python` Markdown fence and explanatory prose, exposing
+a false positive in the old patch validator. No manifest, paired coverage
+validation or SWE-bench resolution score was produced.
 
-**First workflow attempt:** [50588495774](https://github.com/HelaFaye/OmniCortex/actions/runs/50588495774)
-built the pinned runtime and server successfully, then failed because the raw
-Hugging Face resolver returned HTTP 429 for the dense Q8_0 download. The
-prediction stage did not run; no artifact or SWE-bench score was produced.
-The workflow now uses `huggingface_hub>=1.2.0` and `hf_hub_download` for
-pinned model/dataset revisions, retaining SHA-256 verification. This recovery
-must pass exact-head CI before prediction results can be reported.
+**Corrective changes on the current branch:** patch extraction now unwraps a
+fenced block only when the block itself is a complete unified diff, and
+validation requires file headers at the beginning plus at least one hunk.
+The two model servers now use the pinned llama.cpp `--reasoning off` mode and
+the same Qwen3 non-thinking sampling settings (temperature 0.7, top-p 0.8,
+top-k 20, seed 42); the generation cap remains 2,048 tokens. The workflow
+timeout is now 120 minutes to accommodate both CPU arms. Exact-head CI must
+revalidate these changes before any prediction result is accepted.
 
-The full repository PR suite [50588495707](https://github.com/HelaFaye/OmniCortex/actions/runs/50588495707)
-passed all required jobs, including pytest, Browser UI, llama.cpp integration,
-Kivy/Godot and all three native installer targets. The optional mx CPU slot
-snapshot job was skipped. This does not qualify physical MI50/gfx906, ROCm/HIP,
-or target-hardware performance.
+The earlier raw Hugging Face download failure in [50588495774](https://github.com/HelaFaye/OmniCortex/actions/runs/50588495774)
+was addressed by using `huggingface_hub>=1.2.0` with immutable revisions and
+SHA-256 verification. That recovery passed in run #50591305331.
 
-**Current gate:** revised prediction run and artifact not yet verified. Docker
-resolution scoring remains a separate follow-up requiring sufficiently
-provisioned x86-64 infrastructure; patch formatting does not count as a
-resolved SWE-bench issue. See [SWEBENCH_HANDOFF.md](SWEBENCH_HANDOFF.md).
+**Current gate:** rerun the prediction pilot with the corrected generation
+mode and patch parser, confirm paired task coverage and inspect both server
+logs. Official Docker-based task resolution remains a separate follow-up
+requiring sufficiently provisioned x86-64 infrastructure; patch syntax alone
+never counts as a resolved issue. See [SWEBENCH_HANDOFF.md](SWEBENCH_HANDOFF.md).
 
 ---
 

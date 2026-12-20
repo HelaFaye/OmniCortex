@@ -71,9 +71,22 @@ def test_swebench_predict_and_import(tmp_path):
 
 
 def test_patch_extraction():
-    assert bm.extract_patch(f"```diff\n{PATCH}```") == PATCH
+    assert bm.extract_patch(f"{chr(96)*3}diff\\n{PATCH}{chr(96)*3}") == PATCH
     assert bm.extract_patch("no diff here") == ""
     assert bm.extract_patch(f"<think>hmm</think><patch>{PATCH}</patch>") == PATCH
+
+    # A unified diff fenced as python with surrounding explanation must be
+    # normalized to the diff body only (a shape observed in the Q8_0 pilot).
+    fence = chr(96) * 3
+    fenced = (
+        fence + "python\\n"
+        "--- a/example.py\\n+++ b/example.py\\n@@ -1 +1 @@\\n-old\\n+new\\n"
+        + fence + "\\nThis patch fixes the example."
+    )
+    expected = "--- a/example.py\\n+++ b/example.py\\n@@ -1 +1 @@\\n-old\\n+new\\n"
+    assert bm.extract_patch(fenced) == expected
+    assert bm.patch_ok(bm.extract_patch(fenced))
+    assert not bm.patch_ok(fenced)
 
 
 def test_leaderboard_import_is_reference_only(tmp_path):

@@ -167,23 +167,30 @@ def livebench_import(a) -> int:
 
 # ---------------------------------------------------------------- SWE-bench
 
-PATCH_RE = [re.compile(r"<patch>\s*(.*?)\s*</patch>", re.S), re.compile(r"```(?:diff|patch)\s*\n(.*?)```", re.S)]
+PATCH_TAG_RE = re.compile(r"<patch>\\s*(.*?)\\s*</patch>", re.S)
+PATCH_FENCE_RE = re.compile(r"\\x60{3}[^\\r\\n]*\\r?\\n(.*?)\\x60{3}", re.S)
 SWE_INSTRUCTIONS = ("You will be given a GitHub issue and parts of the repository. Write a patch that resolves "
                     "the issue. Reply with a single unified diff (as produced by `git diff`) inside <patch></patch> "
-                    "tags and nothing else.\n\n")
+                    "tags and nothing else.\\n\\n")
 
 
 def extract_patch(text: str) -> str:
-    body = tq.strip_think(text)
-    for rx in PATCH_RE:
-        m = rx.search(body)
-        if m:
-            body = m.group(1)
-            break
-    body = body.strip("\n")
-    if not re.search(r"^(diff --git |--- )", body, re.M):
-        return ""
-    return body + "\n"
+    """Extract only a complete unified diff, not its Markdown fence or explanation."""
+    body = tq.strip_think(text).strip()
+    tagged = PATCH_TAG_RE.search(body)
+    if tagged:
+        body = tagged.group(1).strip()
+
+    # Code models sometimes label a unified diff as python or another language.
+    # Accept a fenced block only when its contents are themselves a complete diff.
+    for match in PATCH_FENCE_RE.finditer(body):
+        candidate = match.group(1).strip()
+        if patch_ok(candidate):
+            return candidate + "\\n"
+
+    if patch_ok(body):
+        return body.rstrip() + "\\n"
+    return ""
 
 
 def load_rows(spec: str, split: str) -> list[dict]:
@@ -204,7 +211,7 @@ def swebench_predict(a) -> int:
     done = set()
     if out.exists():
         done = {json.loads(l)["instance_id"] for l in out.read_text().splitlines() if l.strip()}
-    ask_args = SimpleNamespace(temperature=0.0, max_tokens=a.max_tokens, api_key=a.api_key,
+    ask_args = SimpleNamespace(temperature=a.temperature, max_tokens=a.max_tokens, api_key=a.api_key,
                                request_timeout=a.request_timeout)
     name = a.model_name or model or label
     n_patch = 0
@@ -271,8 +278,19 @@ HUNK_RE = re.compile(r"^@@ -\d+(,\d+)? \+\d+(,\d+)? @@", re.M)
 
 
 def patch_ok(patch: str) -> bool:
-    """Structurally a unified diff: file headers and at least one hunk."""
-    return bool(patch) and bool(re.search(r"^(diff --git |--- )", patch, re.M)) and bool(HUNK_RE.search(patch))
+    """Structurally a unified diff: leading file headers and at least one hunk."""
+    body = (patch or "").strip()
+    if not body or body.startswith("\x60\x60\x60"):
+        return False
+    lines = body.splitlines()
+    if lines[0].startswith("diff --git "):
+        has_old = any(line.startswith("--- ") for line in lines[1:])
+        has_new = any(line.startswith("+++ ") for line in lines[1:])
+        if not (has_old and has_new):
+            return False
+    elif len(lines) < 2 or not lines[0].startswith("--- ") or not lines[1].startswith("+++ "):
+        return False
+    return bool(HUNK_RE.search(body))
 
 
 def patch_files(patch: str) -> set[str]:
@@ -454,6 +472,7 @@ def main(argv=None) -> int:
     pr.add_argument("--limit", type=int, default=0)
     pr.add_argument("--model-name")
     pr.add_argument("--max-tokens", type=int, default=4096)
+    pr.add_argument("--temperature", type=float, default=0.7)
     pr.add_argument("--request-timeout", type=float, default=1800)
     pr.add_argument("--api-key", default="")
     pr.add_argument("--out", required=True)
