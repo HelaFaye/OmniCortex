@@ -66,7 +66,7 @@ The pinned dense Qwen3-0.6B Q6_K file passed inspection, all-311-tensor import/d
 
 ## Hosted CPU throughput benchmark — 2026-12-19
 
-A separate CI performance lane is added for the published `GeniusDevam/littlebit-gguf` Qwen3-0.6B research
+A dedicated, isolated CPU performance job in `.github/workflows/tests.yml` is added for the published `GeniusDevam/littlebit-gguf` Qwen3-0.6B research
 checkpoint, not for the HF/PyTorch trainer described in the main LittleBit handoff. It uses runtime commit
 `9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c`, pinned llama.cpp submodule
 `6aee50801d091f78b3baacd505f5e95d8e8f6838`, LittleBit GGUF SHA-256
