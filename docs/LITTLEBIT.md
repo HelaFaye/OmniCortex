@@ -327,3 +327,28 @@ TestQA, KL, Truth Probe, H-Neuron/CETT, output fidelity, time-to-first-token, se
 ROCm/HIP, ARM, or physical-hardware qualification is implied. The upstream publisher cautions that this
 Qwen3-0.6B research checkpoint is low quality and is intended to test sub-1-bit tooling rather than practical
 chat quality.
+
+### First hosted CPU run — 2026-12-19
+
+The first exact-head A/B job passed in [CI run 50584511540](https://github.com/HelaFaye/OmniCortex/actions/runs/50584511540).
+It completed five alternating AB/BA pairs (10 successful fresh-process trials, zero
+failures) and uploaded the JSON/Markdown report and raw logs in
+[artifact 17349232239](https://github.com/HelaFaye/OmniCortex/actions/runs/50584511540/artifacts/17349232239).
+
+On the Ubuntu 24.04 x86-64 GitHub runner (AMD EPYC 9V45, four logical CPUs exposed),
+the median results were:
+
+| Metric | LittleBit Q4_K | Qwen3 Q8_0 reference | Ratio |
+|---|---:|---:|---:|
+| Prompt processing (pp128) | 266.38 tok/s | 304.81 tok/s | 0.874x |
+| Generation (tg32) | 108.45 tok/s | 58.15 tok/s | 1.865x |
+| Peak process RSS | 309,676 KiB | 717,368 KiB | 0.432x |
+| GGUF file size | 131,172,416 bytes | 639,446,688 bytes | 0.205x |
+
+This is a mixed performance observation: higher short-generation throughput and lower
+memory/storage, but slower prompt processing. Since Q4_K and Q8_0 are different
+quantizations, it is not a quality-equivalent comparison. The publisher describes the
+LittleBit checkpoint as experimental and low quality. No model-quality, token-fidelity,
+serving/TTFT, concurrency, ARM, MI50/gfx906, ROCm/HIP, power/thermal or physical-device
+claim follows from this hosted CPU microbenchmark.
+

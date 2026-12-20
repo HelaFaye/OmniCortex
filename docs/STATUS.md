@@ -1,19 +1,44 @@
 # Progress and plan
 
-## LittleBit hosted CPU benchmark — CI implementation added (2026-12-19)
+## LittleBit hosted CPU benchmark — first successful measurement (2026-12-19)
 
-A dedicated, path-gated CPU-only A/B job in `.github/workflows/tests.yml` is being added on branch `bench/littlebit-cpu-ci-20261219`, based on
-`main@44a4f96e0074c5513ae1f081149e203a6973a160`. It uses a separately maintained, published LittleBit
-Qwen3-0.6B GGUF research checkpoint and a pinned Qwen3-0.6B Q8_0 reference, each verified by SHA-256.
-The patched runtime and its llama.cpp submodule are pinned to immutable commits. Five fresh-process,
-alternating-order CPU trials measure prompt-processing and generation throughput, process elapsed time and
-peak RSS. The job is configured to upload the report and raw per-trial logs. It runs for matching PR changes, every main push, or a manual `workflow_dispatch` of the existing tests workflow.
+The path-gated CPU-only A/B lane in `.github/workflows/tests.yml` completed its first
+full exact-head execution on PR #56, commit
+`d4730023bf195c8923e44d704a34ce87a65a50c8`. The dedicated benchmark job passed in
+[workflow run 50584511540](https://github.com/HelaFaye/OmniCortex/actions/runs/50584511540):
+the pinned LittleBit runtime and llama.cpp submodule were verified, both model
+SHA-256 checks passed, all five paired repetitions completed, and the report plus
+raw stdout/stderr logs were uploaded as
+[artifact 17349232239](https://github.com/HelaFaye/OmniCortex/actions/runs/50584511540/artifacts/17349232239)
+(`littlebit-cpu-throughput-50584511540-1`, 30-day retention).
 
-This is a performance microbenchmark of that published GGUF implementation on a GitHub-hosted CPU runner.
-It is not the OmniCortex SamsungLabs/LittleBit HF trainer, the GGUF importer, a quality comparison, an
-MI50/gfx906 result, or physical hardware qualification. The checkpoint publisher describes it as experimental
-and low quality. The initial manual dispatch [run #530](https://github.com/HelaFaye/OmniCortex/actions/runs/50583563174) failed before job creation because earlier workflow edits contained a truncated path-matcher and an unsupported `runner.temp` reference in job-level `env`; both are corrected. The detector and dependent-job probe succeeded in [run #50584160795](https://github.com/HelaFaye/OmniCortex/actions/runs/50584160795). The full benchmark job is restored on the current PR head and awaiting its exact-head workflow run; no A/B samples or benchmark artifact are available yet. Track the current run from the [tests workflow](https://github.com/HelaFaye/OmniCortex/actions/workflows/413179085).
+The runner was Ubuntu 24.04 / x86-64 on an AMD EPYC 9V45 host, with four logical
+CPUs exposed to the job. Settings were four threads, 128 prompt tokens, 32
+generation tokens, batch 2048, microbatch 512, CPU-only, five fresh-process
+pairs in alternating AB/BA order, and llama-bench's default warm-up.
 
+| Metric (median) | LittleBit Q4_K | Qwen3 reference Q8_0 | LittleBit / reference |
+|---|---:|---:|---:|
+| Prompt processing, 128 tokens | 266.38 tok/s | 304.81 tok/s | 0.874x |
+| Generation, 32 tokens | 108.45 tok/s | 58.15 tok/s | 1.865x |
+| Peak process RSS | 309,676 KiB | 717,368 KiB | 0.432x |
+| GGUF file size | 131,172,416 bytes | 639,446,688 bytes | 0.205x |
+
+The report is complete: **10 successful process trials, zero failed trials**.
+This is a mixed performance result: the LittleBit checkpoint was faster on the
+short generation workload and used less memory/storage, but its prompt-processing
+throughput was lower. The Q4_K and Q8_0 files have different quantizations and
+sizes, so this is not a quality-equivalent model comparison. The checkpoint
+publisher describes the LittleBit research artifact as experimental and low
+quality.
+
+This is evidence only for these two pinned GGUFs, the separately maintained
+`GeniusDevam/littlebit-gguf` runtime, the recorded workload and this hosted
+x86-64 runner. It does not qualify OmniCortex's SamsungLabs/LittleBit HF trainer,
+the GGUF importer, model quality, token fidelity, TTFT, concurrency, ARM,
+MI50/gfx906, ROCm/HIP, power/thermal behavior or physical hardware. The
+benchmark job's success is only one check in the workflow; consult the exact-head
+workflow and PR checks for the remaining suite.
 
 ## Merge batch complete — 2026-12-13
 
