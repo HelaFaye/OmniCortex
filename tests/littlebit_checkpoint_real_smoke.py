@@ -19,7 +19,6 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def safe_extract_checkpoint(archive_path: Path, destination: Path) -> Path:
 def normalize_tokenizer_config(checkpoint: Path) -> dict[str, str | bool]:
     """Adapt the published special-token list to the pinned Transformers schema.
 
@@ -47,7 +46,7 @@ def normalize_tokenizer_config(checkpoint: Path) -> dict[str, str | bool]:
             raise SystemExit("conflicting extra_special_tokens and additional_special_tokens lists")
         config["additional_special_tokens"] = extra
         del config["extra_special_tokens"]
-        path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+        path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         normalized = True
 
     normalized_bytes = path.read_bytes()
@@ -61,6 +60,7 @@ def normalize_tokenizer_config(checkpoint: Path) -> dict[str, str | bool]:
             else "none"
         ),
     }
+def safe_extract_checkpoint(archive_path: Path, destination: Path) -> Path:
     """Extract only regular files/directories whose paths remain under destination."""
     destination.mkdir(parents=True, exist_ok=True)
     with tarfile.open(archive_path, "r:*") as archive:

@@ -78,6 +78,7 @@ def test_inspect_accepts_upstream_null_eff_bit_and_split_dim(tmp_path):
     assert report["quantization"]["split_dim"] is None
     assert report["quantization"]["min_split_dim"] == 8
 
+
 def test_littlebit_real_smoke_normalizes_published_tokenizer_config(tmp_path):
     import sys
 
@@ -117,6 +118,8 @@ def test_littlebit_real_smoke_rejects_conflicting_special_token_lists(tmp_path):
 
     with pytest.raises(SystemExit, match="conflicting"):
         smoke.normalize_tokenizer_config(tmp_path)
+
+
 def test_inspect_hashes_weight_shards_only_when_requested(tmp_path):
     root = _checkpoint(tmp_path)
     report = littlebit.inspect_checkpoint(root, hash_weights=True)
