@@ -2,9 +2,10 @@
 
 ## Latest PR #57 verification status — 2026-12-21
 
-PR #57 is open, draft and unmerged on bench/swebench-lite-pilot-20261220; main remains unchanged. The current PR head is
-0ee4fcd (https://github.com/HelaFaye/OmniCortex/commit/0ee4fcdd19dd1f9990611418fa896db43cf3682b). The PR base remains
-44a4f96e0074c5513ae1f081149e203a6973a160.
+PR #57 is open, draft and unmerged on bench/swebench-lite-pilot-20261220; main remains unchanged. The latest
+code-bearing commit is 0ee4fcd (https://github.com/HelaFaye/OmniCortex/commit/0ee4fcdd19dd1f9990611418fa896db43cf3682b).
+A documentation-only handoff update follows it; no runtime or test code changed in that follow-up. The PR base remains
+44a4f96e0074c5513ae1f081149e203a6973a160. Check live PR #57 checks for the current branch-tip workflow state.
 
 **Published LittleBit HF checkpoint smoke passed** on the immediately preceding code head
 32138ce (https://github.com/HelaFaye/OmniCortex/commit/32138ce00623f1d38d25b61852f80b5623065851),
@@ -29,15 +30,16 @@ the reuse branch and adds tests for both condition forms, idempotence, and fail-
 check confirms that this anchor exists in the pinned source and places the callback before the branch. The
 exact-head re-describe workflow is still running; do not claim the patched server builds until that job passes.
 
-**Current exact-head checks on 0ee4fcd:**
+**Code-change checks triggered on 0ee4fcd (before the documentation-only follow-up):**
 - tests #50762138253 (https://github.com/HelaFaye/OmniCortex/actions/runs/50762138253) — queued.
 - re-describe #50762138262 (https://github.com/HelaFaye/OmniCortex/actions/runs/50762138262) — running REA analysis, before llama.cpp build.
 - SWE-bench paired pilot #50762138261 (https://github.com/HelaFaye/OmniCortex/actions/runs/50762138261) — reasoning-off/on CPU jobs building their pinned runtime; no new predictions yet.
 - Android #50762138327 (https://github.com/HelaFaye/OmniCortex/actions/runs/50762138327) — APK build in progress.
 - binaries #50762138237 (https://github.com/HelaFaye/OmniCortex/actions/runs/50762138237) — target builds in progress; immutable-source and main-CI prechecks passed.
 
-All of the above is hosted CPU/software CI. It does not establish LittleBit model quality, training success,
-GPU/ROCm support, or MI50/gfx906 qualification.
+These workflow statuses are snapshots from the code-bearing commit; the documentation-only handoff update
+retriggered PR checks. Use the live PR check list for the current branch-tip state. All of the above is hosted
+CPU/software CI. It does not establish LittleBit model quality, training success, GPU/ROCm support, or MI50/gfx906 qualification.
 
 ## LittleBit HF smoke correction history
 

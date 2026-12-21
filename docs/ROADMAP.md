@@ -55,9 +55,9 @@ the LittleBit layers. The dedicated published-checkpoint CPU smoke passed on
 32138ce in workflow #50761534420
 (https://github.com/HelaFaye/OmniCortex/actions/runs/50761534420): all 196 layers
 (28 per projection) passed folded/packed factor integrity checks, finite-logit
-forward and 12-token greedy generation. The current PR head 0ee4fcd adds a
+forward and 12-token greedy generation. The latest code-bearing PR commit 0ee4fcd adds a
 separate llama.cpp activation patcher compatibility fix; its exact-head suite
-is still pending. Matched model-quality evidence, actual LittleBit training,
+is still pending; a following handoff-only commit changes documentation, not this code. Matched model-quality evidence, actual LittleBit training,
 H-Neuron/CETT and target-hardware validation remain outstanding. Track exact
 results in [STATUS.md](STATUS.md).
 

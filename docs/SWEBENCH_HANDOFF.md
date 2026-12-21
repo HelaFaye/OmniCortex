@@ -154,9 +154,10 @@ the three-task sample is not a stable quality estimate.
 
 **Current paired rerun:** workflow #50762138261
 (https://github.com/HelaFaye/OmniCortex/actions/runs/50762138261) is running
-on current PR head 0ee4fcd. At the latest check, reasoning-off and reasoning-on
+on code head 0ee4fcd; a documentation-only handoff update follows it. At the latest check,
+reasoning-off and reasoning-on
 were both building the pinned CPU runtime; prediction requests and artifacts
-were not yet available. The predecessor run #50761534492
+were not yet available. Read the live PR #57 checks for status after the documentation-only update. The predecessor run #50761534492
 (https://github.com/HelaFaye/OmniCortex/actions/runs/50761534492) on 32138ce
 was cancelled when the follow-up commit superseded that head. No new model-
 comparison conclusions are warranted until both current arms finish and their
