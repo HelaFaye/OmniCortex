@@ -152,6 +152,7 @@ jobs:
             --output artifacts/littlebit-checkpoint-real-smoke/runner-hardware.json
       - name: Load the actual LittleBit checkpoint and run CPU forward/generation
         run: |
+          set -o pipefail
           python tests/littlebit_checkpoint_real_smoke.py \
             --archive "$RUNNER_TEMP/littlebit-qwen3-0.6b-checkpoint.tar" \
             --expected-archive-sha256 "$LITTLEBIT_CHECKPOINT_SHA256" \

@@ -149,6 +149,8 @@ def main() -> int:
         "runner_hardware": {
             "file": hardware_path.name,
             "sha256": sha256_file(hardware_path),
+            "schema": hardware["schema"],
+            "captured_at_utc": hardware.get("captured_at_utc"),
         },
         "qualification": "real-checkpoint-load-cpu-forward-and-greedy-generation-smoke-only",
         "archive": {

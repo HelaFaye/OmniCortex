@@ -64,6 +64,20 @@ def test_inspect_reads_metadata_and_safetensors_header_only(tmp_path):
     assert all("sha256" not in item for item in report["files"] if item["path"] == "model.safetensors")
 
 
+def test_inspect_accepts_upstream_null_eff_bit_and_split_dim(tmp_path):
+    root = _checkpoint(tmp_path)
+    config_path = root / "littlebit_config.json"
+    config = json.loads(config_path.read_text())
+    config["eff_bit"] = None
+    config["split_dim"] = None
+    config_path.write_text(json.dumps(config))
+
+    report = littlebit.inspect_checkpoint(root)
+
+    assert report["quantization"]["eff_bit"] is None
+    assert report["quantization"]["split_dim"] is None
+    assert report["quantization"]["min_split_dim"] == 8
+
 def test_inspect_hashes_weight_shards_only_when_requested(tmp_path):
     root = _checkpoint(tmp_path)
     report = littlebit.inspect_checkpoint(root, hash_weights=True)
