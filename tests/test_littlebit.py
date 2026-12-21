@@ -78,6 +78,45 @@ def test_inspect_accepts_upstream_null_eff_bit_and_split_dim(tmp_path):
     assert report["quantization"]["split_dim"] is None
     assert report["quantization"]["min_split_dim"] == 8
 
+def test_littlebit_real_smoke_normalizes_published_tokenizer_config(tmp_path):
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tests"))
+    import littlebit_checkpoint_real_smoke as smoke  # noqa: PLC0415
+
+    original = {
+        "tokenizer_class": "Qwen2Tokenizer",
+        "extra_special_tokens": ["<|im_start|>", "<|im_end|>"],
+        "model_max_length": 131072,
+    }
+    path = tmp_path / "tokenizer_config.json"
+    path.write_text(json.dumps(original))
+
+    result = smoke.normalize_tokenizer_config(tmp_path)
+    normalized = json.loads(path.read_text())
+
+    assert result["schema_normalized"] is True
+    assert result["normalization"] == "extra_special_tokens(list)->additional_special_tokens(list)"
+    assert result["source_sha256"] != result["normalized_sha256"]
+    assert "extra_special_tokens" not in normalized
+    assert normalized["additional_special_tokens"] == original["extra_special_tokens"]
+    assert normalized["model_max_length"] == 131072
+
+
+def test_littlebit_real_smoke_rejects_conflicting_special_token_lists(tmp_path):
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tests"))
+    import littlebit_checkpoint_real_smoke as smoke  # noqa: PLC0415
+
+    path = tmp_path / "tokenizer_config.json"
+    path.write_text(json.dumps({
+        "extra_special_tokens": ["<|im_start|>"],
+        "additional_special_tokens": ["<|im_end|>"],
+    }))
+
+    with pytest.raises(SystemExit, match="conflicting"):
+        smoke.normalize_tokenizer_config(tmp_path)
 def test_inspect_hashes_weight_shards_only_when_requested(tmp_path):
     root = _checkpoint(tmp_path)
     report = littlebit.inspect_checkpoint(root, hash_weights=True)

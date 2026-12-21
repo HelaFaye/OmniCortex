@@ -20,6 +20,47 @@ def sha256_file(path: Path) -> str:
 
 
 def safe_extract_checkpoint(archive_path: Path, destination: Path) -> Path:
+def normalize_tokenizer_config(checkpoint: Path) -> dict[str, str | bool]:
+    """Adapt the published special-token list to the pinned Transformers schema.
+
+    The original checkpoint remains protected by the verified archive hash.
+    This only rewrites tokenizer_config.json in the temporary CI extraction.
+    """
+    path = checkpoint / "tokenizer_config.json"
+    if not path.is_file():
+        raise SystemExit(f"checkpoint tokenizer config is missing: {path}")
+    original = path.read_bytes()
+    try:
+        config = json.loads(original)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise SystemExit(f"invalid tokenizer_config.json: {exc}") from exc
+    if not isinstance(config, dict):
+        raise SystemExit("tokenizer_config.json must contain a JSON object")
+
+    extra = config.get("extra_special_tokens")
+    normalized = False
+    if extra is not None:
+        if not isinstance(extra, list) or not all(isinstance(item, str) for item in extra):
+            raise SystemExit("extra_special_tokens must be a list of token strings")
+        additional = config.get("additional_special_tokens")
+        if additional is not None and additional != extra:
+            raise SystemExit("conflicting extra_special_tokens and additional_special_tokens lists")
+        config["additional_special_tokens"] = extra
+        del config["extra_special_tokens"]
+        path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+        normalized = True
+
+    normalized_bytes = path.read_bytes()
+    return {
+        "file": path.name,
+        "source_sha256": hashlib.sha256(original).hexdigest(),
+        "normalized_sha256": hashlib.sha256(normalized_bytes).hexdigest(),
+        "schema_normalized": normalized,
+        "normalization": (
+            "extra_special_tokens(list)->additional_special_tokens(list)" if normalized
+            else "none"
+        ),
+    }
     """Extract only regular files/directories whose paths remain under destination."""
     destination.mkdir(parents=True, exist_ok=True)
     with tarfile.open(archive_path, "r:*") as archive:
@@ -97,6 +138,7 @@ def main() -> int:
     import transformers
     from transformers import AutoTokenizer
 
+    tokenizer_config = normalize_tokenizer_config(checkpoint)
     torch.set_num_threads(2)
     tokenizer = AutoTokenizer.from_pretrained(
         str(checkpoint), local_files_only=True, trust_remote_code=False
@@ -164,6 +206,7 @@ def main() -> int:
         },
         "checkpoint": {
             "path": str(checkpoint),
+            "tokenizer_config_compatibility": tokenizer_config,
             "model_type": inspection["model_type"],
             "base_model": inspection.get("base_model"),
             "littlebit_config": inspection.get("quantization"),
