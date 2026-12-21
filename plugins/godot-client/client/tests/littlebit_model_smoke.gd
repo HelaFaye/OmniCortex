@@ -6,6 +6,7 @@ var failures: Array[String] = []
 var checks := 0
 var app: Variant
 var model_id := ""
+var last_answer := ""
 
 
 func _initialize() -> void:
@@ -79,6 +80,7 @@ func _run() -> void:
     var answer := ""
     if app.chat_msgs.size() >= 2:
         answer = str(app.chat_msgs[1].get("content", ""))
+    last_answer = answer
     var log_text := app.ui.chatlog.get_parsed_text()
     _check(request_finished and app.chat_msgs.size() >= 2 and not answer.strip_edges().is_empty(),
         "the visible Chat action receives a non-empty LittleBit reply")
@@ -166,6 +168,10 @@ func _write_report(report: Dictionary) -> void:
     if file != null:
         file.store_string(JSON.stringify(report, "\t") + "\n")
         file.close()
+    var reply_file := FileAccess.open(path.get_base_dir().path_join("godot-chat-reply.txt"), FileAccess.WRITE)
+    if reply_file != null:
+        reply_file.store_string(last_answer + "\n")
+        reply_file.close()
 
 
 func _finish() -> void:

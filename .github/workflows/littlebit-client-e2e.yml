@@ -143,6 +143,13 @@ jobs:
           model_id = studio.model_id(model_path)
           key = studio._key(model_path)
           settings = {
+              "__presets__": {
+                  "default": {
+                      "temperature": 0.1,
+                      "top_p": 0.95,
+                      "max_tokens": 128,
+                  }
+              },
               key: {
                   **studio.DEFAULTS,
                   "ngl": 0,
@@ -224,6 +231,17 @@ jobs:
           if not any(model.get("id") == expected for model in models):
               raise SystemExit(f"Studio did not discover pinned LittleBit model {expected!r}: {models!r}")
 
+          presets_request = urllib.request.Request(base + "/api/presets", headers=headers)
+          with urllib.request.urlopen(presets_request, timeout=30) as response:
+              presets = json.loads(response.read())
+          default_preset = presets.get("default", {})
+          if default_preset.get("max_tokens") != 128:
+              raise SystemExit(
+                  "Studio default preset did not apply the bounded 128-token test limit: "
+                  f"{default_preset!r}"
+              )
+          print("Studio default preset verified: max_tokens=128")
+
           payload = json.dumps({"persistent": False, "ttl": "30m"}).encode()
           pair_request = urllib.request.Request(
               base + "/api/pair/start",
@@ -257,9 +275,6 @@ jobs:
           export XDG_DATA_HOME="$RUNNER_TEMP/godot-littlebit-data"
           export OC_LITTLEBIT_GODOT_REPORT="$GITHUB_WORKSPACE/artifacts/littlebit-client-e2e/godot-client.json"
           mkdir -p "$HOME" "$XDG_DATA_HOME"
-          # Populate .godot/global_script_class_cache.cfg before --script loads app.gd;
-          # StudioClient is a project-wide class_name registered by the editor import.
-          godot --headless --editor --path plugins/godot-client/client --quit
           godot --headless --path plugins/godot-client/client \
             --script res://tests/littlebit_model_smoke.gd
 
@@ -335,7 +350,9 @@ jobs:
               "generation": {
                   "reasoning": "off",
                   "temperature": 0.1,
-                  "max_tokens": 128,
+                  "server_default_max_tokens": 128,
+                  "studio_default_max_tokens": 128,
+                  "godot_native_client_max_tokens": 300,
                   "context_size": 4096,
                   "threads": 2,
                   "gpu_layers": 0,
