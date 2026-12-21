@@ -14,7 +14,6 @@ import json
 import os
 import platform
 import shutil
-import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -22,7 +21,7 @@ from typing import Any, Sequence
 
 SCHEMA = "omnicortex.runner-hardware/1"
 RUNNER_ENV_KEYS = (
-    "GITHUB_ACTIONS", "GITHUB_WORKFLOW", "GITHUB_JOB", "GITHUB_RUN_ID",
+    "GITHUB_ACTIONS", "GITHUB_WORKFLOW", "GITHUB_JOB", "GITHUB_ACTION", "GITHUB_RUN_ID",
     "GITHUB_RUN_ATTEMPT", "GITHUB_REF", "GITHUB_SHA", "GITHUB_RUNNER_OS",
     "GITHUB_RUNNER_ARCH", "GITHUB_RUNNER_NAME", "RUNNER_ENVIRONMENT",
     "ImageOS", "ImageVersion",
@@ -206,6 +205,90 @@ def gpu_inventory() -> dict[str, Any]:
     return result
 
 
+
+def runtime_limits() -> dict[str, Any]:
+    """Record container/cgroup and CPU-affinity limits that can differ from host totals."""
+    result: dict[str, Any] = {}
+    if not sys.platform.startswith("linux"):
+        return result
+    try:
+        result["cpu_affinity_logical_processors"] = len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        pass
+    cgroup = Path("/sys/fs/cgroup")
+    try:
+        cpu_max = (cgroup / "cpu.max").read_text().split()
+        if len(cpu_max) == 2 and cpu_max[0] != "max":
+            quota, period = int(cpu_max[0]), int(cpu_max[1])
+            if quota > 0 and period > 0:
+                result["cpu_quota_cores"] = quota / period
+    except (OSError, ValueError, IndexError):
+        pass
+    try:
+        memory_max = (cgroup / "memory.max").read_text().strip()
+        if memory_max != "max":
+            result["memory_limit_bytes"] = int(memory_max)
+    except (OSError, ValueError):
+        pass
+    try:
+        memory_current = (cgroup / "memory.current").read_text().strip()
+        result["memory_current_bytes_at_capture"] = int(memory_current)
+    except (OSError, ValueError):
+        pass
+    return result
+
+
+def torch_runtime_inventory() -> dict[str, Any]:
+    """Record framework-visible accelerators; do not assume driver tools imply PyTorch support."""
+    try:
+        import torch
+    except Exception as exc:
+        return {"available": False, "error": str(exc)[:500]}
+    result: dict[str, Any] = {
+        "available": True,
+        "version": str(torch.__version__),
+        "cuda_available": bool(torch.cuda.is_available()),
+        "cuda_version": getattr(torch.version, "cuda", None),
+        "rocm_hip_version": getattr(torch.version, "hip", None),
+        "cuda_devices": [],
+        "xpu_available": False,
+        "xpu_devices": [],
+    }
+    if result["cuda_available"]:
+        try:
+            for index in range(torch.cuda.device_count()):
+                props = torch.cuda.get_device_properties(index)
+                device: dict[str, Any] = {
+                    "index": index,
+                    "name": str(getattr(props, "name", "unknown")),
+                    "total_memory_bytes": int(getattr(props, "total_memory", 0)) or None,
+                    "multiprocessor_count": int(getattr(props, "multi_processor_count", 0)) or None,
+                }
+                try:
+                    device["compute_capability"] = list(torch.cuda.get_device_capability(index))
+                except Exception:
+                    pass
+                architecture = getattr(props, "gcnArchName", None)
+                if architecture:
+                    device["gcn_architecture"] = str(architecture)
+                result["cuda_devices"].append(device)
+        except Exception as exc:
+            result["cuda_device_probe_error"] = str(exc)[:500]
+    try:
+        xpu = getattr(torch, "xpu", None)
+        result["xpu_available"] = bool(xpu is not None and xpu.is_available())
+        if result["xpu_available"]:
+            for index in range(xpu.device_count()):
+                props = xpu.get_device_properties(index)
+                result["xpu_devices"].append({
+                    "index": index,
+                    "name": str(getattr(props, "name", "unknown")),
+                    "total_memory_bytes": int(getattr(props, "total_memory", 0)) or None,
+                })
+    except Exception as exc:
+        result["xpu_probe_error"] = str(exc)[:500]
+    return result
+
 def disk_inventory(path: Path) -> dict[str, Any]:
     try:
         usage = shutil.disk_usage(path)
@@ -236,7 +319,6 @@ def software_inventory() -> dict[str, Any]:
 def collect_report(workspace: Path | None = None) -> dict[str, Any]:
     workspace = (workspace or Path(os.environ.get("GITHUB_WORKSPACE", Path.cwd()))).resolve()
     runner = {key: os.environ[key] for key in RUNNER_ENV_KEYS if os.environ.get(key)}
-    runner["hostname"] = socket.gethostname()
     report = {
         "schema": SCHEMA,
         "captured_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -252,6 +334,8 @@ def collect_report(workspace: Path | None = None) -> dict[str, Any]:
         "memory": memory_inventory(),
         "storage": {"workspace": disk_inventory(workspace)},
         "gpu": gpu_inventory(),
+        "runtime_limits": runtime_limits(),
+        "framework_accelerators": torch_runtime_inventory(),
         "software": software_inventory(),
     }
     return report
@@ -265,21 +349,35 @@ def markdown_summary(report: dict[str, Any]) -> str:
     nvidia_text = (gpu.get("nvidia_smi") or {}).get("output", "")
     rocm_text = (gpu.get("rocm_smi") or {}).get("output", "")
     devices = nvidia_text or rocm_text or (gpu.get("display_devices") or {}).get("output", "")
-    devices = devices.replace("\n", "; ")[:500] if devices else "No vendor GPU inventory tool reported a device"
+    devices = devices.replace("\n", "; ")[:500] if devices else "No GPU reported by the available inventory sources"
+    framework = report.get("framework_accelerators") or {}
+    framework_devices = framework.get("cuda_devices", []) + framework.get("xpu_devices", [])
+    if framework_devices:
+        devices += "; framework-visible: " + ", ".join(
+            str(item.get("name", "unknown")) for item in framework_devices
+        )
+    runtime_limits = report.get("runtime_limits") or {}
     total_ram = memory.get("total_bytes")
+    effective_ram = runtime_limits.get("memory_limit_bytes") or total_ram
     free_disk = report["storage"]["workspace"].get("free_bytes_at_capture")
     lines = [
         "## Runner hardware configuration",
         "",
-        f"- Runner: {runner.get('GITHUB_RUNNER_NAME', runner.get('hostname', 'unknown'))} "
+        f"- Runner: {runner.get('GITHUB_RUNNER_NAME', 'local-runner')} "
         f"({runner.get('GITHUB_RUNNER_OS', report['host']['system'])} / {runner.get('GITHUB_RUNNER_ARCH', report['host']['machine'])}; "
         f"environment: {runner.get('RUNNER_ENVIRONMENT', 'unspecified')})",
         f"- OS/kernel: {report['host']['system']} {report['host']['release']}",
         f"- CPU: {cpu.get('model') or 'unknown'}; "
         f"{cpu.get('physical_cores', 'unknown')} physical cores / "
         f"{cpu.get('logical_processors', 'unknown')} logical processors",
-        f"- RAM: {f'{total_ram / (1024 ** 3):.2f} GiB' if isinstance(total_ram, int) else 'unknown'}",
+        f"- RAM: {f'{total_ram / (1024 ** 3):.2f} GiB' if isinstance(total_ram, int) else 'unknown'}"
+        + (f"; effective cgroup limit {effective_ram / (1024 ** 3):.2f} GiB" if isinstance(effective_ram, int) and effective_ram != total_ram else ""),
+        f"- Runtime CPU affinity: {runtime_limits.get('cpu_affinity_logical_processors', 'not reported')} logical CPUs; "
+        f"quota: {runtime_limits.get('cpu_quota_cores', 'not reported')} cores",
         f"- GPU/accelerators: {devices}",
+        f"- Framework accelerator runtime: CUDA available={framework.get('cuda_available', 'not probed')}; "
+        f"CUDA={framework.get('cuda_version')}; HIP={framework.get('rocm_hip_version')}; "
+        f"XPU available={framework.get('xpu_available', 'not probed')}",
         f"- Workspace disk free at capture: {f'{free_disk / (1024 ** 3):.2f} GiB' if isinstance(free_disk, int) else 'unknown'}",
         f"- Python: {report['software']['python']}; packages: "
         + (", ".join(f"{k} {v}" for k, v in report["software"]["packages"].items()) or "not installed at capture"),
