@@ -157,12 +157,15 @@ jobs:
               env.write(f"OC_LITTLEBIT_MODEL={model_id}\n")
           PY
           python scripts/oc_security.py token --out "$RUNNER_TEMP/omnicortex-littlebit/studio.token"
+          OC_STUDIO_TOKEN="$(cat "$RUNNER_TEMP/omnicortex-littlebit/studio.token")"
+          echo "::add-mask::$OC_STUDIO_TOKEN"
           {
             echo "OC_STUDIO_URL=http://127.0.0.1:7870"
             echo "OC_LITTLEBIT_STUDIO=http://127.0.0.1:7870"
-            echo "OC_STUDIO_TOKEN=$(cat "$RUNNER_TEMP/omnicortex-littlebit/studio.token")"
+            echo "OC_STUDIO_TOKEN=$OC_STUDIO_TOKEN"
             echo "OC_LITTLEBIT_ARTIFACTS=$GITHUB_WORKSPACE/artifacts/littlebit-client-e2e"
           } >> "$GITHUB_ENV"
+          unset OC_STUDIO_TOKEN
 
       - name: Start an authenticated Studio with the pinned LittleBit runtime
         run: |
@@ -233,7 +236,7 @@ jobs:
           out = Path(os.environ["RUNNER_TEMP"]) / "omnicortex-littlebit" / "pair-link.txt"
           out.write_text(link + "\n", encoding="utf-8")
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
-              env.write(f"OC_LITTLEBIT_PAIR_LINK={link}\n")
+              env.write(f"OC_LITTLEBIT_PAIR_LINK_FILE={out}\n")
           print(f"Studio ready; found {expected}; one-time device link created.")
           PY
 
