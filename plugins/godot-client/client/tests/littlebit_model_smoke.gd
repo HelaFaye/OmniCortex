@@ -38,9 +38,8 @@ func _run() -> void:
         _finish()
         return
 
-    var loaded := await _wait_seconds(func():
-        return app.models.any(func(m): return str(m.get("id", "")) == model_id)
-    , 60.0)
+    var model_loaded := func(): return app.models.any(func(m): return str(m.get("id", "")) == model_id)
+    var loaded := await _wait_seconds(model_loaded, 60.0)
     _check(loaded, "the real LittleBit GGUF appears in the native model picker")
     if not loaded:
         _finish()
