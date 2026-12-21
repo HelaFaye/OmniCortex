@@ -51,9 +51,15 @@ prediction experiments. The published checkpoint uses rank 128 for attention and
 rank 256 for MLP projections, while the pinned upstream loader's global `eff_bit`
 inference produced ranks 168/192 and failed at state-dict loading. A Qwen3-specific
 adapter now reads and validates the checkpoint's exact rank plan before building
-the LittleBit layers. Exact-head CPU load/forward/generation validation is pending.
-Matched model-quality evidence, actual LittleBit training, H-Neuron/CETT and
-target-hardware validation remain outstanding. Track exact results in [STATUS.md](STATUS.md).
+the LittleBit layers. The dedicated published-checkpoint CPU smoke passed on
+32138ce in workflow #50761534420
+(https://github.com/HelaFaye/OmniCortex/actions/runs/50761534420): all 196 layers
+(28 per projection) passed folded/packed factor integrity checks, finite-logit
+forward and 12-token greedy generation. The current PR head 0ee4fcd adds a
+separate llama.cpp activation patcher compatibility fix; its exact-head suite
+is still pending. Matched model-quality evidence, actual LittleBit training,
+H-Neuron/CETT and target-hardware validation remain outstanding. Track exact
+results in [STATUS.md](STATUS.md).
 
 **Merged serving implementation (updated 2026-12-04):** PR #12 merged into
 `main` at [`d2bb584`](https://github.com/HelaFaye/OmniCortex/commit/d2bb584df721cd8181a5390dbe40047e5fe8c8e0). Post-merge main workflow

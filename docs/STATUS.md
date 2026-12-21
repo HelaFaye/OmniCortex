@@ -1,55 +1,61 @@
-
 # Progress and plan
 
-## Latest LittleBit checkpoint load diagnosis — 2026-12-21
+## Latest PR #57 verification status — 2026-12-21
 
-All model-execution CI captures the actual runner with `scripts/runner_hardware.py`,
-retains JSON and Markdown snapshots, and binds each report/manifest to the exact
-JSON by filename, schema, UTC capture time and SHA-256. The inventory records
-runner identity, OS/kernel/architecture, CPU topology, RAM/swap, cgroup limits/
-affinity, workspace disk, accelerator/driver visibility, framework-visible
-devices and relevant software versions. The Markdown summary is written to the
-GitHub job summary; both snapshots are retained beside model logs/reports.
-Matrix jobs and retries capture independently. See
-[CI_RUNNER_HARDWARE.md](CI_RUNNER_HARDWARE.md).
+PR #57 is open, draft and unmerged on bench/swebench-lite-pilot-20261220; main remains unchanged. The current PR head is
+0ee4fcd (https://github.com/HelaFaye/OmniCortex/commit/0ee4fcdd19dd1f9990611418fa896db43cf3682b). The PR base remains
+44a4f96e0074c5513ae1f081149e203a6973a160.
 
-The shared rule is wired into model-run lanes in `tests.yml`,
-`swebench-lite-pilot.yml`, `re-describe.yml` and `llama-compat.yml`, and guarded
-by `tests/test_runner_hardware.py`. The llama-compat workflow now also writes
-a manifest binding its test outcome, exact llama.cpp commit/server hash and
-runner-inventory hash. Pure packaging/model-download jobs and fake-endpoint
-emulator UI tests are not model executions.
+**Published LittleBit HF checkpoint smoke passed** on the immediately preceding code head
+32138ce (https://github.com/HelaFaye/OmniCortex/commit/32138ce00623f1d38d25b61852f80b5623065851),
+in tests workflow #50761534420 (https://github.com/HelaFaye/OmniCortex/actions/runs/50761534420).
+The job verified the pinned SamsungLabs/LittleBit revision
+8d119d30b64c25f8750f82cceeb7bd0044221b78, hash-checked and loaded the published Qwen3-0.6B checkpoint on CPU,
+and completed finite-logit forward execution and greedy generation (12 generated tokens). The integrity report
+validated all **196 LittleBit layers**: each of the seven projections appears 28 times; all modules are binarized
+and folded; residual mode is consistent; folded factors are finite and correctly shaped; packed-factor tensor
+and shape metadata are valid. Retained report and logs: artifact 17419799145
+(https://github.com/HelaFaye/OmniCortex/actions/runs/50761534420/artifacts/17419799145).
 
-**Code-validation basis:** `8ccf2c71f3e3f5c47a8e901c4630d4e5c700ffe7`
-on the open, draft [PR #57](https://github.com/HelaFaye/OmniCortex/pull/57).
-Exact-head tests are pending; SWE-bench, RE-describe and Android are active.
-The rank-aware Qwen3 adapter is not yet validated by a completed model-load
-run. Linux/macOS/Windows native installers, Godot, Kivy and dense Q6_K
-import/forward smoke passed on preceding heads; the pinned mx snapshot job
-remains intentionally skipped.
+On that same 32138ce tests run, llama.cpp integration, LittleBit Q6_K GGUF import/forward, Browser UI, Godot,
+Kivy, and native Linux, Windows and macOS installer jobs passed. The pytest job was still running when the next
+commit superseded that head; the optional pinned mx job was skipped. This is a successful dedicated checkpoint
+smoke, not a claim that the entire workflow completed green.
 
-**LittleBit HF smoke correction history:** early jobs [#50724588098](https://github.com/HelaFaye/OmniCortex/actions/runs/50724588098)
-and [#50725039527](https://github.com/HelaFaye/OmniCortex/actions/runs/50725039527)
-were marked green although their Python smoke failed on `int(None)` in
-`inspect_checkpoint`; `tee` masked the exit code. Commit `58aef91` preserves
-the pinned upstream's valid nullable `eff_bit` and `split_dim` settings and
-enables `pipefail`. The `1a9ed5b` attempt reached upstream patching but failed because
-lowercase `quant_mod="littlebit"` resolved to the Python submodule rather
-than the `LittleBitLinear` class; `1dc5d10` fixed that explicit alias. The
-`687b496` attempt then reached state-dict loading and exposed the rank-plan
-mismatch: the checkpoint stores attention rank 128 and MLP rank 256, while the
-pinned loader inferred 168 and 192 from global `eff_bit`. The current `8ccf2c7`
-adapter reads the checkpoint's `summary.json`, validates seven projection
-types, dimensions and 28-layer coverage, then instantiates the layers with
-their saved ranks. Earlier attempts also identified nullable fields, tokenizer
-schema mismatch and lazy Qwen3 import inside the meta context; these remain
-temporary-extraction adaptations. The original archive remains hash-pinned.
+**Activation patcher compatibility:** upstream llama.cpp commit
+d106dbe71754139eb02cee17317ee915e8ffc0cd added ggml_backend_sched_can_reuse(sched.get()) to the graph-reuse
+condition. Commit 0ee4fcd moves the patcher anchor to the stable graph-parameter setup line immediately before
+the reuse branch and adds tests for both condition forms, idempotence, and fail-closed behavior. A source-level
+check confirms that this anchor exists in the pinned source and places the callback before the branch. The
+exact-head re-describe workflow is still running; do not claim the patched server builds until that job passes.
 
-The latest rank-aware smoke on `8ccf2c7` is pending. Do not claim
-successful real checkpoint loading, forward execution or generation until
-that dedicated job completes successfully. No LittleBit training, matched
-dense-vs-LittleBit quality comparison, H-Neuron/CETT qualification,
-CUDA/ROCm inference qualification or MI50/gfx906 qualification is claimed.
+**Current exact-head checks on 0ee4fcd:**
+- tests #50762138253 (https://github.com/HelaFaye/OmniCortex/actions/runs/50762138253) — queued.
+- re-describe #50762138262 (https://github.com/HelaFaye/OmniCortex/actions/runs/50762138262) — running REA analysis, before llama.cpp build.
+- SWE-bench paired pilot #50762138261 (https://github.com/HelaFaye/OmniCortex/actions/runs/50762138261) — reasoning-off/on CPU jobs building their pinned runtime; no new predictions yet.
+- Android #50762138327 (https://github.com/HelaFaye/OmniCortex/actions/runs/50762138327) — APK build in progress.
+- binaries #50762138237 (https://github.com/HelaFaye/OmniCortex/actions/runs/50762138237) — target builds in progress; immutable-source and main-CI prechecks passed.
+
+All of the above is hosted CPU/software CI. It does not establish LittleBit model quality, training success,
+GPU/ROCm support, or MI50/gfx906 qualification.
+
+## LittleBit HF smoke correction history
+
+Early jobs #50724588098 (https://github.com/HelaFaye/OmniCortex/actions/runs/50724588098) and
+#50725039527 (https://github.com/HelaFaye/OmniCortex/actions/runs/50725039527) were marked green although their
+Python smoke failed on int(None) in inspect_checkpoint; tee masked the exit code. Commit 58aef91 preserves valid
+nullable eff_bit and split_dim settings and enables pipefail. The 1a9ed5b attempt exposed the lowercase
+quantization-module versus class-name collision; 1dc5d10 added explicit upstream symbol aliases. A later run
+exposed the tokenizer field-name mismatch and lazy Qwen3 import inside PyTorch's meta-device context; the smoke
+applies these compatibility changes only to its temporary extracted copy, leaving the hash-pinned source archive
+unchanged.
+
+The 687b496 attempt exposed the saved-rank mismatch: the checkpoint stores rank 128 for attention q/k/v/o and
+rank 256 for MLP gate/up/down, while the pinned upstream global-eff_bit inference produced ranks 168 and 192.
+The Qwen3-specific adapter from 8ccf2c7 reads and validates the archived summary.json plan, then instantiates
+each projection with its saved rank. Commit 32138ce fixed the report-writer exception and added post-load checks;
+the dedicated real-checkpoint smoke then passed as documented above. Do not generalize this adapter to other
+architectures or arbitrary LittleBit checkpoints.
 
 ## Model-run hardware provenance and LittleBit real-checkpoint CI — 2026-12-20/21
 
@@ -94,9 +100,14 @@ empty patches** in both reasoning-off and reasoning-on. Dense Q8_0 had a
 `astropy__astropy-14182` plus `astropy__astropy-14365` in reasoning-on.
 This is a 3-task prediction-only pilot, not official resolution scoring.
 
-**Current paired rerun:** [#50756459682](https://github.com/HelaFaye/OmniCortex/actions/runs/50756459682)
-is active on `1dc5d10`; inspect both arms' artifacts and runner inventories
-before drawing conclusions.
+**Current paired rerun:** [#50762138261](https://github.com/HelaFaye/OmniCortex/actions/runs/50762138261)
+is running on current PR head `0ee4fcd`. At the latest check, both reasoning-off
+and reasoning-on jobs were building their pinned CPU runtime; prediction
+requests and artifacts were not yet available. Its predecessor run
+[#50761534492](https://github.com/HelaFaye/OmniCortex/actions/runs/50761534492)
+on `32138ce` was cancelled when the follow-up commit superseded that head.
+Inspect both current arms' artifacts and per-job hardware inventories before
+drawing conclusions.
 **Reasoning-mode comparison:****Reasoning-mode comparison:** prediction matrix
 [run #50715013500](https://github.com/HelaFaye/OmniCortex/actions/runs/50715013500)
 was started on `feece13630d4d536dacc1e7c12a8167960c7da67`, before the

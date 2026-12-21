@@ -1,6 +1,6 @@
 # SWE-bench Lite pilot handoff
 
-**Updated:** 2026-12-20 (PST)  
+**Updated:** 2026-12-21 (PST)  
 **Repository:** `HelaFaye/OmniCortex`  
 **Branch:** `bench/swebench-lite-pilot-20261220`  
 **Base:** `main` at `44a4f96e0074c5513ae1f081149e203a6973a160`
@@ -152,10 +152,16 @@ in either reasoning mode. The dense reference also produced no-op diffs.
 This is a prediction-only pilot, not official SWE-bench resolution scoring;
 the three-task sample is not a stable quality estimate.
 
-The paired run is being repeated on later PR heads. See the live
-[PR #57 checks](https://github.com/HelaFaye/OmniCortex/pull/57/checks) and
-inspect both arms' artifacts and per-job hardware inventories before
-updating the conclusions.
+**Current paired rerun:** workflow #50762138261
+(https://github.com/HelaFaye/OmniCortex/actions/runs/50762138261) is running
+on current PR head 0ee4fcd. At the latest check, reasoning-off and reasoning-on
+were both building the pinned CPU runtime; prediction requests and artifacts
+were not yet available. The predecessor run #50761534492
+(https://github.com/HelaFaye/OmniCortex/actions/runs/50761534492) on 32138ce
+was cancelled when the follow-up commit superseded that head. No new model-
+comparison conclusions are warranted until both current arms finish and their
+manifests, outputs and per-job hardware inventories are reviewed. See the live
+[PR #57 checks](https://github.com/HelaFaye/OmniCortex/pull/57/checks).
 
 ## CI boundary: prediction only
 

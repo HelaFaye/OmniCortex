@@ -37,9 +37,21 @@ remains protected by its fixed SHA-256. The smoke report preserves both
 original and normalized metadata hashes. It does not prove the unmodified
 checkpoint loads without a compatibility layer.
 
-The `1a9ed5b` attempt reached the upstream patch stage but failed on the
-module/class collision above. Exact-head validation on `8ccf2c7` is pending. Do not call real checkpoint
-load/forward/generation successful until the dedicated smoke step passes.
+The rank-aware smoke on 8ccf2c7 reached the real model load and inference path but failed afterward while
+writing its report: the runner hardware JSON had not been parsed into the hardware variable. Commit
+32138ce (https://github.com/HelaFaye/OmniCortex/commit/32138ce00623f1d38d25b61852f80b5623065851) loads and
+schema-validates that record before loading the model and verifies all folded and packed factors after load.
+
+The dedicated job then **passed** in workflow #50761534420
+(https://github.com/HelaFaye/OmniCortex/actions/runs/50761534420). Its report validates 196 LittleBit modules
+(28 instances of each q/k/v/o, gate/up/down), with saved ranks, binarized/folded state, finite folded factors
+and packed-factor shapes checked. The CPU forward produced finite logits and greedy generation returned 12
+tokens. Retained output: artifact 17419799145
+(https://github.com/HelaFaye/OmniCortex/actions/runs/50761534420/artifacts/17419799145).
+This verifies this published Qwen3-0.6B checkpoint with the Qwen3-specific compatibility adapter; it is not
+a generic upstream loader fix. The pytest job in that same workflow was still running when the next PR head
+was pushed, so do not represent that workflow as fully green. The current branch head 0ee4fcd has a new
+exact-head test run pending.
 
 **Still open:** actual LittleBit training; matched dense-base/LittleBit
 quality evaluation; next-token fidelity, broader TestQA and Truth Probe
@@ -61,10 +73,12 @@ the LittleBit modules with the saved rank for each projection. The smoke
 report records the summary hash and training commit. It does not change the
 external upstream checkout or source archive.
 
-The exact-head test on `8ccf2c7` is pending. The adapter must complete
-state-dict loading, finite-logit CPU forward and greedy generation before
-the real-checkpoint smoke can be marked successful. Do not generalize it to
-arbitrary LittleBit checkpoints or model architectures.
+The dedicated real-checkpoint CPU smoke passed on 32138ce in workflow
+#50761534420 (https://github.com/HelaFaye/OmniCortex/actions/runs/50761534420), including finite logits,
+greedy generation and post-load validation of the 196 folded/packed modules. PR #57's newer head 0ee4fcd
+retains this code and adds the separate llama.cpp activation patcher compatibility fix; its complete
+exact-head test suite is pending. The adapter remains specific to this published Qwen3 checkpoint, not
+arbitrary LittleBit checkpoints or architectures.
 
 ## Current state
 
