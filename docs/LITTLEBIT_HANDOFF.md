@@ -209,7 +209,7 @@ The wrapper/evaluator tests use synthetic data for command construction, safe me
 immutable-revision resolution, content hashing, tokenizer-cache-key discovery, accounting, bounds and
 default-deny remote-code gates. The real-checkpoint smoke hash-verifies and safely extracts the published
 Qwen3-0.6B checkpoint, then attempts the pinned loader through the temporary metadata compatibility path.
-Exact-head load/forward/generation is still pending. No LittleBit training, matched model-quality comparison,
+Exact-head real-checkpoint CPU load/forward/generation has since passed on PR #57, with no model-quality claim; see the exact-head validation section below. No LittleBit training, matched model-quality comparison,
 or GPU/ROCm/MI50 support is established.
 
 Exact-head validation for the merged PR is run

@@ -357,8 +357,7 @@ BF16-only and cannot train on MI50/gfx906.
 
 The runner hardware snapshot (`runner-hardware.json` and `.md`) is retained beside every model-run artifact.
 See [CI_RUNNER_HARDWARE.md](CI_RUNNER_HARDWARE.md) for the required inventory fields and manifest linkage.
-PR [#57](https://github.com/HelaFaye/OmniCortex/pull/57) adds the CPU integration lane; its exact-head
-workflow result must be checked before calling this smoke validated.
+PR [#57](https://github.com/HelaFaye/OmniCortex/pull/57) adds the CPU integration lane; its exact-head result and limitations are recorded in the upstream review section below.
 
 ---
 
