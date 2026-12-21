@@ -192,6 +192,7 @@ jobs:
       - name: Validate paired prediction coverage and write an unscored report
         run: |
           python - <<'PY'
+          import hashlib
           import json
           import os
           import sys
@@ -251,15 +252,18 @@ jobs:
               failures.append("Model arms did not receive the same SWE-bench instances")
           hardware_path = root / "runner-hardware.json"
           runner_hardware = None
+          hardware_sha256 = None
           if hardware_path.is_file():
               runner_hardware = json.loads(hardware_path.read_text(encoding="utf-8"))
+              hardware_sha256 = hashlib.sha256(hardware_path.read_bytes()).hexdigest()
           else:
               failures.append("runner hardware inventory missing")
           manifest = {
-              "schema": "omnicortex-swebench-lite-prediction-pilot/2",
+              "schema": "omnicortex-swebench-lite-prediction-pilot/3",
               "runner_hardware": {
                   "schema": runner_hardware.get("schema") if runner_hardware else None,
                   "file": "runner-hardware.json" if runner_hardware else None,
+                  "sha256": hardware_sha256,
                   "captured_at_utc": runner_hardware.get("captured_at_utc") if runner_hardware else None,
               },
               "status": ("predictions_flagged" if quality_findings else
