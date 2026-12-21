@@ -9,6 +9,8 @@ on:
       - "scripts/hf_rows.py"
       - "scripts/testqa.py"
       - "scripts/runner_hardware.py"
+      - "tests/test_runner_hardware.py"
+      - "docs/CI_RUNNER_HARDWARE.md"
   workflow_dispatch:
     inputs:
       task_limit:

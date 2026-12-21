@@ -91,7 +91,7 @@ def test_torch_inventory_is_json_serializable():
 def test_model_run_workflows_retain_hardware_inventory():
     workflow_root = ROOT / ".github" / "workflows"
     required = {
-        "tests.yml": 3,
+        "tests.yml": 4,
         "swebench-lite-pilot.yml": 1,
         "re-describe.yml": 1,
         "llama-compat.yml": 1,
@@ -103,6 +103,12 @@ def test_model_run_workflows_retain_hardware_inventory():
         assert workflow.count("actions/upload-artifact@v4") >= 1, filename
         if filename == "tests.yml":
             assert workflow.count("scripts/runner_hardware.py") >= minimum_captures
+    tests = (workflow_root / "tests.yml").read_text(encoding="utf-8")
+    assert "OC_EMOTION_MODEL_RUNNER_HARDWARE" in tests
+    assert "OC_QWEN3_Q6_RUNNER_HARDWARE" in tests
+    assert "--runner-hardware artifacts/littlebit-gguf-smoke/runner-hardware.json" in tests
+    assert "artifacts/qwen3-q6-smoke/runner-hardware.json" in tests
+    assert "emotion-builder-qwen3-0.6b/runner-hardware.json" in tests
     swebench = (workflow_root / "swebench-lite-pilot.yml").read_text(encoding="utf-8")
     assert "hashlib.sha256(hardware_path.read_bytes()).hexdigest()" in swebench
     assert '"sha256": hardware_sha256' in swebench
