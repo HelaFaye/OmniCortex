@@ -1,0 +1,85 @@
+"""Tests for portable runner hardware inventory capture."""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import runner_hardware as RH  # noqa: E402
+
+
+def test_parse_linux_cpuinfo_extracts_identity_and_topology():
+    sample = """processor : 0
+vendor_id : GenuineIntel
+cpu family : 6
+model : 143
+model name : Intel Example CPU
+stepping : 8
+physical id : 0
+core id : 0
+flags : fpu avx avx2
+
+processor : 1
+vendor_id : GenuineIntel
+cpu family : 6
+model : 143
+model name : Intel Example CPU
+stepping : 8
+physical id : 0
+core id : 1
+flags : fpu avx avx2
+"""
+    result = RH.parse_linux_cpuinfo(sample)
+    assert result["model"] == "Intel Example CPU"
+    assert result["vendor"] == "GenuineIntel"
+    assert result["family"] == "6"
+    assert result["model_number"] == "143"
+    assert result["stepping"] == "8"
+    assert result["logical_processors"] == 2
+    assert result["physical_cores"] == 2
+    assert result["sockets"] == 1
+    assert result["flags"] == ["fpu", "avx", "avx2"]
+
+
+def test_parse_linux_cpuinfo_handles_missing_topology():
+    result = RH.parse_linux_cpuinfo("processor : 0\nmodel name : Minimal CPU\n")
+    assert result["model"] == "Minimal CPU"
+    assert result["logical_processors"] == 1
+    assert result["physical_cores"] is None
+
+
+def test_run_command_records_missing_optional_command(monkeypatch):
+    def missing(*args, **kwargs):
+        raise FileNotFoundError("not installed")
+    monkeypatch.setattr(RH.subprocess, "run", missing)
+    result = RH.run_command(["not-installed"])
+    assert result["available"] is False
+    assert "not installed" in result["error"]
+
+
+def test_disk_inventory_records_workspace_capacity(tmp_path):
+    result = RH.disk_inventory(tmp_path)
+    assert result["path"] == str(tmp_path)
+    assert result["total_bytes"] > 0
+    assert result["free_bytes_at_capture"] > 0
+
+
+def test_markdown_summary_reports_missing_gpu_inventory_explicitly():
+    report = {
+        "runner": {"GITHUB_RUNNER_NAME": "hosted-test", "GITHUB_RUNNER_OS": "Linux",
+                   "GITHUB_RUNNER_ARCH": "X64", "RUNNER_ENVIRONMENT": "github-hosted"},
+        "host": {"system": "Linux", "release": "test-kernel", "machine": "x86_64"},
+        "cpu": {"model": "Test CPU", "physical_cores": 4, "logical_processors": 8},
+        "memory": {"total_bytes": 8 * 1024**3},
+        "gpu": {"nvidia_smi": {"output": ""}, "rocm_smi": {"output": ""},
+                "display_devices": {"output": ""}},
+        "storage": {"workspace": {"free_bytes_at_capture": 20 * 1024**3}},
+        "software": {"python": "3.11", "packages": {}},
+        "captured_at_utc": "2026-12-20T12:00:00+00:00",
+    }
+    summary = RH.markdown_summary(report)
+    assert "hosted-test" in summary
+    assert "4 physical cores / 8 logical processors" in summary
+    assert "No vendor GPU inventory tool reported a device" in summary
+    assert "20.00 GiB" in summary
