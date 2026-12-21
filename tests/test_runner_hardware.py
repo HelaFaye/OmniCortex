@@ -88,6 +88,29 @@ def test_torch_inventory_is_json_serializable():
     json.dumps(result)
 
 
+def test_model_run_workflows_retain_hardware_inventory():
+    workflow_root = ROOT / ".github" / "workflows"
+    required = {
+        "tests.yml": 3,
+        "swebench-lite-pilot.yml": 1,
+        "re-describe.yml": 1,
+        "llama-compat.yml": 1,
+    }
+    for filename, minimum_captures in required.items():
+        workflow = (workflow_root / filename).read_text(encoding="utf-8")
+        assert "scripts/runner_hardware.py" in workflow, filename
+        assert "runner-hardware.json" in workflow, filename
+        assert workflow.count("actions/upload-artifact@v4") >= 1, filename
+        if filename == "tests.yml":
+            assert workflow.count("scripts/runner_hardware.py") >= minimum_captures
+    swebench = (workflow_root / "swebench-lite-pilot.yml").read_text(encoding="utf-8")
+    assert "hashlib.sha256(hardware_path.read_bytes()).hexdigest()" in swebench
+    assert '"sha256": hardware_sha256' in swebench
+    redescribe = (workflow_root / "re-describe.yml").read_text(encoding="utf-8")
+    assert '"runner_hardware": {' in redescribe
+    assert 'runs/runner-hardware.json' in redescribe
+
+
 def test_markdown_summary_reports_missing_gpu_inventory_explicitly():
     report = {
         "runner": {"GITHUB_RUNNER_NAME": "hosted-test", "GITHUB_RUNNER_OS": "Linux",
