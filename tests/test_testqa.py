@@ -13,6 +13,29 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import subject_classifier as sc  # noqa: E402
 import testqa as tq  # noqa: E402
 
+
+@pytest.fixture(autouse=True)
+def _local_interpreter_by_default():
+    """Other suites run TestQA's main with --sandbox auto, which sets the module-wide engine;
+    these tests are about the local interpreter unless they pick an engine themselves."""
+    tq.configure_sandbox(None)
+    yield
+    tq.configure_sandbox(None)
+
+
+def test_auto_sandbox_skips_an_engine_that_is_not_running(monkeypatch):
+    monkeypatch.setattr(tq.shutil, "which", lambda e: "/usr/bin/" + e)
+    monkeypatch.setattr(tq, "_ENGINE_UP", {})
+    calls = []
+
+    def fake_run(cmd, **kw):
+        calls.append(cmd[0])
+        return type("R", (), {"returncode": 0 if cmd[0] == "podman" else 1})()
+    monkeypatch.setattr(tq.subprocess, "run", fake_run)
+    assert tq.resolve_sandbox("auto") == "podman"
+    monkeypatch.setattr(tq, "_ENGINE_UP", {"docker": False, "podman": False})
+    assert tq.resolve_sandbox("auto") == "none"
+
 REFERENCE = {
     "is_palindrome": "def is_palindrome(s):\n    t=[c.lower() for c in s if c.isalnum()]\n    return t==t[::-1]",
     "fizzbuzz": "def fizzbuzz(n):\n    return ['FizzBuzz' if i%15==0 else 'Fizz' if i%3==0 else 'Buzz' if i%5==0 else str(i) for i in range(1,n+1)]",

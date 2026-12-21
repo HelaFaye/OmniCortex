@@ -14,7 +14,7 @@ import oc_requirements as nr  # noqa: E402
 
 def test_specs_come_from_the_requirements_files():
     specs = nr.requirement_specs()
-    assert specs["scikit-learn"]["spec"] == ">=1.4" and specs["scikit-learn"]["file"] == "requirements-core.txt"
+    assert specs["scikit-learn"]["spec"] == ">=1.4,<2" and specs["scikit-learn"]["file"] == "requirements-core.txt"
     assert specs["accelerate"]["file"] == "requirements.txt"
     assert "torch" not in specs                                   # install.sh decides torch
     # Every catalog feature names packages and tools the catalog knows.
@@ -46,11 +46,11 @@ def test_check_reports_features_and_skips_absent_vendors(monkeypatch):
     rocm = {i["name"]: i for i in f["amd_rocm"]["items"]}
     assert "/dev/kfd readable and writable (ROCm compute)" in rocm and "rocminfo" in rocm
     assert rocm["llama-server with hip"]["optional"]
-    # A missing package names the pip command with the files' version floor.
+    # A missing package names the pip command with the files' version range.
     monkeypatch.setattr(nr, "dist_version", lambda name: None)
     rep = nr.check(["core"], hw={"ram_gib": 32.0}, vendors=set())
     sk = next(i for i in rep["features"]["core"]["items"] if i["name"] == "scikit-learn")
-    assert sk["status"] == "missing" and sk["fix"] == "pip install 'scikit-learn>=1.4'" and sk["installable"]
+    assert sk["status"] == "missing" and sk["fix"] == "pip install 'scikit-learn>=1.4,<2'" and sk["installable"]
     rep = nr.check(["torch_pipeline"], hw={"ram_gib": 8.0}, vendors=set())
     items = {i["name"]: i for i in rep["features"]["torch_pipeline"]["items"]}
     assert not items["torch"]["installable"] and "install.sh" in items["torch"]["fix"]

@@ -242,10 +242,28 @@ _limit(resource.RLIMIT_CORE, 0)
 SANDBOX = {"engine": None, "image": os.environ.get("OC_SANDBOX_IMAGE") or "python:3.12-slim"}
 
 
+_ENGINE_UP: dict = {}
+
+
+def engine_running(engine: str) -> bool:
+    """Is this container engine installed and answering? An installed docker whose daemon
+    is stopped would otherwise fail every run, and each failure would read as wrong code."""
+    if engine not in _ENGINE_UP:
+        ok = False
+        if shutil.which(engine):
+            try:
+                ok = subprocess.run([engine, "info", "--format", "{{.ServerVersion}}"], capture_output=True,
+                                    timeout=15, stdin=subprocess.DEVNULL).returncode == 0
+            except (OSError, subprocess.SubprocessError):
+                ok = False
+        _ENGINE_UP[engine] = ok
+    return _ENGINE_UP[engine]
+
+
 def resolve_sandbox(engine: str | None) -> str:
-    """'auto' -> docker or podman when installed, else 'none'. Other values pass through."""
+    """'auto' -> docker or podman when installed and running, else 'none'. Other values pass through."""
     if engine == "auto":
-        return next((e for e in ("docker", "podman") if shutil.which(e)), "none")
+        return next((e for e in ("docker", "podman") if engine_running(e)), "none")
     return engine or "none"
 
 
@@ -760,7 +778,7 @@ def main(argv=None) -> int:
         print("  code_exec tasks will be checked for syntax only; --allow-exec runs them "
               "(model-written code; add --sandbox docker to contain it)")
     elif kinds.get("code_exec") and not SANDBOX["engine"]:
-        print("  no container sandbox (" + ("--sandbox none" if a.sandbox == "none" else "Docker/Podman not found")
+        print("  no container sandbox (" + ("--sandbox none" if a.sandbox == "none" else "Docker/Podman not found or not running")
               + "): model-written code runs only if the permission policy allows this machine's Python "
               "(--permissions code_local), with rlimits only")
     cache_dir = Path(a.cache) if a.cache else None
