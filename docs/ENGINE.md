@@ -13,6 +13,8 @@ Hugging Face folders under your models folders (a `config.json` with
 Install vLLM separately (`pip install vllm`, or AMD's ROCm build) and tell
 Studio its command with `--vllm` or `$OC_VLLM` if it is not on the PATH.
 
+**LittleBit GGUF is a format-specific exception.** The published LittleBit Qwen3 Q1_0 GGUF needs the pinned [GeniusDevam/littlebit-gguf](https://github.com/GeniusDevam/littlebit-gguf) runtime and its patched llama.cpp submodule; stock llama.cpp, Ollama, LM Studio or generic vLLM compatibility must not be assumed. The factorized Hugging Face checkpoint is a different artifact and is currently used by the LittleBit loader/evaluation path, not as a drop-in vLLM model. See [LITTLEBIT.md](LITTLEBIT.md) and [LITTLEBIT_GGUF.md](LITTLEBIT_GGUF.md).
+
 ## The options
 
 Open a model → **Engine options**. Each option shows:
