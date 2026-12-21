@@ -104,8 +104,9 @@ python scripts/benchmarks.py swebench import --report logs/evaluation/my-model-1
 
 The companion
 [`SWE-bench model asset export`](../.github/workflows/swebench-model-assets.yml)
-workflow packages the exact LittleBit Qwen3-0.6B Q1_0 GGUF and dense Qwen3-0.6B
-Q8_0 reference GGUF. It verifies both SHA-256 digests, includes the LittleBit
+workflow packages the LittleBit Qwen3-0.6B checkpoint archive, its exact Q1_0
+GGUF, and the dense Qwen3-0.6B Q8_0 reference. It verifies all three SHA-256
+digests, includes the LittleBit
 `LICENSE`/`NOTICE`, the dense reference `LICENSE`, and a provenance manifest.
 The downloadable artifact is retained for 14 days. An Actions cache keyed by
 both model hashes and immutable source revisions avoids repeated model downloads

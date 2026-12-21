@@ -44,14 +44,18 @@ does not modify the active prediction workflow or cancel those jobs.
 
 **Model asset retention:** companion workflow
 [`.github/workflows/swebench-model-assets.yml`](../.github/workflows/swebench-model-assets.yml)
-exports both pinned inputs—LittleBit Qwen3-0.6B Q1_0 and dense Qwen3-0.6B
-Q8_0—to a hash-verified package. It preserves LittleBit `LICENSE` and
-`NOTICE`, the Qwen reference `LICENSE`, and `provenance.json`. The
-workflow uses a SHA/revision-keyed Actions cache and uploads a downloadable
-14-day artifact. The model card declares the LittleBit weights Apache-2.0;
+exports the LittleBit checkpoint archive, its Q1_0 GGUF, and the dense Q8_0
+reference to a hash-verified package. It preserves LittleBit `LICENSE` and
+`NOTICE`, the Qwen reference `LICENSE`, and `provenance.json`. The workflow
+uses a SHA/revision-keyed Actions cache and uploads a downloadable 14-day
+artifact. All three weight files are verified before upload. The model cards
+declare the LittleBit and dense weights Apache-2.0;
 the dense Qwen reference is also Apache-2.0. Model weights remain third-party
-assets, not OmniCortex-owned files. Export workflow evidence/artifact is
-pending its first run.
+assets, not OmniCortex-owned files. The first export attempt [run #50715793817](https://github.com/HelaFaye/OmniCortex/actions/runs/50715793817)
+failed in the checksum shell command because its filename escape was
+double-escaped; no artifact was uploaded. The corrected workflow explicitly
+installs the Hub client, exports the checkpoint as well as both GGUFs, and
+verifies each SHA-256 before upload.
 
 **Next gates:** inspect the four reasoning/model outputs and manifests, verify
 the model-export workflow's cache and artifact, and later wire its cache into
