@@ -234,8 +234,8 @@ jobs:
                       arm_findings.append(finding)
                       quality_findings.append({"model": label, **finding})
               response_rows = {
-                  row.get("instance_id"): (row.get("response") or {})
-                  for row in rows
+                  row.get("instance_id"): row["response"]
+                  for row in rows if isinstance(row.get("response"), dict)
               }
               response_by_instance = {
                   iid: {
