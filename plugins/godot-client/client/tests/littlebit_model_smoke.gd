@@ -81,7 +81,7 @@ func _run() -> void:
     if app.chat_msgs.size() >= 2:
         answer = str(app.chat_msgs[1].get("content", ""))
     last_answer = answer
-    var log_text := app.ui.chatlog.get_parsed_text()
+    var log_text: String = str(app.ui.chatlog.get_parsed_text())
     _check(request_finished and app.chat_msgs.size() >= 2 and not answer.strip_edges().is_empty(),
         "the visible Chat action receives a non-empty LittleBit reply")
     _check(log_text.contains("HTTP ") == false and log_text.to_lower().contains("error:") == false,
@@ -95,7 +95,7 @@ func _run() -> void:
 
 
 func _chat_request_finished() -> bool:
-    var current_log := app.ui.chatlog.get_parsed_text().to_lower()
+    var current_log: String = str(app.ui.chatlog.get_parsed_text()).to_lower()
     return app.chat_msgs.size() >= 2 or current_log.contains("http ") or current_log.contains("error:")
 
 
