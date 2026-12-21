@@ -134,14 +134,20 @@ correctness proof: a plausible-looking diff can still edit the wrong code or
 implement the behavior incorrectly. Only the official Docker harness
 establishes whether a task is resolved.
 
-Both arms use the pinned llama.cpp `--reasoning off` control (Qwen3 chat
-template `enable_thinking=false`) so the bounded generation budget is spent on
-the requested patch rather than a hidden thinking trace. Sampling is identical:
-temperature 0.7, top-p 0.8, top-k 20 and seed 42; each response is capped at
-2,048 tokens. These are Qwen3's documented non-thinking sampling
-recommendations, applied equally to both arms. The prediction importer unwraps
-a code fence only when its contents are a complete unified diff and rejects
-fenced/prose-wrapped responses as patch artifacts. Hosted CI requests use
+The hosted workflow now runs a two-mode matrix: pinned llama.cpp
+`--reasoning off` (Qwen3 chat-template `enable_thinking=false`) and
+`--reasoning on` (`enable_thinking=true`). Each mode compares both model
+arms on the same pinned task slice and uploads a separate artifact/manifest.
+Sampling is held constant across modes and models—temperature 0.7, top-p 0.8,
+top-k 20 and seed 42—to isolate the reasoning toggle; these values follow
+Qwen3's documented non-thinking preset and are not claimed to be optimal for
+thinking mode. Each response has a 2,048-token completion cap. In reasoning-on
+mode, thinking tokens and the final answer share that cap, so reasoning can
+reduce the budget left for the patch. The request client extracts
+`reasoning_content` separately and patch extraction strips the
+`<think>...</think>` segment before recording the diff. The prediction
+importer unwraps a code fence only when its contents are a complete unified
+diff and rejects fenced/prose-wrapped responses as patch artifacts. Hosted CI requests use
 OpenAI-compatible SSE streaming; the configured request timeout is a
 between-chunk inactivity limit, not a whole-response deadline. Failed
 requests remain in the prediction JSONL as explicit error records and are

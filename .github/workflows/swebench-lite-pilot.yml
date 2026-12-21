@@ -26,7 +26,11 @@ concurrency:
 
 jobs:
   predict:
-    name: SWE-bench Lite paired prediction pilot (unscored)
+    name: SWE-bench Lite paired prediction pilot (reasoning ${{ matrix.reasoning }})
+    strategy:
+      fail-fast: false
+      matrix:
+        reasoning: [off, on]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
@@ -34,6 +38,7 @@ jobs:
       LITTLEBIT_JOBS: "2"
       LITTLEBIT_NATIVE: "ON"
       TASK_LIMIT: ${{ inputs.task_limit || '3' }}
+      REASONING_MODE: ${{ matrix.reasoning }}
       SWE_DATASET_REV: 8d4bee9605fd8d72f14373a7f64d070c92f575c8
       SWE_DATASET_SHA256: 6089b58194f0298428bee5d2e707f47c6a4865ecc42cae557d5ea20e5c6d8cde
       LITTLEBIT_RUNTIME_COMMIT: 9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c
@@ -133,7 +138,7 @@ jobs:
       - name: Generate LittleBit Q1_0 predictions
         continue-on-error: true
         run: |
-          "$LITTLEBIT_BUILD_DIR/bin/llama-server" -m "$LITTLEBIT_MODEL" -c 32768 -t 4 -ngl 0 --reasoning off --temp 0.7 --top-p 0.8 --top-k 20 --seed 42 --host 127.0.0.1 --port 8080 -np 1 > artifacts/swebench-lite-pilot/logs/littlebit-server.log 2>&1 &
+          "$LITTLEBIT_BUILD_DIR/bin/llama-server" -m "$LITTLEBIT_MODEL" -c 32768 -t 4 -ngl 0 --reasoning "$REASONING_MODE" --temp 0.7 --top-p 0.8 --top-k 20 --seed 42 --host 127.0.0.1 --port 8080 -np 1 > artifacts/swebench-lite-pilot/logs/littlebit-server.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
           python - <<'PY'
@@ -158,7 +163,7 @@ jobs:
       - name: Generate dense Q8_0 reference predictions
         continue-on-error: true
         run: |
-          "$LITTLEBIT_BUILD_DIR/bin/llama-server" -m "$REFERENCE_MODEL" -c 32768 -t 4 -ngl 0 --reasoning off --temp 0.7 --top-p 0.8 --top-k 20 --seed 42 --host 127.0.0.1 --port 8080 -np 1 > artifacts/swebench-lite-pilot/logs/reference-server.log 2>&1 &
+          "$LITTLEBIT_BUILD_DIR/bin/llama-server" -m "$REFERENCE_MODEL" -c 32768 -t 4 -ngl 0 --reasoning "$REASONING_MODE" --temp 0.7 --top-p 0.8 --top-k 20 --seed 42 --host 127.0.0.1 --port 8080 -np 1 > artifacts/swebench-lite-pilot/logs/reference-server.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
           python - <<'PY'
@@ -250,7 +255,7 @@ jobs:
               "selection": "first N rows in the pinned test parquet; identical ordered instance IDs for both arms",
               "task_limit": int(os.environ["TASK_LIMIT"]),
               "retrieval_context": "BM25, up to 13,000 cl100k_base tokens",
-              "generation": {"reasoning": "off", "temperature": 0.7, "top_p": 0.8, "top_k": 20, "seed": 42, "max_tokens": 2048, "context_size": 32768, "threads": 4, "backend": "CPU"},
+              "generation": {"reasoning": os.environ["REASONING_MODE"], "reasoning_effort": "chat-template default", "token_budget": "reasoning and final answer share max_tokens=2048", "temperature": 0.7, "top_p": 0.8, "top_k": 20, "seed": 42, "max_tokens": 2048, "context_size": 32768, "threads": 4, "backend": "CPU"},
               "runtime": {
                   "repository": "GeniusDevam/littlebit-gguf",
                   "commit": os.environ["LITTLEBIT_RUNTIME_COMMIT"],
@@ -298,7 +303,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: swebench-lite-prediction-pilot-${{ github.run_id }}-${{ github.run_attempt }}
+          name: swebench-lite-prediction-pilot-${{ github.run_id }}-${{ github.run_attempt }}-reasoning-${{ matrix.reasoning }}
           path: artifacts/swebench-lite-pilot/
           if-no-files-found: warn
           retention-days: 30

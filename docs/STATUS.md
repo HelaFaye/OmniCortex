@@ -3,49 +3,60 @@
 ## SWE-bench Lite paired prediction pilot — PR #57 (2026-12-20)
 
 PR #57 remains open, draft and unmerged on
-`bench/swebench-lite-pilot-20261220`; keep `main` unchanged. Base:
+`bench/swebench-lite-pilot-20261220`; keep `main` unchanged. Current head:
+`33de5a0d871180fcf679ba901254ac729699332a`. Base:
 `44a4f96e0074c5513ae1f081149e203a6973a160`.
 
-**Exact-head software CI:** [run #50670074819](https://github.com/HelaFaye/OmniCortex/actions/runs/50670074819)
-passed on `db9bc3368cb4943ce0a006c78d522732f93d3ad6`:
-**1,140 passed, 36 skipped, 6 warnings** in 307.13 seconds. The native UI,
-installer, llama.cpp integration, and LittleBit Q6_K importer jobs passed;
-the optional mx CPU snapshot and environment-dependent pytest cases were
-skipped. This is CPU/software CI evidence only, not MI50/gfx906 qualification.
+**Exact-head software CI:** [run #50703623235](https://github.com/HelaFaye/OmniCortex/actions/runs/50703623235)
+passed on the current head. Pytest: **1,141 passed, 36 skipped, 6 warnings**
+in 304.71 seconds. llama.cpp integration: **25 passed, 2 skipped, 1 warning**.
+The LittleBit Q6_K importer smoke, Kivy, Browser UI, Godot and native Linux,
+Windows and macOS installer jobs passed. Environment-dependent and optional
+mx snapshot tests were skipped. This is CPU/software evidence only, not
+MI50/gfx906 or physical accelerator qualification.
 
-**Completed paired prediction run:** [run #50670074870](https://github.com/HelaFaye/OmniCortex/actions/runs/50670074870)
-completed successfully on the same head. Runtime/model/dataset provenance
-checks passed; each arm returned all three task records with zero request
-errors and identical ordered IDs. Artifact
-[17387228744](https://github.com/HelaFaye/OmniCortex/actions/runs/50670074870)
-contains the manifest, both JSONL files and server logs.
+**Completed reasoning-off prediction baseline:** [run #50703623247](https://github.com/HelaFaye/OmniCortex/actions/runs/50703623247)
+ran on this exact head. Runtime build, immutable revision checks, model and
+dataset downloads/hash checks, and both inference steps passed. Validation
+failed closed on static patch-quality findings; artifact upload succeeded.
+Artifact [17400462276](https://github.com/HelaFaye/OmniCortex/actions/runs/50703623247)
+(`swebench-lite-prediction-pilot-50703623247-1`, SHA-256
+`484c9dced3a43c56d3b2ef4d0c65744c67c19ffbe5ce918ce26d8ba25fcfd850`)
+contains the manifest, both JSONL prediction files and model logs.
 
-**Artifact review found that coverage was not quality:**
-- LittleBit Q1_0: 3/3 successful responses, **0/3 non-empty patches**.
-- Dense Q8_0: 3/3 non-empty and structurally valid diffs, but no demonstrated
-  resolution. Task `astropy__astropy-14182` changes unrelated
-  `table/connect.py` code and contains two comparison loops with no apparent
-  coordinate progress. Task `astropy__astropy-14365` is a no-op diff whose
-  body repeats placeholder comments. Task `astropy__astropy-12907` edits the
-  relevant module but does not implement the reference PR's actual
-  `_cstack` matrix-preservation change.
-- The previous format-only validator accepted all three dense outputs. This
-  was a false signal of quality, not evidence that any task was solved.
+**Observed prediction quality (three fixed tasks):**
+- Both arms returned 3/3 records, zero request errors, and identical ordered
+  task IDs. No official resolved-task score was run.
+- LittleBit Q1_0: **0/3 non-empty patches**; all three records are flagged
+  `empty_patch`.
+- Dense Q8_0: **3/3 non-empty, structurally valid diffs**, but the gate flagged
+  `astropy__astropy-14182` for
+  `nonprogressing_while:table/connect.py:26` and
+  `astropy__astropy-14365` for `no_op_diff`.
+- Manual review of `astropy__astropy-12907` found a semantic miss that the
+  static heuristic does not detect: the diff does not implement the reference
+  `_cstack` matrix-preservation change. This is a concrete reminder that the
+  gate is not a correctness proof.
 
-**New static quality gate, pending exact-head CI:** the predictor now exposes
-`patch_quality_flags()` to identify no-op diffs, explicit placeholder
-content, empty predictions and Python comparison-controlled `while` loops
-without apparent progress. The paired workflow records each finding in schema v2 of the
-manifest and fails validation when a finding is present, while still
-uploading the diagnostic artifact. The loop check is heuristic and may miss
-semantic defects; it does not replace Docker scoring.
+**Reasoning comparison now added to the workflow:** the next exact-head
+prediction run uses a two-job matrix, `reasoning=off` and `reasoning=on`.
+Each job compares LittleBit Q1_0 and dense Q8_0 on the same pinned dataset
+slice, with its own manifest and artifact. The pinned llama.cpp
+`--reasoning on` flag sets Qwen3 chat-template `enable_thinking=true`;
+`--reasoning off` sets it false. Both modes retain identical sampling
+(temperature 0.7, top-p 0.8, top-k 20, seed 42) and the same 2,048-token
+completion cap. That cap is shared by reasoning tokens and the final answer,
+so the reasoning-on condition explicitly measures the trade-off within a
+fixed generation budget. The existing response path captures
+`reasoning_content` separately and patch extraction strips the
+`<think>...</think>` segment before writing `model_patch`; private reasoning
+text is not emitted into prediction records.
 
-**Next gates:** run focused regression tests and the full exact-head CI, then
-inspect the resulting manifest and artifact. Require no request errors, full
-paired coverage and no static quality flags. Official SWE-bench resolution
-scoring remains blocked on an adequately provisioned x86-64 Docker runner;
-the upstream guidance recommends 120 GB free storage, 16 GB RAM and 8 CPU
-cores. The 3-task pilot remains exploratory and unscored.
+**Next gates:** inspect both mode-specific artifacts and manifests, compare
+patch coverage and static flags per model/mode, and then run the official
+SWE-bench Docker harness on adequately provisioned x86-64 infrastructure.
+No resolved-task score exists yet. The three-task slice is exploratory, not a
+stable quality estimate or leaderboard result. Keep the PR draft and unmerged.
 
 See [SWEBENCH_HANDOFF.md](SWEBENCH_HANDOFF.md).
 

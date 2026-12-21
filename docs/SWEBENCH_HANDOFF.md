@@ -13,13 +13,18 @@ retrieval baseline: it sends a prepared issue plus BM25-retrieved code to an
 OpenAI-compatible endpoint and extracts a unified diff. It is **not** an
 interactive SWE-agent.
 
-The pilot compares two CPU inference arms on identical ordered examples:
+The pilot compares four CPU inference conditions on identical ordered
+examples. A matrix job is created for each reasoning mode, and each mode job
+runs both model arms:
 
 1. LittleBit Qwen3-0.6B GGUF, asset filename ending `q4_k`, runtime tensor
-   type `Q1_0`.
-2. Dense Qwen3-0.6B Q8_0 reference.
+   type `Q1_0`, reasoning off.
+2. Dense Qwen3-0.6B Q8_0 reference, reasoning off.
+3. LittleBit Qwen3-0.6B GGUF, reasoning on.
+4. Dense Qwen3-0.6B Q8_0 reference, reasoning on.
 
 The reference is a comparison arm, not a quality-equivalent checkpoint.
+Separate artifacts and manifests identify the reasoning mode.
 
 ## Immutable inputs
 
@@ -39,16 +44,27 @@ most 2,048 generated tokens.
 
 ## Generation configuration
 
-Both server invocations use the pinned llama.cpp CLI flag `--reasoning off`,
-which sets the chat-template `enable_thinking=false` value in the pinned
-runtime source. The model pair therefore does not spend the bounded output
-budget on Qwen3's hidden thinking trace. Both arms use the same non-thinking
-Qwen3 sampling settings: temperature 0.7, top-p 0.8, top-k 20 and seed 42.
-The manifest records all of these settings. Qwen3's official guidance
-recommends temperature 0.7 and top-p 0.8 for non-thinking mode:
-[Qwen3 quickstart](https://github.com/QwenLM/Qwen3/blob/main/docs/source/getting_started/quickstart.md).
-Pinned llama.cpp implements `--reasoning off` in
+The matrix sets the pinned llama.cpp CLI flag to `--reasoning off` or
+`--reasoning on`. At the exact pinned llama.cpp commit, `--reasoning off`
+sets chat-template `enable_thinking=false`; `--reasoning on` sets
+`enable_thinking=true`. The option accepts `on|off|auto` in
 [`common/arg.cpp`](https://github.com/ggml-org/llama.cpp/blob/6aee50801d091f78b3baacd505f5e95d8e8f6838/common/arg.cpp).
+
+Both modes deliberately keep temperature 0.7, top-p 0.8, top-k 20 and seed
+42 fixed across both model arms to isolate the reasoning toggle rather than
+compare separately tuned presets. The request cap remains 2,048 completion
+tokens. In reasoning-on mode, thinking and final answer consume that same
+budget; a long trace can therefore leave fewer tokens for the patch. This is
+a controlled fixed-budget comparison, not a mode-optimized benchmark. The
+manifest records the reasoning mode and shared token budget.
+
+The OpenAI-compatible client in `scripts/testqa.py::ask` captures
+`reasoning_content` / `reasoning` separately and wraps it as a
+`<think>...</think>` segment when needed. `scripts/benchmarks.py::extract_patch`
+calls `strip_think()` before diff extraction, so reasoning text is not saved
+as the patch or copied into prediction JSONL records. The official Qwen3
+quickstart documents the non-thinking sampling guidance:
+[Qwen3 quickstart](https://github.com/QwenLM/Qwen3/blob/main/docs/source/getting_started/quickstart.md).
 
 Patch extraction accepts a `<patch>` body or a fenced code block only when
 the extracted body begins with unified-diff file headers and contains a hunk.
@@ -58,34 +74,34 @@ issue.
 
 ## CI results and corrective history
 
-- Full software CI [run #50670074819](https://github.com/HelaFaye/OmniCortex/actions/runs/50670074819)
-  passed on exact head `db9bc3368cb4943ce0a006c78d522732f93d3ad6`:
-  **1,140 passed, 36 skipped, 6 warnings** in 307.13 seconds. The optional
-  mx CPU snapshot and environment-dependent tests were skipped.
-- Paired prediction [run #50670074870](https://github.com/HelaFaye/OmniCortex/actions/runs/50670074870)
-  also completed successfully on that head. Both model arms returned three
-  records with zero request errors and identical ordered IDs. Artifact
-  [17387228744](https://github.com/HelaFaye/OmniCortex/actions/runs/50670074870)
-  retains the predictions, manifest and server logs.
-- Artifact inspection shows LittleBit generated three successful responses
-  but **zero non-empty patches**. Dense Q8_0 generated three diffs that all
-  passed the former header/hunk-only validator, but none is established as a
-  resolved fix:
-  - `astropy__astropy-12907`: edits the relevant module but does not apply
-    the reference PR's actual `_cstack` matrix-preservation change.
-  - `astropy__astropy-14182`: edits unrelated `table/connect.py` code and
-    introduces two comparison-controlled loops with no apparent progress.
-  - `astropy__astropy-14365`: has no added or removed hunk lines (a no-op)
-    and contains repeated placeholder comments.
-- The green result of run #50670074870 therefore proves execution and paired
-  record coverage only. It does not prove patch quality or task resolution.
-- The new `patch_quality_flags()` helper and paired-workflow quality gate
-  detect empty patches, no-op diffs, explicit placeholder additions and
-  Python comparison-controlled `while` loops without apparent progress. The
-  manifest moves to schema v2 and records per-instance findings. The static
-  loop check is deliberately conservative; it is not a semantic proof and
-  may miss wrong-file or wrong-logic patches. Exact-head CI still needs to
-  validate this new gate.
+- Full software CI [run #50703623235](https://github.com/HelaFaye/OmniCortex/actions/runs/50703623235)
+  passed on exact head `33de5a0d871180fcf679ba901254ac729699332a`:
+  pytest **1,141 passed, 36 skipped, 6 warnings** in 304.71 seconds;
+  llama.cpp integration **25 passed, 2 skipped, 1 warning**; the LittleBit
+  importer smoke, Kivy, Browser UI, Godot and native Linux/Windows/macOS
+  installer jobs passed. Optional mx snapshot and environment-dependent
+  cases were skipped.
+- Reasoning-off paired prediction [run #50703623247](https://github.com/HelaFaye/OmniCortex/actions/runs/50703623247)
+  completed on the same exact head. Build, immutable revisions, model/dataset
+  downloads and SHA-256 checks, and both inference jobs passed. Static
+  validation failed as designed and the artifact uploaded successfully:
+  [artifact 17400462276](https://github.com/HelaFaye/OmniCortex/actions/runs/50703623247),
+  archive digest `sha256:484c9dced3a43c56d3b2ef4d0c65744c67c19ffbe5ce918ce26d8ba25fcfd850`.
+- Manifest results: both arms returned 3/3 records, zero request errors,
+  and identical ordered IDs. LittleBit Q1_0 produced **0/3 non-empty patches**;
+  all three were flagged `empty_patch`. Dense Q8_0 produced 3/3
+  non-empty/structurally valid diffs, but the checker flagged
+  `astropy__astropy-14182` for
+  `nonprogressing_while:table/connect.py:26` and
+  `astropy__astropy-14365` for `no_op_diff`.
+- Manual review of dense `astropy__astropy-12907` still found a semantic
+  miss: its diff did not implement the reference PR's `_cstack`
+  matrix-preservation change, despite passing the narrow static checks.
+- The new workflow revision adds a parallel matrix for reasoning off/on,
+  with both model arms in each job and a separate manifest/artifact per
+  mode. The mode switch is verified against the pinned CLI source. The next
+  workflow run must verify the actual `--reasoning on` inference behavior
+  and compare all four model/mode outputs.
 
 ## CI boundary: prediction only
 
