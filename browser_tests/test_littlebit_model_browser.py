@@ -48,7 +48,7 @@ def test_studio_web_chat_uses_real_littlebit_model(tmp_path: Path) -> None:
             expect(assistant.locator(".who")).to_contain_text("assistant")
             body = assistant.locator(".body")
             expect(body).not_to_be_empty(timeout=10_000)
-            answer = (await body.inner_text()).strip()
+            answer = body.inner_text().strip()
             assert answer, "the streamed model response was empty"
             assert "error:" not in answer.lower(), answer[:500]
             assert "http 4" not in answer.lower(), answer[:500]
