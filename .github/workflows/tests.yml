@@ -57,6 +57,8 @@ jobs:
         with:
           path: ~/.cache/huggingface/hub
           key: qwen3-emotion-builder-${{ env.QWEN3_EMOTION_MODEL_REVISION }}
+      - name: Record runner hardware before model execution
+        run: python scripts/runner_hardware.py --output "$RUNNER_TEMP/runner-hardware.json"
       - name: Run real Qwen3 Hugging Face/PyTorch emotion-vector build on CPU
         env:
           OC_RUN_EMOTION_MODEL_INTEGRATION: "1"
@@ -78,6 +80,16 @@ jobs:
       - name: pytest
         if: always()
         run: python -m pytest -q -p no:cacheprovider -rs tests
+      - name: Upload runner hardware record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runner-hardware-pytest-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/runner-hardware.json
+            ${{ runner.temp }}/runner-hardware.md
+          if-no-files-found: warn
+          retention-days: 30
       - name: Upload resumable session benchmark results
         if: always()
         uses: actions/upload-artifact@v4
@@ -153,6 +165,8 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
               env.write(f"GGUF_PATH={path}\n")
           PY
+      - name: Record runner hardware before checkpoint import and forward pass
+        run: python scripts/runner_hardware.py --output "$RUNNER_TEMP/runner-hardware.json"
       - name: Inspect actual Q6_K source
         run: |
           mkdir -p artifacts/littlebit-gguf-smoke
@@ -172,6 +186,15 @@ jobs:
             --checkpoint "$RUNNER_TEMP/qwen3-06b-q6k-hf" \
             --expected-source-sha256 "$GGUF_MODEL_SHA256" \
             --report artifacts/littlebit-gguf-smoke/forward-smoke.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: runner-hardware-littlebit-gguf-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/runner-hardware.json
+            ${{ runner.temp }}/runner-hardware.md
+          if-no-files-found: warn
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -272,6 +295,8 @@ jobs:
         with:
           path: .test-cache
           key: tiny-models-llama-${{ hashFiles('tests/tiny_models.py', '.test-cache-key') }}
+      - name: Record runner hardware before llama.cpp model integration
+        run: python scripts/runner_hardware.py --output "$RUNNER_TEMP/runner-hardware.json"
       - name: integration tests
         run: |
           export OC_LLAMA=~/llama.cpp
@@ -292,6 +317,16 @@ jobs:
         run: |
           mkdir -p artifacts
           python -m pytest -q -s -p no:cacheprovider tests/test_qwen3_q6_integration.py
+      - name: Upload runner hardware record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runner-hardware-llamacpp-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/runner-hardware.json
+            ${{ runner.temp }}/runner-hardware.md
+          if-no-files-found: warn
+          retention-days: 30
       - name: Upload Qwen3 Q6_K smoke report
         if: always()
         uses: actions/upload-artifact@v4
