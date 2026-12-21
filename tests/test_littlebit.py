@@ -120,6 +120,40 @@ def test_littlebit_real_smoke_rejects_conflicting_special_token_lists(tmp_path):
         smoke.normalize_tokenizer_config(tmp_path)
 
 
+def test_littlebit_real_smoke_resolves_checkpoint_symbols_case_insensitively():
+    import sys
+    from types import SimpleNamespace
+
+    sys.path.insert(0, str(ROOT / "tests"))
+    import littlebit_checkpoint_real_smoke as smoke  # noqa: PLC0415
+
+    exports = SimpleNamespace(SmoothSign=object(), STEBinary=object())
+    assert smoke.resolve_export_name(exports, "smoothsign", "quant_func") == "SmoothSign"
+    assert smoke.resolve_export_name(exports, "STEBinary", "quant_func") == "STEBinary"
+
+
+def test_littlebit_real_smoke_normalizes_quantization_symbol_names(tmp_path):
+    import sys
+    from types import SimpleNamespace
+
+    sys.path.insert(0, str(ROOT / "tests"))
+    import littlebit_checkpoint_real_smoke as smoke  # noqa: PLC0415
+
+    (tmp_path / "littlebit_config.json").write_text(json.dumps({"quant_func": "smoothsign"}))
+    (tmp_path / "config.json").write_text(json.dumps({"quant_func": "smoothsign", "quant_mod": "littlebit"}))
+    functions = SimpleNamespace(SmoothSign=object())
+    modules = SimpleNamespace(LittleBitLinear=object())
+
+    result = smoke.normalize_quantization_config(tmp_path, functions, modules)
+    littlebit_config = json.loads((tmp_path / "littlebit_config.json").read_text())
+    model_config = json.loads((tmp_path / "config.json").read_text())
+
+    assert result["littlebit_config.json"]["schema_normalized"] is True
+    assert result["config.json"]["schema_normalized"] is True
+    assert littlebit_config["quant_func"] == "SmoothSign"
+    assert model_config["quant_func"] == "SmoothSign"
+    assert model_config["quant_mod"] == "LittleBitLinear"
+
 def test_inspect_hashes_weight_shards_only_when_requested(tmp_path):
     root = _checkpoint(tmp_path)
     report = littlebit.inspect_checkpoint(root, hash_weights=True)

@@ -60,6 +60,56 @@ def normalize_tokenizer_config(checkpoint: Path) -> dict[str, str | bool]:
             else "none"
         ),
     }
+
+def resolve_export_name(package: Any, requested: str, field: str) -> str:
+    """Resolve a checkpoint's case-insensitive symbol name against pinned exports."""
+    if not isinstance(requested, str) or not requested.strip():
+        raise SystemExit(f"{field} must be a non-empty exported symbol name")
+    matches = [
+        name for name in dir(package)
+        if not name.startswith("_") and name.casefold() == requested.casefold()
+    ]
+    if len(matches) != 1:
+        raise SystemExit(f"cannot resolve {field}={requested!r} uniquely against pinned upstream exports")
+    return matches[0]
+
+def normalize_quantization_config(
+    checkpoint: Path, quantization_functions: Any, quantization_modules: Any
+) -> dict[str, dict[str, str | bool]]:
+    """Normalize checkpoint symbol casing to the exact pinned upstream exports."""
+    results: dict[str, dict[str, str | bool]] = {}
+    targets = {
+        "littlebit_config.json": {"quant_func": quantization_functions},
+        "config.json": {"quant_func": quantization_functions, "quant_mod": quantization_modules},
+    }
+    for filename, packages in targets.items():
+        path = checkpoint / filename
+        original = path.read_bytes()
+        try:
+            config = json.loads(original)
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise SystemExit(f"invalid {filename}: {exc}") from exc
+        if not isinstance(config, dict):
+            raise SystemExit(f"{filename} must contain a JSON object")
+        changes: dict[str, str] = {}
+        for field, package in packages.items():
+            if field not in config:
+                continue
+            requested = config[field]
+            canonical = resolve_export_name(package, requested, field)
+            if canonical != requested:
+                config[field] = canonical
+                changes[field] = f"{requested}->{canonical}"
+        if changes:
+            path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+        normalized_bytes = path.read_bytes()
+        results[filename] = {
+            "source_sha256": hashlib.sha256(original).hexdigest(),
+            "normalized_sha256": hashlib.sha256(normalized_bytes).hexdigest(),
+            "schema_normalized": bool(changes),
+            "normalization": ";".join(f"{k}:{v}" for k, v in sorted(changes.items())) or "none",
+        }
+    return results
 def safe_extract_checkpoint(archive_path: Path, destination: Path) -> Path:
     """Extract only regular files/directories whose paths remain under destination."""
     destination.mkdir(parents=True, exist_ok=True)
@@ -124,7 +174,9 @@ def main() -> int:
     sys.path.insert(0, str(args.upstream.resolve()))
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
     import littlebit  # noqa: PLC0415
+    from quantization import functions as quantization_functions  # noqa: PLC0415
     from quantization import hub  # noqa: PLC0415
+    from quantization import modules as quantization_modules  # noqa: PLC0415
 
     upstream_root = args.upstream.resolve()
     if not Path(hub.__file__).resolve().is_relative_to(upstream_root):
@@ -139,6 +191,9 @@ def main() -> int:
     from transformers import AutoTokenizer
 
     tokenizer_config = normalize_tokenizer_config(checkpoint)
+    quantization_config = normalize_quantization_config(
+        checkpoint, quantization_functions, quantization_modules
+    )
     torch.set_num_threads(2)
     tokenizer = AutoTokenizer.from_pretrained(
         str(checkpoint), local_files_only=True, trust_remote_code=False
@@ -207,6 +262,7 @@ def main() -> int:
         "checkpoint": {
             "path": str(checkpoint),
             "tokenizer_config_compatibility": tokenizer_config,
+            "quantization_config_compatibility": quantization_config,
             "model_type": inspection["model_type"],
             "base_model": inspection.get("base_model"),
             "littlebit_config": inspection.get("quantization"),
