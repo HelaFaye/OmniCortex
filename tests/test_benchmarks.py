@@ -280,6 +280,7 @@ def test_swebench_patch_quality_flags_static_defects():
     )
 
     assert bm.patch_quality_flags(PATCH) == []
+    assert bm.patch_quality_flags("") == ["empty_patch"]
     assert bm.patch_quality_flags(no_op) == ["no_op_diff"]
     assert bm.patch_quality_flags(placeholder) == ["placeholder_content"]
     assert bm.patch_quality_flags(nonprogressing) == [

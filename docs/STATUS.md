@@ -34,8 +34,8 @@ contains the manifest, both JSONL files and server logs.
 
 **New static quality gate, pending exact-head CI:** the predictor now exposes
 `patch_quality_flags()` to identify no-op diffs, explicit placeholder
-content and Python comparison-controlled `while` loops without apparent
-progress. The paired workflow records each finding in schema v2 of the
+content, empty predictions and Python comparison-controlled `while` loops
+without apparent progress. The paired workflow records each finding in schema v2 of the
 manifest and fails validation when a finding is present, while still
 uploading the diagnostic artifact. The loop check is heuristic and may miss
 semantic defects; it does not replace Docker scoring.

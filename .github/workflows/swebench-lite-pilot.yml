@@ -215,8 +215,8 @@ jobs:
               nonempty = [row for row in successful if row.get("model_patch", "").strip()]
               valid = [row for row in nonempty if benchmarks.patch_ok(row["model_patch"])]
               arm_findings = []
-              for row in nonempty:
-                  flags = benchmarks.patch_quality_flags(row["model_patch"])
+              for row in successful:
+                  flags = benchmarks.patch_quality_flags(row.get("model_patch", ""))
                   if flags:
                       finding = {"instance_id": row["instance_id"], "flags": flags}
                       arm_findings.append(finding)

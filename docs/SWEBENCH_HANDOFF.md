@@ -80,8 +80,8 @@ issue.
 - The green result of run #50670074870 therefore proves execution and paired
   record coverage only. It does not prove patch quality or task resolution.
 - The new `patch_quality_flags()` helper and paired-workflow quality gate
-  detect no-op diffs, explicit placeholder additions and Python
-  comparison-controlled `while` loops without apparent progress. The
+  detect empty patches, no-op diffs, explicit placeholder additions and
+  Python comparison-controlled `while` loops without apparent progress. The
   manifest moves to schema v2 and records per-instance findings. The static
   loop check is deliberately conservative; it is not a semantic proof and
   may miss wrong-file or wrong-logic patches. Exact-head CI still needs to
