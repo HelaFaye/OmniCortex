@@ -63,9 +63,10 @@ def parse_linux_cpuinfo(text: str) -> dict[str, Any]:
         if record:
             records.append(record)
     first = records[0] if records else {}
+    topology_known = bool(records) and all("core id" in row for row in records)
     core_pairs = {
-        (row.get("physical id", "0"), row.get("core id", row.get("processor", "")))
-        for row in records
+        (row.get("physical id", "0"), row["core id"])
+        for row in records if "core id" in row
     }
     flags = first.get("flags", first.get("Features", "")).split()
     return {
@@ -75,7 +76,7 @@ def parse_linux_cpuinfo(text: str) -> dict[str, Any]:
         "model_number": first.get("model") or None,
         "stepping": first.get("stepping") or None,
         "logical_processors": len(records) or os.cpu_count(),
-        "physical_cores": len(core_pairs) if core_pairs and all(pair[1] for pair in core_pairs) else None,
+        "physical_cores": len(core_pairs) if topology_known and core_pairs else None,
         "sockets": len({row.get("physical id", "0") for row in records}) or None,
         "flags": flags,
     }
