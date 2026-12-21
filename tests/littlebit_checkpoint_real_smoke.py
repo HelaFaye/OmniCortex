@@ -55,6 +55,7 @@ def main() -> int:
     parser.add_argument("--expected-upstream-commit", required=True)
     parser.add_argument("--extract-dir", required=True, type=Path)
     parser.add_argument("--report", required=True, type=Path)
+    parser.add_argument("--runner-hardware", required=True, type=Path)
     parser.add_argument("--trust-remote-code", action="store_true",
                         help="explicitly acknowledge upstream AutoConfig/AutoModel trust_remote_code=True")
     args = parser.parse_args()
@@ -140,8 +141,15 @@ def main() -> int:
         raise SystemExit("LittleBit generate() returned no new tokens")
     decoded = tokenizer.decode(new_ids, skip_special_tokens=True).strip()
 
+    hardware_path = args.runner_hardware.resolve()
+    if not hardware_path.is_file():
+        raise SystemExit(f"runner hardware record does not exist: {hardware_path}")
     report = {
         "schema": "omnicortex-littlebit-real-checkpoint-smoke/1",
+        "runner_hardware": {
+            "file": hardware_path.name,
+            "sha256": sha256_file(hardware_path),
+        },
         "qualification": "real-checkpoint-load-cpu-forward-and-greedy-generation-smoke-only",
         "archive": {
             "sha256": archive_hash,
