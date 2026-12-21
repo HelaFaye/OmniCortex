@@ -39,14 +39,23 @@ class SelfTest:
     def __init__(self, app, cfg: dict, data_dir: str):
         self.app, self.cfg, self.dir = app, cfg, data_dir
         self.passed, self.failed, self.n = 0, 0, 0
-        self.steps = [
+        all_steps = [
             ("pair", self.pair), ("models", self.models), ("chat", self.chat), ("risk", self.risk),
             ("truth", self.truth), ("emotions", self.emotions), ("fix-cancel", self.fix_cancel),
             ("fix", self.fix), ("review", self.review), ("new-chat", self.new_chat),
             ("scan", self.scan), ("restart", self.restart), ("unpair", self.unpair),
         ]
         if os.environ.get("ANDROID_PRIVATE"):
-            self.steps.insert(0, ("kivy-cache", self.kivy_cache))
+            all_steps.insert(0, ("kivy-cache", self.kivy_cache))
+        requested = cfg.get("steps")
+        if requested is None:
+            self.steps = all_steps
+        else:
+            by_name = dict(all_steps)
+            unknown = [name for name in requested if name not in by_name]
+            if unknown:
+                raise ValueError(f"unknown self-test step(s): {', '.join(unknown)}")
+            self.steps = [(name, by_name[name]) for name in requested]
 
     # ------------------------------------------------------------- plumbing
     def log(self, step, ok, detail=""):
@@ -169,10 +178,16 @@ class SelfTest:
         actual = os.path.realpath(os.environ.get("KIVY_HOME", ""))
         if actual != expected:
             raise AssertionError(f"KIVY_HOME is not ANDROID_PRIVATE/.kivy ({actual!r})")
+        icon_dir = os.path.join(actual, "icon")
+        if not os.path.isdir(icon_dir):
+            raise AssertionError(f"Kivy icon cache directory is missing ({icon_dir!r})")
         with tempfile.NamedTemporaryFile(dir=actual, prefix=".oc-cache-write-", delete=True) as probe:
             probe.write(b"ok")
             probe.flush()
-        self.log(name, True, "KIVY_HOME is under writable Android private storage")
+        with tempfile.NamedTemporaryFile(dir=icon_dir, prefix=".oc-icon-write-", delete=True) as probe:
+            probe.write(b"ok")
+            probe.flush()
+        self.log(name, True, "KIVY_HOME and its optional icon directory are writable app-private paths")
         Clock.schedule_once(lambda dt: self.next(), 0.2)
 
     # ------------------------------------------------------------- real user journeys
@@ -229,7 +244,8 @@ class SelfTest:
         self._tap(scr.ids.send_action)
         self.wait(name, lambda: not self.app.client.busy and bool(self.app.client.messages) and
                   self.reply().content.strip() != "",
-                  lambda: f"streamed reply: {self.reply().content!r}")
+                  lambda: f"streamed reply: {self.reply().content!r}",
+                  timeout=float(self.cfg.get("chat_timeout", 60.0)))
 
     def risk(self, name):
         self._tap(self.view().ids.risk_action)
