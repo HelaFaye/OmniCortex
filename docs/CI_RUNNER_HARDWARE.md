@@ -44,6 +44,7 @@ The utility intentionally does not dump the process environment, credentials, GP
 
 - `.github/workflows/tests.yml`: model-backed CPU emotion integration, published LittleBit HF checkpoint loading/generation, dense Qwen3 GGUF import and Qwen3 Q6_K llama.cpp inference each capture runner hardware; report JSON binds the inventory hash/schema/timestamp and artifacts retain the JSON/Markdown.
 - `.github/workflows/swebench-lite-pilot.yml`: each reasoning-mode matrix job writes the runner snapshot into its prediction artifact and binds its SHA-256/schema/timestamp into the prediction manifest.
+- `.github/workflows/littlebit-client-e2e.yml`: the shared pinned Q1_0 model served through Studio for CLI, browser, Godot and Kivy client smoke tests is preceded by a runner capture; the manifest binds its SHA-256/schema/timestamp and the artifact retains the runner JSON/Markdown, server version, model hash and per-client reports.
 - `.github/workflows/re-describe.yml`: the runner snapshot is part of the immutable provenance JSON and model-run artifact.
 - `.github/workflows/llama-compat.yml`: `manifest.json` records the test outcome, exact llama.cpp commit/server hash, and runner inventory filename/schema/capture time/SHA-256; both runner snapshots and the manifest are retained with the job evidence.
 
