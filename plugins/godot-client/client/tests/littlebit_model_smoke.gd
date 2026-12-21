@@ -46,43 +46,65 @@ func _run() -> void:
         return
 
     app._go("Chat")
+    # TabContainer visibility/focus changes are applied on the next frame.
+    # Yield before selecting and activating controls on that page.
+    await process_frame
     var selected := _select_metadata(app.ui.chatmodel, model_id)
     _check(selected, "the LittleBit model can be selected in the native Chat UI")
     if not selected:
+        _write_report(_result_report("", "model selection failed"))
         _finish()
         return
 
     app.ui.chatin.text = "Reply with one short sentence: say hello."
+    await process_frame
     var send_button := _find_button(app, "Send")
-    _check(send_button != null, "the native Send action is present")
-    if send_button != null:
-        await _activate_by_keyboard(send_button)
+    var send_visible := send_button != null and send_button.is_visible_in_tree() and send_button.is_inside_tree()
+    _check(send_visible, "the native Send action is visible in the active Chat page")
+    if not send_visible:
+        _write_report(_result_report("", "Send action was not visible in Chat"))
+        _finish()
+        return
 
-    var replied := await _wait_seconds(
-        func(): return app.chat_msgs.size() >= 2 and str(app.chat_msgs[1].get("content", "")).strip_edges() != "",
-        180.0
-    )
+    await _activate_by_keyboard(send_button)
+    # Distinguish a missed UI activation from a slow or failed inference call.
+    var submitted := await _wait_seconds(func(): return app.chat_msgs.size() >= 1, 5.0)
+    _check(submitted, "the keyboard-activated Send action submits the user message")
+    if not submitted:
+        _write_report(_result_report("", "Send did not submit a user message"))
+        _finish()
+        return
+
+    var request_finished := await _wait_seconds(func():
+        var log_text := app.ui.chatlog.get_parsed_text().to_lower()
+        return app.chat_msgs.size() >= 2 or log_text.contains("http ") or log_text.contains("error:")
+    , 120.0)
     var answer := ""
     if app.chat_msgs.size() >= 2:
         answer = str(app.chat_msgs[1].get("content", ""))
-    _check(replied, "the visible Chat action receives and renders a non-empty LittleBit reply")
-    _check(answer.find("error:") < 0 and answer.find("HTTP ") < 0,
-        "the rendered response is not an API error")
-    _check(app.ui.chatlog.get_parsed_text().contains(answer) if answer != "" else false,
+    var log_text := app.ui.chatlog.get_parsed_text()
+    _check(request_finished and app.chat_msgs.size() >= 2 and not answer.strip_edges().is_empty(),
+        "the visible Chat action receives a non-empty LittleBit reply")
+    _check(log_text.contains("HTTP ") == false and log_text.to_lower().contains("error:") == false,
+        "the native conversation contains no API error")
+    _check(log_text.contains(answer) if answer != "" else false,
         "the generated answer is visible in the native conversation view")
 
-    var report := {
+    _write_report(_result_report(answer, "" if request_finished else "chat request timed out"))
+    print("GODOT-LITTLEBIT-CLIENT-SMOKE " + JSON.stringify(_result_report(answer, "")))
+    _finish()
+
+
+func _result_report(answer: String, reason: String) -> Dictionary:
+    return {
         "schema": "omnicortex.littlebit-client-smoke/1",
         "client": "godot-native",
         "model": model_id,
         "reply_characters": answer.length(),
         "checks": checks,
-        "failures": failures,
-        "status": "passed" if failures.is_empty() else "failed"
+        "failures": failures + ([reason] if reason != "" else []),
+        "status": "passed" if failures.is_empty() and reason == "" else "failed"
     }
-    _write_report(report)
-    print("GODOT-LITTLEBIT-CLIENT-SMOKE " + JSON.stringify(report))
-    _finish()
 
 
 func _wait_seconds(predicate: Callable, seconds: float) -> bool:
