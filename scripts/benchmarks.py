@@ -322,7 +322,7 @@ def patch_ok(patch: str) -> bool:
 
 
 _PLACEHOLDER_RE = re.compile(
-    r"(?i)\b(?:same\s+as\s+(?:the\s+)?original(?:\s+code)?|"
+    r"(?i)\b(?:same\s+as\s+(?:(?:in\s+)?the\s+)?original(?:\s+code)?|"
     r"implementation\s+(?:omitted|not\s+shown|left\s+out)|"
     r"placeholder\s+(?:implementation|code)|"
     r"insert\s+(?:implementation|code)\s+here|"

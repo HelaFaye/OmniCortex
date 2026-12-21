@@ -257,7 +257,7 @@ def test_swebench_patch_quality_flags_static_defects():
     )
     placeholder = (
         "--- a/example.py\n+++ b/example.py\n"
-        "@@ -1 +1 @@\n-value = 1\n+# same as the original code\n"
+        "@@ -1 +1 @@\n-value = 1\n+# ... (same as in the original code)\n"
     )
     nonprogressing = (
         "--- a/example.py\n+++ b/example.py\n"
