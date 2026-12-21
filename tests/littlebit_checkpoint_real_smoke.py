@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 import tarfile
 from pathlib import Path, PurePosixPath
@@ -18,6 +19,116 @@ def sha256_file(path: Path) -> str:
             digest.update(chunk)
     return digest.hexdigest()
 
+
+
+def load_checkpoint_rank_plan(checkpoint: Path) -> dict[str, Any]:
+    """Read and validate the published checkpoint's explicit per-projection rank plan."""
+    path = checkpoint / "summary.json"
+    if not path.is_file():
+        raise SystemExit(f"checkpoint rank-plan summary is missing: {path}")
+    raw = path.read_bytes()
+    try:
+        summary = json.loads(raw)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise SystemExit(f"invalid checkpoint summary.json: {exc}") from exc
+    if not isinstance(summary, dict):
+        raise SystemExit("checkpoint summary.json must contain a JSON object")
+    plan = summary.get("plan")
+    per_layer = plan.get("per_layer") if isinstance(plan, dict) else None
+    if not isinstance(per_layer, dict):
+        raise SystemExit("checkpoint summary is missing plan.per_layer")
+    required = {"q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"}
+    if set(per_layer) != required:
+        raise SystemExit(f"unsupported checkpoint projection plan: {sorted(per_layer)}")
+    normalized: dict[str, dict[str, int]] = {}
+    for name in sorted(required):
+        entry = per_layer[name]
+        if not isinstance(entry, dict):
+            raise SystemExit(f"rank-plan entry for {name} must be an object")
+        dimensions = {}
+        for field in ("in", "out", "rank"):
+            value = entry.get(field)
+            if type(value) is not int or value <= 0:
+                raise SystemExit(f"rank-plan {name}.{field} must be a positive integer")
+            dimensions[field] = value
+        if dimensions["rank"] > min(dimensions["in"], dimensions["out"]):
+            raise SystemExit(f"rank-plan rank for {name} exceeds its matrix dimensions")
+        normalized[name] = dimensions
+    layers = plan.get("layers")
+    if type(layers) is not int or layers <= 0:
+        raise SystemExit("checkpoint rank plan must include a positive layer count")
+    return {
+        "file": path.name,
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "training_commit": summary.get("training_commit"),
+        "layers": layers,
+        "per_layer": normalized,
+    }
+
+def install_checkpoint_rank_adapter(quant_util: Any, torch: Any, rank_plan: dict[str, Any]) -> None:
+    """Install a Qwen3 adapter that uses the checkpoint's saved per-projection ranks.
+
+    The pinned upstream API supports one global split estimate. This published
+    checkpoint was trained with rank 128 for attention and 256 for MLP, so an
+    explicit per-projection override is needed to recreate its factor shapes.
+    """
+    layers = rank_plan["layers"]
+    per_layer = rank_plan["per_layer"]
+
+    def apply_rank_aware_patch(model: Any, args: Any, do_train: bool = False) -> Any:
+        config = getattr(model, "config", None)
+        if getattr(config, "model_type", "").lower() != "qwen3":
+            raise SystemExit("rank-aware checkpoint adapter currently supports Qwen3 only")
+        counts = {name: 0 for name in per_layer}
+        for name, module in model.named_modules():
+            if type(module) is torch.nn.Linear and "lm_head" not in name:
+                projection = name.rsplit(".", 1)[-1]
+                if projection not in per_layer:
+                    raise SystemExit(f"unsupported Qwen3 linear projection in checkpoint adapter: {name}")
+                expected = per_layer[projection]
+                if module.in_features != expected["in"] or module.out_features != expected["out"]:
+                    raise SystemExit(
+                        f"Qwen3 projection dimensions differ for {name}: "
+                        f"{module.in_features}->{module.out_features}, expected "
+                        f"{expected['in']}->{expected['out']}"
+                    )
+                counts[projection] += 1
+        invalid = {name: count for name, count in counts.items() if count != layers}
+        if invalid:
+            raise SystemExit(f"Qwen3 layer/projection coverage differs from rank plan: {invalid}")
+
+        quant_func, quant_mod = quant_util.get_quant_func_and_mod(
+            getattr(args, "quant_func", "STEBinary"),
+            getattr(args, "quant_mod", "LittleBitLinear"),
+        )
+        mapping = {torch.nn.Linear: quant_mod}
+        max_rank = max(item["rank"] for item in per_layer.values())
+        common_kwargs = {
+            "do_train": do_train,
+            "quant_func": quant_func,
+            "residual": getattr(args, "residual", False),
+            "split_dim": max_rank,
+            "eff_bit": None,
+            "min_split_dim": getattr(args, "min_split_dim", 8),
+            "use_itq": getattr(args, "use_itq", False),
+            "itq_n_iter": getattr(args, "itq_n_iter", 50),
+        }
+        convert_kwargs = [
+            ([torch.nn.Linear], common_kwargs),
+            ([re.compile(r"\\.k_proj$"), re.compile(r"\\.v_proj$")],
+             {"ratio_factor": getattr(args, "kv_factor", 1.0)}),
+        ]
+        for projection, dimensions in per_layer.items():
+            convert_kwargs.append((
+                [re.compile(rf"\\.{re.escape(projection)}$")],
+                {"eff_bit": None, "split_dim": dimensions["rank"]},
+            ))
+        quant_util.patch_inst(
+            model, mapping=mapping, convert_kwargs=convert_kwargs, exclude_names=["lm_head"]
+        )
+        return model
+
+    quant_util.apply_littlebit_patch = apply_rank_aware_patch
 
 def normalize_tokenizer_config(checkpoint: Path) -> dict[str, str | bool]:
     """Adapt the published special-token list to the pinned Transformers schema.
@@ -202,6 +313,9 @@ def main() -> int:
     quantization_config = normalize_quantization_config(
         checkpoint, quantization_functions, quantization_modules
     )
+    import quantization.utils.quant_util as quant_util  # noqa: PLC0415
+    rank_plan = load_checkpoint_rank_plan(checkpoint)
+    install_checkpoint_rank_adapter(quant_util, torch, rank_plan)
     torch.set_num_threads(2)
     tokenizer = AutoTokenizer.from_pretrained(
         str(checkpoint), local_files_only=True, trust_remote_code=False
@@ -257,7 +371,7 @@ def main() -> int:
             "schema": hardware["schema"],
             "captured_at_utc": hardware.get("captured_at_utc"),
         },
-        "qualification": "real-checkpoint-load-cpu-forward-and-greedy-generation-smoke-only",
+        "qualification": "real-checkpoint-load-cpu-forward-and-greedy-generation-smoke-with-qwen3-rank-adapter",
         "archive": {
             "sha256": archive_hash,
             "size_bytes": archive.stat().st_size,
@@ -271,6 +385,7 @@ def main() -> int:
             "path": str(checkpoint),
             "tokenizer_config_compatibility": tokenizer_config,
             "quantization_config_compatibility": quantization_config,
+            "rank_plan": rank_plan,
             "model_type": inspection["model_type"],
             "base_model": inspection.get("base_model"),
             "littlebit_config": inspection.get("quantization"),
