@@ -68,6 +68,9 @@ jobs:
             --folder "$RUNNER_TEMP/omnicortex-godot"
           echo "$RUNNER_TEMP/omnicortex-godot" >> "$GITHUB_PATH"
 
+      - name: Import and validate the Godot project and global script classes
+        run: godot --headless --editor --path plugins/godot-client/client --quit
+
       - name: Check out the pinned LittleBit inference runtime and llama.cpp
         uses: actions/checkout@v4
         with:
