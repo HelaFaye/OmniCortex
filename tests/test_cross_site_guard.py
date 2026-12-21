@@ -30,7 +30,9 @@ STATE_CHANGING = [
 ]
 
 
-def send(base, method, path, body=b"", headers=None, host=None):
+def send(base, method, path, body=b"", headers=None, host=None, length=None):
+    """`length` declares a Content-Length without sending that many bytes, for limit tests:
+    a server may answer and close as soon as it reads the headers."""
     port = int(base.rsplit(":", 1)[1])
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
     c.putrequest(method, path, skip_host=True, skip_accept_encoding=True)
@@ -38,7 +40,7 @@ def send(base, method, path, body=b"", headers=None, host=None):
     for k, v in (headers or {}).items():
         c.putheader(k, v)
     if method != "GET":
-        c.putheader("Content-Length", str(len(body)))
+        c.putheader("Content-Length", str(len(body) if length is None else length))
     c.endheaders()
     if body:
         c.send(body)
@@ -201,7 +203,8 @@ def test_lab_refuses_cross_site_and_rebinding(sweep_lab, tmp_path):
 
 def test_lab_body_is_bounded(sweep_lab):
     _, base = sweep_lab
-    code, body = send(base, "POST", "/api/preview", b"x" * (2 * 1024 * 1024), {"Content-Type": "application/json"})
+    code, body = send(base, "POST", "/api/preview", headers={"Content-Type": "application/json"},
+                      length=2 * 1024 * 1024)
     assert code == 400 and b"too large" in body
 
 

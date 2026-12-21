@@ -55,7 +55,7 @@ jobs:
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -r requirements.txt -r requirements-transfer-full.txt pytest sentencepiece peft trl uvicorn ruff
           python -m pip freeze | grep -iE "^(torch|transformers|tokenizers|sentencepiece)==" | tee .test-cache-key
-          python -m pip freeze > installed-${{ matrix.python }}.txt
+          python -m pip freeze > "$RUNNER_TEMP/installed-${{ matrix.python }}.txt"   # outside the checkout: tests need it clean
       - name: ruff (undefined names and syntax errors)
         run: python -m ruff check --select F821,F822,F823,E9,F63,F7 .
       - uses: actions/cache@v4
@@ -101,7 +101,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: installed-packages-py${{ matrix.python }}-${{ github.run_id }}
-          path: installed-${{ matrix.python }}.txt
+          path: ${{ runner.temp }}/installed-${{ matrix.python }}.txt
           if-no-files-found: ignore
           retention-days: 30
 
