@@ -200,6 +200,43 @@ def load_rows(spec: str, split: str) -> list[dict]:
     return hf_rows.load(spec, split)
 
 
+def _swebench_response_diagnostics(reply: str, usage: dict) -> dict:
+    """Retain final visible output and token metadata, never the reasoning body."""
+    text = reply or ""
+    think_start = text.find("<think>")
+    think_end = text.find("</think>", think_start + len("<think>")) if think_start >= 0 else -1
+    reasoning_present = think_start >= 0
+    reasoning_terminated = think_end >= 0 if reasoning_present else None
+    reasoning_characters = (
+        max(0, (think_end if think_end >= 0 else len(text)) - (think_start + len("<think>")))
+        if reasoning_present else 0
+    )
+
+    visible = tq.strip_think(text).strip()
+    # A truncated/unclosed reasoning block is not a user-facing final answer.
+    # Also fail closed if a thought tag remains after stripping.
+    if (reasoning_present and not reasoning_terminated) or "<think>" in visible or "</think>" in visible:
+        visible = ""
+
+    safe_usage = {}
+    for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
+        value = usage.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            safe_usage[key] = value
+    finish_reason = usage.get("finish_reason")
+    if isinstance(finish_reason, str):
+        safe_usage["finish_reason"] = finish_reason
+
+    return {
+        "visible_text": visible,
+        "visible_characters": len(visible),
+        "reasoning_present": reasoning_present,
+        "reasoning_terminated": reasoning_terminated,
+        "reasoning_characters": reasoning_characters,
+        "usage": safe_usage,
+    }
+
+
 def swebench_predict(a) -> int:
     label, url, model = tq.parse_endpoint("m=" + a.endpoint)
     rows = load_rows(a.dataset, a.split)
@@ -221,7 +258,8 @@ def swebench_predict(a) -> int:
                                request_timeout=a.request_timeout)
     name = a.model_name or model or label
     task_ids = [r["instance_id"] for r in rows]
-    done = {iid for iid in task_ids if iid in records and "error" not in records[iid]}
+    done = {iid for iid in task_ids if iid in records and "error" not in records[iid]
+            and "response" in records[iid]}
     todo = [r for r in rows if r["instance_id"] not in done]
 
     def save_records():
@@ -246,8 +284,9 @@ def swebench_predict(a) -> int:
         # *_bm25_* and *_oracle variants carry a ready prompt with retrieved code in "text";
         # the plain datasets only have the issue, which rarely suffices.
         prompt = r.get("text") or (SWE_INSTRUCTIONS + "Repository: " + r["repo"] + "\n\nIssue:\n" + r["problem_statement"])
+        usage = {}
         try:
-            reply = tq.ask(url, model, prompt, ask_args, stream=a.stream)
+            reply = tq.ask(url, model, prompt, ask_args, usage=usage, stream=a.stream)
         except Exception as e:
             records[iid] = {"instance_id": iid, "model_name_or_path": name,
                             "error": f"{type(e).__name__}: {e}"[:500]}
@@ -255,10 +294,22 @@ def swebench_predict(a) -> int:
             print(f"{iid}: request failed and recorded: {e}", file=sys.stderr)
             continue
         patch = extract_patch(reply)
+        response = _swebench_response_diagnostics(reply, usage)
         n_patch += bool(patch)
-        records[iid] = {"instance_id": iid, "model_name_or_path": name, "model_patch": patch}
+        records[iid] = {
+            "instance_id": iid,
+            "model_name_or_path": name,
+            "model_patch": patch,
+            "response": response,
+        }
         save_records()
-        print(f"{iid}: {'patch' if patch else 'no patch'} ({len(reply)} characters of reply)", flush=True)
+        print(
+            f"{iid}: {'patch' if patch else 'no patch'} "
+            f"({len(reply)} reply characters, {response['visible_characters']} visible, "
+            f"{response['usage'].get('completion_tokens', '?')} completion tokens, "
+            f"finish={response['usage'].get('finish_reason', 'unknown')})",
+            flush=True,
+        )
     failed = [iid for iid in task_ids if iid in records and "error" in records[iid]]
     missing = [iid for iid in task_ids if iid not in records]
     print(f"PROGRESS {len(todo)}/{len(todo)} done", flush=True)

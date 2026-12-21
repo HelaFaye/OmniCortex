@@ -494,6 +494,9 @@ def ask(url: str, model: str | None, message, a, usage: dict | None = None, stre
                 if usage is not None:
                     usage.update(event.get("usage") or {})
                 for choice in event.get("choices") or []:
+                    finish_reason = choice.get("finish_reason")
+                    if usage is not None and isinstance(finish_reason, str):
+                        usage["finish_reason"] = finish_reason
                     delta = choice.get("delta") or {}
                     part = delta.get("content")
                     if isinstance(part, str):
@@ -504,9 +507,13 @@ def ask(url: str, model: str | None, message, a, usage: dict | None = None, stre
             txt, rc = "".join(content), "".join(reasoning)
         else:
             d = r.json()
+            choice = d["choices"][0]
             if usage is not None:
                 usage.update(d.get("usage") or {})
-            msg = d["choices"][0]["message"]
+                finish_reason = choice.get("finish_reason")
+                if isinstance(finish_reason, str):
+                    usage["finish_reason"] = finish_reason
+            msg = choice["message"]
             txt = msg.get("content") or ""
             rc = msg.get("reasoning_content") or msg.get("reasoning")
     if rc and "</think>" not in txt:

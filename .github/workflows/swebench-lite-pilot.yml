@@ -233,7 +233,37 @@ jobs:
                       finding = {"instance_id": row["instance_id"], "flags": flags}
                       arm_findings.append(finding)
                       quality_findings.append({"model": label, **finding})
+              response_rows = {
+                  row.get("instance_id"): (row.get("response") or {})
+                  for row in rows
+              }
+              response_by_instance = {
+                  iid: {
+                      "visible_characters": response.get("visible_characters", 0),
+                      "reasoning_present": response.get("reasoning_present", False),
+                      "reasoning_terminated": response.get("reasoning_terminated"),
+                      "reasoning_characters": response.get("reasoning_characters", 0),
+                      "prompt_tokens": (response.get("usage") or {}).get("prompt_tokens"),
+                      "completion_tokens": (response.get("usage") or {}).get("completion_tokens"),
+                      "finish_reason": (response.get("usage") or {}).get("finish_reason"),
+                  }
+                  for iid, response in response_rows.items()
+              }
               predictions[label] = {
+                  "response_diagnostics": response_by_instance,
+                  "empty_visible_response_ids": [
+                      iid for iid, response in response_rows.items()
+                      if not response.get("visible_text", "").strip()
+                  ],
+                  "unterminated_reasoning_ids": [
+                      iid for iid, response in response_rows.items()
+                      if response.get("reasoning_present") and not response.get("reasoning_terminated")
+                  ],
+                  "token_limit_ids": [
+                      iid for iid, response in response_rows.items()
+                      if ((response.get("usage") or {}).get("finish_reason") == "length"
+                          or ((response.get("usage") or {}).get("completion_tokens") or 0) >= 2048)
+                  ],
                   "prediction_count": len(rows),
                   "successful_response_count": len(successful),
                   "request_error_count": len(errors),

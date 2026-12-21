@@ -164,6 +164,10 @@ comparison conclusions are warranted until both current arms finish and their
 manifests, outputs and per-job hardware inventories are reviewed. See the live
 [PR #57 checks](https://github.com/HelaFaye/OmniCortex/pull/57/checks).
 
+## Response-level inference diagnostics
+
+The predictor retains each extracted patch together with the final visible response and generation metadata (usage counts, finish reason, reasoning-block presence/length/termination). The reasoning body itself is deliberately not retained. The workflow manifest summarizes empty visible responses, unterminated reasoning blocks and token-limit completions per task. This distinguishes extraction/format failures from generations that consume their budget before producing a final answer.
+
 ## CI boundary: prediction only
 
 The hosted workflow builds the pinned LittleBit runtime plus `llama-server`,

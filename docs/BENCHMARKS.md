@@ -114,6 +114,10 @@ python scripts/benchmarks.py swebench import --report logs/evaluation/my-model-1
 - `evaluate` calls `swebench.harness.run_evaluation`, which applies each patch
   in a Docker container and runs the repository's tests. It needs Docker and
   plenty of disk (see the SWE-bench README).
+  Each prediction JSONL row also retains the extracted patch and final visible response,
+  plus completion usage, finish reason and reasoning-block lengths/status. Reasoning
+  text itself is not written to artifacts. This distinguishes empty extraction,
+  empty visible answers, and generations stopped at the token limit.
 - `import` reads the harness report at `logs/evaluation/<run_id>/results.json`
   (the current upstream location). It records resolved, empty-patch and
   non-resolved model outcomes under subject `code`, but excludes report IDs

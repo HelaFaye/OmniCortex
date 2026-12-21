@@ -54,7 +54,7 @@ class FakeStreaming(BaseHTTPRequestHandler):
             {"choices": [{"delta": {"reasoning_content": "private reasoning "}}]},
             {"choices": [{"delta": {"content": "first "}}]},
             {"choices": [{"delta": {"content": "second"}}]},
-            {"choices": [], "usage": {"completion_tokens": 2}},
+            {"choices": [{"delta": {}, "finish_reason": "length"}], "usage": {"completion_tokens": 2}},
         ]
         for event in events:
             self.wfile.write(("data: " + json.dumps(event) + "\n\n").encode())
@@ -77,7 +77,7 @@ def test_testqa_streamed_chat_completion():
     finally:
         srv.shutdown()
     assert reply == "<think>private reasoning </think>first second"
-    assert usage == {"completion_tokens": 2}
+    assert usage == {"completion_tokens": 2, "finish_reason": "length"}
 
 
 def test_swebench_predict_request_error_is_durable_and_retryable(tmp_path):
@@ -125,6 +125,51 @@ def test_swebench_predict_request_error_is_durable_and_retryable(tmp_path):
     assert retried[0]["model_patch"] == PATCH
     assert "error" not in retried[0]
 
+
+
+def test_swebench_predict_retains_visible_response_usage_and_finish_reason(tmp_path):
+    ds = tmp_path / "one.jsonl"
+    ds.write_text(json.dumps({
+        "instance_id": "org__visible-1",
+        "repo": "org/visible",
+        "problem_statement": "issue A",
+        "text": "issue A with retrieved code",
+    }) + "\n")
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), FakeStreaming)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    out = tmp_path / "diagnostic.jsonl"
+    try:
+        assert bm.main([
+            "swebench", "predict", "--endpoint", f"http://127.0.0.1:{srv.server_port}/v1@m",
+            "--dataset", str(ds), "--out", str(out), "--stream",
+        ]) == 0
+    finally:
+        srv.shutdown()
+
+    row = json.loads(out.read_text(encoding="utf-8").splitlines()[0])
+    assert row["model_patch"] == ""
+    assert row["response"]["visible_text"] == "first second"
+    assert row["response"]["visible_characters"] == len("first second")
+    assert row["response"]["reasoning_present"] is True
+    assert row["response"]["reasoning_terminated"] is True
+    assert row["response"]["reasoning_characters"] == len("private reasoning ")
+    assert row["response"]["usage"] == {
+        "completion_tokens": 2,
+        "finish_reason": "length",
+    }
+    assert "private reasoning" not in json.dumps(row)
+
+
+def test_swebench_response_diagnostics_redacts_unterminated_reasoning():
+    diagnostics = bm._swebench_response_diagnostics(
+        "<think>unclosed private reasoning", {"completion_tokens": 32, "finish_reason": "length"}
+    )
+    assert diagnostics["visible_text"] == ""
+    assert diagnostics["visible_characters"] == 0
+    assert diagnostics["reasoning_present"] is True
+    assert diagnostics["reasoning_terminated"] is False
+    assert diagnostics["reasoning_characters"] == len("unclosed private reasoning")
+    assert diagnostics["usage"] == {"completion_tokens": 32, "finish_reason": "length"}
 
 def test_swebench_predict_and_import(tmp_path):
     ds = tmp_path / "lite.jsonl"
