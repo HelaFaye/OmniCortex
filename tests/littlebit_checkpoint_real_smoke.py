@@ -101,7 +101,7 @@ def normalize_quantization_config(
                 config[field] = canonical
                 changes[field] = f"{requested}->{canonical}"
         if changes:
-            path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+            path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         normalized_bytes = path.read_bytes()
         results[filename] = {
             "source_sha256": hashlib.sha256(original).hexdigest(),
