@@ -301,3 +301,30 @@ train-data construction (failure modes, priority, exclusion, replay), and
 leaderboard import. Real datasets, the SWE-bench Docker harness and LiveBench
 runs need network access to Hugging Face and the dataset hosts, which this
 environment did not have.
+
+
+## LittleBit Qwen3-0.6B published quality context — 2026-12-21
+
+The exact GGUF used by the LittleBit client/SWE-bench pilot comes from [GeniusDevam/littlebit-gguf](https://github.com/GeniusDevam/littlebit-gguf) at `9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c`, not directly from a SamsungLabs release. Its README publishes the following Qwen3-0.6B perplexity figures for its trained LittleBit-2 checkpoint:
+
+| Model | WikiText-2 test PPL | C4 validation PPL |
+|---|---:|---:|
+| LittleBit Qwen3-0.6B (publisher's 0.55-target checkpoint) | 32.70 | 94.26 |
+| Dense Qwen3-0.6B Q8_0 reference | 17.90 | 26.85 |
+| Qwen3-0.6B Q2_K with importance matrix | 34.38 | 51.15 |
+
+These are publisher-reported results from that project's evaluation, not OmniCortex measurements and not a SWE-bench score. The publisher explicitly cautions that the checkpoint is a research model and underperforms comparable-size alternatives / Q2_K outside its training domain. The poor replies in [LittleBit client E2E #50890373944](https://github.com/HelaFaye/OmniCortex/actions/runs/50890373944) are consistent with that quality risk but do not diagnose its cause by themselves. Do not interpret passing client transport/rendering checks as a quality result.
+
+The GGUF asset is named `q4_k` because its non-LittleBit tensors (including embedding/output-head storage) use Q4_K; the low-bit LittleBit projection tensors are represented in Q1_0. The artifact's separate software repository is MIT licensed, while its README says model weights keep their own license and identifies the checkpoint as CC BY-NC 4.0. See [LITTLEBIT.md](LITTLEBIT.md) and [the source register](licensing/SOURCE_REGISTER.md) for provenance and license boundaries.
+
+
+### OmniCortex client replay: descriptive repetition, not a benchmark score
+
+The current PR-head client replay [#50897145957](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145957) passed all four client paths, but its responses were poor. A descriptive lexical diagnostic over the captured replies (lowercase alphanumeric word tokens; overlapping 5-grams) found repeated 5-grams covering 79.3% of CLI reply tokens, 56.3% of browser reply tokens and 93.9% of Godot reply tokens. This is not a standardized benchmark or causal diagnosis; it records that passing transport/rendering checks must not be called a model-quality pass. Raw outputs and runner/model provenance are retained in artifact #17480285928.
+
+
+## SWE-bench LittleBit completion-budget diagnostic — 2026-12-21
+
+The paired prediction run [#50897145855](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145855) completed but both reasoning-mode jobs correctly failed the static output-quality gate. LittleBit Q1_0 produced 0/3 patches in each mode; all six replies hit the 2,048-token completion cap and consisted of numeric/repetitive visible output. Dense Q8_0 produced three structurally valid diffs per mode, but each mode had two static quality findings (off: non-progressing loop plus no-op; on: two no-op diffs). No request errors occurred. Artifacts: [off](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145855/artifacts/17485877774), [on](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145855/artifacts/17485264597).
+
+Server logs show approximately 13.8k–15.1k input tokens and 2.5–2.8 output tokens/second for LittleBit on hosted CPU runners. The prepared BM25 prompt is passed through unchanged; tagged/fenced diff extraction works for dense outputs. LittleBit emitted no patch syntax, so this is presently model-output/budget evidence, not evidence of a parser defect. The follow-up PR-triggered run is intentionally reduced to one fixed task and a 4,096-token budget; manual dispatch retains its three-task, 2,048-token defaults and offers 1/3/5 tasks and 2,048/4,096 tokens. This diagnostic does not change either model pin and does not perform official Docker resolution scoring.

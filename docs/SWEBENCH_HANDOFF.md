@@ -293,3 +293,23 @@ The follow-up commit on PR #57:
 Exact-head tests, Android emulator CI and a fresh paired SWE-bench prediction
 run remain acceptance gates. Model quality and official Docker scoring remain
 separate gates.
+
+
+## Paired SWE-bench Lite result and next diagnostic — 2026-12-21
+
+Workflow [#50897145855](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145855) completed on PR head `fb0bcdcac2811e825f318594000519b269a3aff1`. Both reasoning-mode jobs built the pinned CPU runtime, verified immutable inputs, generated all six predictions per model mode, and uploaded artifacts. Both jobs failed only at the intended post-generation static quality gate; request errors were zero and all three selected instance IDs matched between model arms.
+
+| Mode | LittleBit Q1_0 | Dense Q8_0 reference |
+|---|---|---|
+| Reasoning off | 0/3 patches; all 3 responses ended with `finish_reason=length` | 3/3 structurally valid diffs; one non-progressing-loop finding and one no-op diff |
+| Reasoning on | 0/3 patches; all 3 responses ended with `finish_reason=length` | 3/3 structurally valid diffs; two no-op diffs |
+
+LittleBit's six visible replies were numeric/repetitive text rather than patch output. Runtime logs confirm exactly 2,048 generated tokens per request, at approximately 2.5–2.8 tokens/second on the hosted CPU runners. Prompt evaluation used about 13,812–15,102 model tokens per task. The three-instance sample is diagnostic evidence, not a stable SWE-bench score.
+
+The prompt/parser path was reviewed: the BM25 dataset's prepared `text` prompt is passed as-is; `extract_patch()` removes reasoning wrappers and accepts only tagged patch bodies or fenced/standalone unified diffs with file headers and hunks. Dense reference outputs were extracted through this path, including fenced diffs. LittleBit's returned content did not contain a patch to extract. The response stream reports `finish_reason=length`; this is not a parser or request-transport failure. The shared 2,048-token cap may still truncate a late answer, so the next PR-triggered diagnostic uses one fixed task and 4,096 completion tokens. This isolates the budget question without repeating the full three-task run. The workflow manifest records the selected budget, and its token-limit detector uses that value rather than a hard-coded 2,048.
+
+Artifacts:
+- [Reasoning off](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145855/artifacts/17485877774)
+- [Reasoning on](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145855/artifacts/17485264597)
+
+Docker-based SWE-bench resolution scoring was not run. Structurally valid diffs must not be described as resolved tasks.

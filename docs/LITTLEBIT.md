@@ -370,3 +370,30 @@ training, not recovery of the original pre-quantized weights, and not the same a
 LittleBit factorized HF checkpoint or its Q1_0 inference GGUF. See [LITTLEBIT_GGUF.md](LITTLEBIT_GGUF.md)
 for the independent conversion path and its limitations. Qwen3-MoE, Qwen3-VL, Qwen4, DeepSeek-V4 and
 other GGUF architectures remain unqualified.
+
+
+---
+
+## Upstream and published Qwen3-0.6B checkpoint review — 2026-12-21
+
+The SamsungLabs reference was rechecked against [SamsungLabs/LittleBit](https://github.com/SamsungLabs/LittleBit) at `b6acb8ef8159e4a394c43edaac54134b653435d9` (current upstream `main` at review time). The active integration pin remains `8d119d30b64c25f8750f82cceeb7bd0044221b78`, 15 commits behind that revision.
+
+The intervening upstream changes include default-deny remote-code loading, safer `torch.load(weights_only=True)`, strict missing-parameter checks, Transformers 5 compatibility, safer checkpoint saving/upload, resumable training, teacher offload, and optional chunked distillation loss to reduce peak memory. The latest upstream still configures training with `bf16=True`; it does not remove the MI50/gfx906 training blocker.
+
+Do not move the pin as part of the current client/SWE-bench pilot. The intervening changes touch model loading, serialization, training and Transformers compatibility. Handle them as a separate reviewed pin update with loader, checkpoint, training-resume and numerical regressions. The current wrapper's safetensors-only checkpoint acceptance and explicit remote-code acknowledgement remain required around the older pinned source; these wrapper boundaries do not mean the older upstream loader itself has the newer safeguards.
+
+The serving model tested in the client and SWE-bench workflows is a separate artifact path:
+- Runtime repository: [GeniusDevam/littlebit-gguf](https://github.com/GeniusDevam/littlebit-gguf), commit `9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c`; its bundled llama.cpp is `6aee50801d091f78b3baacd505f5e95d8e8f6838`.
+- Release: [littlebit-qwen3-0.6b-v1](https://github.com/GeniusDevam/littlebit-gguf/releases/tag/littlebit-qwen3-0.6b-v1). The GGUF filename ends in `q4_k` because the non-LittleBit tensors (including embeddings and output head) use Q4_K; the compressed LittleBit projection tensors use llama.cpp Q1_0. Those labels describe different tensor groups in the same file.
+- The project documents a separately trained LittleBit-2 Qwen3-0.6B checkpoint: 0.55 target bits per projection weight, 0.618 planned and 0.679 in the GGUF. Its recipe uses the LittleBit-2 Joint-ITQ initializer, SmoothSign, a separate QAT training loop, and FP16 GPU matmuls on two Kaggle T4 GPUs. It is not the SamsungLabs upstream training run.
+- The GGUF repository's MIT license applies to its software; its README states that model weights keep their own licenses and identifies this checkpoint as CC BY-NC 4.0. Do not treat the converter/runtime MIT license as a commercial grant for the weights or SamsungLabs-derived implementation.
+- The project reports WikiText-2 / C4 validation perplexities of 32.70 / 94.26 for this LittleBit checkpoint, versus 17.90 / 26.85 for its dense Qwen3-0.6B Q8_0 reference. Its own README calls the checkpoint a research model and warns that it loses to comparable-size alternatives and to Q2_K outside its training domain. These are publisher-reported measurements, not OmniCortex reproductions.
+
+The exact-head client E2E replies were highly repetitive and semantically poor even for a greeting prompt. That aligns with the checkpoint's published quality cautions and must remain visible in the handoff. The client E2E pass proves client/model discovery, transport and rendering only; it is not a model-quality pass, nor evidence that Studio/CLI/Godot/Kivy need rewriting to fix checkpoint quality.
+
+
+## SWE-bench result — current serving checkpoint, 2026-12-21
+
+The pinned LittleBit Qwen3-0.6B Q1_0 GGUF was tested against dense Qwen3-0.6B Q8_0 on three fixed Astropy BM25-retrieval tasks with both reasoning modes. LittleBit returned no patch on all six requests, each consuming the full 2,048-token budget; visible text was numeric/repetitive rather than a unified diff. Dense Q8_0 returned structurally valid diffs but had two static quality findings in each mode. This is consistent with the published quality caveat, but the pilot does not establish the cause or generalize to all LittleBit checkpoints. The run is prediction-only and has no official SWE-bench resolution score. See [the detailed handoff](SWEBENCH_HANDOFF.md) and [the exact artifacts](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145855).
+
+The next PR-triggered diagnostic uses one fixed task and a 4,096-token completion budget to distinguish simple output truncation from persistent generation degeneration. No model source/runtime pin is changed by that experiment.

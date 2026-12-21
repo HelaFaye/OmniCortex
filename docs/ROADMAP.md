@@ -43,23 +43,17 @@ The setup the spec is written for:
 - bitsandbytes doesn't run on gfx906, so QLoRA isn't available there. `finetune.py` already refuses QLoRA on ROCm
   and says so.
 
-## Active qualification gates (2026-12-02)
+## Active qualification gates (updated 2026-12-21)
 
-These are qualification work, not capabilities already fully qualified on `main`.
-PR #57 adds a real published-checkpoint CPU load/generation gate and paired CPU
-prediction experiments. The published checkpoint uses rank 128 for attention and
-rank 256 for MLP projections, while the pinned upstream loader's global `eff_bit`
-inference produced ranks 168/192 and failed at state-dict loading. A Qwen3-specific
-adapter now reads and validates the checkpoint's exact rank plan before building
-the LittleBit layers. The dedicated published-checkpoint CPU smoke passed on
-32138ce in workflow #50761534420
-(https://github.com/HelaFaye/OmniCortex/actions/runs/50761534420): all 196 layers
-(28 per projection) passed folded/packed factor integrity checks, finite-logit
-forward and 12-token greedy generation. The latest code-bearing PR commit 0ee4fcd adds a
-separate llama.cpp activation patcher compatibility fix; its exact-head suite
-is still pending; a following handoff-only commit changes documentation, not this code. Matched model-quality evidence, actual LittleBit training,
-H-Neuron/CETT and target-hardware validation remain outstanding. Track exact
-results in [STATUS.md](STATUS.md).
+PR [#57](https://github.com/HelaFaye/OmniCortex/pull/57) is still draft and unmerged. Its current code-bearing head is `80b931f474312107326c62da98a0e973d7ef06f6`; the current documentation-only head is `fb0bcdcac2811e825f318594000519b269a3aff1`.
+
+**Software and platform validation:** tests workflow [#50897145808, attempt 2](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145808) passed with pytest 1,175 passed / 36 skipped / 6 warnings. Browser Playwright, Godot, Kivy/Xvfb, llama.cpp integration, real published LittleBit HF CPU load/generation, dense Qwen3 Q6_K import, and Linux x86-64 / Windows x64 / macOS ARM64 installers passed. The initially cancelled macOS ARM64 installer job passed when retried individually. The optional mx CPU slot snapshot was skipped. Binary workflow [#50897145793](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145793) passed all 10/10 platform and extension jobs, including Linux ARMv7 and macOS ARM64. Android workflow [#50897145946](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145946) passed APK build and emulator self-test (14/14); the Google Play Services QR module was still downloading and the paste-link fallback was shown, so successful QR decode is not claimed.
+
+**Client integration versus model quality:** current-head real-model E2E [#50897145957](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145957) passed CLI, Studio browser, native Godot and Kivy journeys. Captured answers were repetitive and semantically poor. This validates model discovery, request/stream transport and rendering only; it is not a model-quality result. The third-party Qwen3-0.6B LittleBit-2 checkpoint publisher reports substantially higher perplexity than its dense Q8_0 reference (WikiText-2 32.70 vs 17.90; C4 validation 94.26 vs 26.85). Keep this checkpoint-quality issue separate from UI defects and preserve the raw outputs.
+
+**Upstream and hardware boundary:** the active SamsungLabs/LittleBit pin is `8d119d30b64c25f8750f82cceeb7bd0044221b78`, 15 commits behind upstream main `b6acb8ef8159e4a394c43edaac54134b653435d9` as checked 2026-12-21. The newer upstream has safer loading/checkpoint handling, Transformers 5 compatibility, resumable training and optional chunked KD loss, but still hard-codes BF16 training. Do not advance the pin in this PR; review it separately. LittleBit training on MI50/gfx906 remains blocked until a precision adaptation is reviewed and numerically/hardware validated.
+
+**Current experiments:** REA workflow [#50897145933](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145933) completed with low results: evidence mode 1/10 fully correct (mean 0.233; two response rows with made-up file names), no-evidence mode 0/10 (mean 0; nine refusals), zero request errors. The paired SWE-bench Lite CPU pilot [#50897145855](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145855) has generated the LittleBit Q1_0 predictions in both reasoning modes and is currently generating dense Q8_0 references. It is prediction-only; Docker resolution scoring is intentionally not attempted. Update [STATUS.md](STATUS.md), [SWEBENCH_HANDOFF.md](SWEBENCH_HANDOFF.md) and [LITTLEBIT_HANDOFF.md](LITTLEBIT_HANDOFF.md) with artifact-backed results after that run completes. No MI50/ROCm qualification is established by any of these hosted CPU jobs.
 
 **Merged serving implementation (updated 2026-12-04):** PR #12 merged into
 `main` at [`d2bb584`](https://github.com/HelaFaye/OmniCortex/commit/d2bb584df721cd8181a5390dbe40047e5fe8c8e0). Post-merge main workflow

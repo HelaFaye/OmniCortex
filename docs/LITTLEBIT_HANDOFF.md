@@ -219,3 +219,73 @@ Playwright 1 passed, and llama.cpp integration 17 passed / 2 optional Docker che
 The earlier pre-provenance run #47044525601 is superseded and must not be used as evidence
 for the merged implementation. The remaining real-model and hardware qualification gaps above
 are not closed by CI.
+
+
+---
+
+## Exact-head client and real-checkpoint validation — 2026-12-21
+
+PR [#57](https://github.com/HelaFaye/OmniCortex/pull/57) code head `80b931f474312107326c62da98a0e973d7ef06f6` passed the test workflow [#50890373954](https://github.com/HelaFaye/OmniCortex/actions/runs/50890373954):
+- pytest: **1,175 passed, 36 skipped, 6 warnings**;
+- llama.cpp integration, Godot headless UI, Browser/Playwright, Kivy/Xvfb, and native installers for Linux x86-64, Windows x64 and macOS ARM64: passed;
+- published LittleBit Hugging Face checkpoint CPU load/forward/generation and dense Qwen3 Q6_K GGUF import CPU smoke: passed;
+- optional pinned mx-llama.cpp CPU slot snapshot: skipped.
+
+The published LittleBit HF checkpoint archive SHA-256 is `9067b2a3d611ac4ee05f100442cdcf8f6865c732a447ca749077be4f45c26874`. It is Qwen3-0.6B, `eff_bit=0.55`, `use_itq=true`; the smoke validated 28 layers × 7 projections (196 modules), folded/binarized factors and finite CPU logits. It generated 12 tokens, but the saved sample continued the prompt ("What is 2 + 2? What is 2") instead of answering. This is a checkpoint load/forward smoke, not a quality pass or source-model parity test.
+
+The separate four-client inference E2E [#50890373944](https://github.com/HelaFaye/OmniCortex/actions/runs/50890373944) completed 29/29 checks: CLI, Studio browser (no JavaScript errors), Godot native UI (9 checks) and Kivy desktop (5/5 client self-tests). All returned non-empty text, but the captured answers were highly repetitive and semantically poor even for "Reply with one short sentence: say hello." The smoke's pass condition is client/model discovery, request/stream completion and rendering; it does not score semantic quality. The runner was GitHub-hosted x86-64 CPU with no KFD, ROCm/HIP or CUDA. This is not MI50, Android-on-device inference, or accelerator qualification.
+
+Android workflow [#50890373915](https://github.com/HelaFaye/OmniCortex/actions/runs/50890373915) passed both APK build and emulator. The retained emulator self-test log records **14 passed, 0 failed**. Its scanner path reports that Google Play Services' scanner module was still downloading and offers a paste-link fallback, so do not claim fully provisioned QR scanning from this run.
+
+The earlier statement that exact-head real-checkpoint CPU load/forward/generation was pending is superseded by workflow #50890373954. Model-quality, matched fidelity, paired TestQA, Truth Probe/H-Neuron/CETT, official SWE-bench Docker scoring, and physical ROCm/MI50 qualification remain separate gates.
+
+The latest documentation-only PR commit is `fb0bcdcac2811e825f318594000519b269a3aff1`. GitHub reevaluated the complete PR path filters on that synchronization and started fresh tests, E2E, Android, re-describe, binaries and SWE-bench runs on the new head. Those new runs supersede in-progress attempts on the previous head; consult the current PR checks before promoting any previous run as the final exact-head status.
+
+See [SamsungLabs/LittleBit](https://github.com/SamsungLabs/LittleBit) and the upstream comparison in [LITTLEBIT.md](LITTLEBIT.md). The active pin remains 15 commits behind SamsungLabs main; no broad pin update was taken in this PR. The independent GGUF runtime/model is [GeniusDevam/littlebit-gguf](https://github.com/GeniusDevam/littlebit-gguf), whose published checkpoint documentation warns of weak quality at this model size/bit rate.
+
+
+## Documentation-head replay — workflow #50897145957
+
+After the documentation-only commit synchronized the PR to `fb0bcdcac2811e825f318594000519b269a3aff1`, the four-client E2E was repeated and passed on that exact head: [workflow #50897145957](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145957), artifact #17480285928.
+
+The manifest verifies the same model SHA-256 (`32b4d986f6738a6a985eed80eaeece31a788876b0caa46aea5d2fa59468c2245`), runtime `GeniusDevam/littlebit-gguf@9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c`, and llama.cpp `6aee50801d091f78b3baacd505f5e95d8e8f6838`. It records CPU-only GitHub-hosted x86-64 inference, reasoning off, temperature 0.1, Studio/server 128-token limits, Godot 300 tokens and two CPU threads.
+
+The latest artifact again records:
+- CLI: passed, 757 reply characters; answer repeats "I am a student of the university of the United States".
+- Browser: passed, 764 characters, zero JavaScript errors; reply repeats a generic meta-question/answer structure rather than answering the requested greeting.
+- Godot: passed, 9 checks, zero failures, 576 reply characters; same repetitive text pattern as CLI.
+- Kivy: passed pairing, model discovery, chat, new chat and unpair; 5/5 self-tests, zero failures.
+
+This replay confirms the earlier result is reproducible on the latest PR head. It still proves only end-to-end client discovery, transport and rendering. It does not make semantic accuracy acceptable, and it does not qualify Android on-device inference, MI50, ROCm or other accelerators.
+
+
+### Lexical repetition diagnostic on the current-head E2E artifact
+
+For a descriptive check only, the saved reply text was tokenized into lowercase alphanumeric word tokens and overlapping n-grams counted. This is not a benchmark score and does not establish causality, but it quantifies the degeneracy visible in the raw output:
+
+| Client reply | Words | Unique-word ratio | Share of tokens in repeated 5-grams |
+|---|---:|---:|---:|
+| CLI | 154 | 22.1% | 79.3% |
+| Browser | 139 | 45.3% | 56.3% |
+| Godot | 118 | 11.9% | 93.9% |
+
+The browser response is less repetitive lexically but remains incoherent and does not answer the greeting request. CLI and Godot share the same repeated sentence fragment. Because each client calls the same server/model with different client-side limits and slightly different chat paths, this is a model/runtime-output investigation, not proof that the UIs are defective. Retain raw artifacts for any future prompt-template, tokenizer, quantization or sampling comparison.
+
+
+## All current-head cross-platform and analysis gates — 2026-12-21
+
+The documentation head `fb0bcdcac2811e825f318594000519b269a3aff1` has now passed the following fresh workflows:
+
+- [Tests #50897145808, attempt 2](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145808): success. pytest 1,175 passed / 36 skipped / 6 warnings; Playwright, Godot, Kivy/Xvfb, llama.cpp integration, published HF checkpoint CPU load/generation, dense Qwen3 Q6_K import, and Linux x86-64 / Windows x64 / macOS ARM64 native installers passed. The initial macOS ARM64 installer job had been cancelled; it was rerun individually after the parent workflow ended and passed. The optional mx-llama.cpp CPU snapshot is skipped.
+- [Binaries #50897145793](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145793): all 10 platform/extension jobs passed, covering Linux ARMv7/ARM64/x86/x64, Windows x86/x64/ARM64, macOS x64/ARM64 and the browser extension.
+- [Android #50897145946](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145946): APK and x86_64 emulator jobs passed; the emulator self-test logged 14 passed and 0 failed. Scanner initialization invoked Google Play Services while its optional scanner module was still downloading; the app showed its paste-link fallback, so this did not verify a successful QR decode.
+- [re-describe #50897145933](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145933): completed successfully against Strata commit `8db8753d55850a1e36cf61db19faf8f08fa90f30`, with REA 7.0.0 and 496 discovered files. Evidence mode: 1/10 fully correct, mean score 0.233, two response rows with made-up file names, zero errors. No-evidence mode: 0/10 fully correct, mean score 0.0, nine of ten declined, zero errors. This is a poor but complete experiment result, not an application CI failure.
+
+The [paired SWE-bench Lite pilot #50897145855](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145855) has verified both model arms' immutable inputs and completed LittleBit Q1_0 prediction generation. The dense Q8_0 reference generation is still running in both arms; no paired manifest or static patch-quality report is available yet. Docker-based resolution scoring remains intentionally disabled. Update this handoff with the artifact-derived prediction and quality counts only after the workflow reaches a terminal state.
+
+
+## SWE-bench prediction quality update — 2026-12-21
+
+The completed paired pilot [#50897145855](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145855) gives the current LittleBit Q1_0 serving artifact a negative coding-generation result on three fixed Astropy issues: reasoning-off and reasoning-on each returned 3/3 successful requests but 0/3 patches, with every response ending at the shared 2,048-token limit. The visible output was numeric/repetitive rather than a diff. Dense Q8_0 generated 3/3 structurally valid diffs per mode but each had two static quality findings, including no-op diffs. Artifacts: [reasoning off](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145855/artifacts/17485877774), [reasoning on](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145855/artifacts/17485264597).
+
+A prompt/parser audit found the pinned BM25 prompt is passed through unchanged and the existing extractor successfully accepts dense tagged/fenced diffs. LittleBit produced no patch markup; the observed `finish_reason=length` plus server-side 2,048-token completion counts point to model generation quality and possibly budget exhaustion, not a parsing regression. The next PR-triggered check is reduced to one fixed task with 4,096 completion tokens. Do not update the SamsungLabs source pin, LittleBit GGUF runtime pin, or model assets based on this pilot alone. No Docker resolution score is available.

@@ -131,3 +131,16 @@ Keep a separate evaluation against the original, higher-precision HF checkpoint 
 - No support is claimed for Qwen3-MoE, Qwen3-VL, Qwen4, DeepSeek-V4 or arbitrary GGUF architectures.
 
 See LITTLEBIT_GGUF_HANDOFF.md for the branch status and ordered next steps.
+
+
+---
+
+## Distinguish this importer from the published LittleBit inference GGUF
+
+This document describes a **dense Qwen3 Q6_K GGUF → Transformers safetensors checkpoint** conversion path used as input for a future LittleBit training run. It does not describe the LittleBit-2 inference GGUF used by the current client and SWE-bench pilots.
+
+The served inference artifact is the separate [GeniusDevam/littlebit-gguf](https://github.com/GeniusDevam/littlebit-gguf) release `littlebit-qwen3-0.6b-v1`, pinned in OmniCortex as runtime commit `9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c` and llama.cpp commit `6aee50801d091f78b3baacd505f5e95d8e8f6838`. Its filename has a `q4_k` suffix because non-LittleBit tensors such as embeddings/output head use Q4_K; the LittleBit projection tensors use Q1_0. It is a separately trained LittleBit-2 Qwen3-0.6B checkpoint, not a converted instance of the dense Q6_K fixture described above.
+
+The GGUF project's software repository is MIT licensed, but its README states that model weights keep their own license and identifies this published checkpoint as CC BY-NC 4.0. The project reports lower quality than its dense Q8_0 Qwen3-0.6B reference (WikiText-2 perplexity 32.70 vs 17.90; C4 validation 94.26 vs 26.85). Those are publisher-reported measurements, not OmniCortex reproductions. See [LITTLEBIT.md](LITTLEBIT.md), [LITTLEBIT_HANDOFF.md](LITTLEBIT_HANDOFF.md) and [the source register](licensing/SOURCE_REGISTER.md) for the upstream SamsungLabs comparison, quality limitations and license boundaries.
+
+Do not mix these artifact identities, hashes, evaluation references, conversion provenance or licenses. The dense Q6_K import smoke does not validate the LittleBit-2 inference GGUF format, and successful LittleBit-2 serving does not validate this dense Q6_K importer.
