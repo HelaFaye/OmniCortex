@@ -100,8 +100,20 @@ jobs:
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -r requirements.txt pytest sentencepiece
           python -m pip install -e "$HOME/llama.cpp/gguf-py"
+      - name: Record runner hardware before model integration tests
+        run: |
+          mkdir -p artifacts/llama-compat
+          python scripts/runner_hardware.py --workspace "$GITHUB_WORKSPACE" --output artifacts/llama-compat/runner-hardware.json
       - name: Run real llama.cpp integration tests
         run: |
           export OC_LLAMA="$HOME/llama.cpp"
           test -x "$OC_LLAMA/build/bin/llama-cett-dump"
           python -m pytest -q -p no:cacheprovider -rs tests/test_llamacpp_integration.py tests/test_truth_probe.py
+      - name: Upload runner hardware and compatibility test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: llama-compat-runner-hardware-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/llama-compat/
+          if-no-files-found: warn
+          retention-days: 30
