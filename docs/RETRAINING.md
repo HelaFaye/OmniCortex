@@ -216,6 +216,8 @@ python scripts/finetune.py --launch 4 --model ... --method full --fsdp --out run
   recent PyTorch wheels may not include their `sm_XX`; `--check` shows
   whether yours is supported before you start.
 
+**LittleBit is a separate training path.** This generic `finetune.py` workflow expects a dense Hugging Face Transformers checkpoint; it does not accept a LittleBit packed-factor checkpoint or a Q1_0 LittleBit GGUF as `--model`. The LittleBit wrapper starts from a dense HF base, and the pinned upstream trainer builds a new factorized representation. It does not continue fine-tuning an existing compressed LittleBit checkpoint. Direct adapter/PEFT training of existing `LittleBitLinear` factors has not been implemented. See [LITTLEBIT.md](LITTLEBIT.md) for the pinned BF16-only limitation and current CI evidence.
+
 ### Guards: stay close to the base, stop a collapsing run
 
 Two options keep a run from trading away what the model already did well (`scripts/train_guards.py`):
