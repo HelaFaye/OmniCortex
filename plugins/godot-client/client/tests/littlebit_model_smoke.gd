@@ -75,10 +75,7 @@ func _run() -> void:
         _finish()
         return
 
-    var request_finished := await _wait_seconds(func():
-        var log_text := app.ui.chatlog.get_parsed_text().to_lower()
-        return app.chat_msgs.size() >= 2 or log_text.contains("http ") or log_text.contains("error:")
-    , 120.0)
+    var request_finished := await _wait_seconds(_chat_request_finished, 120.0)
     var answer := ""
     if app.chat_msgs.size() >= 2:
         answer = str(app.chat_msgs[1].get("content", ""))
@@ -93,6 +90,11 @@ func _run() -> void:
     _write_report(_result_report(answer, "" if request_finished else "chat request timed out"))
     print("GODOT-LITTLEBIT-CLIENT-SMOKE " + JSON.stringify(_result_report(answer, "")))
     _finish()
+
+
+func _chat_request_finished() -> bool:
+    var current_log := app.ui.chatlog.get_parsed_text().to_lower()
+    return app.chat_msgs.size() >= 2 or current_log.contains("http ") or current_log.contains("error:")
 
 
 func _result_report(answer: String, reason: String) -> Dictionary:
