@@ -128,8 +128,10 @@ def test_littlebit_real_smoke_resolves_checkpoint_symbols_case_insensitively():
     import littlebit_checkpoint_real_smoke as smoke  # noqa: PLC0415
 
     exports = SimpleNamespace(SmoothSign=object(), STEBinary=object())
+    modules = SimpleNamespace(LittleBitLinear=object(), littlebit=object())
     assert smoke.resolve_export_name(exports, "smoothsign", "quant_func") == "SmoothSign"
     assert smoke.resolve_export_name(exports, "STEBinary", "quant_func") == "STEBinary"
+    assert smoke.resolve_export_name(modules, "littlebit", "quant_mod") == "LittleBitLinear"
 
 
 def test_littlebit_real_smoke_normalizes_quantization_symbol_names(tmp_path):

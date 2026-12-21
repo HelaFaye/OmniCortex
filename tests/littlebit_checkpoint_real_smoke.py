@@ -62,16 +62,20 @@ def normalize_tokenizer_config(checkpoint: Path) -> dict[str, str | bool]:
     }
 
 def resolve_export_name(package: Any, requested: str, field: str) -> str:
-    """Resolve a checkpoint's case-insensitive symbol name against pinned exports."""
+    """Resolve known checkpoint aliases to exact pinned upstream exports."""
     if not isinstance(requested, str) or not requested.strip():
         raise SystemExit(f"{field} must be a non-empty exported symbol name")
-    matches = [
-        name for name in dir(package)
-        if not name.startswith("_") and name.casefold() == requested.casefold()
-    ]
-    if len(matches) != 1:
-        raise SystemExit(f"cannot resolve {field}={requested!r} uniquely against pinned upstream exports")
-    return matches[0]
+    aliases = {
+        "quant_func": {"smoothsign": "SmoothSign", "stebinary": "STEBinary"},
+        "quant_mod": {"littlebit": "LittleBitLinear"},
+    }
+    canonical = aliases.get(field, {}).get(requested.casefold(), requested)
+    # Compare exact names, not case-folded package attributes: importing a
+    # package also exposes submodules (for example `littlebit`) alongside
+    # the class it re-exports (`LittleBitLinear`).
+    if canonical not in dir(package) or canonical.startswith("_"):
+        raise SystemExit(f"cannot resolve {field}={requested!r} to exported symbol {canonical!r}")
+    return canonical
 
 def normalize_quantization_config(
     checkpoint: Path, quantization_functions: Any, quantization_modules: Any
