@@ -1,6 +1,6 @@
 # Progress and plan
 
-## Audit fixes — 2026-12-15 (branch `fix/audit-findings`, not merged)
+## Audit fixes — 2026-12-15 to 2026-12-21 (branch `fix/audit-findings`, in review)
 
 Three independent audits of `main` at `adf9327` agreed on one critical finding (the Studio ran code for
 any website: no token by default and no Host/Origin check), one break (the sparse classifier fails on
@@ -29,14 +29,13 @@ failure found); `AGENTS.md` rules for other targets (owner's own instructions); 
 commit SHAs and the sandbox image to a digest (follow-up; `OC_SANDBOX_IMAGE` added). The tuning
 worker's job timeout was already capped at 24 hours.
 
-**Verified here:** the 17 touched test files, run with local stand-ins for the `regex` and `tqdm`
-packages: 325 passed, 3 skipped, 5 failed. The same 5 fail on `main` in this environment (they need
-`torch`, `scikit-learn` or real `tqdm`). `ruff --select F821,F822,F823,E9,F63,F7 .` passes. The
-`model_transfer.py` aiohttp middleware and the WebRTC page change are covered only by a static test and
-a parse check. The full suite has not been run with all requirements installed.
+**Verified here (2026-12-21, Python 3.13, CPU torch from PyPI, branch rebased on `44a4f96`):** full
+`pytest tests` on `main` gave 1,135 passed, 1 failed (`test_clip_neurons::test_full_pipeline`, the
+scikit-learn 1.10 break), 37 skipped. On this branch: 1,259 passed, 0 failed, 37 skipped.
+`ruff --select F821,F822,F823,E9,F63,F7 .` passes. The `model_transfer.py` aiohttp middleware has no
+test of its own, and the WebRTC page change is covered by a static test and a parse check.
 
-**Next steps:** run the full suite with requirements installed on this branch and on `main`; review the
-PR; re-make any exact tool rules; decide on Actions SHA pinning and index signing.
+**Next steps:** review the PR; re-make any exact tool rules; decide on Actions SHA pinning and index signing.
 
 ## Merge batch complete — 2026-12-13
 
