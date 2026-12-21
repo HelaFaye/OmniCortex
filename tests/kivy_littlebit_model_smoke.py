@@ -23,7 +23,8 @@ def main() -> int:
     artifacts = Path(args.artifacts_dir).resolve()
     artifacts.mkdir(parents=True, exist_ok=True)
 
-    link = os.environ.get("OC_LITTLEBIT_PAIR_LINK", "")
+    link_file = os.environ.get("OC_LITTLEBIT_PAIR_LINK_FILE", "")
+    link = Path(link_file).read_text(encoding="utf-8").strip() if link_file else ""
     model = os.environ.get("OC_LITTLEBIT_MODEL", "")
     if not link or not model:
         raise SystemExit("OC_LITTLEBIT_PAIR_LINK and OC_LITTLEBIT_MODEL are required")
