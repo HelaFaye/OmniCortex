@@ -58,67 +58,49 @@ issue.
 
 ## CI results and corrective history
 
-- The first pilot attempt [50588495774](https://github.com/HelaFaye/OmniCortex/actions/runs/50588495774)
-  built the pinned server but failed before inference because Hugging Face
-  returned HTTP 429 for the dense model resolver. The workflow was corrected
-  to use `huggingface_hub>=1.2.0`, immutable revisions and SHA-256 checks.
-- Prediction run [50590408306](https://github.com/HelaFaye/OmniCortex/actions/runs/50590408306)
-  confirmed runtime build, downloads and all three hashes, then was cancelled
-  during the first LittleBit prediction when a new PR commit superseded it.
-- Full suite run [50590408319](https://github.com/HelaFaye/OmniCortex/actions/runs/50590408319)
-  exposed two stale assertions in the test changes (stats rows store the
-  source identifier as `task`; Studio log wording includes `graded outcomes`).
-  They were corrected in commit `ea506685`.
-- Full suite run [50591305375](https://github.com/HelaFaye/OmniCortex/actions/runs/50591305375)
-  then passed on `ea506685`: **1,138 passed, 36 skipped**. All other required
-  jobs passed; the optional mx CPU slot snapshot was skipped.
-- Prediction run [50591305331](https://github.com/HelaFaye/OmniCortex/actions/runs/50591305331)
-  passed build, immutable revision verification, downloads and three hashes.
-  The LittleBit arm returned three empty extracted patches. The dense Q8_0 arm
-  completed two rows: the first contained a unified diff inside a `python`
-  code fence plus explanatory prose; the second was empty. The third request
-  was interrupted at the 60-minute workflow limit. Partial artifact:
-  [17354355946](https://github.com/HelaFaye/OmniCortex/actions/runs/50591305331/artifacts/17354355946).
-  The wrapped dense response exposed the old extractor's permissive check.
-- The exact-head rerun [50642793353](https://github.com/HelaFaye/OmniCortex/actions/runs/50642793353)
-  built the pinned CPU runtime, verified all model/dataset hashes, completed
-  both generation steps, and uploaded artifact
-  [17375444690](https://github.com/HelaFaye/OmniCortex/actions/runs/50642793353/artifacts/17375444690).
-  The LittleBit Q1_0 client timed out on all three requests at exactly 900
-  seconds. The server log shows sustained generation around 2.4 tokens/sec;
-  each request was terminated at the client's read timeout before a response
-  was saved. The prediction CLI logged each failure but returned success and
-  left the LittleBit JSONL absent. Dense Q8_0 generated all three records in
-  roughly 5-7 minutes each. Its third response includes placeholder-like
-  source comments and is not evidence of a correct patch.
-- Paired validation then failed with a missing LittleBit JSONL. The artifact
-  retained both server logs and the dense predictions, but no LittleBit JSONL
-  or manifest. No SWE-bench scoring ran.
-- The follow-up correction adds OpenAI-compatible SSE streaming. Its
-  request timeout bounds read inactivity between chunks rather than the whole
-  response; the CI pilot uses 600 seconds to tolerate long prompt prefill
-  while allowing generation to continue. Request failures are now durably
-  written as JSONL error records, retried on a later invocation, and return a
-  nonzero status. Both model-arm steps allow validation to run, which writes
-  an incomplete manifest and summary before failing the job when any request,
-  file or coverage error remains.
-
-No paired result, task-resolution score or model-quality conclusion is claimed
-from run #50642793353.
+- Full software CI [run #50670074819](https://github.com/HelaFaye/OmniCortex/actions/runs/50670074819)
+  passed on exact head `db9bc3368cb4943ce0a006c78d522732f93d3ad6`:
+  **1,140 passed, 36 skipped, 6 warnings** in 307.13 seconds. The optional
+  mx CPU snapshot and environment-dependent tests were skipped.
+- Paired prediction [run #50670074870](https://github.com/HelaFaye/OmniCortex/actions/runs/50670074870)
+  also completed successfully on that head. Both model arms returned three
+  records with zero request errors and identical ordered IDs. Artifact
+  [17387228744](https://github.com/HelaFaye/OmniCortex/actions/runs/50670074870)
+  retains the predictions, manifest and server logs.
+- Artifact inspection shows LittleBit generated three successful responses
+  but **zero non-empty patches**. Dense Q8_0 generated three diffs that all
+  passed the former header/hunk-only validator, but none is established as a
+  resolved fix:
+  - `astropy__astropy-12907`: edits the relevant module but does not apply
+    the reference PR's actual `_cstack` matrix-preservation change.
+  - `astropy__astropy-14182`: edits unrelated `table/connect.py` code and
+    introduces two comparison-controlled loops with no apparent progress.
+  - `astropy__astropy-14365`: has no added or removed hunk lines (a no-op)
+    and contains repeated placeholder comments.
+- The green result of run #50670074870 therefore proves execution and paired
+  record coverage only. It does not prove patch quality or task resolution.
+- The new `patch_quality_flags()` helper and paired-workflow quality gate
+  detect no-op diffs, explicit placeholder additions and Python
+  comparison-controlled `while` loops without apparent progress. The
+  manifest moves to schema v2 and records per-instance findings. The static
+  loop check is deliberately conservative; it is not a semantic proof and
+  may miss wrong-file or wrong-logic patches. Exact-head CI still needs to
+  validate this new gate.
 
 ## CI boundary: prediction only
 
 The hosted workflow builds the pinned LittleBit runtime plus `llama-server`,
 verifies model and dataset hashes, generates both prediction JSONL files, and
-uploads server logs and a manifest. The manifest counts clean extracted
-patches and identical task coverage. These are prediction/format diagnostics
-only; they are not resolution results.
+uploads server logs and a manifest. The manifest counts response coverage,
+request errors, empty patches, structurally valid diffs and static quality
+findings. Static checks can reject a few obvious defects, but cannot prove
+that a patch applies or resolves an issue.
 
 Docker-based SWE-bench scoring is intentionally not attempted on a standard
 GitHub-hosted public Linux runner. Current standard x64 runners do not satisfy
 the SWE-bench maintainers' recommended disk and CPU headroom. A scored run
 needs a sufficiently provisioned x86-64 self-hosted/larger runner or a
-separately configured cloud evaluation service. No cloud evaluator credentials
+separately configured cloud evaluation service. No sufficiently provisioned self-hosted runner or cloud evaluator credentials
 are configured by this PR.
 
 ## Upstream report schema and safe import
@@ -156,10 +138,16 @@ official SWE-bench resolution score or the raw harness report.
 
 ## Unresolved
 
-- The SSE streaming and durable request-error changes need exact-head CI
-  validation; inspect both JSONL files, request-error counts and server logs.
-- No Docker evaluation has run; resolved-task count remains unknown.
-- The pilot slice is too small for a stable model-quality estimate or
+- Run exact-head CI for the new static quality diagnostics; verify the
+  no-op, placeholder and non-progressing-loop findings appear in the manifest
+  and that the job fails closed while still uploading its artifact.
+- The static checker cannot catch every semantically incorrect patch; the
+  task-12907 output demonstrates that an apparently valid, relevant-file diff
+  can still miss the actual change.
+- No official Docker evaluation has run; resolved-task count remains unknown.
+  Use unique run IDs for every changed prediction file because the harness
+  caches by run ID and instance ID.
+- The 3-task pilot is too small for a stable model-quality estimate or
   leaderboard comparison.
-- The existing `swebench import` path should be checked against the
-  contemporary upstream report schema before it is used for production stats.
+- Recheck the importer against the contemporary upstream report schema before
+  using it for production stats.

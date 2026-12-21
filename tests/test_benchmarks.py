@@ -248,3 +248,41 @@ def test_swebench_import_excludes_infrastructure_ambiguous_and_incomplete(tmp_pa
     rows = [json.loads(line) for file in stats.glob("*.jsonl") for line in file.read_text().splitlines()]
     ids = {row["task"] for row in rows}
     assert ids == {"swebench:solved", "swebench:empty", "swebench:wrong", "swebench:unknown_error"}
+
+
+def test_swebench_patch_quality_flags_static_defects():
+    no_op = (
+        "--- a/example.py\n+++ b/example.py\n"
+        "@@ -1 +1 @@\n value = 1\n"
+    )
+    placeholder = (
+        "--- a/example.py\n+++ b/example.py\n"
+        "@@ -1 +1 @@\n-value = 1\n+# same as the original code\n"
+    )
+    nonprogressing = (
+        "--- a/example.py\n+++ b/example.py\n"
+        "@@ -1,3 +1,3 @@\n"
+        " def draw(points, x, x1, y, err, dy):\n"
+        "-    while x != x1:\n"
+        "-        x += 1\n"
+        "+    while x != x1:\n"
+        "+        points.append((x, y))\n"
+        "+        err -= dy\n"
+    )
+    progressing = (
+        "--- a/example.py\n+++ b/example.py\n"
+        "@@ -1,2 +1,2 @@\n"
+        " def draw(x, x1):\n"
+        "-    while x != x1:\n"
+        "-        pass\n"
+        "+    while x != x1:\n"
+        "+        x += 1\n"
+    )
+
+    assert bm.patch_quality_flags(PATCH) == []
+    assert bm.patch_quality_flags(no_op) == ["no_op_diff"]
+    assert bm.patch_quality_flags(placeholder) == ["placeholder_content"]
+    assert bm.patch_quality_flags(nonprogressing) == [
+        "nonprogressing_while:example.py:2"
+    ]
+    assert bm.patch_quality_flags(progressing) == []

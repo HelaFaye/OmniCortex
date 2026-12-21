@@ -126,6 +126,14 @@ It measures output/patch-generation behavior on a tiny, fixed slice; a
 structurally valid diff is not evidence that the patch applies or passes tests.
 The dense Q8_0 model is a reference arm, not a quality-equivalent checkpoint.
 
+The hosted pilot also runs conservative static quality checks for no-op diffs,
+explicit placeholder text, and Python comparison-controlled `while` loops
+with no apparent condition-variable progress. These findings fail the pilot
+gate and are retained in the manifest. They are heuristics, not a semantic
+correctness proof: a plausible-looking diff can still edit the wrong code or
+implement the behavior incorrectly. Only the official Docker harness
+establishes whether a task is resolved.
+
 Both arms use the pinned llama.cpp `--reasoning off` control (Qwen3 chat
 template `enable_thinking=false`) so the bounded generation budget is spent on
 the requested patch rather than a hidden thinking trace. Sampling is identical:

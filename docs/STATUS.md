@@ -6,45 +6,48 @@ PR #57 remains open, draft and unmerged on
 `bench/swebench-lite-pilot-20261220`; keep `main` unchanged. Base:
 `44a4f96e0074c5513ae1f081149e203a6973a160`.
 
-**Previous full-suite result:** [50642793336](https://github.com/HelaFaye/OmniCortex/actions/runs/50642793336)
-passed the exact previous head with **1,138 pytest passed, 36 skipped**, plus
-all required UI, llama.cpp integration, importer and native installer jobs.
-This is software CI evidence only; it does not qualify MI50/gfx906 or physical
-accelerator behavior.
+**Exact-head software CI:** [run #50670074819](https://github.com/HelaFaye/OmniCortex/actions/runs/50670074819)
+passed on `db9bc3368cb4943ce0a006c78d522732f93d3ad6`:
+**1,140 passed, 36 skipped, 6 warnings** in 307.13 seconds. The native UI,
+installer, llama.cpp integration, and LittleBit Q6_K importer jobs passed;
+the optional mx CPU snapshot and environment-dependent pytest cases were
+skipped. This is CPU/software CI evidence only, not MI50/gfx906 qualification.
 
-**Prediction run failure:** [50642793353](https://github.com/HelaFaye/OmniCortex/actions/runs/50642793353)
-built the pinned CPU runtime and passed immutable model/dataset revision and
-SHA-256 checks. All three LittleBit requests hit the 900-second HTTP read
-timeout. The server log shows sustained generation near 2.4 tokens/sec and
-requests being cut off at the client deadline. The CLI discarded those
-exceptions, wrote no LittleBit JSONL, and nevertheless returned exit code 0.
-Dense Q8_0 completed all three outputs. Paired validation failed because the
-LittleBit output file did not exist. Artifact
-[17375444690](https://github.com/HelaFaye/OmniCortex/actions/runs/50642793353/artifacts/17375444690)
-retains both server logs and the dense predictions. No paired result or
-SWE-bench resolution score was produced.
+**Completed paired prediction run:** [run #50670074870](https://github.com/HelaFaye/OmniCortex/actions/runs/50670074870)
+completed successfully on the same head. Runtime/model/dataset provenance
+checks passed; each arm returned all three task records with zero request
+errors and identical ordered IDs. Artifact
+[17387228744](https://github.com/HelaFaye/OmniCortex/actions/runs/50670074870)
+contains the manifest, both JSONL files and server logs.
 
-**Corrective changes now on the branch, pending exact-head verification:**
-- `testqa.ask` supports OpenAI-compatible SSE response streaming. In stream
-  mode, the HTTP read timeout applies between chunks, so a long completion
-  does not fail merely because total generation exceeds 900 seconds.
-- `swebench predict` writes request failures as durable JSONL error records,
-  rewrites output atomically after each task, retries failed records on the
-  next invocation, and exits nonzero when errors or tasks remain missing.
-- The workflow gives each stream a 600-second inactivity timeout, allows the
-  dense arm and validation to run even when a generation step fails, writes
-  an explicit incomplete manifest/summary, and still uploads diagnostic logs
-  and predictions.
-- Regression coverage exercises SSE delta/usage parsing and failure-record
-  retry/replace behavior.
+**Artifact review found that coverage was not quality:**
+- LittleBit Q1_0: 3/3 successful responses, **0/3 non-empty patches**.
+- Dense Q8_0: 3/3 non-empty and structurally valid diffs, but no demonstrated
+  resolution. Task `astropy__astropy-14182` changes unrelated
+  `table/connect.py` code and contains two comparison loops with no apparent
+  coordinate progress. Task `astropy__astropy-14365` is a no-op diff whose
+  body repeats placeholder comments. Task `astropy__astropy-12907` edits the
+  relevant module but does not implement the reference PR's actual
+  `_cstack` matrix-preservation change.
+- The previous format-only validator accepted all three dense outputs. This
+  was a false signal of quality, not evidence that any task was solved.
 
-**Current gate:** run the focused tests and full required CI on the new head,
-then inspect the paired artifact. Require three successful responses per arm,
-identical ordered IDs and zero request errors before treating the pilot as
-complete. Docker scoring remains separate and is not implied by patch syntax.
+**New static quality gate, pending exact-head CI:** the predictor now exposes
+`patch_quality_flags()` to identify no-op diffs, explicit placeholder
+content and Python comparison-controlled `while` loops without apparent
+progress. The paired workflow records each finding in schema v2 of the
+manifest and fails validation when a finding is present, while still
+uploading the diagnostic artifact. The loop check is heuristic and may miss
+semantic defects; it does not replace Docker scoring.
+
+**Next gates:** run focused regression tests and the full exact-head CI, then
+inspect the resulting manifest and artifact. Require no request errors, full
+paired coverage and no static quality flags. Official SWE-bench resolution
+scoring remains blocked on an adequately provisioned x86-64 Docker runner;
+the upstream guidance recommends 120 GB free storage, 16 GB RAM and 8 CPU
+cores. The 3-task pilot remains exploratory and unscored.
 
 See [SWEBENCH_HANDOFF.md](SWEBENCH_HANDOFF.md).
-
 
 ---
 

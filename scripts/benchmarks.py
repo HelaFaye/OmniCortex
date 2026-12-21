@@ -47,6 +47,7 @@ used for auto routing.
 from __future__ import annotations
 
 import argparse
+import ast
 import csv
 import json
 import re
@@ -318,6 +319,174 @@ def patch_ok(patch: str) -> bool:
     elif len(lines) < 2 or not lines[0].startswith("--- ") or not lines[1].startswith("+++ "):
         return False
     return bool(HUNK_RE.search(body))
+
+
+_PLACEHOLDER_RE = re.compile(
+    r"(?i)\b(?:same\s+as\s+(?:the\s+)?original(?:\s+code)?|"
+    r"implementation\s+(?:omitted|not\s+shown|left\s+out)|"
+    r"placeholder\s+(?:implementation|code)|"
+    r"insert\s+(?:implementation|code)\s+here|"
+    r"TODO\s*:\s*(?:implement|complete|fill))\b"
+)
+_MUTATING_METHODS = {
+    "add", "append", "clear", "discard", "extend", "insert",
+    "pop", "popleft", "popitem", "remove", "setdefault", "update",
+}
+
+
+def _python_patch_hunks(patch: str):
+    """Yield reconstructable new-side Python hunk text with its target line."""
+    lines = patch.splitlines()
+    path = None
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if line.startswith("+++ b/"):
+            path = line[6:]
+        if line.startswith("@@"):
+            match = re.search(r"\+(\d+)(?:,(\d+))?", line)
+            if match:
+                start_line = int(match.group(1))
+                expected = int(match.group(2) or "1")
+                new_lines = []
+                i += 1
+                consumed = 0
+                while i < len(lines) and consumed < expected:
+                    item = lines[i]
+                    if item.startswith(("@@", "diff --git ")):
+                        break
+                    if item.startswith((" ", "+")) and not item.startswith("+++"):
+                        new_lines.append(item[1:])
+                        consumed += 1
+                    elif item.startswith(("-", "\\")):
+                        pass
+                    else:
+                        break
+                    i += 1
+                if path and path.endswith(".py") and new_lines:
+                    yield path, start_line, "\n".join(new_lines)
+                if consumed >= expected:
+                    i += 1
+                continue
+        i += 1
+
+
+def _nonprogressing_while_lines(source: str) -> list[int]:
+    """Find comparison-controlled Python while loops with no apparent progress."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        # A patch hunk may not contain a whole syntactic unit. Do not guess.
+        return []
+    findings = []
+
+    class LoopBody(ast.NodeVisitor):
+        def __init__(self):
+            self.stores = set()
+            self.mutated = set()
+            self.exits = False
+
+        def visit_FunctionDef(self, node):
+            return
+
+        visit_AsyncFunctionDef = visit_FunctionDef
+        visit_ClassDef = visit_FunctionDef
+        visit_Lambda = visit_FunctionDef
+
+        def visit_While(self, node):
+            return
+
+        visit_For = visit_While
+        visit_AsyncFor = visit_While
+
+        def _target_root(self, target):
+            while isinstance(target, (ast.Attribute, ast.Subscript)):
+                target = target.value
+            if isinstance(target, ast.Name):
+                self.mutated.add(target.id)
+
+        def visit_Assign(self, node):
+            for target in node.targets:
+                self._target_root(target)
+            self.generic_visit(node.value)
+
+        def visit_AnnAssign(self, node):
+            self._target_root(node.target)
+            if node.value is not None:
+                self.generic_visit(node.value)
+
+        def visit_AugAssign(self, node):
+            self._target_root(node.target)
+            self.generic_visit(node.value)
+
+        def visit_Break(self, node):
+            self.exits = True
+
+        def visit_Return(self, node):
+            self.exits = True
+
+        def visit_Raise(self, node):
+            self.exits = True
+
+        def visit_Name(self, node):
+            if isinstance(node.ctx, ast.Store):
+                self.stores.add(node.id)
+
+        def visit_Call(self, node):
+            if (isinstance(node.func, ast.Attribute)
+                    and node.func.attr in _MUTATING_METHODS
+                    and isinstance(node.func.value, ast.Name)):
+                self.mutated.add(node.func.value.id)
+            self.generic_visit(node)
+
+    class Visitor(ast.NodeVisitor):
+        def visit_While(self, node):
+            if isinstance(node.test, ast.Compare):
+                names = {
+                    item.id for item in ast.walk(node.test)
+                    if isinstance(item, ast.Name) and isinstance(item.ctx, ast.Load)
+                }
+                body = LoopBody()
+                for statement in node.body:
+                    body.visit(statement)
+                if names and not names.intersection(body.stores | body.mutated) and not body.exits:
+                    findings.append(node.lineno)
+            self.generic_visit(node)
+
+    Visitor().visit(tree)
+    return findings
+
+
+def patch_quality_flags(patch: str) -> list[str]:
+    """Return conservative static warnings; these are not semantic correctness tests."""
+    body = (patch or "").strip()
+    if not body:
+        return ["empty_patch"]
+    if not patch_ok(body):
+        return ["invalid_unified_diff"]
+
+    lines = body.splitlines()
+    changed_lines = [
+        line for line in lines
+        if (line.startswith("+") and not line.startswith("+++"))
+        or (line.startswith("-") and not line.startswith("---"))
+    ]
+    flags = []
+    if not changed_lines:
+        flags.append("no_op_diff")
+
+    additions = [
+        line[1:] for line in lines
+        if line.startswith("+") and not line.startswith("+++")
+    ]
+    if any(_PLACEHOLDER_RE.search(line) for line in additions):
+        flags.append("placeholder_content")
+
+    for path, start_line, source in _python_patch_hunks(body):
+        for line in _nonprogressing_while_lines(source):
+            flags.append(f"nonprogressing_while:{path}:{start_line + line - 1}")
+
+    return sorted(set(flags))
 
 
 def patch_files(patch: str) -> set[str]:
