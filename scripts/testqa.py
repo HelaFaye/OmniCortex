@@ -538,7 +538,7 @@ def ask(url: str, model: str | None, message, a, usage: dict | None = None, stre
     if rc and "</think>" not in txt:
         if usage is not None:
             usage["_reasoning_close_synthesized"] = True
-        txt = f"<think>{rc}</think>{txt}
+        txt = f"<think>{rc}</think>{txt}"
     return txt
 
 
