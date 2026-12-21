@@ -46,12 +46,14 @@ The setup the spec is written for:
 ## Active qualification gates (2026-12-02)
 
 These are qualification work, not capabilities already fully qualified on `main`.
-PR #57 adds real published-checkpoint CPU load/generation and paired CPU prediction
-experiments. The HF smoke has exposed null-config, tokenizer-schema, quantization
-symbol and lazy-import incompatibilities in the pinned loader/runtime; a narrowly
-scoped compatibility path and regression tests are in exact-head CI. Matched
-model-quality evidence, actual LittleBit training, H-Neuron/CETT and target-hardware
-validation remain outstanding. Track exact results in [STATUS.md](STATUS.md).
+PR #57 adds a real published-checkpoint CPU load/generation gate and paired CPU
+prediction experiments. The published checkpoint uses rank 128 for attention and
+rank 256 for MLP projections, while the pinned upstream loader's global `eff_bit`
+inference produced ranks 168/192 and failed at state-dict loading. A Qwen3-specific
+adapter now reads and validates the checkpoint's exact rank plan before building
+the LittleBit layers. Exact-head CPU load/forward/generation validation is pending.
+Matched model-quality evidence, actual LittleBit training, H-Neuron/CETT and
+target-hardware validation remain outstanding. Track exact results in [STATUS.md](STATUS.md).
 
 **Merged serving implementation (updated 2026-12-04):** PR #12 merged into
 `main` at [`d2bb584`](https://github.com/HelaFaye/OmniCortex/commit/d2bb584df721cd8181a5390dbe40047e5fe8c8e0). Post-merge main workflow

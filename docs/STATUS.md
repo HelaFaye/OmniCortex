@@ -1,5 +1,7 @@
 
-## Model-run hardware provenance and LittleBit real-checkpoint CI — 2026-12-20/21
+# Progress and plan
+
+## Latest LittleBit checkpoint load diagnosis — 2026-12-21
 
 All model-execution CI captures the actual runner with `scripts/runner_hardware.py`,
 retains JSON and Markdown snapshots, and binds each report/manifest to the exact
@@ -18,38 +20,38 @@ a manifest binding its test outcome, exact llama.cpp commit/server hash and
 runner-inventory hash. Pure packaging/model-download jobs and fake-endpoint
 emulator UI tests are not model executions.
 
-**Current validation head:** `1dc5d1048c910d09eda43264ffdbbde2d1044610`
+**Code-validation basis:** `8ccf2c71f3e3f5c47a8e901c4630d4e5c700ffe7`
 on the open, draft [PR #57](https://github.com/HelaFaye/OmniCortex/pull/57).
-Exact-head tests [#50756459672](https://github.com/HelaFaye/OmniCortex/actions/runs/50756459672)
-are pending; SWE-bench [#50756459682](https://github.com/HelaFaye/OmniCortex/actions/runs/50756459682),
-RE-describe [#50756459692](https://github.com/HelaFaye/OmniCortex/actions/runs/50756459692)
-and Android [#50756459689](https://github.com/HelaFaye/OmniCortex/actions/runs/50756459689)
-are active. Linux/macOS/Windows native installers, Godot, Kivy and dense Q6_K
-import/forward smoke passed on the preceding `1a9ed5b` validation head; the
-pinned mx snapshot job remains intentionally skipped.
+Exact-head tests are pending; SWE-bench, RE-describe and Android are active.
+The rank-aware Qwen3 adapter is not yet validated by a completed model-load
+run. Linux/macOS/Windows native installers, Godot, Kivy and dense Q6_K
+import/forward smoke passed on preceding heads; the pinned mx snapshot job
+remains intentionally skipped.
 
 **LittleBit HF smoke correction history:** early jobs [#50724588098](https://github.com/HelaFaye/OmniCortex/actions/runs/50724588098)
 and [#50725039527](https://github.com/HelaFaye/OmniCortex/actions/runs/50725039527)
 were marked green although their Python smoke failed on `int(None)` in
 `inspect_checkpoint`; `tee` masked the exit code. Commit `58aef91` preserves
 the pinned upstream's valid nullable `eff_bit` and `split_dim` settings and
-enables `pipefail`. The `1a9ed5b` run then reached upstream patching but failed
-because lowercase `quant_mod="littlebit"` resolved to the Python submodule,
-not the `LittleBitLinear` class. Commit `1dc5d10` adds explicit aliases to
-the case-sensitive symbols exported by the pinned upstream modules. Earlier
-attempts also identified a tokenizer schema mismatch and lazy Qwen3 import
-inside the upstream `torch.device("meta")` context; the smoke now normalizes
-only temporary extracted metadata, records original/normalized hashes, and
-eagerly imports Qwen3 before the meta context. The original archive remains
-hash-pinned and unchanged.
+enables `pipefail`. The `1a9ed5b` attempt reached upstream patching but failed because
+lowercase `quant_mod="littlebit"` resolved to the Python submodule rather
+than the `LittleBitLinear` class; `1dc5d10` fixed that explicit alias. The
+`687b496` attempt then reached state-dict loading and exposed the rank-plan
+mismatch: the checkpoint stores attention rank 128 and MLP rank 256, while the
+pinned loader inferred 168 and 192 from global `eff_bit`. The current `8ccf2c7`
+adapter reads the checkpoint's `summary.json`, validates seven projection
+types, dimensions and 28-layer coverage, then instantiates the layers with
+their saved ranks. Earlier attempts also identified nullable fields, tokenizer
+schema mismatch and lazy Qwen3 import inside the meta context; these remain
+temporary-extraction adaptations. The original archive remains hash-pinned.
 
-The exact-head `1dc5d10` LittleBit HF job has not yet passed. Do not claim
+The latest rank-aware smoke on `8ccf2c7` is pending. Do not claim
 successful real checkpoint loading, forward execution or generation until
 that dedicated job completes successfully. No LittleBit training, matched
 dense-vs-LittleBit quality comparison, H-Neuron/CETT qualification,
 CUDA/ROCm inference qualification or MI50/gfx906 qualification is claimed.
 
-# Progress and plan
+## Model-run hardware provenance and LittleBit real-checkpoint CI — 2026-12-20/21
 
 ## SWE-bench Lite paired prediction pilot — PR #57 (2026-12-20)
 

@@ -38,14 +38,33 @@ original and normalized metadata hashes. It does not prove the unmodified
 checkpoint loads without a compatibility layer.
 
 The `1a9ed5b` attempt reached the upstream patch stage but failed on the
-module/class collision above. Exact-head validation on `1dc5d10` is pending
-in [tests workflow #50756459672](https://github.com/HelaFaye/OmniCortex/actions/runs/50756459672).
-Do not call real checkpoint load/forward/generation successful until that
-job's dedicated smoke step passes.
+module/class collision above. Exact-head validation on `8ccf2c7` is pending. Do not call real checkpoint
+load/forward/generation successful until the dedicated smoke step passes.
 
 **Still open:** actual LittleBit training; matched dense-base/LittleBit
 quality evaluation; next-token fidelity, broader TestQA and Truth Probe
 transfer; HF H-Neuron/CETT; other architectures; GPU/ROCm/MI50 execution.
+
+## Published checkpoint rank-plan mismatch — 2026-12-21
+
+On `687b496`, the published checkpoint passed archive verification,
+inspector validation, tokenizer construction, Qwen3 initialization and
+LittleBit layer patching, but state-dict loading failed on factor shapes.
+The archived `summary.json` specifies rank 128 for attention q/k/v/o and
+rank 256 for MLP gate/up/down, while the pinned upstream loader derives
+168/192 from the single global `eff_bit=0.55` value.
+
+Commit `8ccf2c7` adds a Qwen3-specific rank adapter. It reads the summary,
+requires all seven projection types, checks each in/out dimension and
+validates one instance of each projection per model layer. It then constructs
+the LittleBit modules with the saved rank for each projection. The smoke
+report records the summary hash and training commit. It does not change the
+external upstream checkout or source archive.
+
+The exact-head test on `8ccf2c7` is pending. The adapter must complete
+state-dict loading, finite-logit CPU forward and greedy generation before
+the real-checkpoint smoke can be marked successful. Do not generalize it to
+arbitrary LittleBit checkpoints or model architectures.
 
 ## Current state
 

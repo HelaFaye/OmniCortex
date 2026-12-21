@@ -329,6 +329,19 @@ in this pinned stack. The `1a9ed5b` attempt reached upstream patching but passed
 of the `LittleBitLinear` class; commit `1dc5d10` adds an explicit, verified alias for this case.
 See [STATUS.md](STATUS.md) for exact-head CI.
 
+
+**Saved-rank adapter:** the checkpoint `summary.json` defines rank 128 for
+`q_proj`, `k_proj`, `v_proj` and `o_proj`, and rank 256 for `gate_proj`,
+`up_proj` and `down_proj`, across 28 layers. The pinned upstream loader uses
+one global `eff_bit` to infer each rank; for this checkpoint it constructs
+168 for attention q_proj and 192 for MLP projections, which cannot accept
+the saved factors. The current smoke reads the archived rank plan, validates
+all seven projection shapes and 28-layer coverage against the instantiated
+Qwen3 model, and supplies per-projection `split_dim` overrides. The report
+records the summary hash and checkpoint training commit. This is a
+Qwen3-specific adapter for this published artifact, not generic per-module
+rank support in the stock upstream loader.
+
 Pinned archive:
 
 - Release: [GeniusDevam/littlebit-gguf `littlebit-qwen3-0.6b-v1`](https://github.com/GeniusDevam/littlebit-gguf/releases/tag/littlebit-qwen3-0.6b-v1)

@@ -152,9 +152,9 @@ in either reasoning mode. The dense reference also produced no-op diffs.
 This is a prediction-only pilot, not official SWE-bench resolution scoring;
 the three-task sample is not a stable quality estimate.
 
-A new paired run is active on head `1dc5d10`:
-[workflow #50756459682](https://github.com/HelaFaye/OmniCortex/actions/runs/50756459682).
-Inspect both arms' artifacts and per-job hardware inventories before
+The paired run is being repeated on later PR heads. See the live
+[PR #57 checks](https://github.com/HelaFaye/OmniCortex/pull/57/checks) and
+inspect both arms' artifacts and per-job hardware inventories before
 updating the conclusions.
 
 ## CI boundary: prediction only
