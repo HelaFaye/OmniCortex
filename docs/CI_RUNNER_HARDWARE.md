@@ -43,7 +43,7 @@ The utility intentionally does not dump the process environment, credentials, GP
 - `.github/workflows/tests.yml`: model-backed CPU emotion integration, published LittleBit HF checkpoint loading/generation, dense Qwen3 GGUF import, and llama.cpp model integration jobs each capture runner hardware and upload the JSON/Markdown with their artifacts.
 - `.github/workflows/swebench-lite-pilot.yml`: each reasoning-mode matrix job writes the runner snapshot into its prediction artifact and binds its SHA-256/schema/timestamp into the prediction manifest.
 - `.github/workflows/re-describe.yml`: the runner snapshot is part of the immutable provenance JSON and model-run artifact.
-- `.github/workflows/llama-compat.yml`: runner inventory is retained with the model integration test logs.
+- `.github/workflows/llama-compat.yml`: `manifest.json` records the test outcome, exact llama.cpp commit/server hash, and runner inventory filename/schema/capture time/SHA-256; both runner snapshots and the manifest are retained with the job evidence.
 
 Model-asset download/cache jobs and pure binary packaging/build jobs do not execute models, so they do not need a model-run record. Emulator UI jobs using a fake model endpoint are also not model execution.
 

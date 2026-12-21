@@ -115,6 +115,11 @@ def test_model_run_workflows_retain_hardware_inventory():
     redescribe = (workflow_root / "re-describe.yml").read_text(encoding="utf-8")
     assert '"runner_hardware": {' in redescribe
     assert 'runs/runner-hardware.json' in redescribe
+    llama_compat = (workflow_root / "llama-compat.yml").read_text(encoding="utf-8")
+    assert "Write runner-bound compatibility test manifest" in llama_compat
+    assert '"schema": "omnicortex-llama-compat-run/1"' in llama_compat
+    assert 'hashlib.sha256(hardware_path.read_bytes()).hexdigest()' in llama_compat
+    assert '"sha256": hashlib.sha256(hardware_path.read_bytes()).hexdigest() if hardware else None' in llama_compat
 
 
 def test_markdown_summary_reports_missing_gpu_inventory_explicitly():
