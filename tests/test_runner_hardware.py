@@ -74,6 +74,20 @@ def test_disk_inventory_records_workspace_capacity(tmp_path):
     assert result["free_bytes_at_capture"] > 0
 
 
+def test_runtime_limits_report_cpu_affinity_without_requiring_cgroups():
+    result = RH.runtime_limits()
+    assert isinstance(result, dict)
+    if "cpu_affinity_logical_processors" in result:
+        assert result["cpu_affinity_logical_processors"] >= 1
+
+
+def test_torch_inventory_is_json_serializable():
+    import json
+    result = RH.torch_runtime_inventory()
+    assert isinstance(result, dict)
+    json.dumps(result)
+
+
 def test_markdown_summary_reports_missing_gpu_inventory_explicitly():
     report = {
         "runner": {"GITHUB_RUNNER_NAME": "hosted-test", "GITHUB_RUNNER_OS": "Linux",
@@ -83,6 +97,9 @@ def test_markdown_summary_reports_missing_gpu_inventory_explicitly():
         "memory": {"total_bytes": 8 * 1024**3},
         "gpu": {"nvidia_smi": {"output": ""}, "rocm_smi": {"output": ""},
                 "display_devices": {"output": ""}},
+        "framework_accelerators": {"cuda_available": False, "rocm_hip_version": None,
+                                   "xpu_available": False, "cuda_devices": [], "xpu_devices": []},
+        "runtime_limits": {"cpu_affinity_logical_processors": 8, "cpu_quota_cores": 4.0},
         "storage": {"workspace": {"free_bytes_at_capture": 20 * 1024**3}},
         "software": {"python": "3.11", "packages": {}},
         "captured_at_utc": "2026-12-20T12:00:00+00:00",
@@ -90,5 +107,5 @@ def test_markdown_summary_reports_missing_gpu_inventory_explicitly():
     summary = RH.markdown_summary(report)
     assert "hosted-test" in summary
     assert "4 physical cores / 8 logical processors" in summary
-    assert "No vendor GPU inventory tool reported a device" in summary
+    assert "No GPU reported by the available inventory sources" in summary
     assert "20.00 GiB" in summary
