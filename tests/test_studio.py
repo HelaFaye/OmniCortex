@@ -1,5 +1,6 @@
 """Studio's OpenAI-compatible API, JIT loading, routing, TTL and chat storage
 against a fake llama-server."""
+import io
 import json
 import os
 import socket
@@ -257,6 +258,37 @@ def test_streaming_passthrough(studio_srv):
     with urllib.request.urlopen(req, timeout=30) as r:
         body = r.read().decode()
     assert body.count("data:") >= 3 and "[DONE]" in body and "predicted_per_second" in body
+
+
+def test_streaming_proxy_surfaces_upstream_http_error_details(monkeypatch):
+    body = json.dumps({
+        "error": {
+            "message": "unsupported request field: stream_options.include_usage",
+            "type": "invalid_request_error",
+        }
+    }).encode()
+
+    def reject_request(*_args, **_kwargs):
+        raise urllib.error.HTTPError(
+            "http://127.0.0.1:8080/v1/chat/completions",
+            400,
+            "Bad Request",
+            {},
+            io.BytesIO(body),
+        )
+
+    monkeypatch.setattr(studio, "server_running", lambda: True)
+    monkeypatch.setitem(studio.PROC, "port", 8080)
+    monkeypatch.setattr(urllib.request, "urlopen", reject_request)
+
+    with pytest.raises(RuntimeError) as error:
+        studio._proxy(
+            "/v1/chat/completions",
+            {"model": "littlebit", "messages": [{"role": "user", "content": "hi"}]},
+            stream_to=object(),
+        )
+    assert "HTTP 400 Bad Request" in str(error.value)
+    assert "stream_options.include_usage" in str(error.value)
 
 
 def test_idle_ttl_unloads(studio_srv):
