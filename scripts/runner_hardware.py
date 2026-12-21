@@ -94,11 +94,13 @@ def cpu_inventory() -> dict[str, Any]:
             result.update({key: value for key, value in parsed.items() if value is not None})
         except OSError as exc:
             result["cpuinfo_error"] = str(exc)
-        governors = sorted({
-            p.read_text(encoding="utf-8").strip()
-            for p in Path("/sys/devices/system/cpu").glob("cpu[0-9]*/cpufreq/scaling_governor")
-            if p.is_file()
-        })
+        governors = set()
+        for governor_path in Path("/sys/devices/system/cpu").glob("cpu[0-9]*/cpufreq/scaling_governor"):
+            try:
+                governors.add(governor_path.read_text(encoding="utf-8").strip())
+            except OSError:
+                pass
+        governors = sorted(governors)
         if governors:
             result["frequency_governors"] = governors
         max_freqs = []
@@ -174,7 +176,7 @@ def gpu_inventory() -> dict[str, Any]:
     result: dict[str, Any] = {"nvidia_smi": None, "rocm_smi": None, "xpu_smi": None, "display_devices": None}
     nvidia = run_command([
         "nvidia-smi",
-        "--query-gpu=name,uuid,pci.bus_id,memory.total,driver_version",
+        "--query-gpu=name,pci.bus_id,memory.total,driver_version",
         "--format=csv,noheader",
     ])
     result["nvidia_smi"] = nvidia
