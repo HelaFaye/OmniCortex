@@ -100,6 +100,72 @@ jobs:
           retention-days: 14
 
 
+  littlebit-hf-real-checkpoint:
+    name: Published LittleBit HF checkpoint CPU load and generation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      LITTLEBIT_CHECKPOINT_URL: https://github.com/GeniusDevam/littlebit-gguf/releases/download/littlebit-qwen3-0.6b-v1/littlebit-qwen3-0.6b-checkpoint.tar
+      LITTLEBIT_CHECKPOINT_SHA256: 9067b2a3d611ac4ee05f100442cdcf8f6865c732a447ca749077be4f45c26874
+      LITTLEBIT_UPSTREAM_COMMIT: 8d119d30b64c25f8750f82cceeb7bd0044221b78
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install the pinned CPU PyTorch and LittleBit loader stack
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "torch==2.6.0" --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "transformers==4.51.3" "accelerate>=1.6.0" safetensors sentencepiece numpy==2.2.4
+      - name: Check out the exact LittleBit upstream loader
+        uses: actions/checkout@v4
+        with:
+          repository: SamsungLabs/LittleBit
+          ref: 8d119d30b64c25f8750f82cceeb7bd0044221b78
+          path: external/LittleBit
+      - name: Verify upstream revision and clean state
+        run: |
+          actual="$(git -C external/LittleBit rev-parse HEAD)"
+          test "$actual" = "$LITTLEBIT_UPSTREAM_COMMIT"
+          test -z "$(git -C external/LittleBit status --porcelain)"
+          echo "SamsungLabs/LittleBit: $actual"
+      - name: Download and verify the published LittleBit HF checkpoint archive
+        run: |
+          mkdir -p artifacts/littlebit-checkpoint-real-smoke
+          curl --fail --location --retry 4 --retry-all-errors \
+            "$LITTLEBIT_CHECKPOINT_URL" \
+            -o "$RUNNER_TEMP/littlebit-qwen3-0.6b-checkpoint.tar"
+          printf '%s  %s\n' "$LITTLEBIT_CHECKPOINT_SHA256" \
+            "$RUNNER_TEMP/littlebit-qwen3-0.6b-checkpoint.tar" | sha256sum --check
+      - name: Record runner hardware before loading the model
+        run: |
+          python scripts/runner_hardware.py \
+            --output artifacts/littlebit-checkpoint-real-smoke/runner-hardware.json
+      - name: Load the actual LittleBit checkpoint and run CPU forward/generation
+        run: |
+          python tests/littlebit_checkpoint_real_smoke.py \
+            --archive "$RUNNER_TEMP/littlebit-qwen3-0.6b-checkpoint.tar" \
+            --expected-archive-sha256 "$LITTLEBIT_CHECKPOINT_SHA256" \
+            --upstream external/LittleBit \
+            --expected-upstream-commit "$LITTLEBIT_UPSTREAM_COMMIT" \
+            --extract-dir "$RUNNER_TEMP/littlebit-qwen3-0.6b-checkpoint" \
+            --report artifacts/littlebit-checkpoint-real-smoke/report.json \
+            --runner-hardware artifacts/littlebit-checkpoint-real-smoke/runner-hardware.json \
+            --trust-remote-code 2>&1 | tee artifacts/littlebit-checkpoint-real-smoke/model-load.log
+      - name: Upload real checkpoint report, model logs and runner hardware
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: littlebit-hf-checkpoint-cpu-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/littlebit-checkpoint-real-smoke/
+          if-no-files-found: warn
+          retention-days: 30
+
   littlebit-gguf-real-import:
     name: LittleBit GGUF real Qwen3 Q6_K import (CPU)
     runs-on: ubuntu-24.04
