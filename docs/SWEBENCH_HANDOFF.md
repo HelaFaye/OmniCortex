@@ -72,6 +72,32 @@ It discards the Markdown fence and any explanation outside the fence. Patch
 format validation is still not evidence that a patch applies or resolves an
 issue.
 
+## Model asset export and cache
+
+The companion workflow
+[`.github/workflows/swebench-model-assets.yml`](../.github/workflows/swebench-model-assets.yml)
+creates one package containing both exact input GGUFs, provenance, and the
+upstream license/notice files. It runs independently of the active prediction
+matrix so adding asset retention does not cancel a long inference run.
+
+| Model asset | Source / immutable identity | SHA-256 | Observed size |
+|---|---|---|---:|
+| LittleBit Qwen3-0.6B Q1_0 | [GeniusDevam/littlebit-gguf release `littlebit-qwen3-0.6b-v1`](https://github.com/GeniusDevam/littlebit-gguf/releases/tag/littlebit-qwen3-0.6b-v1); model card [DaddyDevam/littlebit-qwen3-0.6b@`54a22cbf433fe275cbdd3af32beb36065de14a1d`](https://huggingface.co/DaddyDevam/littlebit-qwen3-0.6b/tree/54a22cbf433fe275cbdd3af32beb36065de14a1d) | `32b4d986f6738a6a985eed80eaeece31a788876b0caa46aea5d2fa59468c2245` | 131,172,416 bytes |
+| Dense Qwen3-0.6B Q8_0 | [Qwen/Qwen3-0.6B-GGUF@`1eaf4d9657fe65ad10a51eab76a8db5b363bddaa`](https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/tree/1eaf4d9657fe65ad10a51eab76a8db5b363bddaa) | `9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031` | 639,446,688 bytes |
+
+The artifact is retained for 14 days. The Actions cache is keyed by both
+model SHA-256 values and the model-card/model-repository revisions; each
+cache restore is followed by SHA-256 validation, and a missing or invalid
+file is fetched again. The package includes the LittleBit `LICENSE` and
+`NOTICE`, and the dense Qwen `LICENSE`. Both weight model cards declare
+Apache-2.0. The LittleBit file also needs the pinned runtime and llama.cpp
+submodule shown above; the model asset package is not a standalone runtime.
+
+The export package is generated under the workflow artifact, not committed to
+Git or added to the release. The cache is a temporary CI convenience, not
+durable model hosting. Inspect the artifact manifest and SHA-256 values before
+using either file outside this benchmark.
+
 ## CI results and corrective history
 
 - Full software CI [run #50703623235](https://github.com/HelaFaye/OmniCortex/actions/runs/50703623235)

@@ -100,6 +100,19 @@ python scripts/benchmarks.py swebench import --report logs/evaluation/my-model-1
 
 
 
+### Model asset retention
+
+The companion
+[`SWE-bench model asset export`](../.github/workflows/swebench-model-assets.yml)
+workflow packages the exact LittleBit Qwen3-0.6B Q1_0 GGUF and dense Qwen3-0.6B
+Q8_0 reference GGUF. It verifies both SHA-256 digests, includes the LittleBit
+`LICENSE`/`NOTICE`, the dense reference `LICENSE`, and a provenance manifest.
+The downloadable artifact is retained for 14 days. An Actions cache keyed by
+both model hashes and immutable source revisions avoids repeated model downloads
+on later export runs. The files are not committed to the repository and are not
+treated as OmniCortex-owned model weights. See [the handoff](SWEBENCH_HANDOFF.md)
+for exact pins and hashes.
+
 ### Hosted-CI prediction pilot
 
 The opt-in [SWE-bench Lite prediction workflow](../.github/workflows/swebench-lite-pilot.yml)
