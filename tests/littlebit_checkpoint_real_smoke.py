@@ -188,6 +188,10 @@ def main() -> int:
 
     import torch
     import transformers
+    # The pinned LittleBit loader creates Qwen3 under torch.device("meta").
+    # Import its modeling module before that context so PyTorch's lazy module
+    # initialization does not create global constants on the meta device.
+    import transformers.models.qwen3.modeling_qwen3  # noqa: F401, PLC0415
     from transformers import AutoTokenizer
 
     tokenizer_config = normalize_tokenizer_config(checkpoint)
