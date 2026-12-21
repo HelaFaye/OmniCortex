@@ -31,6 +31,46 @@ def run(command: list[str], *, env: dict[str, str], cwd: Path, timeout: int = 18
     return result
 
 
+def release_windows_godot_handles(godot: Path, *, env: dict[str, str]) -> None:
+    """Stop only processes executing this test's temporary Godot binary.
+
+    Windows keeps an executable locked while any process still has that image
+    mapped. Godot can leave a helper/editor process behind after the headless
+    child exits; remove those exact-path processes before TemporaryDirectory
+    attempts to delete the verified runtime.
+    """
+    cleanup_env = dict(env)
+    cleanup_env["OMNICORTEX_GODOT_RUNTIME_EXE"] = str(godot.resolve())
+    script = r"""
+$ErrorActionPreference = 'Stop'
+$target = [System.IO.Path]::GetFullPath($env:OMNICORTEX_GODOT_RUNTIME_EXE)
+function Get-TargetGodotProcesses {
+    @(Get-CimInstance Win32_Process | Where-Object {
+        $_.ExecutablePath -and
+        [System.StringComparer]::OrdinalIgnoreCase.Equals(
+            [System.IO.Path]::GetFullPath($_.ExecutablePath), $target)
+    })
+}
+$running = Get-TargetGodotProcesses
+foreach ($process in $running) {
+    Write-Output "Stopping leftover test Godot process $($process.ProcessId)"
+    Stop-Process -Id $process.ProcessId -Force -ErrorAction SilentlyContinue
+}
+$deadline = (Get-Date).AddSeconds(10)
+do {
+    Start-Sleep -Milliseconds 250
+    $stillRunning = Get-TargetGodotProcesses
+} while ($stillRunning.Count -gt 0 -and (Get-Date) -lt $deadline)
+if ($stillRunning.Count -gt 0) {
+    Write-Error "Godot process still holds the temporary runtime: $($stillRunning.ProcessId -join ',')"
+    exit 1
+}
+Start-Sleep -Milliseconds 500
+"""
+    run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
+        env=cleanup_env, cwd=ROOT, timeout=30)
+
+
 def inspect_native_launcher(system: str, *, home: Path, data_home: Path,
                             install_dir: Path, env: dict[str, str]) -> None:
     entry = install_dir / "open.py"
@@ -171,15 +211,19 @@ def main() -> int:
         resolved = module.resolve_godot(explicit=str(godot), home=home, environ=env)
         assert Path(resolved) == godot
 
-        run([str(godot), "--headless", "--editor", "--path", str(project), "--quit"],
-            env=env, cwd=ROOT, timeout=240)
-        run([str(godot), "--headless", "--path", str(project),
-             "--script", "res://tests/ui_smoke.gd"],
-            env=env, cwd=ROOT, timeout=240)
+        try:
+            run([str(godot), "--headless", "--editor", "--path", str(project), "--quit"],
+                env=env, cwd=ROOT, timeout=240)
+            run([str(godot), "--headless", "--path", str(project),
+                 "--script", "res://tests/ui_smoke.gd"],
+                env=env, cwd=ROOT, timeout=240)
 
-        print(f"PASS: {system}; per-user install, launcher artifact, repeat install, "
-              f"Godot {'.'.join(map(str, version))}, SHA-512, project import and UI smoke",
-              flush=True)
+            print(f"PASS: {system}; per-user install, launcher artifact, repeat install, "
+                  f"Godot {'.'.join(map(str, version))}, SHA-512, project import and UI smoke",
+                  flush=True)
+        finally:
+            if system == "Windows":
+                release_windows_godot_handles(godot, env=env)
     return 0
 
 
