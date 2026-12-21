@@ -688,6 +688,22 @@ def load_presets():
     return out
 
 
+def _streaming_chat_payload(messages, preset):
+    """Build a portable streaming request without optional provider-specific usage extensions.
+
+    llama.cpp rejects OpenAI's optional stream_options.include_usage field. The proxy still
+    records usage/timing chunks whenever a backend emits them, so requesting that extension
+    is unnecessary and makes otherwise compatible servers reject the whole chat request.
+    """
+    return {
+        "messages": messages,
+        "temperature": preset.get("temperature", 0.7),
+        "top_p": preset.get("top_p", 0.95),
+        "max_tokens": preset.get("max_tokens", 2048),
+        "stream": True,
+    }
+
+
 def save_preset(name, cfg):
     st = load_settings()
     st.setdefault("__presets__", {})[name] = {
@@ -7182,12 +7198,7 @@ border-radius:6px;border:1px solid #6f93ff;background:#6f93ff;color:#0b0b0a;curs
                     except Exception as e:      # compression is a help, never the reason a chat fails
                         hist = {"history": "failed", "error": str(e)[:200]}
                     req["_compressed_history"] = hist
-                payload = {"messages": msgs,
-                           "temperature": preset.get("temperature", 0.7),
-                           "top_p": preset.get("top_p", 0.95),
-                           "max_tokens": preset.get("max_tokens", 2048),
-                           "stream": True,
-                           "stream_options": {"include_usage": True}}
+                payload = _streaming_chat_payload(msgs, preset)
                 if req.get("confidence"):
                     # Per-token top-5 probabilities from the engine (llama-server, vLLM), for the
                     # confidence strip under the reply. They cost little and change nothing sampled.

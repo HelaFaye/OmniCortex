@@ -250,6 +250,21 @@ def test_live_and_activation_recording(studio_srv, monkeypatch):
     assert s["activation"]["n"] >= 1 and s["activation"]["mean"] == 1.5
 
 
+def test_studio_streaming_payload_uses_common_fields_only():
+    messages = [{"role": "user", "content": "hello"}]
+    preset = {"temperature": 0.1, "top_p": 0.9, "max_tokens": 128}
+    payload = studio._streaming_chat_payload(messages, preset)
+
+    assert payload == {
+        "messages": messages,
+        "temperature": 0.1,
+        "top_p": 0.9,
+        "max_tokens": 128,
+        "stream": True,
+    }
+    assert "stream_options" not in payload
+
+
 def test_streaming_passthrough(studio_srv):
     req = urllib.request.Request(studio_srv + "/v1/chat/completions", method="POST",
                                  data=json.dumps({"model": "coder-gguf/coder-7b-q4_k_m", "stream": True,
