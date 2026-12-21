@@ -132,6 +132,10 @@ REUSE_FIX = ("    // ns-activations: set the eval callback on every ubatch, incl
              "    // previous graph is reused; otherwise it fires once and silently stops.\n"
              "    ggml_backend_sched_set_eval_callback(sched.get(), cparams.cb_eval, cparams.cb_eval_user_data);\n\n")
 
+# Anchor before the graph-reuse branch, but do not couple to its evolving condition.
+# Upstream added ggml_backend_sched_can_reuse(sched.get()) to that condition.
+REUSE_ANCHOR = "    const auto gparams = graph_params(res, ubatch, mctx, gtype);\n"
+
 
 def patch_file(path: Path, edits: list[tuple[str, str, str]]) -> None:
     """edits: (anchor, text, where) with where in {'before', 'after'}."""
@@ -174,7 +178,7 @@ def main(argv=None) -> int:
         ('    ctx_http.get ("/metrics",', '    ctx_http.get ("/activations",              ex_wrapper(oc_activations_handler)); // ns-activations\n', "before"),
     ])
     patch_file(root / "src" / "llama-context.cpp", [
-        ("    if (!graph_reuse_disable && gf_res_prev_active == res && res->can_reuse(gparams)) {\n", REUSE_FIX, "before"),
+        (REUSE_ANCHOR, "\n" + REUSE_FIX, "after"),
     ])
     print("done. Rebuild: cmake --build build --target llama-server")
     return 0
