@@ -9,6 +9,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,8 +28,6 @@ def main() -> int:
     if not link or not model:
         raise SystemExit("OC_LITTLEBIT_PAIR_LINK and OC_LITTLEBIT_MODEL are required")
 
-    data_dir = artifacts / "kivy-client-data"
-    data_dir.mkdir(parents=True, exist_ok=True)
     config = {
         "link": link,
         "name": "LittleBit CI desktop client",
@@ -37,26 +36,29 @@ def main() -> int:
         "steps": list(EXPECTED_STEPS),
         "chat_timeout": 180,
     }
-    (data_dir / "oc_selftest.json").write_text(json.dumps(config), encoding="utf-8")
-
-    env = {
-        **os.environ,
-        "OC_CLIENT_DIR": str(data_dir),
-        "KIVY_NO_ARGS": "1",
-    }
     command = [
         "xvfb-run", "-a", sys.executable,
         str(ROOT / "clients" / "kivy" / "main.py"),
     ]
-    result = subprocess.run(
-        command,
-        cwd=ROOT / "clients" / "kivy",
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=300,
-        check=False,
-    )
+    # The pairing link and any saved device token belong in a disposable
+    # private directory, never the uploaded diagnostics/artifacts folder.
+    with tempfile.TemporaryDirectory(prefix="omnicortex-kivy-littlebit-") as private_dir:
+        data_dir = Path(private_dir)
+        (data_dir / "oc_selftest.json").write_text(json.dumps(config), encoding="utf-8")
+        env = {
+            **os.environ,
+            "OC_CLIENT_DIR": str(data_dir),
+            "KIVY_NO_ARGS": "1",
+        }
+        result = subprocess.run(
+            command,
+            cwd=ROOT / "clients" / "kivy",
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=300,
+            check=False,
+        )
     log = (result.stdout or "") + "\n" + (result.stderr or "")
     (artifacts / "kivy-client.log").write_text(log, encoding="utf-8")
 
