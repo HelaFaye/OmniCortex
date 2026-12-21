@@ -11,6 +11,8 @@ import tarfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+RUNNER_HARDWARE_SCHEMA = "omnicortex.runner-hardware/1"
+
 
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
@@ -19,6 +21,140 @@ def sha256_file(path: Path) -> str:
             digest.update(chunk)
     return digest.hexdigest()
 
+
+
+def load_runner_hardware_record(path: Path) -> dict[str, Any]:
+    """Read and validate the runner inventory used to qualify this model run."""
+    if not path.is_file():
+        raise SystemExit(f"runner hardware record does not exist: {path}")
+    try:
+        hardware = json.loads(path.read_bytes())
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise SystemExit(f"invalid runner hardware JSON: {exc}") from exc
+    if not isinstance(hardware, dict):
+        raise SystemExit("runner hardware record must contain a JSON object")
+    if hardware.get("schema") != RUNNER_HARDWARE_SCHEMA:
+        raise SystemExit(
+            "runner hardware schema mismatch: "
+            f"expected={RUNNER_HARDWARE_SCHEMA!r}, actual={hardware.get('schema')!r}"
+        )
+    if not isinstance(hardware.get("captured_at_utc"), str):
+        raise SystemExit("runner hardware record is missing captured_at_utc")
+    return hardware
+
+
+def validate_loaded_littlebit_layers(
+    model: Any, torch: Any, littlebit_linear: type, rank_plan: dict[str, Any]
+) -> dict[str, Any]:
+    """Verify the checkpoint's saved factors survived loading and inference folding."""
+    layers = rank_plan["layers"]
+    per_layer = rank_plan["per_layer"]
+    counts = {name: 0 for name in per_layer}
+    residual_modes: set[bool] = set()
+    module_count = 0
+
+    for name, module in model.named_modules():
+        if not isinstance(module, littlebit_linear):
+            continue
+        projection = name.rsplit(".", 1)[-1]
+        if projection not in per_layer:
+            raise SystemExit(f"unexpected loaded LittleBit projection: {name}")
+        expected = per_layer[projection]
+        for field in ("in", "out"):
+            observed = getattr(module, "in_features" if field == "in" else "out_features", None)
+            if observed != expected[field]:
+                raise SystemExit(
+                    f"loaded LittleBit dimensions differ for {name}: "
+                    f"{field}={observed}, expected={expected[field]}"
+                )
+        rank = expected["rank"]
+        if getattr(module, "split_dim", None) != rank:
+            raise SystemExit(
+                f"loaded LittleBit split rank differs for {name}: "
+                f"{getattr(module, 'split_dim', None)}, expected={rank}"
+            )
+        if getattr(module, "_binarized", False) is not True:
+            raise SystemExit(f"loaded LittleBit factors were not binarized for inference: {name}")
+        if getattr(module, "_folded", False) is not True:
+            raise SystemExit(f"loaded LittleBit factors were not folded for inference: {name}")
+
+        residual = bool(getattr(module, "residual", False))
+        residual_modes.add(residual)
+        factor_width = rank * (2 if residual else 1)
+        w_in = getattr(module, "W_in", None)
+        w_out = getattr(module, "W_out", None)
+        if w_in is None or tuple(w_in.shape) != (factor_width, expected["in"]):
+            raise SystemExit(
+                f"folded W_in shape is invalid for {name}: "
+                f"{None if w_in is None else tuple(w_in.shape)}"
+            )
+        if w_out is None or tuple(w_out.shape) != (expected["out"], factor_width):
+            raise SystemExit(
+                f"folded W_out shape is invalid for {name}: "
+                f"{None if w_out is None else tuple(w_out.shape)}"
+            )
+        if not bool(torch.isfinite(w_in).all().item()):
+            raise SystemExit(f"folded W_in contains non-finite values for {name}")
+        if not bool(torch.isfinite(w_out).all().item()):
+            raise SystemExit(f"folded W_out contains non-finite values for {name}")
+
+        packed_cache = getattr(module, "_packed_cache", None)
+        if not isinstance(packed_cache, dict):
+            raise SystemExit(f"folded LittleBit packed-factor cache is missing for {name}")
+        factor_shapes = {
+            "U": (expected["out"], rank),
+            "V": (rank, expected["in"]),
+        }
+        if residual:
+            factor_shapes.update({
+                "U_R": (expected["out"], rank),
+                "V_R": (rank, expected["in"]),
+            })
+        for factor_name, factor_shape in factor_shapes.items():
+            packed = packed_cache.get(f"{factor_name}_packed")
+            shape = packed_cache.get(f"{factor_name}_shape")
+            if not torch.is_tensor(packed) or packed.dtype != torch.int32:
+                raise SystemExit(f"packed {factor_name} factor is missing or has invalid dtype for {name}")
+            expected_packed_shape = (factor_shape[0], (factor_shape[1] + 31) // 32)
+            if tuple(packed.shape) != expected_packed_shape:
+                raise SystemExit(
+                    f"packed {factor_name} tensor shape is invalid for {name}: "
+                    f"{tuple(packed.shape)}, expected={expected_packed_shape}"
+                )
+            if not torch.is_tensor(shape):
+                raise SystemExit(f"packed {factor_name} shape metadata is missing for {name}")
+            try:
+                observed_shape = tuple(int(value) for value in shape.tolist())
+            except (TypeError, ValueError) as exc:
+                raise SystemExit(f"packed {factor_name} shape metadata is invalid for {name}") from exc
+            if observed_shape != factor_shape:
+                raise SystemExit(
+                    f"packed {factor_name} shape metadata differs for {name}: "
+                    f"{observed_shape}, expected={factor_shape}"
+                )
+
+        counts[projection] += 1
+        module_count += 1
+
+    invalid = {name: count for name, count in counts.items() if count != layers}
+    expected_modules = layers * len(per_layer)
+    if invalid or module_count != expected_modules:
+        raise SystemExit(
+            f"loaded LittleBit projection coverage differs from rank plan: "
+            f"modules={module_count}/{expected_modules}, counts={counts}"
+        )
+    if len(residual_modes) != 1:
+        raise SystemExit(f"loaded LittleBit layers disagree on residual mode: {sorted(residual_modes)}")
+
+    return {
+        "module_count": module_count,
+        "layers_per_projection": layers,
+        "projection_counts": counts,
+        "residual": next(iter(residual_modes)),
+        "binarized": True,
+        "folded": True,
+        "packed_factor_shapes_validated": True,
+    }
 
 
 def load_checkpoint_rank_plan(checkpoint: Path) -> dict[str, Any]:
@@ -323,6 +459,9 @@ def main() -> int:
     if not tokenizer.get_vocab():
         raise SystemExit("checkpoint tokenizer vocabulary is empty")
 
+    hardware_path = args.runner_hardware.resolve()
+    hardware = load_runner_hardware_record(hardware_path)
+
     print(f"Loading real LittleBit checkpoint on CPU: {checkpoint}", flush=True)
     model = hub.LittleBitModel.from_pretrained(
         str(checkpoint), torch_dtype=torch.float32, device="cpu", fold=True
@@ -330,6 +469,9 @@ def main() -> int:
     model.eval()
     if getattr(model.config, "model_type", None) != "qwen3":
         raise SystemExit("loaded model config does not identify Qwen3")
+    loaded_model_integrity = validate_loaded_littlebit_layers(
+        model, torch, quantization_modules.LittleBitLinear, rank_plan
+    )
 
     inputs = tokenizer("Answer briefly: what is 2 + 2?", return_tensors="pt")
     if inputs["input_ids"].ndim != 2 or inputs["input_ids"].shape[1] < 2:
@@ -360,9 +502,6 @@ def main() -> int:
         raise SystemExit("LittleBit generate() returned no new tokens")
     decoded = tokenizer.decode(new_ids, skip_special_tokens=True).strip()
 
-    hardware_path = args.runner_hardware.resolve()
-    if not hardware_path.is_file():
-        raise SystemExit(f"runner hardware record does not exist: {hardware_path}")
     report = {
         "schema": "omnicortex-littlebit-real-checkpoint-smoke/1",
         "runner_hardware": {
@@ -371,7 +510,8 @@ def main() -> int:
             "schema": hardware["schema"],
             "captured_at_utc": hardware.get("captured_at_utc"),
         },
-        "qualification": "real-checkpoint-load-cpu-forward-and-greedy-generation-smoke-with-qwen3-rank-adapter",
+        "qualification": "real-checkpoint-load-cpu-forward-generation-and-folded-factor-integrity-smoke-with-qwen3-rank-adapter",
+        "loaded_model_integrity": loaded_model_integrity,
         "archive": {
             "sha256": archive_hash,
             "size_bytes": archive.stat().st_size,
