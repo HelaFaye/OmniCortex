@@ -118,6 +118,7 @@ def test_model_run_workflows_retain_hardware_inventory():
     required = {
         "tests.yml": 4,
         "swebench-lite-pilot.yml": 1,
+        "littlebit-client-e2e.yml": 1,
         "re-describe.yml": 1,
         "llama-compat.yml": 1,
     }
