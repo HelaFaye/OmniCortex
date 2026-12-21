@@ -135,11 +135,23 @@ double-escaped; no artifact was uploaded. The corrected workflow explicitly
 installs the Hub client, exports the checkpoint as well as both GGUFs, and
 verifies each SHA-256 before upload.
 
-**Next gates:** inspect the four reasoning/model outputs and manifests, verify
-the model-export workflow's cache and artifact, and later wire its cache into
-the prediction workflow after the active matrix finishes. Official SWE-bench
-Docker resolution scoring remains unrun; no resolved-task count is known.
-Keep PR #57 draft and unmerged.
+**Latest result (2026-12-21):** workflow
+[#50766305291](https://github.com/HelaFaye/OmniCortex/actions/runs/50766305291)
+completed both reasoning modes and uploaded both artifacts. LittleBit Q1_0
+returned 3/3 visible responses but 0/3 patches in both modes; all six
+completions ended at `finish_reason=length`. Dense Q8_0 returned 3/3
+structurally valid diffs in reasoning-off, with non-progressing-loop and
+no-op findings; reasoning-on returned 2/3 successful responses and one SSE
+JSON decoding error. No Docker resolution score exists. Runner inventories
+show different CPUs between reasoning modes, so cross-mode performance
+comparisons are not controlled. See [SWEBENCH_HANDOFF.md](SWEBENCH_HANDOFF.md)
+for artifacts, runner provenance, and limitations.
+
+**Next gates:** exact-head software CI, Android emulator verification of the
+Kivy private-cache correction, a fresh paired prediction run, substantive
+review of reference patches, and a separately provisioned Docker evaluation.
+LittleBit's generation quality remains an open model-quality gate. Keep PR #57
+draft and unmerged.
 
 See [SWEBENCH_HANDOFF.md](SWEBENCH_HANDOFF.md).
 

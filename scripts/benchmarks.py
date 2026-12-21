@@ -206,16 +206,23 @@ def _swebench_response_diagnostics(reply: str, usage: dict) -> dict:
     think_start = text.find("<think>")
     think_end = text.find("</think>", think_start + len("<think>")) if think_start >= 0 else -1
     reasoning_present = think_start >= 0
-    reasoning_terminated = think_end >= 0 if reasoning_present else None
+    finish_reason = usage.get("finish_reason")
+    synthetic_reasoning_close = bool(usage.get("_reasoning_close_synthesized"))
+    reasoning_terminated = (
+        think_end >= 0 and not (synthetic_reasoning_close and finish_reason == "length")
+        if reasoning_present else None
+    )
     reasoning_characters = (
         max(0, (think_end if think_end >= 0 else len(text)) - (think_start + len("<think>")))
         if reasoning_present else 0
     )
 
     visible = tq.strip_think(text).strip()
-    # A truncated/unclosed reasoning block is not a user-facing final answer.
-    # Also fail closed if a thought tag remains after stripping.
-    if (reasoning_present and not reasoning_terminated) or "<think>" in visible or "</think>" in visible:
+    # A genuinely unclosed inline reasoning block is not user-facing output.
+    # A close synthesized for a separate reasoning channel is different: keep
+    # any visible partial answer after it, while finish_reason remains authoritative.
+    genuinely_unclosed = reasoning_present and think_end < 0 and not synthetic_reasoning_close
+    if genuinely_unclosed or "<think>" in visible or "</think>" in visible:
         visible = ""
 
     safe_usage = {}
@@ -233,6 +240,7 @@ def _swebench_response_diagnostics(reply: str, usage: dict) -> dict:
         "reasoning_present": reasoning_present,
         "reasoning_terminated": reasoning_terminated,
         "reasoning_characters": reasoning_characters,
+        "truncated": finish_reason == "length",
         "usage": safe_usage,
     }
 

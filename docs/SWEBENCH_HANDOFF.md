@@ -232,3 +232,64 @@ official SWE-bench resolution score or the raw harness report.
   leaderboard comparison.
 - Recheck the importer against the contemporary upstream report schema before
   using it for production stats.
+
+## Latest paired prediction result — workflow #50766305291 (2026-12-21)
+
+Run: [#50766305291](https://github.com/HelaFaye/OmniCortex/actions/runs/50766305291),
+PR #57 head `67c121af0fdc756ab5d20e75d83d0cac24be9b78`. Both jobs completed
+the pinned runtime build, immutable source/model/dataset verification, both
+prediction arms, and artifact upload. Both jobs returned failure from the
+post-generation validation step.
+
+| Mode | LittleBit Q1_0 | Dense Q8_0 reference |
+|---|---|---|
+| Reasoning off | 3/3 successful requests, 0 patches; all three ended with `finish_reason=length` | 3/3 non-empty/structurally valid diffs; non-progressing-loop flags for `astropy__astropy-14182`, no-op diff for `astropy__astropy-14365` |
+| Reasoning on | 3/3 successful requests, 0 patches; all three ended with `finish_reason=length` | 2/3 successful requests; one `JSONDecodeError: Unterminated string` for `astropy__astropy-14182`; two structurally valid diffs |
+
+All six LittleBit outputs had visible text but no extractable patch. Their
+responses were largely incoherent numeric/text sequences, and server logs
+show all six completed at the 2,048-token budget. This is a negative result
+for the tested checkpoint/runtime/prompt configuration, not a statement that
+all LittleBit checkpoints or settings behave identically.
+
+Artifact links:
+- Reasoning off: [artifact 17427739458](https://github.com/HelaFaye/OmniCortex/actions/runs/50766305291/artifacts/17427739458)
+- Reasoning on: [artifact 17429097955](https://github.com/HelaFaye/OmniCortex/actions/runs/50766305291/artifacts/17429097955)
+
+Both inventories show GitHub-hosted Ubuntu 24.04 x86-64, 2 physical / 4
+logical processors, 15.61 GiB RAM, about 83.36 GiB free workspace disk and
+no usable GPU/KFD. Reasoning-off ran on Intel Xeon Platinum 8573C; reasoning-on
+ran on AMD EPYC 7763. Do not compare cross-mode latency or throughput as
+though the runner hardware were controlled. The JSON inventory records
+`RUNNER_ENVIRONMENT=github-hosted`, but its Markdown summary incorrectly
+said `local-runner`; the collector fix reads `RUNNER_NAME`, `RUNNER_OS`,
+and `RUNNER_ARCH`.
+
+The dense reasoning-on job recorded an SSE JSON decode error, but the exact
+raw event frame was not retained. Its root cause is unresolved. The streaming
+client now assembles multiple SSE `data:` fields before decoding one event,
+with a regression for multiline framing. That correction is standards-based;
+a fresh exact-head pilot is still required to determine whether it removes the
+observed error.
+
+No Docker-based resolution evaluation ran. Structurally valid Q8_0 diffs were
+not applied or test-run; static findings are not semantic correctness
+evidence. The standard hosted runner remains inappropriate for the Docker
+harness. Keep PR #57 draft and unmerged.
+
+## Follow-up correction set
+
+The follow-up commit on PR #57:
+- parses Server-Sent Events by event boundary and joins multiple `data:`
+  fields before decoding;
+- classifies a synthesized reasoning-wrapper close using the server's
+  `finish_reason`, preserves visible partial answers, and never stores the
+  reasoning body; response diagnostics expose an explicit `truncated` flag;
+- fixes GitHub-hosted runner naming in the Markdown hardware summary;
+- sets Kivy's Android `KIVY_HOME` to writable app-private storage before
+  importing Kivy, verifies that directory in the emulator self-test, and
+  fails the emulator gate if the prior icon-copy permission error returns.
+
+Exact-head tests, Android emulator CI and a fresh paired SWE-bench prediction
+run remain acceptance gates. Model quality and official Docker scoring remain
+separate gates.

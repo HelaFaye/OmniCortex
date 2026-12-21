@@ -243,6 +243,7 @@ jobs:
                       "reasoning_present": response.get("reasoning_present", False),
                       "reasoning_terminated": response.get("reasoning_terminated"),
                       "reasoning_characters": response.get("reasoning_characters", 0),
+                      "truncated": response.get("truncated", False),
                       "prompt_tokens": (response.get("usage") or {}).get("prompt_tokens"),
                       "completion_tokens": (response.get("usage") or {}).get("completion_tokens"),
                       "finish_reason": (response.get("usage") or {}).get("finish_reason"),
@@ -261,7 +262,8 @@ jobs:
                   ],
                   "token_limit_ids": [
                       iid for iid, response in response_rows.items()
-                      if ((response.get("usage") or {}).get("finish_reason") == "length"
+                      if (response.get("truncated")
+                          or (response.get("usage") or {}).get("finish_reason") == "length"
                           or ((response.get("usage") or {}).get("completion_tokens") or 0) >= 2048)
                   ],
                   "prediction_count": len(rows),
@@ -291,7 +293,7 @@ jobs:
           else:
               failures.append("runner hardware inventory missing")
           manifest = {
-              "schema": "omnicortex-swebench-lite-prediction-pilot/3",
+              "schema": "omnicortex-swebench-lite-prediction-pilot/4",
               "runner_hardware": {
                   "schema": runner_hardware.get("schema") if runner_hardware else None,
                   "file": "runner-hardware.json" if runner_hardware else None,

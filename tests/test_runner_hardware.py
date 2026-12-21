@@ -88,6 +88,31 @@ def test_torch_inventory_is_json_serializable():
     json.dumps(result)
 
 
+def test_markdown_summary_uses_github_runner_environment_names():
+    report = {
+        "runner": {
+            "RUNNER_NAME": "GitHub Actions 42",
+            "RUNNER_OS": "Linux",
+            "RUNNER_ARCH": "X64",
+            "RUNNER_ENVIRONMENT": "github-hosted",
+        },
+        "host": {"system": "Linux", "release": "test-kernel", "machine": "x86_64"},
+        "cpu": {"model": "Test CPU", "physical_cores": 2, "logical_processors": 4},
+        "memory": {"total_bytes": 16 * 1024**3},
+        "gpu": {"nvidia_smi": {"output": ""}, "rocm_smi": {"output": ""},
+                "display_devices": {"output": ""}},
+        "framework_accelerators": {},
+        "runtime_limits": {"cpu_affinity_logical_processors": 4},
+        "storage": {"workspace": {"free_bytes_at_capture": 80 * 1024**3}},
+        "software": {"python": "3.12", "packages": {}},
+        "captured_at_utc": "2026-12-21T12:00:00+00:00",
+    }
+    summary = RH.markdown_summary(report)
+    assert "GitHub Actions 42" in summary
+    assert "(Linux / X64; environment: github-hosted)" in summary
+    assert "local-runner" not in summary
+
+
 def test_model_run_workflows_retain_hardware_inventory():
     workflow_root = ROOT / ".github" / "workflows"
     required = {

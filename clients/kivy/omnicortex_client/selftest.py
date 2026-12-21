@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import time
 
 from kivy.clock import Clock
@@ -44,6 +45,8 @@ class SelfTest:
             ("fix", self.fix), ("review", self.review), ("new-chat", self.new_chat),
             ("scan", self.scan), ("restart", self.restart), ("unpair", self.unpair),
         ]
+        if os.environ.get("ANDROID_PRIVATE"):
+            self.steps.insert(0, ("kivy-cache", self.kivy_cache))
 
     # ------------------------------------------------------------- plumbing
     def log(self, step, ok, detail=""):
@@ -158,6 +161,19 @@ class SelfTest:
             return True
 
         Clock.schedule_interval(tick, 0.1)
+
+    # ------------------------------------------------------------- runtime setup
+    def kivy_cache(self, name):
+        private_dir = os.environ["ANDROID_PRIVATE"]
+        expected = os.path.realpath(os.path.join(private_dir, ".kivy"))
+        actual = os.path.realpath(os.environ.get("KIVY_HOME", ""))
+        if actual != expected:
+            raise AssertionError(f"KIVY_HOME is not ANDROID_PRIVATE/.kivy ({actual!r})")
+        with tempfile.NamedTemporaryFile(dir=actual, prefix=".oc-cache-write-", delete=True) as probe:
+            probe.write(b"ok")
+            probe.flush()
+        self.log(name, True, "KIVY_HOME is under writable Android private storage")
+        Clock.schedule_once(lambda dt: self.next(), 0.2)
 
     # ------------------------------------------------------------- real user journeys
     def pair(self, name):

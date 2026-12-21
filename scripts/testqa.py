@@ -479,17 +479,14 @@ def ask(url: str, model: str | None, message, a, usage: dict | None = None, stre
                        timeout=timeout, stream=stream) as r:
         r.raise_for_status()
         if stream and "text/event-stream" in r.headers.get("Content-Type", ""):
-            content, reasoning = [], []
-            for line in r.iter_lines(decode_unicode=True):
-                if not line:
-                    continue
-                if isinstance(line, bytes):
-                    line = line.decode("utf-8")
-                if not line.startswith("data:"):
-                    continue
-                data = line[5:].strip()
+            content, reasoning, data_lines = [], [], []
+
+            def consume_event(lines):
+                data = "\n".join(lines).strip()
                 if data == "[DONE]":
-                    break
+                    return True
+                if not data:
+                    return False
                 event = json.loads(data)
                 if usage is not None:
                     usage.update(event.get("usage") or {})
@@ -504,6 +501,28 @@ def ask(url: str, model: str | None, message, a, usage: dict | None = None, stre
                     reason = delta.get("reasoning_content") or delta.get("reasoning")
                     if isinstance(reason, str):
                         reasoning.append(reason)
+                return False
+
+            for line in r.iter_lines(decode_unicode=True):
+                if isinstance(line, bytes):
+                    line = line.decode("utf-8")
+                if not line:
+                    if data_lines:
+                        done = consume_event(data_lines)
+                        data_lines.clear()
+                        if done:
+                            break
+                    continue
+                if line.startswith(":"):
+                    continue
+                field, separator, value = line.partition(":")
+                if separator and value.startswith(" "):
+                    value = value[1:]
+                if field == "data":
+                    data_lines.append(value)
+            else:
+                if data_lines:
+                    consume_event(data_lines)
             txt, rc = "".join(content), "".join(reasoning)
         else:
             d = r.json()
@@ -517,7 +536,9 @@ def ask(url: str, model: str | None, message, a, usage: dict | None = None, stre
             txt = msg.get("content") or ""
             rc = msg.get("reasoning_content") or msg.get("reasoning")
     if rc and "</think>" not in txt:
-        txt = f"<think>{rc}</think>{txt}"
+        if usage is not None:
+            usage["_reasoning_close_synthesized"] = True
+        txt = f"<think>{rc}</think>{txt}
     return txt
 
 

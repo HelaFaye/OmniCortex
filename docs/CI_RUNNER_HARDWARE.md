@@ -25,7 +25,8 @@ The capture should happen after the runner setup and required framework packages
 
 ## What is recorded
 
-The JSON records the GitHub workflow/job/run identity when available; OS, kernel and host architecture; CPU model/vendor, logical processors, physical-core topology when the OS exposes it, feature flags, frequency governor and reported maximum frequency; total and available RAM, swap; Linux cgroup CPU/memory limits and process CPU affinity; workspace storage capacity/free space; GPU/accelerator inventory and driver details from `nvidia-smi`, `rocm-smi`, `xpu-smi`, `lspci` or the platform-native inventory command; framework-visible CUDA/HIP/XPU devices and memory where PyTorch is importable; Python and relevant model-runtime package versions; and `llama-server --version` when it is on `PATH`.
+The JSON records the GitHub workflow/job/run identity when available, including the actual runner variables
+`RUNNER_NAME`, `RUNNER_OS`, and `RUNNER_ARCH`; OS, kernel and host architecture; CPU model/vendor, logical processors, physical-core topology when the OS exposes it, feature flags, frequency governor and reported maximum frequency; total and available RAM, swap; Linux cgroup CPU/memory limits and process CPU affinity; workspace storage capacity/free space; GPU/accelerator inventory and driver details from `nvidia-smi`, `rocm-smi`, `xpu-smi`, `lspci` or the platform-native inventory command; framework-visible CUDA/HIP/XPU devices and memory where PyTorch is importable; Python and relevant model-runtime package versions; and `llama-server --version` when it is on `PATH`.
 
 The utility intentionally does not dump the process environment, credentials, GPU UUIDs or hostnames. Optional inventory commands may not exist or may lack permission. Their unavailable/error status is represented in JSON; missing vendor tooling must not be described as proof that no accelerator exists. The framework-level probe is separately recorded so driver visibility is not confused with framework usability.
 
@@ -55,3 +56,13 @@ A CI snapshot describes the resources visible to that job at capture time. A hos
 ## Regression coverage
 
 `tests/test_runner_hardware.py` covers CPU inventory parsing, missing optional tools, resource-limit capture, JSON serialization and summary output. It also checks that each current model-run workflow retains a hardware record and that model-run reports/manifests bind the inventory. Extend that guard whenever a new model-execution workflow or job is added.
+
+## Hosted-runner summary labels
+
+GitHub Actions exposes the allocated runner identity through `RUNNER_NAME`,
+`RUNNER_OS`, and `RUNNER_ARCH`; these are not named `GITHUB_RUNNER_*`.
+The Markdown summary prefers those actual variables and labels a hosted runner
+as `GitHub-hosted runner` if the name is unavailable. It must not call a
+known hosted environment `local-runner`. The JSON remains authoritative and
+retains the full observed runner environment. Regression coverage is in
+`tests/test_runner_hardware.py`.

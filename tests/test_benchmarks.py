@@ -77,7 +77,37 @@ def test_testqa_streamed_chat_completion():
     finally:
         srv.shutdown()
     assert reply == "<think>private reasoning </think>first second"
-    assert usage == {"completion_tokens": 2, "finish_reason": "length"}
+    assert usage == {
+        "completion_tokens": 2,
+        "finish_reason": "length",
+        "_reasoning_close_synthesized": True,
+    }
+
+
+def test_testqa_streamed_chat_completion_accepts_multiline_sse_data():
+    class Multiline(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(b'data: {"choices":\n')
+            self.wfile.write(b'data: [{"delta":{"content":"assembled"}}]}\n\n')
+            self.wfile.write(b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n')
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush()
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Multiline)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    args = SimpleNamespace(temperature=0.7, max_tokens=32, api_key="", request_timeout=5)
+    try:
+        reply = bm.tq.ask(f"http://127.0.0.1:{server.server_port}", "m", "prompt", args, stream=True)
+    finally:
+        server.shutdown()
+    assert reply == "assembled"
 
 
 def test_swebench_predict_request_error_is_durable_and_retryable(tmp_path):
@@ -151,7 +181,8 @@ def test_swebench_predict_retains_visible_response_usage_and_finish_reason(tmp_p
     assert row["response"]["visible_text"] == "first second"
     assert row["response"]["visible_characters"] == len("first second")
     assert row["response"]["reasoning_present"] is True
-    assert row["response"]["reasoning_terminated"] is True
+    assert row["response"]["reasoning_terminated"] is False
+    assert row["response"]["truncated"] is True
     assert row["response"]["reasoning_characters"] == len("private reasoning ")
     assert row["response"]["usage"] == {
         "completion_tokens": 2,
@@ -169,7 +200,21 @@ def test_swebench_response_diagnostics_redacts_unterminated_reasoning():
     assert diagnostics["reasoning_present"] is True
     assert diagnostics["reasoning_terminated"] is False
     assert diagnostics["reasoning_characters"] == len("unclosed private reasoning")
+    assert diagnostics["truncated"] is True
     assert diagnostics["usage"] == {"completion_tokens": 32, "finish_reason": "length"}
+
+
+def test_swebench_synthetic_reasoning_close_preserves_partial_visible_answer():
+    diagnostics = bm._swebench_response_diagnostics(
+        "<think>private reasoning</think>partial visible answer",
+        {"finish_reason": "length", "_reasoning_close_synthesized": True},
+    )
+    assert diagnostics["visible_text"] == "partial visible answer"
+    assert diagnostics["reasoning_present"] is True
+    assert diagnostics["reasoning_terminated"] is False
+    assert diagnostics["truncated"] is True
+    assert "private reasoning" not in json.dumps(diagnostics)
+
 
 def test_swebench_predict_and_import(tmp_path):
     ds = tmp_path / "lite.jsonl"

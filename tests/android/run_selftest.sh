@@ -68,4 +68,8 @@ echo "----- self-test -----"
 cat "$OUT/selftest.txt"
 [ -s "$OUT/scan-activity.txt" ] && { echo "----- screen while scanning -----"; cat "$OUT/scan-activity.txt"; }
 echo "----- result: ${DONE:-no result} -----"
+if grep -Eq "Permission denied: .*[/]\.kivy[/]icon[/]kivy-icon-" "$OUT/logcat.txt"; then
+  echo "Kivy Android cache icon-copy permission failure recurred"
+  exit 1
+fi
 case "$DONE" in *"fail=0") exit 0;; *) exit 1;; esac

@@ -23,8 +23,8 @@ SCHEMA = "omnicortex.runner-hardware/1"
 RUNNER_ENV_KEYS = (
     "GITHUB_ACTIONS", "GITHUB_WORKFLOW", "GITHUB_JOB", "GITHUB_ACTION", "GITHUB_RUN_ID",
     "GITHUB_RUN_ATTEMPT", "GITHUB_REF", "GITHUB_SHA", "GITHUB_RUNNER_OS",
-    "GITHUB_RUNNER_ARCH", "GITHUB_RUNNER_NAME", "RUNNER_ENVIRONMENT",
-    "ImageOS", "ImageVersion",
+    "GITHUB_RUNNER_ARCH", "GITHUB_RUNNER_NAME", "RUNNER_NAME", "RUNNER_OS", "RUNNER_ARCH",
+    "RUNNER_ENVIRONMENT", "ImageOS", "ImageVersion",
 )
 PACKAGE_NAMES = (
     "torch", "transformers", "accelerate", "deepspeed", "bitsandbytes",
@@ -360,11 +360,20 @@ def markdown_summary(report: dict[str, Any]) -> str:
     total_ram = memory.get("total_bytes")
     effective_ram = runtime_limits.get("memory_limit_bytes") or total_ram
     free_disk = report["storage"]["workspace"].get("free_bytes_at_capture")
+    runner_name = runner.get("GITHUB_RUNNER_NAME") or runner.get("RUNNER_NAME")
+    runner_os = runner.get("GITHUB_RUNNER_OS") or runner.get("RUNNER_OS") or report["host"]["system"]
+    runner_arch = runner.get("GITHUB_RUNNER_ARCH") or runner.get("RUNNER_ARCH") or report["host"]["machine"]
+    if not runner_name:
+        runner_name = (
+            "GitHub-hosted runner"
+            if runner.get("RUNNER_ENVIRONMENT") == "github-hosted"
+            else "local-runner"
+        )
     lines = [
         "## Runner hardware configuration",
         "",
-        f"- Runner: {runner.get('GITHUB_RUNNER_NAME', 'local-runner')} "
-        f"({runner.get('GITHUB_RUNNER_OS', report['host']['system'])} / {runner.get('GITHUB_RUNNER_ARCH', report['host']['machine'])}; "
+        f"- Runner: {runner_name} "
+        f"({runner_os} / {runner_arch}; "
         f"environment: {runner.get('RUNNER_ENVIRONMENT', 'unspecified')})",
         f"- OS/kernel: {report['host']['system']} {report['host']['release']}",
         f"- CPU: {cpu.get('model') or 'unknown'}; "

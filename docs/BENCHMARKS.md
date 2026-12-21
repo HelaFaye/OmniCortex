@@ -177,6 +177,44 @@ correctness proof: a plausible-looking diff can still edit the wrong code or
 implement the behavior incorrectly. Only the official Docker harness
 establishes whether a task is resolved.
 
+**Latest paired prediction run — 2026-12-21:** workflow
+[#50766305291](https://github.com/HelaFaye/OmniCortex/actions/runs/50766305291)
+completed both reasoning-mode jobs and uploaded both artifacts. The jobs
+failed the deliberate static-quality/request-error validation step, not model
+build or artifact upload.
+
+| Mode | LittleBit Q1_0 | Dense Q8_0 reference |
+|---|---|---|
+| Reasoning off | 3/3 successful responses; 0 extracted patches; every completion ended with `finish_reason=length` | 3/3 non-empty, structurally valid diffs; non-progressing-loop findings on `astropy__astropy-14182`, no-op diff on `astropy__astropy-14365` |
+| Reasoning on | 3/3 successful responses; 0 extracted patches; every completion ended with `finish_reason=length` | 2/3 successful responses; one recorded SSE JSON decoding error for `astropy__astropy-14182`; two structurally valid diffs |
+
+All six LittleBit completions contained visible output but no extractable
+patch. The text was largely incoherent numeric/text sequences, and the server
+logs show all six used the 2,048-token completion budget. This is a negative
+result for this checkpoint/runtime/prompt configuration, not proof that
+LittleBit can never produce a patch. The three-task sample is exploratory.
+
+The two matrix jobs each retained a runner inventory. Both used GitHub-hosted
+Ubuntu 24.04 x86-64 with 2 physical cores, 4 logical processors, 15.61 GiB
+RAM and no usable GPU/KFD. The reasoning-off CPU was an Intel Xeon Platinum
+8573C; reasoning-on was an AMD EPYC 7763. Cross-mode latency/throughput is
+therefore runner-confounded. The JSON records `github-hosted`, but the
+human-readable inventory incorrectly said `local-runner`; the collector and
+regression test now use GitHub's actual `RUNNER_*` variables.
+
+The reasoning-on dense-reference request logged a malformed SSE JSON event.
+The raw malformed frame was not retained, so its precise cause is unresolved.
+The streaming client is being corrected to assemble all `data:` lines within
+an SSE event before JSON decoding; a new exact-head run must establish whether
+the observed failure recurs. This standards-compliant parser change is not
+claimed as a proven root-cause fix.
+
+Artifacts:
+- [Reasoning off](https://github.com/HelaFaye/OmniCortex/actions/runs/50766305291/artifacts/17427739458)
+- [Reasoning on](https://github.com/HelaFaye/OmniCortex/actions/runs/50766305291/artifacts/17429097955)
+
+No Docker-based SWE-bench evaluation ran, and no resolved-task score is known.
+
 The hosted workflow now runs a two-mode matrix: pinned llama.cpp
 `--reasoning off` (Qwen3 chat-template `enable_thinking=false`) and
 `--reasoning on` (`enable_thinking=true`). Each mode compares both model
