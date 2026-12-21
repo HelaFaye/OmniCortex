@@ -115,12 +115,12 @@ def install_checkpoint_rank_adapter(quant_util: Any, torch: Any, rank_plan: dict
         }
         convert_kwargs = [
             ([torch.nn.Linear], common_kwargs),
-            ([re.compile(r"\\.k_proj$"), re.compile(r"\\.v_proj$")],
+            ([re.compile(r"\.k_proj$"), re.compile(r"\.v_proj$")],
              {"ratio_factor": getattr(args, "kv_factor", 1.0)}),
         ]
         for projection, dimensions in per_layer.items():
             convert_kwargs.append((
-                [re.compile(rf"\\.{re.escape(projection)}$")],
+                [re.compile(rf"\.{re.escape(projection)}$")],
                 {"eff_bit": None, "split_dim": dimensions["rank"]},
             ))
         quant_util.patch_inst(
