@@ -1,3 +1,54 @@
+
+## Model-run hardware provenance and LittleBit real-checkpoint CI — 2026-12-20/21
+
+All model-execution CI captures the actual runner with `scripts/runner_hardware.py`,
+retains JSON and Markdown snapshots, and binds each report/manifest to the exact
+JSON by filename, schema, UTC capture time and SHA-256. The inventory records
+runner identity, OS/kernel/architecture, CPU topology, RAM/swap, cgroup limits/
+affinity, workspace disk, accelerator/driver visibility, framework-visible
+devices and relevant software versions. The Markdown summary is written to the
+GitHub job summary; both snapshots are retained beside model logs/reports.
+Matrix jobs and retries capture independently. See
+[CI_RUNNER_HARDWARE.md](CI_RUNNER_HARDWARE.md).
+
+The shared rule is wired into model-run lanes in `tests.yml`,
+`swebench-lite-pilot.yml`, `re-describe.yml` and `llama-compat.yml`, and guarded
+by `tests/test_runner_hardware.py`. The llama-compat workflow now also writes
+a manifest binding its test outcome, exact llama.cpp commit/server hash and
+runner-inventory hash. Pure packaging/model-download jobs and fake-endpoint
+emulator UI tests are not model executions.
+
+**Current validation head:** `1dc5d1048c910d09eda43264ffdbbde2d1044610`
+on the open, draft [PR #57](https://github.com/HelaFaye/OmniCortex/pull/57).
+Exact-head tests [#50756459672](https://github.com/HelaFaye/OmniCortex/actions/runs/50756459672)
+are pending; SWE-bench [#50756459682](https://github.com/HelaFaye/OmniCortex/actions/runs/50756459682),
+RE-describe [#50756459692](https://github.com/HelaFaye/OmniCortex/actions/runs/50756459692)
+and Android [#50756459689](https://github.com/HelaFaye/OmniCortex/actions/runs/50756459689)
+are active. Linux/macOS/Windows native installers, Godot, Kivy and dense Q6_K
+import/forward smoke passed on the preceding `1a9ed5b` validation head; the
+pinned mx snapshot job remains intentionally skipped.
+
+**LittleBit HF smoke correction history:** early jobs [#50724588098](https://github.com/HelaFaye/OmniCortex/actions/runs/50724588098)
+and [#50725039527](https://github.com/HelaFaye/OmniCortex/actions/runs/50725039527)
+were marked green although their Python smoke failed on `int(None)` in
+`inspect_checkpoint`; `tee` masked the exit code. Commit `58aef91` preserves
+the pinned upstream's valid nullable `eff_bit` and `split_dim` settings and
+enables `pipefail`. The `1a9ed5b` run then reached upstream patching but failed
+because lowercase `quant_mod="littlebit"` resolved to the Python submodule,
+not the `LittleBitLinear` class. Commit `1dc5d10` adds explicit aliases to
+the case-sensitive symbols exported by the pinned upstream modules. Earlier
+attempts also identified a tokenizer schema mismatch and lazy Qwen3 import
+inside the upstream `torch.device("meta")` context; the smoke now normalizes
+only temporary extracted metadata, records original/normalized hashes, and
+eagerly imports Qwen3 before the meta context. The original archive remains
+hash-pinned and unchanged.
+
+The exact-head `1dc5d10` LittleBit HF job has not yet passed. Do not claim
+successful real checkpoint loading, forward execution or generation until
+that dedicated job completes successfully. No LittleBit training, matched
+dense-vs-LittleBit quality comparison, H-Neuron/CETT qualification,
+CUDA/ROCm inference qualification or MI50/gfx906 qualification is claimed.
+
 # Progress and plan
 
 ## SWE-bench Lite paired prediction pilot — PR #57 (2026-12-20)
@@ -32,7 +83,19 @@ contains both prediction files, manifest and server logs.
   static heuristics do not catch: the diff does not implement the reference
   `_cstack` matrix-preservation change.
 
-**Reasoning-mode comparison:** prediction matrix
+**Latest completed paired prediction evidence:** workflow
+[#50725039493](https://github.com/HelaFaye/OmniCortex/actions/runs/50725039493)
+completed both reasoning-mode CPU jobs, uploaded their manifests/artifacts,
+then failed the static patch-quality gate. LittleBit Q1_0 returned **3/3
+empty patches** in both reasoning-off and reasoning-on. Dense Q8_0 had a
+`no_op_diff` on `astropy__astropy-14365` in reasoning-off and on
+`astropy__astropy-14182` plus `astropy__astropy-14365` in reasoning-on.
+This is a 3-task prediction-only pilot, not official resolution scoring.
+
+**Current paired rerun:** [#50756459682](https://github.com/HelaFaye/OmniCortex/actions/runs/50756459682)
+is active on `1dc5d10`; inspect both arms' artifacts and runner inventories
+before drawing conclusions.
+**Reasoning-mode comparison:****Reasoning-mode comparison:** prediction matrix
 [run #50715013500](https://github.com/HelaFaye/OmniCortex/actions/runs/50715013500)
 was started on `feece13630d4d536dacc1e7c12a8167960c7da67`, before the
 model-export workflow was added. At the latest check, reasoning-off had

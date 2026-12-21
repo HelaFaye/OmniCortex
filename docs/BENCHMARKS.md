@@ -4,6 +4,31 @@ TestQA is the fast, local, per-subject check. These are the standard external
 benchmarks, wired to the same models and, where it makes sense, to the same
 rolling stats that Studio's `auto` routing and the retraining pipeline use.
 
+## Runner hardware and benchmark provenance
+
+Every benchmark or model-evaluation run must carry a snapshot of the runner
+that actually executed it. Capture after environment setup and immediately
+before loading the model or starting its server:
+
+```bash
+RUN_DIR=runs/my-benchmark
+mkdir -p "$RUN_DIR"
+python scripts/runner_hardware.py --workspace "$PWD" --output "$RUN_DIR/runner-hardware.json"
+```
+
+Keep `runner-hardware.json` and `runner-hardware.md` beside raw predictions,
+server logs and reports. The JSON records runner identity, OS/kernel/arch,
+CPU topology, RAM/swap, cgroup CPU/memory limits, process affinity, workspace
+disk, accelerator/driver inventory, framework-visible devices and relevant
+software versions. Missing optional vendor tooling is recorded as unavailable;
+it is not proof that no GPU exists. The snapshot is point-in-time and does not
+measure utilization, temperature, power or throttling throughout the run.
+
+Each report must co-locate the inventory or reference its exact filename,
+schema, UTC capture time and SHA-256. Capture matrix jobs and retries
+separately. A workflow `runs-on` label or generic CPU/GPU label is not
+sufficient. See [CI runner hardware provenance](CI_RUNNER_HARDWARE.md).
+
 | benchmark | for | runs where | feeds stats as |
 |---|---|---|---|
 | [CLIP_benchmark](https://github.com/LAION-AI/CLIP_benchmark) incl. ImageNetV2, ImageNet-Sketch, VTAB | CLIP / SigLIP, and their H-Neuron edits | local, `scripts/clip_bench.py` | (report only) |

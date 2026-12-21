@@ -12,6 +12,30 @@ testqa.py ──► deficits.py ──► finetune.py ──► merge_export.py 
                probed)         focus layers                                       to tell"
 ```
 
+## Capture the training runner
+
+Every SFT, DPO, LoRA, QLoRA, full fine-tune or LittleBit training run must
+retain the actual runner snapshot beside its checkpoints, logs and manifest.
+Capture after installing the intended framework/runtime but immediately
+before loading the base model:
+
+```bash
+RUN_DIR=runs/finetune/$(date -u +%Y%m%dT%H%M%SZ)
+mkdir -p "$RUN_DIR"
+python scripts/runner_hardware.py --workspace "$PWD" --output "$RUN_DIR/runner-hardware.json"
+```
+
+Keep both the JSON and Markdown outputs. Add the inventory filename, schema,
+`captured_at_utc` and SHA-256 to the run manifest/log, or include the exact
+inventory artifact in the same retained run bundle. Capture matrix jobs and
+retries independently. This describes the runner and effective CPU/memory
+limits; it does not qualify precision, numerical stability or accelerator
+support. The pinned LittleBit trainer remains BF16-only and excludes
+MI50/gfx906.
+
+See [CI_RUNNER_HARDWARE.md](CI_RUNNER_HARDWARE.md) for the schema and
+artifact contract.
+
 ## The whole cycle in one command
 
 ```bash

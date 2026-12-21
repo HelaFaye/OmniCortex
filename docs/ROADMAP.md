@@ -15,6 +15,13 @@ today; this file holds the longer plan, from the engineering spec of 2026-11-23 
   it passes the acceptance gate (phase 2), and the gate's report is kept with it.
 - **Credits:** every model, dataset, paper and tool that a phase uses goes into [CREDITS.md](CREDITS.md) in the
   same pull request.
+- **Model-run hardware provenance:** every model execution (inference/serving,
+  training/fine-tuning, weight conversion, evaluation and benchmarking) must
+  capture the actual runner immediately before model loading. Retain JSON and
+  Markdown beside logs/artifacts, and bind manifests by filename, schema, UTC
+  capture time and SHA-256. Capture matrix jobs/retries independently. Current
+  CI lanes are guarded by `tests/test_runner_hardware.py`; local/manual runs use
+  `scripts/runner_hardware.py`. See [CI_RUNNER_HARDWARE.md](CI_RUNNER_HARDWARE.md).
 
 ## Target setup
 
@@ -39,9 +46,12 @@ The setup the spec is written for:
 ## Active qualification gates (2026-12-02)
 
 These are qualification work, not capabilities already fully qualified on `main`.
-The LittleBit integration scaffolding has merged; model-quality evidence and target
-hardware validation remain outstanding. The latest branch and CI state is tracked in
-[STATUS.md](STATUS.md).
+PR #57 adds real published-checkpoint CPU load/generation and paired CPU prediction
+experiments. The HF smoke has exposed null-config, tokenizer-schema, quantization
+symbol and lazy-import incompatibilities in the pinned loader/runtime; a narrowly
+scoped compatibility path and regression tests are in exact-head CI. Matched
+model-quality evidence, actual LittleBit training, H-Neuron/CETT and target-hardware
+validation remain outstanding. Track exact results in [STATUS.md](STATUS.md).
 
 **Merged serving implementation (updated 2026-12-04):** PR #12 merged into
 `main` at [`d2bb584`](https://github.com/HelaFaye/OmniCortex/commit/d2bb584df721cd8181a5390dbe40047e5fe8c8e0). Post-merge main workflow

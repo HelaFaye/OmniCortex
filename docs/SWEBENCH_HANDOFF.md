@@ -133,6 +133,30 @@ three files. Inspect the artifact manifest and SHA-256 values before use.
   workflow run must verify the actual `--reasoning on` inference behavior
   and compare all four model/mode outputs.
 
+## Paired prediction result and runner provenance — workflow #50725039493
+
+The reasoning-off and reasoning-on jobs both completed their pinned CPU
+runtime builds, model/dataset hash checks and both model-generation arms,
+then failed the static patch-quality gate. Each mode artifact contains its
+prediction JSONL, server logs, manifest and its own runner hardware JSON/
+Markdown snapshot; the manifest binds that snapshot's SHA-256, schema and
+UTC capture time.
+
+| Reasoning mode | LittleBit Q1_0 | Dense Q8_0 reference |
+|---|---|---|
+| off | 3/3 empty patches | `no_op_diff` on `astropy__astropy-14365` |
+| on | 3/3 empty patches | `no_op_diff` on `astropy__astropy-14182` and `astropy__astropy-14365` |
+
+The LittleBit arm did not produce a usable patch on any of these three tasks
+in either reasoning mode. The dense reference also produced no-op diffs.
+This is a prediction-only pilot, not official SWE-bench resolution scoring;
+the three-task sample is not a stable quality estimate.
+
+A new paired run is active on head `1dc5d10`:
+[workflow #50756459682](https://github.com/HelaFaye/OmniCortex/actions/runs/50756459682).
+Inspect both arms' artifacts and per-job hardware inventories before
+updating the conclusions.
+
 ## CI boundary: prediction only
 
 The hosted workflow builds the pinned LittleBit runtime plus `llama-server`,

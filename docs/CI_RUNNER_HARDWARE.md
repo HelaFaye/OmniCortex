@@ -31,8 +31,9 @@ The utility intentionally does not dump the process environment, credentials, GP
 
 ## Artifact and manifest rules
 
-- Put the JSON and Markdown record in the same run artifact directory as the model output and logs whenever possible.
-- If the hardware record is stored in a separate artifact, the model-run manifest/log must reference its exact artifact filename, schema and SHA-256.
+- Put the JSON and Markdown record in the same run artifact directory as the model output and logs.
+- If the hardware record is stored separately, the model-run manifest/log must reference its exact filename, schema, UTC capture time and SHA-256.
+- Where a persistent server/test log exists, include the human-readable Markdown summary in the same run bundle; GitHub Actions also appends it to the job summary.
 - Record the model/checkpoint hash, tokenizer/data revision, runner record reference, runtime/library versions, and run configuration together.
 - Capture each matrix job independently. Different jobs may be scheduled on different runner instances even when their `runs-on` labels match.
 - Keep the inventory if the model run fails, times out, is cancelled after starting, or produces no usable output. The failed run's hardware is still part of the evidence.
@@ -40,7 +41,7 @@ The utility intentionally does not dump the process environment, credentials, GP
 
 ## Current CI integration
 
-- `.github/workflows/tests.yml`: model-backed CPU emotion integration, published LittleBit HF checkpoint loading/generation, dense Qwen3 GGUF import, and llama.cpp model integration jobs each capture runner hardware and upload the JSON/Markdown with their artifacts.
+- `.github/workflows/tests.yml`: model-backed CPU emotion integration, published LittleBit HF checkpoint loading/generation, dense Qwen3 GGUF import and Qwen3 Q6_K llama.cpp inference each capture runner hardware; report JSON binds the inventory hash/schema/timestamp and artifacts retain the JSON/Markdown.
 - `.github/workflows/swebench-lite-pilot.yml`: each reasoning-mode matrix job writes the runner snapshot into its prediction artifact and binds its SHA-256/schema/timestamp into the prediction manifest.
 - `.github/workflows/re-describe.yml`: the runner snapshot is part of the immutable provenance JSON and model-run artifact.
 - `.github/workflows/llama-compat.yml`: `manifest.json` records the test outcome, exact llama.cpp commit/server hash, and runner inventory filename/schema/capture time/SHA-256; both runner snapshots and the manifest are retained with the job evidence.
@@ -53,4 +54,4 @@ A CI snapshot describes the resources visible to that job at capture time. A hos
 
 ## Regression coverage
 
-`tests/test_runner_hardware.py` covers CPU inventory parsing, missing optional tools, resource-limit capture, JSON serialization and summary output. It also checks that each current model-run workflow retains a hardware record. Extend that guard whenever a new model-execution workflow or job is added.
+`tests/test_runner_hardware.py` covers CPU inventory parsing, missing optional tools, resource-limit capture, JSON serialization and summary output. It also checks that each current model-run workflow retains a hardware record and that model-run reports/manifests bind the inventory. Extend that guard whenever a new model-execution workflow or job is added.

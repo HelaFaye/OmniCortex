@@ -76,6 +76,17 @@ quality, or qualify MI50/ROCm/ARM hardware. The 0.6B size is deliberately chosen
 to fit hosted CPU CI; it does not prove that larger Qwen3 checkpoints fit the
 same runner memory budget.
 
+
+## Runner hardware and report provenance
+
+The real-file import/forward-smoke job captures `runner-hardware.json` and
+`runner-hardware.md` beside the inspection, conversion and forward-pass
+reports. The forward report binds the exact inventory filename, schema, UTC
+capture time and SHA-256. This records the hosted CPU runner that performed
+conversion/reload; it does not qualify accelerator support. The separate
+LittleBit HF factor checkpoint and Q1_0 GGUF serving paths retain their own
+per-run hardware records. See [CI_RUNNER_HARDWARE.md](CI_RUNNER_HARDWARE.md).
+
 ## Train LittleBit from the converted snapshot
 
 Use the existing wrapper and the already-pinned, clean SamsungLabs/LittleBit checkout:

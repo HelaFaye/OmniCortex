@@ -306,13 +306,28 @@ LittleBit training or establish numerical correctness on CUDA, ROCm, MI50, ARM, 
 
 ## Real published checkpoint CPU smoke — PR #57
 
-A separate CI lane is being added for the published LittleBit Qwen3-0.6B Hugging Face/PyTorch checkpoint
-archive. It verifies the archive SHA-256, extracts only regular files/directories within a bounded destination,
-checks out the exact SamsungLabs/LittleBit source revision, validates the checkpoint with
-`scripts/littlebit.py inspect`, loads it through the pinned `LittleBitModel.from_pretrained` loader, then
-runs a finite-logit CPU forward pass and a short greedy generation. The report records the checkpoint file
-hashes, upstream loader commit/path, tokenizer, framework versions, output token count and a reference to the
-runner hardware record.
+PR #57 adds a dedicated CI lane for the published LittleBit Qwen3-0.6B Hugging Face/PyTorch checkpoint
+archive. It verifies the archive SHA-256, safely extracts the archive, checks out the exact
+SamsungLabs/LittleBit source revision, and validates the checkpoint with
+`scripts/littlebit.py inspect`. The temporary extracted copy then receives narrow, recorded compatibility
+normalizations: the tokenizer's `extra_special_tokens` list is moved to the
+`additional_special_tokens` key expected by the pinned Transformers version; `quant_func=smoothsign`
+maps to the actual `SmoothSign` export; and `quant_mod=littlebit` maps to the `LittleBitLinear` class
+rather than the same-named Python submodule. The Qwen3 modeling module is eagerly imported before the
+upstream loader enters its PyTorch meta-device context. These changes do not modify the source archive:
+the report records original/normalized metadata hashes plus the runner inventory filename/schema/time/SHA.
+The smoke then attempts the pinned `LittleBitModel.from_pretrained` loader, finite-logit CPU forward pass
+and short greedy generation. The exact-head result is pending.
+
+
+**Compatibility boundary:** the published checkpoint serializes optional null quantization fields,
+a tokenizer special-token key that differs from the pinned Transformers schema, and lowercase
+quantization/module identifiers while the pinned LittleBit loader resolves Python exports
+case-sensitively. The CI adapter operates only on the temporary extraction and records before/after
+hashes; it does not rewrite the source archive or imply that the unmodified checkpoint loads directly
+in this pinned stack. The `1a9ed5b` attempt reached upstream patching but passed a submodule instead
+of the `LittleBitLinear` class; commit `1dc5d10` adds an explicit, verified alias for this case.
+See [STATUS.md](STATUS.md) for exact-head CI.
 
 Pinned archive:
 

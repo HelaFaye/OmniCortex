@@ -6,7 +6,46 @@ Updated 2026-12-03 after PR #13 merged. The implementation is on `main` at merge
 [#47218195430](https://github.com/HelaFaye/OmniCortex/actions/runs/47218195430) passed: pytest
 934 passed / 33 skipped / 7 warnings, Browser UI (Playwright) 1 passed, and llama.cpp
 integration 17 passed / 2 optional Docker checks skipped. These results validate the
-synthetic/test harness only; no live LittleBit training or real checkpoint pair has been run.
+synthetic/test harness only; no live LittleBit training or matched reference-versus-LittleBit
+quality comparison had been run at that point. PR #57 later adds a real published-checkpoint
+CPU load/forward/generation smoke, described below.
+
+## Published LittleBit HF checkpoint smoke — PR #57
+
+The job hash-verifies the published Qwen3-0.6B archive, safely extracts it,
+pins SamsungLabs/LittleBit, then exercises inspection, tokenizer construction,
+model loading, CPU forward and greedy generation. Early attempts exposed
+multiple metadata/runtime mismatches rather than a successful model load:
+
+- `eff_bit` and `split_dim` may be null in this checkpoint; the pinned
+  upstream `LittleBitLinear` accepts those values. `58aef91` corrected the
+  inspector and added regression coverage.
+- `tee` originally masked the model smoke's Python exit status; `pipefail`
+  now makes the job fail closed.
+- The checkpoint stores its token list as `extra_special_tokens`; the pinned
+  Transformers runtime expects `additional_special_tokens`.
+- The checkpoint uses `quant_func=smoothsign` and `quant_mod=littlebit`,
+  while pinned upstream exports `SmoothSign` and `LittleBitLinear` and
+  resolves names case-sensitively. `1dc5d10` uses explicit aliases validated
+  against the actual pinned exports, avoiding collision with the `littlebit`
+  Python submodule.
+- Qwen3's modeling module is eagerly imported before the upstream loader's
+  PyTorch meta-device context to avoid import-time meta tensor initialization.
+
+Only the temporary extracted test copy is normalized; the original archive
+remains protected by its fixed SHA-256. The smoke report preserves both
+original and normalized metadata hashes. It does not prove the unmodified
+checkpoint loads without a compatibility layer.
+
+The `1a9ed5b` attempt reached the upstream patch stage but failed on the
+module/class collision above. Exact-head validation on `1dc5d10` is pending
+in [tests workflow #50756459672](https://github.com/HelaFaye/OmniCortex/actions/runs/50756459672).
+Do not call real checkpoint load/forward/generation successful until that
+job's dedicated smoke step passes.
+
+**Still open:** actual LittleBit training; matched dense-base/LittleBit
+quality evaluation; next-token fidelity, broader TestQA and Truth Probe
+transfer; HF H-Neuron/CETT; other architectures; GPU/ROCm/MI50 execution.
 
 ## Current state
 
@@ -133,11 +172,12 @@ promotion-sized benchmark.
 
 ## What CI proves
 
-The wrapper and evaluator tests use synthetic data. They validate command construction, safe checkpoint
-metadata inspection, exact Hub revision resolution (through a mocked Hub response), full-tree content hashing,
-upstream tokenizer-cache-key discovery (through a mocked subprocess), numeric accounting, tokenizer/input
-bounds, and default-deny remote-code gates. They do not download a real base model, prepare C4/Wikitext, run
-LittleBit inference or training, verify a trained checkpoint, or establish model quality or hardware support.
+The wrapper/evaluator tests use synthetic data for command construction, safe metadata inspection,
+immutable-revision resolution, content hashing, tokenizer-cache-key discovery, accounting, bounds and
+default-deny remote-code gates. The real-checkpoint smoke hash-verifies and safely extracts the published
+Qwen3-0.6B checkpoint, then attempts the pinned loader through the temporary metadata compatibility path.
+Exact-head load/forward/generation is still pending. No LittleBit training, matched model-quality comparison,
+or GPU/ROCm/MI50 support is established.
 
 Exact-head validation for the merged PR is run
 [#47218195430](https://github.com/HelaFaye/OmniCortex/actions/runs/47218195430) on
