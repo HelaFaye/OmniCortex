@@ -115,6 +115,14 @@ not report BF16 support. In particular, this means LittleBit training on MI50/gf
 by this initial integration. A real FP16/FP32 adaptation must be made and validated separately; a
 successful import or CPU test is not evidence of MI50 training support.
 
+**Training-path distinction:** `scripts/littlebit.py train` starts from a dense Hugging Face model and
+quantization-aware trains a new LittleBit representation. The pinned upstream script uses that same
+dense model as student initialization and teacher. It is not a continuation fine-tune of an already
+compressed LittleBit checkpoint. The standard `scripts/finetune.py` path supports LoRA, QLoRA and full
+SFT/DPO training on dense Transformers checkpoints; it does not load LittleBit packed factors or the
+published Q1_0 GGUF. Direct PEFT/LoRA adaptation of existing `LittleBitLinear` factors is not implemented.
+See [RETRAINING.md](RETRAINING.md) for the standard dense-base path and its boundaries.
+
 ## Evaluate
 
     python scripts/littlebit.py evaluate \
@@ -296,9 +304,42 @@ The tests for this aggregator use synthetic reports. The first CI tests exercise
 metadata validation, packed-key structure, input provenance and deterministic accounting. They do not run
 LittleBit training or establish numerical correctness on CUDA, ROCm, MI50, ARM, or any model family.
 
+## Real published checkpoint CPU smoke — PR #57
+
+A separate CI lane is being added for the published LittleBit Qwen3-0.6B Hugging Face/PyTorch checkpoint
+archive. It verifies the archive SHA-256, extracts only regular files/directories within a bounded destination,
+checks out the exact SamsungLabs/LittleBit source revision, validates the checkpoint with
+`scripts/littlebit.py inspect`, loads it through the pinned `LittleBitModel.from_pretrained` loader, then
+runs a finite-logit CPU forward pass and a short greedy generation. The report records the checkpoint file
+hashes, upstream loader commit/path, tokenizer, framework versions, output token count and a reference to the
+runner hardware record.
+
+Pinned archive:
+
+- Release: [GeniusDevam/littlebit-gguf `littlebit-qwen3-0.6b-v1`](https://github.com/GeniusDevam/littlebit-gguf/releases/tag/littlebit-qwen3-0.6b-v1)
+- File: `littlebit-qwen3-0.6b-checkpoint.tar`, 357,120,000 bytes
+- SHA-256: `9067b2a3d611ac4ee05f100442cdcf8f6865c732a447ca749077be4f45c26874`
+- Loader: SamsungLabs/LittleBit `8d119d30b64c25f8750f82cceeb7bd0044221b78`
+
+The real-checkpoint lane is separate from `littlebit-gguf-real-import`: that other job starts with a dense
+Qwen3 Q6_K GGUF, dequantizes it to a dense Transformers checkpoint, and tests a CPU forward pass. Neither
+smoke is a matched quality comparison, a LittleBit training run, a proof of tokenizer/greedy parity against
+the original BF16 source, or hardware acceleration qualification. The current pinned training path remains
+BF16-only and cannot train on MI50/gfx906.
+
+The runner hardware snapshot (`runner-hardware.json` and `.md`) is retained beside every model-run artifact.
+See [CI_RUNNER_HARDWARE.md](CI_RUNNER_HARDWARE.md) for the required inventory fields and manifest linkage.
+PR [#57](https://github.com/HelaFaye/OmniCortex/pull/57) adds the CPU integration lane; its exact-head
+workflow result must be checked before calling this smoke validated.
 
 ---
 
 ## GGUF input bridge exploration
 
-The experimental feat/littlebit-gguf-exploration branch starts with a single-file dense Qwen3 Q6_K GGUF. It adds a metadata-only inspector and a guarded GGUF-to-Transformers safetensors import path, described in [LITTLEBIT_GGUF.md](LITTLEBIT_GGUF.md). This is a dequantization bridge into the existing LittleBit trainer, not direct GGUF training and not recovery of the original pre-quantized weights. No real model conversion, LittleBit training, quality result or hardware qualification is claimed until the branch's handoff checks are completed. Qwen3-MoE, Qwen3-VL, Qwen4 and DeepSeek-V4 remain out of scope for this first prototype.
+The dense Qwen3 Q6_K importer merged in PR #42 and has a real CPU import/forward smoke on its pinned
+0.6B fixture (all 311 GGUF tensors inspected/dequantized, BF16 safetensors reloaded, finite logits).
+It remains a single-file dense Qwen3 Q6_K bridge into a Transformers checkpoint. This is not direct GGUF
+training, not recovery of the original pre-quantized weights, and not the same artifact as the published
+LittleBit factorized HF checkpoint or its Q1_0 inference GGUF. See [LITTLEBIT_GGUF.md](LITTLEBIT_GGUF.md)
+for the independent conversion path and its limitations. Qwen3-MoE, Qwen3-VL, Qwen4, DeepSeek-V4 and
+other GGUF architectures remain unqualified.
