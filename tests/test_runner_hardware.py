@@ -51,8 +51,8 @@ def test_parse_linux_cpuinfo_handles_missing_topology():
 
 def test_parse_linux_cpuinfo_does_not_infer_physical_cores_without_core_ids():
     result = RH.parse_linux_cpuinfo(
-        "processor : 0\\nmodel name : Arm CPU\\n\\n"
-        "processor : 1\\nmodel name : Arm CPU\\n"
+        "processor : 0\nmodel name : Arm CPU\n\n"
+        "processor : 1\nmodel name : Arm CPU\n"
     )
     assert result["logical_processors"] == 2
     assert result["physical_cores"] is None
