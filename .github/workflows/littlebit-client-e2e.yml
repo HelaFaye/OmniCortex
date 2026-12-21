@@ -20,6 +20,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: littlebit-client-e2e
+  cancel-in-progress: true
+
 jobs:
   model-backed-clients:
     name: LittleBit-backed CLI and GUI journeys (CPU)
@@ -168,6 +172,7 @@ jobs:
             --host 127.0.0.1 \
             --port 7870 \
             --backend-port 8080 \
+            --pair-code-ttl 30m \
             --token-file "$RUNNER_TEMP/omnicortex-littlebit/studio.token" \
             --settings "$RUNNER_TEMP/omnicortex-littlebit/studio-settings.json" \
             --config "$RUNNER_TEMP/omnicortex-littlebit/config.json" \
