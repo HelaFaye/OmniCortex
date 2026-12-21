@@ -348,6 +348,9 @@ def _python_patch_hunks(patch: str):
             if match:
                 start_line = int(match.group(1))
                 expected = int(match.group(2) or "1")
+                if expected == 0:
+                    i += 1
+                    continue
                 new_lines = []
                 i += 1
                 consumed = 0
@@ -365,8 +368,6 @@ def _python_patch_hunks(patch: str):
                     i += 1
                 if path and path.endswith(".py") and new_lines:
                     yield path, start_line, "\n".join(new_lines)
-                if consumed >= expected:
-                    i += 1
                 continue
         i += 1
 
