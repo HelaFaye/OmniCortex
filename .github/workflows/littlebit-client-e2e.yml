@@ -257,6 +257,9 @@ jobs:
           export XDG_DATA_HOME="$RUNNER_TEMP/godot-littlebit-data"
           export OC_LITTLEBIT_GODOT_REPORT="$GITHUB_WORKSPACE/artifacts/littlebit-client-e2e/godot-client.json"
           mkdir -p "$HOME" "$XDG_DATA_HOME"
+          # Populate .godot/global_script_class_cache.cfg before --script loads app.gd;
+          # StudioClient is a project-wide class_name registered by the editor import.
+          godot --headless --editor --path plugins/godot-client/client --quit
           godot --headless --path plugins/godot-client/client \
             --script res://tests/littlebit_model_smoke.gd
 
