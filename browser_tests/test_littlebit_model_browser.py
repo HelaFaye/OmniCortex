@@ -7,9 +7,14 @@ import os
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
+import pytest
 
 
 def test_studio_web_chat_uses_real_littlebit_model(tmp_path: Path) -> None:
+    required = ("OC_STUDIO_URL", "OC_STUDIO_TOKEN", "OC_LITTLEBIT_MODEL")
+    missing = [name for name in required if not os.environ.get(name)]
+    if missing:
+        pytest.skip("requires the dedicated live LittleBit Studio workflow: " + ", ".join(missing))
     base = os.environ["OC_STUDIO_URL"].rstrip("/")
     token = os.environ["OC_STUDIO_TOKEN"]
     model = os.environ["OC_LITTLEBIT_MODEL"]
