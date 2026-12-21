@@ -59,10 +59,10 @@ func _run() -> void:
     if send_button != null:
         await _activate_by_keyboard(send_button)
 
-    var replied := await _wait_seconds(func():
-        return app.chat_msgs.size() >= 2
-            and str(app.chat_msgs[1].get("content", "")).strip_edges() != ""
-    , 180.0)
+    var replied := await _wait_seconds(
+        func(): return app.chat_msgs.size() >= 2 and str(app.chat_msgs[1].get("content", "")).strip_edges() != "",
+        180.0
+    )
     var answer := ""
     if app.chat_msgs.size() >= 2:
         answer = str(app.chat_msgs[1].get("content", ""))
