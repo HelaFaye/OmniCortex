@@ -8,6 +8,7 @@ on:
       - "scripts/benchmarks.py"
       - "scripts/hf_rows.py"
       - "scripts/testqa.py"
+      - "scripts/runner_hardware.py"
   workflow_dispatch:
     inputs:
       task_limit:
@@ -134,6 +135,9 @@ jobs:
           df -h "$GITHUB_WORKSPACE"
           free -h
           nproc
+
+      - name: Record runner hardware before model inference
+        run: python scripts/runner_hardware.py --output artifacts/swebench-lite-pilot/runner-hardware.json
 
       - name: Generate LittleBit Q1_0 predictions
         continue-on-error: true
