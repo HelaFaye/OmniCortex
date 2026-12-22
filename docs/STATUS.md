@@ -1,6 +1,6 @@
 # Progress and plan
 
-## Latest PR #57 verification status — 2026-12-21
+## Historical PR #57 verification snapshot — 2026-12-21 (superseded by the current CI assessment above)
 
 PR #57 is open, draft and unmerged on bench/swebench-lite-pilot-20261220; main remains unchanged. The latest
 code-bearing commit is 0ee4fcd (https://github.com/HelaFaye/OmniCortex/commit/0ee4fcdd19dd1f9990611418fa896db43cf3682b).

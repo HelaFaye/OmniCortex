@@ -43,7 +43,7 @@ The setup the spec is written for:
 - bitsandbytes doesn't run on gfx906, so QLoRA isn't available there. `finetune.py` already refuses QLoRA on ROCm
   and says so.
 
-## Active qualification gates (updated 2026-12-21)
+## Historical qualification snapshot (2026-12-21; superseded by active gates above)
 
 PR [#57](https://github.com/HelaFaye/OmniCortex/pull/57) is still draft and unmerged. Its current code-bearing head is `80b931f474312107326c62da98a0e973d7ef06f6`; the current documentation-only head is `fb0bcdcac2811e825f318594000519b269a3aff1`.
 

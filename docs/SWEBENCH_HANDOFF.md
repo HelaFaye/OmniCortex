@@ -343,3 +343,45 @@ The LittleBit client E2E artifact from [run #50923866536](https://github.com/Hel
 The Android emulator artifact from [run #50923866541](https://github.com/HelaFaye/OmniCortex/actions/runs/50923866541) shows the app's Kivy cache setup succeeded, while pairing and API steps failed with `Errno 101: Network is unreachable` to `10.0.2.2:8790`. The restart failure cascades from pairing never succeeding. The follow-up switches the harness to `adb reverse tcp:8790 tcp:8790` with a loopback pairing URL. This remains unverified until the next emulator run. The QR scanner opened Google Play Services, but QR decoding was not proven.
 
 PR #57 remains draft and unmerged. No model pin is changed for production, no MI50/ROCm qualification is implied, and no task is called resolved without Docker scoring.
+
+
+## Exact-head full-precision / Q8_0 / LittleBit result — workflow #50932729002
+
+**Date:** 2026-12-21 PST (workflow timestamps 2026-12-22 UTC)  
+**PR:** [#57](https://github.com/HelaFaye/OmniCortex/pull/57)  
+**Head:** `5c110e12698af7ada654fe81f28de561d81a11a2`  
+**Workflow:** [#50932729002](https://github.com/HelaFaye/OmniCortex/actions/runs/50932729002)
+
+Both reasoning-mode jobs completed the pinned runtime build, immutable input checks, model/dataset downloads, hardware capture, all three inference requests and artifact upload. Both failed at the intended paired-prediction quality gate. Each arm had one successful response per model and zero request errors. The failure is model-output quality/completion, not an HTTP/runtime/download or patch-extraction infrastructure failure.
+
+The one pinned test instance was `astropy__astropy-12907` from `princeton-nlp/SWE-bench_Lite_bm25_13K@8d4bee9605fd8d72f14373a7f64d070c92f575c8` (parquet SHA-256 `6089b58194f0298428bee5d2e707f47c6a4865ecc42cae557d5ea20e5c6d8cde`). The three arms were:
+1. Original dense Qwen3-0.6B BF16, asset SHA-256 `65a16246f5814dc0587acadcf0328186b17febf6dcaeb1b13efa9243b551d38e`.
+2. Same-source dense Qwen3-0.6B Q8_0, asset SHA-256 `361cc68159042c36ebff7715dc5a2e4612153e88f3e9c9c234820849d6dc9e1d`.
+3. Separate LittleBit Q1_0 QAT/distilled checkpoint, asset SHA-256 `32b4d986f6738a6a985eed80eaeece31a788876b0caa46aea5d2fa59468c2245`.
+
+The model/runtime pins, prompt/dataset slice, context (32,768), CPU execution (4 threads), temperature 0.7, top-p 0.8, top-k 20 and seed 42 were shared. Each reasoning mode was run as a separate matrix job on different hosted CPU hardware; the inventories are retained in each artifact. Do not compare cross-mode timing as a controlled performance A/B result.
+
+### Results
+
+| Reasoning | Original dense BF16 | Same-source dense Q8_0 | LittleBit Q1_0 |
+|---|---|---|---|
+| Off | 1/1 response; one structurally valid diff; static checker flagged `no_op_diff`; natural stop | 1/1 response; one structurally valid diff; no static flags, but manual comparison shows it is not the issue fix; natural stop | 1/1 response; 0 patches; gibberish/repetitive visible output; hit 4,096-token cap |
+| On | 1/1 response; output began a tagged diff but was truncated/incomplete at 4,096 tokens, so no patch extracted | 1/1 response; reasoning consumed the shared 4,096-token budget, no visible final answer and no patch extracted | 1/1 response; 0 patches; gibberish/repetitive visible output; hit 4,096-token cap |
+
+The reasoning-off Q8_0 diff adds an `else` branch returning an all-ones separability matrix from `_separable`; it does not implement the upstream fix. Astropy PR [#12907](https://github.com/astropy/astropy/pull/12907) fixes the nested-compound calculation in `astropy/modeling/separable.py::_cstack` by preserving the computed right-hand matrix (`cright[..., ...] = right`, rather than filling that region with `1`) and adds regression cases. The model's plausible explanation and structurally valid diff were not semantic correctness.
+
+The BF16 reasoning-off patch was flagged as no-op by the static checker. The reasoning-on BF16 partial patch did not complete its patch wrapper/diff; refusing to extract an incomplete diff is correct behavior. LittleBit produced no usable patch in either mode, and the numeric/repetitive output is not a parser issue. The model arms all returned HTTP success; there were no missing tasks or request errors.
+
+### Artifacts and hardware provenance
+
+- Reasoning off: [artifact 17496937839](https://github.com/HelaFaye/OmniCortex/actions/runs/50932729002/artifacts/17496937839), SHA-256 `e72265beeb6ce159416f05a3c197968ca9ccef07f93da107d083a1163db85bb6`.
+- Reasoning on: [artifact 17499349134](https://github.com/HelaFaye/OmniCortex/actions/runs/50932729002/artifacts/17499349134), SHA-256 `43ac02479e78e60012fbb299d8fab5a432ce8c81f1b42cb31da8e11b7edc51f4`.
+
+Both archives include manifest, three prediction JSONL files, server logs, runner hardware JSON and Markdown. Reasoning-off was captured on GitHub-hosted Ubuntu 24.04 x86-64, Intel Xeon 6975P-C, 2 physical / 4 logical CPUs, 15.33 GiB memory, no usable GPU/KFD. Reasoning-on was GitHub-hosted Ubuntu 24.04 x86-64, AMD EPYC 9V45, 2 physical / 4 logical CPUs, 15.64 GiB memory, no usable GPU/KFD. The manifest records `resolved_count: null`; no official Docker-based SWE-bench harness ran.
+
+### Decision
+
+Treat this as a completed, bounded negative diagnostic for this checkpoint/configuration. Do not spend another hosted CPU run merely increasing this LittleBit checkpoint's token budget or repeating the same one-task predictions. The published model card at [DaddyDevam/littlebit-qwen3-0.6b](https://huggingface.co/DaddyDevam/littlebit-qwen3-0.6b) describes it as a research model for sub-1-bit tooling rather than a practical chat-quality model; this is consistent with the observed results. Keep it as a quantization/runtime research artifact, not a coding candidate.
+
+For future coding-quality measurement, select a coding-capable model and retain the existing comparison discipline: start with the highest-fidelity available baseline (BF16 where available), then same-source Q8_0 and progressively lower-bit variants with identical prompts, tokenizer/chat template, task slice and generation settings. Keep any separately trained/distilled checkpoint clearly labeled as a distinct model arm. Run official resolution scoring only on an appropriately provisioned evaluation environment, with task-level results and unique run IDs. No SWE-bench score, MI50/gfx906 capability or model promotion is established here.
+
