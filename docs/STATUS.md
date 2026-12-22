@@ -1,5 +1,19 @@
 # Progress and plan
 
+## Next coding-quality experiment — 2026-12-21 PST
+
+The two prior engineering PRs are merged. The next planned coding-quality comparison is a separate, hardware-gated Qwen2.5-Coder-7B-Instruct runbook on branch `bench/qwen25-coder7b-swebench-handoff-20261221`; it has not been executed.
+
+- Candidate: official `Qwen/Qwen2.5-Coder-7B-Instruct-GGUF`, immutable revision `13fb94bfda8c8cf22497dc57b78f391a9acb426a`, Apache-2.0.
+- Comparison order: original unquantized FP16 → same-source Q8_0 → same-source Q4_K_M. The FP16 file is 15.2 GB (not BF16); the exact hashes, dataset pin and runbook are in [SWEBENCH_CODING_MODEL_HANDOFF.md](SWEBENCH_CODING_MODEL_HANDOFF.md).
+- First stage is a five-task, one-mode, prediction-only screen on the same ordered BM25 rows across all three variants. No SWE-bench resolution score is claimed.
+- The Orange Pi 5 Plus / MI50 target requires the existing `docs/MX_LLAMA.md` preflight, physical gfx906 HIP smoke, exact pinned mx build and CPU/GPU parity pass before model inference. Use the required direct-I/O (`-lm dio`) loading mode; the mx guide records mmap as hanging on this stack.
+- No model download, model load, inference, GPU parity or physical hardware run has been performed for this candidate in this documentation-only update. Do not infer support or performance from the model's nominal 32 GB GPU fit.
+
+The post-merge `main` tests run [#50951548519](https://github.com/HelaFaye/OmniCortex/actions/runs/50951548519) was still queued at the previous poll; see the live workflow before calling post-merge CI green.
+
+---
+
 ## Latest merged implementation status — 2026-12-21 PST (workflow timestamps 2026-12-22 UTC)
 
 Both reviewed workstreams are merged into `main`; the repository's current main head before this documentation follow-up is `13a468cec43661fe7ecd39949c479c633194ceb8`.

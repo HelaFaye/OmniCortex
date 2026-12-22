@@ -394,3 +394,24 @@ PR [#57](https://github.com/HelaFaye/OmniCortex/pull/57) merged to `main` at `a2
 The macOS packaging follow-up PR [#59](https://github.com/HelaFaye/OmniCortex/pull/59) merged to `main` at `13a468cec43661fe7ecd39949c479c633194ceb8`. Binary workflow [#50939319074](https://github.com/HelaFaye/OmniCortex/actions/runs/50939319074) passed all platform/extension jobs after the isolated Intel retry. The Intel artifact [17502496453](https://github.com/HelaFaye/OmniCortex/actions/runs/50939319074/artifacts/17502496453) was locally inspected: all five executables are Mach-O x86_64 and ZIP SHA-256 matched GitHub's digest. The ARM64 artifact [17497402673](https://github.com/HelaFaye/OmniCortex/actions/runs/50939319074/artifacts/17497402673) was also independently inspected and contains five thin Mach-O arm64 executables.
 
 Both merges preserve the distinction between CI/build evidence and model quality or physical hardware qualification. Docker-based SWE-bench scoring was not run; LittleBit Q1_0 was not promoted as a coding model; MI50/gfx906, ROCm/HIP and physical Orange Pi qualification remain separate.
+
+
+## Next coding-model experiment selection — 2026-12-21
+
+The completed Qwen3-0.6B / LittleBit diagnostic is negative and is not being repeated with larger token budgets. The next candidate is the official **Qwen2.5-Coder-7B-Instruct** GGUF, selected because it is code-specialized and its 7B model weights are Apache-2.0. The 3B sibling is deliberately excluded because its release uses Qwen research-only license terms; license must be checked per exact model artifact, not inferred across the family.
+
+The controlled comparison is:
+1. Original unquantized FP16 from `Qwen/Qwen2.5-Coder-7B-Instruct-GGUF@13fb94bfda8c8cf22497dc57b78f391a9acb426a`.
+2. Same-source Q8_0.
+3. Same-source Q4_K_M.
+
+Exact filenames, sizes, SHA-256 values, the pinned dataset and commands are in [SWEBENCH_CODING_MODEL_HANDOFF.md](SWEBENCH_CODING_MODEL_HANDOFF.md). The original is FP16, not BF16; Q8_0 must remain labelled quantized. All variants use the same immutable repository revision.
+
+**First test:** five fixed-order rows from the same pinned `SWE-bench_Lite_bm25_13K` parquet; one normal coder-instruct mode; 32K context; 4,096 completion tokens; temperature 0.7, top-p 0.8, top-k 20, repetition penalty 1.1 and seed 42. Run each model sequentially on the same target/server config. Compare ordered task IDs, retain raw predictions and per-arm runner snapshots, and review patches manually. The five-task subset is diagnostic only: no resolution count or benchmark score.
+
+**Hardware requirement:** use the physical Orange Pi + MI50 via the pinned mx-llama.cpp HIP build in `docs/MX_LLAMA.md`. Before inference require the host inventory, real gfx906 HIP smoke, exact source SHA, device enumeration and `mi50-arm/scripts/gpu-parity.sh -b ROCm0` to pass. Load with direct I/O (`-lm dio`); the existing mx guide records that mmap hangs on this stack. Never set `HSA_FORCE_FINE_GRAIN_PCIE=1` for the RK3588 non-coherent PCIe host. Capture runner hardware separately just before each model load.
+
+The FP16 GGUF is 15.2 GB (approximately 14.16 GiB), and a 32K FP16 K/V cache is approximately 1.75 GiB before compute buffers and allocator overhead. These are sizing estimates only. The Orange Pi's 16 GB system RAM and host-side staging may be the limiting resource despite the MI50's 32 GB VRAM. Measure actual memory pressure and stop on OOM; do not infer successful feasibility from model-file size or nominal VRAM.
+
+No download, inference, HIP smoke, GPU parity or hardware qualification was performed during this documentation update. The separate branch is a runbook handoff, not a benchmark result. Stage the first physical run only after all hardware gates pass. If the FP16 reference cannot load, retain that failure and do not relabel Q8_0 as full precision. If the five-task screen is promising, plan a larger sample as a new run; official SWE-bench Lite scoring needs the full test set and a sufficiently provisioned Docker evaluator.
+

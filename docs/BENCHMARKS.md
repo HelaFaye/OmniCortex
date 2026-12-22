@@ -96,6 +96,11 @@ Agentic-coding categories need Docker, as in LiveBench itself.
 
 ## SWE-bench
 
+The completed LittleBit pilot and the next coding-model hardware experiment have separate handoffs:
+- [SWE-bench Lite prediction pilot and completed results](SWEBENCH_HANDOFF.md)
+- [Qwen2.5-Coder-7B-Instruct FP16/Q8_0/Q4_K_M runbook and MI50 gates](SWEBENCH_CODING_MODEL_HANDOFF.md)
+
+
 ```bash
 pip install swebench
 python scripts/benchmarks.py swebench predict --endpoint http://127.0.0.1:7870/v1@my-model \
