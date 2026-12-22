@@ -1,5 +1,33 @@
 # Roadmap
 
+## Active qualification gates — 2026-12-21 PST (workflow timestamps 2026-12-22 UTC)
+
+### PR #57 — current result
+
+PR [#57](https://github.com/HelaFaye/OmniCortex/pull/57) remains open, draft and unmerged. The evaluated code head was `5c110e12698af7ada654fe81f28de561d81a11a2`, based on `main`; a later docs-only commit records this result.
+
+- Tests [#50932728995](https://github.com/HelaFaye/OmniCortex/actions/runs/50932728995) passed (pytest 1,178 passed / 36 skipped / 6 warnings, plus the required integration and installer jobs); optional mx CPU slot snapshot skipped.
+- Android [#50932728988](https://github.com/HelaFaye/OmniCortex/actions/runs/50932728988) passed APK/emulator checks (14/14); successful QR decode was not verified.
+- LittleBit client E2E [#50932729013](https://github.com/HelaFaye/OmniCortex/actions/runs/50932729013) passed transport and rendering, not semantic model quality. Re-describe [#50932728960](https://github.com/HelaFaye/OmniCortex/actions/runs/50932728960) completed with low accuracy.
+- Binary matrix [#50932729005](https://github.com/HelaFaye/OmniCortex/actions/runs/50932729005) passed Linux ARMv7/QEMU and the other targets except a cancelled macOS ARM64 job. PR #59 separately supplies verified macOS ARM64 evidence.
+- Paired SWE-bench pilot [#50932729002](https://github.com/HelaFaye/OmniCortex/actions/runs/50932729002) completed both reasoning settings. It is a negative, one-task prediction-only diagnostic; static validation failed after inference, not during setup/download/requests. LittleBit Q1_0 produced no usable patch in either mode. The dense baseline proposals were not correct fixes. No Docker SWE-bench resolution evaluation ran; resolved count remains unknown.
+
+### PR #59 — current result
+
+PR [#59](https://github.com/HelaFaye/OmniCortex/pull/59) remains open, draft and unmerged at `7384c31f8ed29b950139cce6b3a1c4b712ce1163`, based on PR #57.
+
+- Tests [#50939319131](https://github.com/HelaFaye/OmniCortex/actions/runs/50939319131) passed all required jobs; optional mx CPU slot snapshot skipped.
+- Binary matrix [#50939319074](https://github.com/HelaFaye/OmniCortex/actions/runs/50939319074) passed Linux ARMv7/QEMU and all other targets except macOS x64. macOS ARM64 passed and its five thin-arm64 executables and archive digest were independently verified.
+- The cancelled macOS x64 job was individually retried as job `157285614255`; it was queued at the time of this update. Intel architecture proof remains pending until that job and artifact audit pass.
+
+### Promotion boundary
+
+Do not promote LittleBit Q1_0 as a coding model based on the client E2E pass or the prediction pilot. Do not expand this same checkpoint's SWE-bench run merely by increasing token limits: the observed responses are unusable, the reasoning-on budget was exhausted, and the model card describes this checkpoint as a research/tooling artifact rather than a practical chat-quality model. Preserve the full-precision-first comparison order: original BF16, then same-source Q8_0, then progressively lower-bit variants. Keep LittleBit Q1_0 clearly labeled as a separate QAT/distilled model arm. A future scored coding evaluation requires a coding-capable candidate and a runner appropriate for the official Docker harness.
+
+All current CI evidence is hosted CPU/software evidence. It does not qualify MI50/gfx906, ROCm/HIP, physical Orange Pi, target performance or production model quality.
+
+---
+
 The plan for the next stages, and how far each item has got. [STATUS.md](STATUS.md) says where things stand
 today; this file holds the longer plan, from the engineering spec of 2026-11-23 and the audit that came with it.
 

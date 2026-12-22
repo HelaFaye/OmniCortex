@@ -1,5 +1,34 @@
 # Progress and plan
 
+## Current parallel PR and CI assessment — 2026-12-21 PST (workflow timestamps 2026-12-22 UTC)
+
+Repository: `HelaFaye/OmniCortex`. Both workstreams remain open, draft and unmerged; `main` is unchanged.
+
+### PR #57 — paired SWE-bench / client validation
+
+- PR: https://github.com/HelaFaye/OmniCortex/pull/57
+- Branch/head at the code-bearing evaluation: `bench/swebench-lite-pilot-20261220` at `5c110e12698af7ada654fe81f28de561d81a11a2`; base `main`. A subsequent docs-only commit records this assessment.
+- Tests workflow [#50932728995](https://github.com/HelaFaye/OmniCortex/actions/runs/50932728995) passed: pytest 1,178 passed / 36 skipped / 6 warnings, plus the listed llama.cpp, Qwen3 import, LittleBit checkpoint, Browser/Playwright, Godot, Kivy and native installer checks. The optional pinned mx CPU slot snapshot was skipped.
+- Android [#50932728988](https://github.com/HelaFaye/OmniCortex/actions/runs/50932728988) passed APK build and x86_64 emulator checks (14 passed, 0 failed); the QR path was not decoded because the test used the paste-link fallback.
+- LittleBit client E2E [#50932729013](https://github.com/HelaFaye/OmniCortex/actions/runs/50932729013) passed integration/transport/rendering, but captured model responses were repetitive and semantically poor. Do not call this a model-quality pass.
+- Re-describe [#50932728960](https://github.com/HelaFaye/OmniCortex/actions/runs/50932728960) completed as an exploratory experiment with low accuracy.
+- Binary workflow [#50932729005](https://github.com/HelaFaye/OmniCortex/actions/runs/50932729005) completed all platform jobs except the cancelled macOS ARM64 job; Linux ARMv7/QEMU passed. PR #59 separately provides verified macOS ARM64 evidence.
+- Paired SWE-bench prediction pilot [#50932729002](https://github.com/HelaFaye/OmniCortex/actions/runs/50932729002) completed both reasoning modes and uploaded both artifacts. Both jobs failed the intended post-generation quality gate. All model requests returned without HTTP errors; detailed findings are in [SWEBENCH_HANDOFF.md](SWEBENCH_HANDOFF.md). No official Docker resolution score was run.
+
+### PR #59 — macOS native executable architecture gate
+
+- PR: https://github.com/HelaFaye/OmniCortex/pull/59
+- Branch/head: `fix/macos-binary-arch-gate-20261221` at `7384c31f8ed29b950139cce6b3a1c4b712ce1163`; base `bench/swebench-lite-pilot-20261220`.
+- Tests workflow [#50939319131](https://github.com/HelaFaye/OmniCortex/actions/runs/50939319131) passed all required jobs; optional pinned mx CPU slot snapshot skipped.
+- Binary workflow [#50939319074](https://github.com/HelaFaye/OmniCortex/actions/runs/50939319074): Linux ARMv7/QEMU and the other platform/extension jobs passed. macOS ARM64 passed; all five executables were confirmed thin `arm64`, and the downloaded ZIP passed integrity checks with a local SHA-256 matching GitHub's artifact digest.
+- The original macOS x64 job was cancelled. An isolated rerun was submitted without changing either PR head (job `157285614255`, workflow run #50939319074); it was queued at the time of this update. Do not claim the Intel macOS artifact is validated until this rerun passes and its artifact is inspected.
+
+### Assessment and next gates
+
+The paired SWE-bench pilot is complete as a bounded diagnostic and is negative for the tested LittleBit Q1_0 checkpoint/configuration. Do not expand the same low-signal run by increasing the token budget or task count: reasoning-off BF16/Q8_0 already expose the source-model baseline behavior, while LittleBit emits no usable patch; reasoning-on exhausts the shared budget. Keep all raw artifacts and hardware inventories. A future coding-quality benchmark should use a model/checkpoint suitable for coding and an adequately provisioned official SWE-bench evaluation environment; no resolution score is currently known.
+
+No MI50/gfx906, ROCm, GPU, physical hardware, target performance, or production model-quality qualification follows from these hosted CPU workflows. Both PRs remain draft/unmerged pending review and the isolated macOS x64 retry.
+
 ## Historical PR #57 verification snapshot — 2026-12-21 (superseded by the current CI assessment above)
 
 PR #57 is open, draft and unmerged on bench/swebench-lite-pilot-20261220; main remains unchanged. The latest
