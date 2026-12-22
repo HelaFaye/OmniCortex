@@ -71,7 +71,9 @@ Use the existing `docs/MX_LLAMA.md` procedure. Do not relax these checks for thi
    Require the MI50/gfx906 identity and `PASS: 1048576 values round-tripped through the GPU`.
 3. Build the pinned mx-llama.cpp source in a **separate checkout**, retaining the active `~/mx-llama.cpp` / `~/llama.cpp` directories:
    ```bash
-   cd "$HOME/OmniCortex"
+   # Adjust this path if the OmniCortex checkout is not at ~/OmniCortex.
+   export OMNICORTEX_DIR="$HOME/OmniCortex"
+   cd "$OMNICORTEX_DIR"
    bash scripts/build_llama_tools.sh --backend hip \
      --repo https://github.com/mxxm-t/mx-llama.cpp \
      --ref 557a6068f4c5c8fb0ba9982d2a912eeeb2dcaa08 \
@@ -150,13 +152,20 @@ export OC_LLAMA="$HOME/mx-llama.cpp-qualified"
 export OC_LLAMA_SERVER="$OC_LLAMA/build/bin/llama-server"
 export LLAMA_SERVER="$OC_LLAMA_SERVER"
 export SWE_DATASET_FILE="$RUN_DIR/dataset-test.parquet"
+
+printf 'export OMNICORTEX_DIR=%q\\nexport RUN_DIR=%q\\nexport OC_LLAMA=%q\\nexport OC_LLAMA_SERVER=%q\\nexport LLAMA_SERVER=%q\\nexport SWE_DATASET_FILE=%q\\n' \\
+  "$OMNICORTEX_DIR" "$RUN_DIR" "$OC_LLAMA" "$OC_LLAMA_SERVER" "$LLAMA_SERVER" "$SWE_DATASET_FILE" \\
+  > "$RUN_DIR/run-env.sh"
+chmod 600 "$RUN_DIR/run-env.sh"
+printf 'For every new terminal, run: source %q\\n' "$RUN_DIR/run-env.sh"
 ```
 
-For each arm below, use a fresh terminal (or stop the prior server fully before starting the next one). On the RK3588, the A76 cores are 4–7; pin server CPU work to those cores. Capture hardware **immediately before each model server starts**; do not reuse one snapshot for all three loads.
+For each arm below, use a fresh terminal (or stop the prior server fully before starting the next one). The setup block below writes a per-run `run-env.sh` containing the exact repository, model-run and server paths. In every fresh terminal, source that file using the exact command it prints. On the RK3588, the A76 cores are 4–7; pin server CPU work to those cores. Capture hardware **immediately before each model server starts**; do not reuse one snapshot for all three loads.
 
 Example for the FP16 arm (repeat the same launch and predict sequence with the other model path and label):
 
 ```bash
+cd "$OMNICORTEX_DIR"
 ARM="fp16"
 MODEL="$RUN_DIR/models/qwen2.5-coder-7b-instruct-fp16.gguf"
 ARM_DIR="$RUN_DIR/$ARM"
@@ -170,11 +179,10 @@ taskset -c 4-7 "$LLAMA_SERVER" \
   > "$ARM_DIR/server.log" 2>&1
 ```
 
-With the server running, use a second terminal. Re-export `RUN_DIR` and set `SWE_DATASET_FILE` there to the exact parquet path created in the acquisition step (copy the resolved path from terminal A); shell variables do not automatically cross terminals.
+With the server running, use a second terminal. First run the exact `source ...` command printed when `run-env.sh` was created; this restores the correct checkout, run directory, server path and dataset path. Shell variables do not automatically cross terminals.
 
 ```bash
-export RUN_DIR="$HOME/runs/swebench-qwen25-coder7b-<same-run-timestamp>"
-export SWE_DATASET_FILE="$RUN_DIR/dataset-test.parquet"
+cd "$OMNICORTEX_DIR"
 python scripts/benchmarks.py swebench predict \
   --endpoint http://127.0.0.1:8080/v1@qwen25-coder7b-fp16 \
   --dataset "$SWE_DATASET_FILE" --split test --limit 5 \
