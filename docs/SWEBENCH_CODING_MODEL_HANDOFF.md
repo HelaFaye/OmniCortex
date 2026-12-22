@@ -16,11 +16,11 @@ Do **not** use Qwen2.5-Coder-3B-Instruct as a substitute in this experiment: its
 
 | Comparison order | Tensor precision | Repository / revision | File | Published size | SHA-256 |
 |---|---|---|---|---:|---|
-| 1 | FP16, unquantized reference | `Qwen/Qwen2.5-Coder-7B-Instruct-GGUF@13fb94bfda8c8cf22497dc57b78f391a9acb426a` | `qwen2.5-coder-7b-instruct-fp16.gguf` | 15.2 GB | `688cb5d19a53f91843be63eacca134c3d7dfe9364c4263c67bbeb8c56bd16554` |
-| 2 | Q8_0 | same repository and revision | `qwen2.5-coder-7b-instruct-q8_0.gguf` | 8.1 GB | `b36a4e1c3ddf2ba6fd5501b926128e5fc6430881caaff07e9629bd18f06f685f` |
-| 3 | Q4_K_M | same repository and revision | `qwen2.5-coder-7b-instruct-q4_k_m.gguf` | 4.68 GB | `509287f78cb4d4cf6b3843734733b914b2c158e43e22a7f4bf5e963800894d3c` |
+| 1 | FP16, unquantized reference | [`Qwen/Qwen2.5-Coder-7B-Instruct-GGUF@13fb94bfda8c8cf22497dc57b78f391a9acb426a`](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF/tree/13fb94bfda8c8cf22497dc57b78f391a9acb426a) | [`qwen2.5-coder-7b-instruct-fp16.gguf`](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF/blob/13fb94bfda8c8cf22497dc57b78f391a9acb426a/qwen2.5-coder-7b-instruct-fp16.gguf) | 15.2 GB | `688cb5d19a53f91843be63eacca134c3d7dfe9364c4263c67bbeb8c56bd16554` |
+| 2 | Q8_0 | same repository and revision | [`qwen2.5-coder-7b-instruct-q8_0.gguf`](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF/blob/13fb94bfda8c8cf22497dc57b78f391a9acb426a/qwen2.5-coder-7b-instruct-q8_0.gguf) | 8.1 GB | `b36a4e1c3ddf2ba6fd5501b926128e5fc6430881caaff07e9629bd18f06f685f` |
+| 3 | Q4_K_M | same repository and revision | [`qwen2.5-coder-7b-instruct-q4_k_m.gguf`](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF/blob/13fb94bfda8c8cf22497dc57b78f391a9acb426a/qwen2.5-coder-7b-instruct-q4_k_m.gguf) | 4.68 GB | `509287f78cb4d4cf6b3843734733b914b2c158e43e22a7f4bf5e963800894d3c` |
 
-The original reference is **FP16**, not BF16. Q8_0 remains a quantized variant and must never be labelled full precision. Preserve the upstream model card and `LICENSE` from the same immutable revision alongside the downloaded weights. The selected model is Apache-2.0; retain its license and provenance with every exported benchmark bundle.
+The original reference is **FP16**, not BF16. Q8_0 remains a quantized variant and must never be labelled full precision. Preserve the [upstream model card](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF/tree/13fb94bfda8c8cf22497dc57b78f391a9acb426a) and `LICENSE` from the same immutable revision alongside the downloaded weights. The selected model is Apache-2.0; retain its license and provenance with every exported benchmark bundle.
 
 The three reported model files total about 28 GB decimal before dataset, build tree, logs and free-space margin. Check actual free disk before downloading; do not assume an arbitrary mount has enough room.
 
@@ -170,9 +170,11 @@ taskset -c 4-7 "$LLAMA_SERVER" \
   > "$ARM_DIR/server.log" 2>&1
 ```
 
-With the server running, use a second terminal:
+With the server running, use a second terminal. Re-export `RUN_DIR` and set `SWE_DATASET_FILE` there to the exact parquet path created in the acquisition step (copy the resolved path from terminal A); shell variables do not automatically cross terminals.
 
 ```bash
+export RUN_DIR="$HOME/runs/swebench-qwen25-coder7b-<same-run-timestamp>"
+export SWE_DATASET_FILE="$RUN_DIR/dataset-test.parquet"
 python scripts/benchmarks.py swebench predict \
   --endpoint http://127.0.0.1:8080/v1@qwen25-coder7b-fp16 \
   --dataset "$SWE_DATASET_FILE" --split test --limit 5 \
