@@ -10,7 +10,7 @@ The two prior engineering PRs are merged. The next planned coding-quality compar
 - The Orange Pi 5 Plus / MI50 target requires the existing `docs/MX_LLAMA.md` preflight, physical gfx906 HIP smoke, exact pinned mx build and CPU/GPU parity pass before model inference. Use the required direct-I/O (`-lm dio`) loading mode; the mx guide records mmap as hanging on this stack.
 - No model download, model load, inference, GPU parity or physical hardware run has been performed for this candidate in this documentation-only update. Do not infer support or performance from the model's nominal 32 GB GPU fit.
 
-The post-merge `main` tests run [#50951548519](https://github.com/HelaFaye/OmniCortex/actions/runs/50951548519) was still queued at the previous poll; see the live workflow before calling post-merge CI green.
+The post-merge `main` tests run [#50951548519](https://github.com/HelaFaye/OmniCortex/actions/runs/50951548519) completed successfully on `ff50b65f4863fab1c84b8a1562725abf6de6c4b2` (11/11 jobs). The original PR #60 head `49b84c1734e8ae4a55e230ace253afae46742f8f` also passed its exact-head tests [#50953811854](https://github.com/HelaFaye/OmniCortex/actions/runs/50953811854) (10 success; optional mx CPU snapshot skipped). A follow-up runbook edit is now fixing terminal-context reproducibility; its new head still needs exact-head CI. Neither run performs physical MI50 qualification.
 
 ---
 
