@@ -15,8 +15,8 @@
 | `windows-x64` | Windows Server 2022 | CPU | |
 | `windows-x86` | Windows Server 2022, Win32 | CPU (no AVX) | 32-bit: models up to about 2 GB |
 | `windows-arm64` | Windows 11 on ARM | CPU | Snapdragon and other ARM laptops |
-| `macos-arm64` | macOS 14, Apple silicon | Metal | |
-| `macos-x64` | macOS 14, cross-compiled for Intel | Metal | the agent runs under Rosetta on the build machine as its start check |
+| `macos-arm64` | macOS 15, Apple silicon | Metal | all five native executables are checked as thin `arm64` binaries |
+| `macos-x64` | macOS 15, Apple silicon, cross-compiled for Intel | Metal | PyInstaller is explicitly targeted at `x86_64`; all five native executables are checked as thin Intel binaries, and the helper smoke runs under Rosetta |
 | `linux-x64` | Ubuntu 24.04 | CPU | |
 | `linux-arm64` | Ubuntu 24.04 on ARM | CPU | Raspberry Pi 4/5 (64-bit OS), ARM servers |
 | `linux-x86` | Debian 12 i386 container | CPU (no AVX) | best effort: 32-bit |
@@ -25,6 +25,8 @@
 
 **Static executables.** The tools are linked statically, so they run from any folder with nothing beside
 them; the Metal shader file comes along on macOS.
+
+**macOS architecture gate.** `scripts/ci/build_unix.sh` passes PyInstaller an explicit `--target-arch` (`x86_64` for Intel or `arm64` for Apple silicon). Before the smoke test and archive step, `lipo -archs` must report exactly the package's expected architecture for `omnicortex-remote` and each of the four `llama-*` executables. A host-side `--help` invocation alone is not accepted as proof that every packaged executable targets the intended Mac.
 
 **GPU builds.** The packages are CPU builds, and Metal on Macs. CUDA, ROCm and Vulkan builds depend on the
 GPU and its driver, so OmniCortex builds them on the machine that has the GPU: **Setup → Build llama.cpp**,
