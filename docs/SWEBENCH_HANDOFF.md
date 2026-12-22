@@ -385,3 +385,12 @@ Treat this as a completed, bounded negative diagnostic for this checkpoint/confi
 
 For future coding-quality measurement, select a coding-capable model and retain the existing comparison discipline: start with the highest-fidelity available baseline (BF16 where available), then same-source Q8_0 and progressively lower-bit variants with identical prompts, tokenizer/chat template, task slice and generation settings. Keep any separately trained/distilled checkpoint clearly labeled as a distinct model arm. Run official resolution scoring only on an appropriately provisioned evaluation environment, with task-level results and unique run IDs. No SWE-bench score, MI50/gfx906 capability or model promotion is established here.
 
+
+
+## Merge disposition — 2026-12-21 PST
+
+PR [#57](https://github.com/HelaFaye/OmniCortex/pull/57) merged to `main` at `a211ab6038ee595ad497c1ef482eaae7ae1768c5` after exact-code-head tests, Android emulator/client evidence, and the paired diagnostic artifacts were reviewed. The intentionally failing static prediction-quality gate was accepted as a recorded negative experiment, not treated as a code test pass. No resolved-task score was claimed.
+
+The macOS packaging follow-up PR [#59](https://github.com/HelaFaye/OmniCortex/pull/59) merged to `main` at `13a468cec43661fe7ecd39949c479c633194ceb8`. Binary workflow [#50939319074](https://github.com/HelaFaye/OmniCortex/actions/runs/50939319074) passed all platform/extension jobs after the isolated Intel retry. The Intel artifact [17502496453](https://github.com/HelaFaye/OmniCortex/actions/runs/50939319074/artifacts/17502496453) was locally inspected: all five executables are Mach-O x86_64 and ZIP SHA-256 matched GitHub's digest. The ARM64 artifact [17497402673](https://github.com/HelaFaye/OmniCortex/actions/runs/50939319074/artifacts/17497402673) was also independently inspected and contains five thin Mach-O arm64 executables.
+
+Both merges preserve the distinction between CI/build evidence and model quality or physical hardware qualification. Docker-based SWE-bench scoring was not run; LittleBit Q1_0 was not promoted as a coding model; MI50/gfx906, ROCm/HIP and physical Orange Pi qualification remain separate.

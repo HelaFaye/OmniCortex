@@ -1,33 +1,37 @@
 # Progress and plan
 
-## Current parallel PR and CI assessment — 2026-12-21 PST (workflow timestamps 2026-12-22 UTC)
+## Latest merged implementation status — 2026-12-21 PST (workflow timestamps 2026-12-22 UTC)
 
-Repository: `HelaFaye/OmniCortex`. Both workstreams remain open, draft and unmerged; `main` is unchanged.
+Both reviewed workstreams are merged into `main`; the repository's current main head before this documentation follow-up is `13a468cec43661fe7ecd39949c479c633194ceb8`.
 
-### PR #57 — paired SWE-bench / client validation
+### PR #57 — paired SWE-bench pilot, LittleBit/client and CI hardening
 
-- PR: https://github.com/HelaFaye/OmniCortex/pull/57
-- Branch/head at the code-bearing evaluation: `bench/swebench-lite-pilot-20261220` at `5c110e12698af7ada654fe81f28de561d81a11a2`; base `main`. A subsequent docs-only commit records this assessment.
-- Tests workflow [#50932728995](https://github.com/HelaFaye/OmniCortex/actions/runs/50932728995) passed: pytest 1,178 passed / 36 skipped / 6 warnings, plus the listed llama.cpp, Qwen3 import, LittleBit checkpoint, Browser/Playwright, Godot, Kivy and native installer checks. The optional pinned mx CPU slot snapshot was skipped.
-- Android [#50932728988](https://github.com/HelaFaye/OmniCortex/actions/runs/50932728988) passed APK build and x86_64 emulator checks (14 passed, 0 failed); the QR path was not decoded because the test used the paste-link fallback.
-- LittleBit client E2E [#50932729013](https://github.com/HelaFaye/OmniCortex/actions/runs/50932729013) passed integration/transport/rendering, but captured model responses were repetitive and semantically poor. Do not call this a model-quality pass.
-- Re-describe [#50932728960](https://github.com/HelaFaye/OmniCortex/actions/runs/50932728960) completed as an exploratory experiment with low accuracy.
-- Binary workflow [#50932729005](https://github.com/HelaFaye/OmniCortex/actions/runs/50932729005) completed all platform jobs except the cancelled macOS ARM64 job; Linux ARMv7/QEMU passed. PR #59 separately provides verified macOS ARM64 evidence.
-- Paired SWE-bench prediction pilot [#50932729002](https://github.com/HelaFaye/OmniCortex/actions/runs/50932729002) completed both reasoning modes and uploaded both artifacts. Both jobs failed the intended post-generation quality gate. All model requests returned without HTTP errors; detailed findings are in [SWEBENCH_HANDOFF.md](SWEBENCH_HANDOFF.md). No official Docker resolution score was run.
+- [PR #57](https://github.com/HelaFaye/OmniCortex/pull/57) merged at `a211ab6038ee595ad497c1ef482eaae7ae1768c5`, preserving its commit history.
+- Exact code-bearing head `5c110e12698af7ada654fe81f28de561d81a11a2`: tests [#50932728995](https://github.com/HelaFaye/OmniCortex/actions/runs/50932728995) passed (pytest 1,178 passed / 36 skipped / 6 warnings, llama.cpp integration, Qwen3 Q6_K import, published LittleBit checkpoint CPU smoke, Playwright, Godot, Kivy and native installers). Optional pinned mx CPU slot snapshot skipped.
+- Android [#50932728988](https://github.com/HelaFaye/OmniCortex/actions/runs/50932728988) passed APK build and x86_64 emulator self-test: 14 passed, 0 failed. QR decoding was not proven; the test used the paste-link fallback.
+- LittleBit client E2E [#50932729013](https://github.com/HelaFaye/OmniCortex/actions/runs/50932729013) passed CLI, browser Studio, Godot and Kivy journeys. The responses were repetitive/semantically poor; this is transport and rendering evidence, not a model-quality pass.
+- Re-describe [#50932728960](https://github.com/HelaFaye/OmniCortex/actions/runs/50932728960) completed as a low-accuracy exploratory experiment.
+- SWE-bench pilot [#50932729002](https://github.com/HelaFaye/OmniCortex/actions/runs/50932729002) completed both reasoning modes and uploaded artifacts, then failed the intentional post-generation quality gate. The BF16 and Q8_0 predictions were not correct fixes; LittleBit Q1_0 produced no usable patches. No official Docker SWE-bench harness ran; `resolved_count` remains unknown. See [SWEBENCH_HANDOFF.md](SWEBENCH_HANDOFF.md).
+- The earlier binary artifact exposed the Intel macOS architecture defect; it was corrected and verified by PR #59 below.
 
-### PR #59 — macOS native executable architecture gate
+### PR #59 — macOS native executable architecture correction
 
-- PR: https://github.com/HelaFaye/OmniCortex/pull/59
-- Branch/head: `fix/macos-binary-arch-gate-20261221` at `7384c31f8ed29b950139cce6b3a1c4b712ce1163`; base `bench/swebench-lite-pilot-20261220`.
-- Tests workflow [#50939319131](https://github.com/HelaFaye/OmniCortex/actions/runs/50939319131) passed all required jobs; optional pinned mx CPU slot snapshot skipped.
-- Binary workflow [#50939319074](https://github.com/HelaFaye/OmniCortex/actions/runs/50939319074): Linux ARMv7/QEMU and the other platform/extension jobs passed. macOS ARM64 passed; all five executables were confirmed thin `arm64`, and the downloaded ZIP passed integrity checks with a local SHA-256 matching GitHub's artifact digest.
-- The original macOS x64 job was cancelled. An isolated rerun was submitted without changing either PR head (job `157285614255`, workflow run #50939319074); it was queued at the time of this update. Do not claim the Intel macOS artifact is validated until this rerun passes and its artifact is inspected.
+- [PR #59](https://github.com/HelaFaye/OmniCortex/pull/59) merged at `13a468cec43661fe7ecd39949c479c633194ceb8`, now based directly on `main`.
+- Tests [#50939319131](https://github.com/HelaFaye/OmniCortex/actions/runs/50939319131): all required jobs passed; optional pinned mx CPU snapshot skipped.
+- Binary workflow [#50939319074](https://github.com/HelaFaye/OmniCortex/actions/runs/50939319074): every platform/extension job passed, including Linux ARMv7/QEMU and both macOS architectures. WIP source-only prerelease/release publication was intentionally skipped.
+- macOS x64 retry job [157285614255](https://github.com/HelaFaye/OmniCortex/actions/runs/50939319074/job/157285614255) logged `EXE target arch: x86_64` and `lipo -archs` verification for all five executables. Artifact [17502496453](https://github.com/HelaFaye/OmniCortex/actions/runs/50939319074/artifacts/17502496453), SHA-256 `f706343f4fb5a2653ea0628f65f51d3ae0ac54b5359c126c7057623911f37134`, passed ZIP and nested TAR.GZ integrity checks. Independent inspection confirmed that `omnicortex-remote` and all four `llama-*` tools are Mach-O x86_64, and the locally computed digest matched GitHub's published artifact digest.
+- macOS ARM64 artifact [17497402673](https://github.com/HelaFaye/OmniCortex/actions/runs/50939319074/artifacts/17497402673), SHA-256 `35bae3376d10985cf8842da8e9e4e9f1991c95711536c7a1c2ad1730438f8c59`, was also independently checked: all five executables are thin Mach-O arm64 and its local archive digest matched GitHub's digest.
 
-### Assessment and next gates
+### Remaining qualification boundaries
 
-The paired SWE-bench pilot is complete as a bounded diagnostic and is negative for the tested LittleBit Q1_0 checkpoint/configuration. Do not expand the same low-signal run by increasing the token budget or task count: reasoning-off BF16/Q8_0 already expose the source-model baseline behavior, while LittleBit emits no usable patch; reasoning-on exhausts the shared budget. Keep all raw artifacts and hardware inventories. A future coding-quality benchmark should use a model/checkpoint suitable for coding and an adequately provisioned official SWE-bench evaluation environment; no resolution score is currently known.
+The LittleBit Q1_0 checkpoint remains a separate QAT/distilled research model, not a coding-quality candidate. Preserve future precision comparisons in the order original dense BF16, same-source Q8_0, then lower-bit variants; keep separately trained checkpoints distinct. A scored coding evaluation needs a coding-capable model and sufficiently provisioned official SWE-bench Docker evaluation.
 
-No MI50/gfx906, ROCm, GPU, physical hardware, target performance, or production model-quality qualification follows from these hosted CPU workflows. Both PRs remain draft/unmerged pending review and the isolated macOS x64 retry.
+All evidence above is hosted software/CPU CI and package inspection. It does not qualify physical Orange Pi, MI50/gfx906, ROCm/HIP, GPU execution, Metal execution, or target performance. No model is promoted by this merge.
+
+Post-merge main CI was triggered by the merge commits. The latest full tests run at the pre-documentation main head was queued as [#50951396986](https://github.com/HelaFaye/OmniCortex/actions/runs/50951396986); refresh its result before treating it as a post-merge green build.
+
+---
+
 
 ## Historical PR #57 verification snapshot — 2026-12-21 (superseded by the current CI assessment above)
 
@@ -1086,3 +1090,4 @@ The correction in `scripts/ci/build_unix.sh` explicitly passes PyInstaller `--ta
 PR #59 exact head: `17bfa14883885f0871008553a90463e08ec014be`. Its binaries workflow [#50939245639](https://github.com/HelaFaye/OmniCortex/actions/runs/50939245639) is in progress; tests [#50939247089](https://github.com/HelaFaye/OmniCortex/actions/runs/50939247089) are queued. The new packaging fix is not yet CI-qualified. Keep PR #59 draft and do not merge it into PR #57's branch until its macOS architecture checks pass and PR #57's existing active runs have completed.
 
 At the latest refresh, PR #57 binary run #50932729005 still has Linux ARMv7 in progress, and paired SWE-bench run #50932729002 still has both reasoning arms in progress. The cancelled macOS ARM64 attempt in the old binary run has no job log available; PR #59's new workflow is building both macOS targets with the architecture assertions instead.
+
