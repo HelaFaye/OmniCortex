@@ -151,3 +151,18 @@ Path history reports the GitHub `claude` author login and `Co-Authored-By: Claud
 - `f4b7ae361ce0be384d1b1e06a8b54039c081a171` — final rename/attribution update.
 
 The custom-node file `plugins/comfyui/comfy_nodes/omnicortex_nodes/__init__.py` also has Claude attribution in `f4b7ae361ce0be384d1b1e06a8b54039c081a171`. This is Git metadata, not a determination of copyrightability, authorship, ownership or assignment. Include these paths in the same human maintainer/rightsholder review as the other AI-assisted files above.
+
+
+---
+
+## 2026-12-21 LittleBit GGUF serving artifact provenance
+
+The current LittleBit serving/E2E artifact is not a direct SamsungLabs release. It is built and published by the independent [GeniusDevam/littlebit-gguf](https://github.com/GeniusDevam/littlebit-gguf) project at immutable commit `9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c`, with llama.cpp pinned there to `6aee50801d091f78b3baacd505f5e95d8e8f6838`.
+
+- The repository's `LICENSE` is MIT and applies to its software. Its README explicitly says model weights keep their own licenses.
+- Its `littlebit-qwen3-0.6b-v1` release contains a trained LittleBit-2 Qwen3-0.6B checkpoint/GGUF. The project documentation identifies the checkpoint as CC BY-NC 4.0. Do not infer that the MIT license on the converter/runtime grants commercial rights to the checkpoint or to the upstream SamsungLabs implementation.
+- The training notes describe a separate QAT recipe based on the LittleBit-2 Joint-ITQ initializer and SmoothSign, with a 0.55 target projection bit rate and FP16 GPU matmuls. This is not a SamsungLabs upstream checkpoint/training run.
+- The base `Qwen/Qwen3-0.6B` model is separately identified as Apache-2.0 in the third-party training notes. The derivative checkpoint's own license and the CC BY-NC obligations attached to LittleBit implementation/assets still require their own analysis; the base-model license does not erase them.
+- The GGUF filename's `q4_k` suffix describes Q4_K storage for non-LittleBit tensors such as embeddings/output head; the compressed LittleBit projection tensors use Q1_0. The format naming difference is not evidence of two different checkpoint identities.
+
+The project reports poor small-model quality for this checkpoint relative to a dense Qwen3-0.6B Q8_0 reference; see [its published checkpoint results](https://github.com/GeniusDevam/littlebit-gguf#trained-qwen3-06b-against-same-size-models). Those measurements are upstream-reported and have not been independently reproduced by OmniCortex CI. Keep this artifact's source, model license, and measured quality separate from the SamsungLabs source pin entry above. No license posture or redistribution rights are changed by this note.

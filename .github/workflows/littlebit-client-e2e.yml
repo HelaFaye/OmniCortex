@@ -1,0 +1,399 @@
+name: LittleBit client end-to-end
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/littlebit-client-e2e.yml"
+      - "scripts/oc.py"
+      - "scripts/oc_mcp.py"
+      - "scripts/oc_security.py"
+      - "scripts/runner_hardware.py"
+      - "viz/**"
+      - "clients/kivy/**"
+      - "plugins/godot-client/**"
+      - "browser_tests/**"
+      - "tests/kivy_littlebit_model_smoke.py"
+      - "tests/littlebit_cli_smoke.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: littlebit-client-e2e
+  cancel-in-progress: true
+
+jobs:
+  model-backed-clients:
+    name: LittleBit-backed CLI and GUI journeys (CPU)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      LITTLEBIT_RUNTIME_COMMIT: 9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c
+      LLAMA_CPP_COMMIT: 6aee50801d091f78b3baacd505f5e95d8e8f6838
+      LITTLEBIT_MODEL_SHA256: 32b4d986f6738a6a985eed80eaeece31a788876b0caa46aea5d2fa59468c2245
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements-core.txt
+            browser_tests/requirements.txt
+
+      - name: Install CPU build, Kivy desktop and browser dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build git xvfb xauth \
+            libsdl2-2.0-0 libmtdev1 libgl1 libegl1 libgles2
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-core.txt \
+            "Kivy==2.3.1" cryptography \
+            -r browser_tests/requirements.txt pytest
+          echo "LITTLEBIT_BUILD_DIR=$GITHUB_WORKSPACE/.littlebit-client-build" >> "$GITHUB_ENV"
+          echo "LITTLEBIT_JOBS=2" >> "$GITHUB_ENV"
+          echo "LITTLEBIT_NATIVE=OFF" >> "$GITHUB_ENV"
+
+      - name: Install Chromium for the real web UI
+        run: python -m playwright install --with-deps chromium
+
+      - name: Download checksum-verified Godot runtime
+        run: |
+          python plugins/godot-client/get_godot.py \
+            --version 4.7.2-stable \
+            --folder "$RUNNER_TEMP/omnicortex-godot"
+          echo "$RUNNER_TEMP/omnicortex-godot" >> "$GITHUB_PATH"
+
+      - name: Import and validate the Godot project and global script classes
+        run: godot --headless --editor --path plugins/godot-client/client --quit
+
+      - name: Check out the pinned LittleBit inference runtime and llama.cpp
+        uses: actions/checkout@v4
+        with:
+          repository: GeniusDevam/littlebit-gguf
+          ref: 9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c
+          path: external/littlebit-gguf
+          submodules: recursive
+
+      - name: Verify immutable inference runtime and engine revisions
+        run: |
+          test "$(git -C external/littlebit-gguf rev-parse HEAD)" = "$LITTLEBIT_RUNTIME_COMMIT"
+          test "$(git -C external/littlebit-gguf/third_party/llama.cpp rev-parse HEAD)" = "$LLAMA_CPP_COMMIT"
+          git -C external/littlebit-gguf rev-parse HEAD
+          git -C external/littlebit-gguf/third_party/llama.cpp rev-parse HEAD
+
+      - uses: actions/cache@v4
+        id: littlebit-build-cache
+        with:
+          path: .littlebit-client-build
+          key: littlebit-client-runtime-9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c-6aee50801d091f78b3baacd505f5e95d8e8f6838-cpu-portable-v2
+
+      - name: Build the pinned LittleBit CPU server
+        if: steps.littlebit-build-cache.outputs.cache-hit != 'true'
+        run: |
+          bash external/littlebit-gguf/scripts/build.sh
+          cmake --build "$LITTLEBIT_BUILD_DIR" --parallel "$LITTLEBIT_JOBS" --target llama-server
+          test -x "$LITTLEBIT_BUILD_DIR/bin/llama-server"
+
+      - name: Verify cached or freshly built runtime
+        run: |
+          test -x "$LITTLEBIT_BUILD_DIR/bin/llama-server"
+          "$LITTLEBIT_BUILD_DIR/bin/llama-server" --version | tee "$RUNNER_TEMP/littlebit-llama-server-version.txt"
+          sha256sum "$LITTLEBIT_BUILD_DIR/bin/llama-server"
+
+      - name: Download and verify the published LittleBit Q1_0 model
+        env:
+          LITTLEBIT_URL: https://github.com/GeniusDevam/littlebit-gguf/releases/download/littlebit-qwen3-0.6b-v1/littlebit-qwen3-0.6b-q4_k.gguf
+        run: |
+          MODEL_DIR="$RUNNER_TEMP/littlebit-models/littlebit-qwen3-0.6b"
+          mkdir -p "$MODEL_DIR" artifacts/littlebit-client-e2e
+          curl --fail --location --retry 4 --retry-all-errors \
+            "$LITTLEBIT_URL" \
+            -o "$MODEL_DIR/littlebit-qwen3-0.6b-q4_k.gguf"
+          printf '%s  %s\n' "$LITTLEBIT_MODEL_SHA256" \
+            "$MODEL_DIR/littlebit-qwen3-0.6b-q4_k.gguf" | sha256sum --check
+          echo "LITTLEBIT_MODEL_PATH=$MODEL_DIR/littlebit-qwen3-0.6b-q4_k.gguf" >> "$GITHUB_ENV"
+          echo "LITTLEBIT_MODEL_DIR=$MODEL_DIR" >> "$GITHUB_ENV"
+
+      - name: Capture runner hardware before model load or inference
+        run: |
+          python scripts/runner_hardware.py \
+            --workspace "$GITHUB_WORKSPACE" \
+            --output artifacts/littlebit-client-e2e/runner-hardware.json
+          cp "$RUNNER_TEMP/littlebit-llama-server-version.txt" \
+            artifacts/littlebit-client-e2e/llama-server-version.txt
+
+      - name: Configure isolated Studio settings and short CPU generation
+        run: |
+          mkdir -p "$RUNNER_TEMP/omnicortex-littlebit"
+          printf '{}\n' > "$RUNNER_TEMP/omnicortex-littlebit/config.json"
+          python - <<'PY'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, "viz")
+          import studio
+
+          model_path = str(Path(os.environ["LITTLEBIT_MODEL_PATH"]).resolve())
+          model_id = studio.model_id(model_path)
+          key = studio._key(model_path)
+          settings = {
+              "__presets__": {
+                  "default": {
+                      "temperature": 0.1,
+                      "top_p": 0.95,
+                      "max_tokens": 128,
+                  }
+              },
+              key: {
+                  **studio.DEFAULTS,
+                  "ngl": 0,
+                  "ctx": 4096,
+                  "batch": 256,
+                  "threads": 2,
+                  "extra": "--reasoning off --temp 0.1 -n 128",
+              }
+          }
+          path = Path(os.environ["RUNNER_TEMP"]) / "omnicortex-littlebit" / "studio-settings.json"
+          path.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+          print("LittleBit model id:", model_id)
+          print("Model-specific CPU settings:", settings[key])
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write(f"OC_LITTLEBIT_MODEL={model_id}\n")
+          PY
+          python scripts/oc_security.py token --out "$RUNNER_TEMP/omnicortex-littlebit/studio.token"
+          OC_STUDIO_TOKEN="$(cat "$RUNNER_TEMP/omnicortex-littlebit/studio.token")"
+          echo "::add-mask::$OC_STUDIO_TOKEN"
+          {
+            echo "OC_STUDIO_URL=http://127.0.0.1:7870"
+            echo "OC_LITTLEBIT_STUDIO=http://127.0.0.1:7870"
+            echo "OC_STUDIO_TOKEN=$OC_STUDIO_TOKEN"
+            echo "OC_LITTLEBIT_ARTIFACTS=$GITHUB_WORKSPACE/artifacts/littlebit-client-e2e"
+          } >> "$GITHUB_ENV"
+          unset OC_STUDIO_TOKEN
+
+      - name: Start an authenticated Studio with the pinned LittleBit runtime
+        run: |
+          python viz/studio.py \
+            --models-dir "$LITTLEBIT_MODEL_DIR" \
+            --server "$LITTLEBIT_BUILD_DIR/bin/llama-server" \
+            --host 127.0.0.1 \
+            --port 7870 \
+            --backend-port 8080 \
+            --pair-code-ttl 30m \
+            --token-file "$RUNNER_TEMP/omnicortex-littlebit/studio.token" \
+            --settings "$RUNNER_TEMP/omnicortex-littlebit/studio-settings.json" \
+            --config "$RUNNER_TEMP/omnicortex-littlebit/config.json" \
+            --chats-dir "$RUNNER_TEMP/omnicortex-littlebit/chats" \
+            --stats-dir "$RUNNER_TEMP/omnicortex-littlebit/stats" \
+            --projects-dir "$RUNNER_TEMP/omnicortex-littlebit/projects" \
+            --jobs-dir "$RUNNER_TEMP/omnicortex-littlebit/jobs" \
+            --traces-dir "$RUNNER_TEMP/omnicortex-littlebit/traces" \
+            --review-dir "$RUNNER_TEMP/omnicortex-littlebit/review" \
+            --hardware "$RUNNER_TEMP/omnicortex-littlebit/hardware.json" \
+            --no-jobs --no-work-log \
+            > artifacts/littlebit-client-e2e/studio.log 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/omnicortex-littlebit/studio.pid"
+
+      - name: Wait for Studio, verify model discovery and create a Kivy pairing link
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import time
+          import urllib.error
+          import urllib.request
+          from pathlib import Path
+
+          base = os.environ["OC_STUDIO_URL"]
+          token = os.environ["OC_STUDIO_TOKEN"]
+          headers = {"Authorization": f"Bearer {token}"}
+          for _attempt in range(180):
+              try:
+                  request = urllib.request.Request(base + "/api/status", headers=headers)
+                  with urllib.request.urlopen(request, timeout=2) as response:
+                      if response.status == 200:
+                          break
+              except (OSError, urllib.error.URLError):
+                  time.sleep(1)
+          else:
+              raise SystemExit("Studio did not become ready; inspect the captured Studio log")
+
+          model_request = urllib.request.Request(base + "/api/models", headers=headers)
+          with urllib.request.urlopen(model_request, timeout=30) as response:
+              models = json.loads(response.read())
+          expected = os.environ["OC_LITTLEBIT_MODEL"]
+          if not any(model.get("id") == expected for model in models):
+              raise SystemExit(f"Studio did not discover pinned LittleBit model {expected!r}: {models!r}")
+
+          presets_request = urllib.request.Request(base + "/api/presets", headers=headers)
+          with urllib.request.urlopen(presets_request, timeout=30) as response:
+              presets = json.loads(response.read())
+          default_preset = presets.get("default", {})
+          if default_preset.get("max_tokens") != 128:
+              raise SystemExit(
+                  "Studio default preset did not apply the bounded 128-token test limit: "
+                  f"{default_preset!r}"
+              )
+          print("Studio default preset verified: max_tokens=128")
+
+          payload = json.dumps({"persistent": False, "ttl": "30m"}).encode()
+          pair_request = urllib.request.Request(
+              base + "/api/pair/start",
+              data=payload,
+              headers={**headers, "Content-Type": "application/json", "Host": "127.0.0.1:7870"},
+              method="POST",
+          )
+          with urllib.request.urlopen(pair_request, timeout=30) as response:
+              pairing = json.loads(response.read())
+          link = pairing.get("link")
+          if not link or not link.startswith("http://127.0.0.1:7870/pair#"):
+              raise SystemExit(f"Studio returned an unexpected local pairing link: {link!r}")
+          out = Path(os.environ["RUNNER_TEMP"]) / "omnicortex-littlebit" / "pair-link.txt"
+          out.write_text(link + "\n", encoding="utf-8")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write(f"OC_LITTLEBIT_PAIR_LINK_FILE={out}\n")
+          print(f"Studio ready; found {expected}; one-time device link created.")
+          PY
+
+      - name: Verify the terminal CLI against real LittleBit inference
+        run: python tests/littlebit_cli_smoke.py
+
+      - name: Verify Studio's real browser chat UI against LittleBit
+        run: |
+          mkdir -p artifacts/littlebit-client-e2e
+          python -m pytest -q -ra browser_tests/test_littlebit_model_browser.py
+
+      - name: Verify the native Godot GUI against LittleBit
+        run: |
+          export HOME="$RUNNER_TEMP/godot-littlebit-home"
+          export XDG_DATA_HOME="$RUNNER_TEMP/godot-littlebit-data"
+          export OC_LITTLEBIT_GODOT_REPORT="$GITHUB_WORKSPACE/artifacts/littlebit-client-e2e/godot-client.json"
+          mkdir -p "$HOME" "$XDG_DATA_HOME"
+          godot --headless --path plugins/godot-client/client \
+            --script res://tests/littlebit_model_smoke.gd
+
+      - name: Verify the Kivy GUI against LittleBit
+        run: |
+          python tests/kivy_littlebit_model_smoke.py \
+            --artifacts-dir artifacts/littlebit-client-e2e
+
+      - name: Write model-run manifest and CI summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          root = Path("artifacts/littlebit-client-e2e")
+          hardware_path = root / "runner-hardware.json"
+          model_path = Path(os.environ.get("LITTLEBIT_MODEL_PATH", ""))
+          reports = {}
+          for name, filename in (
+              ("cli", "cli-client.json"),
+              ("web", "browser-client.json"),
+              ("godot", "godot-client.json"),
+              ("kivy", "kivy-client.json"),
+          ):
+              path = root / filename
+              try:
+                  reports[name] = json.loads(path.read_text(encoding="utf-8"))
+              except (OSError, json.JSONDecodeError):
+                  reports[name] = {"status": "missing", "report": filename}
+
+          hardware = None
+          hardware_sha256 = None
+          if hardware_path.is_file():
+              hardware = json.loads(hardware_path.read_text(encoding="utf-8"))
+              hardware_sha256 = hashlib.sha256(hardware_path.read_bytes()).hexdigest()
+
+          model_sha256 = None
+          if model_path.is_file():
+              digest = hashlib.sha256()
+              with model_path.open("rb") as stream:
+                  for chunk in iter(lambda: stream.read(8 * 1024 * 1024), b""):
+                      digest.update(chunk)
+              model_sha256 = digest.hexdigest()
+
+          expected_sha = os.environ["LITTLEBIT_MODEL_SHA256"]
+          status = "passed" if (
+              model_sha256 == expected_sha
+              and hardware is not None
+              and all(item.get("status") == "passed" for item in reports.values())
+          ) else "failed"
+          manifest = {
+              "schema": "omnicortex.littlebit-client-e2e/1",
+              "status": status,
+              "model": {
+                  "id": os.environ.get("OC_LITTLEBIT_MODEL"),
+                  "file": model_path.name if model_path.name else None,
+                  "sha256": model_sha256,
+                  "expected_sha256": expected_sha,
+                  "runtime_repository": "GeniusDevam/littlebit-gguf",
+                  "runtime_commit": os.environ["LITTLEBIT_RUNTIME_COMMIT"],
+                  "llama_cpp_commit": os.environ["LLAMA_CPP_COMMIT"],
+                  "backend": "CPU",
+              },
+              "build": {
+                  "ggml_native": False,
+                  "binary_cache": "cpu-portable-v2",
+              },
+              "runner_hardware": {
+                  "file": hardware_path.name if hardware else None,
+                  "schema": hardware.get("schema") if hardware else None,
+                  "captured_at_utc": hardware.get("captured_at_utc") if hardware else None,
+                  "sha256": hardware_sha256,
+              },
+              "generation": {
+                  "reasoning": "off",
+                  "temperature": 0.1,
+                  "server_default_max_tokens": 128,
+                  "studio_default_max_tokens": 128,
+                  "godot_native_client_max_tokens": 300,
+                  "context_size": 4096,
+                  "threads": 2,
+                  "gpu_layers": 0,
+              },
+              "clients": reports,
+              "interpretation": (
+                  "Client integration only: each surface must discover/use the pinned model and render a "
+                  "non-empty response through its real client path. This is not a semantic accuracy, "
+                  "benchmark-quality, Android-on-device inference, or MI50/ROCm qualification."
+              ),
+          }
+          root.mkdir(parents=True, exist_ok=True)
+          (root / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("# LittleBit-backed client end-to-end smoke\n\n")
+              summary.write(f"- Result: {status}\n")
+              summary.write(f"- Model: {manifest['model']['id']} ({model_sha256})\n")
+              summary.write(f"- Runtime: {manifest['model']['runtime_commit']} / llama.cpp {manifest['model']['llama_cpp_commit']}\n")
+              summary.write("- Runner hardware: captured and linked in the artifact manifest.\n\n")
+              summary.write("| Client | Result | Reply characters |\n|---|---|---:|\n")
+              for name, report in reports.items():
+                  summary.write(f"| {name} | {report.get('status')} | {report.get('reply_characters', 'n/a')} |\n")
+              summary.write("\nThis verifies client/model transport and rendering only; it is not a model-quality or accelerator qualification.\n")
+          PY
+
+      - name: Stop Studio
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/omnicortex-littlebit/studio.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/omnicortex-littlebit/studio.pid")" 2>/dev/null || true
+          fi
+
+      - name: Upload LittleBit client reports, screenshots, logs and hardware provenance
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: omnicortex-littlebit-client-e2e
+          path: artifacts/littlebit-client-e2e/
+          if-no-files-found: warn
+          retention-days: 30

@@ -36,6 +36,7 @@ Prebuilt binaries for Windows, macOS and Linux (x64, x86, ARM64, ARM): [docs/BIN
 **Latest release:** [`v0.1.1` — pre-alpha](https://github.com/HelaFaye/OmniCortex/releases/tag/v0.1.1). See the [release notes](docs/releases/v0.1.1.md) for deliverables, CI qualification, packaging boundaries and known limitations. The earlier [`v0.1.0` source-only WIP](docs/releases/v0.1.0.md) remains a historical snapshot.
 
 Progress, what has been checked on real hardware, and the plan: [docs/STATUS.md](docs/STATUS.md). Release state and the next packaging work are tracked in [docs/RELEASE_HANDOFF.md](docs/RELEASE_HANDOFF.md).
+CI model-run artifacts retain the actual runner configuration (CPU, RAM, accelerator/driver, effective resource limits and software stack): [runner hardware provenance](docs/CI_RUNNER_HARDWARE.md).
 
 For headless deployment, see [Proxmox LXC](docs/PROXMOX.md) and [Carbide with an external Studio dashboard](docs/CARBIDE.md). The inference server can live on Proxmox while Studio and interactive clients run on a separate workstation.
 

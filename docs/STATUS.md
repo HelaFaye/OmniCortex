@@ -1,5 +1,191 @@
 # Progress and plan
 
+## Current parallel PR and CI assessment — 2026-12-21 PST (workflow timestamps 2026-12-22 UTC)
+
+Repository: `HelaFaye/OmniCortex`. Both workstreams remain open, draft and unmerged; `main` is unchanged.
+
+### PR #57 — paired SWE-bench / client validation
+
+- PR: https://github.com/HelaFaye/OmniCortex/pull/57
+- Branch/head at the code-bearing evaluation: `bench/swebench-lite-pilot-20261220` at `5c110e12698af7ada654fe81f28de561d81a11a2`; base `main`. A subsequent docs-only commit records this assessment.
+- Tests workflow [#50932728995](https://github.com/HelaFaye/OmniCortex/actions/runs/50932728995) passed: pytest 1,178 passed / 36 skipped / 6 warnings, plus the listed llama.cpp, Qwen3 import, LittleBit checkpoint, Browser/Playwright, Godot, Kivy and native installer checks. The optional pinned mx CPU slot snapshot was skipped.
+- Android [#50932728988](https://github.com/HelaFaye/OmniCortex/actions/runs/50932728988) passed APK build and x86_64 emulator checks (14 passed, 0 failed); the QR path was not decoded because the test used the paste-link fallback.
+- LittleBit client E2E [#50932729013](https://github.com/HelaFaye/OmniCortex/actions/runs/50932729013) passed integration/transport/rendering, but captured model responses were repetitive and semantically poor. Do not call this a model-quality pass.
+- Re-describe [#50932728960](https://github.com/HelaFaye/OmniCortex/actions/runs/50932728960) completed as an exploratory experiment with low accuracy.
+- Binary workflow [#50932729005](https://github.com/HelaFaye/OmniCortex/actions/runs/50932729005) completed all platform jobs except the cancelled macOS ARM64 job; Linux ARMv7/QEMU passed. PR #59 separately provides verified macOS ARM64 evidence.
+- Paired SWE-bench prediction pilot [#50932729002](https://github.com/HelaFaye/OmniCortex/actions/runs/50932729002) completed both reasoning modes and uploaded both artifacts. Both jobs failed the intended post-generation quality gate. All model requests returned without HTTP errors; detailed findings are in [SWEBENCH_HANDOFF.md](SWEBENCH_HANDOFF.md). No official Docker resolution score was run.
+
+### PR #59 — macOS native executable architecture gate
+
+- PR: https://github.com/HelaFaye/OmniCortex/pull/59
+- Branch/head: `fix/macos-binary-arch-gate-20261221` at `7384c31f8ed29b950139cce6b3a1c4b712ce1163`; base `bench/swebench-lite-pilot-20261220`.
+- Tests workflow [#50939319131](https://github.com/HelaFaye/OmniCortex/actions/runs/50939319131) passed all required jobs; optional pinned mx CPU slot snapshot skipped.
+- Binary workflow [#50939319074](https://github.com/HelaFaye/OmniCortex/actions/runs/50939319074): Linux ARMv7/QEMU and the other platform/extension jobs passed. macOS ARM64 passed; all five executables were confirmed thin `arm64`, and the downloaded ZIP passed integrity checks with a local SHA-256 matching GitHub's artifact digest.
+- The original macOS x64 job was cancelled. An isolated rerun was submitted without changing either PR head (job `157285614255`, workflow run #50939319074); it was queued at the time of this update. Do not claim the Intel macOS artifact is validated until this rerun passes and its artifact is inspected.
+
+### Assessment and next gates
+
+The paired SWE-bench pilot is complete as a bounded diagnostic and is negative for the tested LittleBit Q1_0 checkpoint/configuration. Do not expand the same low-signal run by increasing the token budget or task count: reasoning-off BF16/Q8_0 already expose the source-model baseline behavior, while LittleBit emits no usable patch; reasoning-on exhausts the shared budget. Keep all raw artifacts and hardware inventories. A future coding-quality benchmark should use a model/checkpoint suitable for coding and an adequately provisioned official SWE-bench evaluation environment; no resolution score is currently known.
+
+No MI50/gfx906, ROCm, GPU, physical hardware, target performance, or production model-quality qualification follows from these hosted CPU workflows. Both PRs remain draft/unmerged pending review and the isolated macOS x64 retry.
+
+## Historical PR #57 verification snapshot — 2026-12-21 (superseded by the current CI assessment above)
+
+PR #57 is open, draft and unmerged on bench/swebench-lite-pilot-20261220; main remains unchanged. The latest
+code-bearing commit is 0ee4fcd (https://github.com/HelaFaye/OmniCortex/commit/0ee4fcdd19dd1f9990611418fa896db43cf3682b).
+A documentation-only handoff update follows it; no runtime or test code changed in that follow-up. The PR base remains
+44a4f96e0074c5513ae1f081149e203a6973a160. Check live PR #57 checks for the current branch-tip workflow state.
+
+**Published LittleBit HF checkpoint smoke passed** on the immediately preceding code head
+32138ce (https://github.com/HelaFaye/OmniCortex/commit/32138ce00623f1d38d25b61852f80b5623065851),
+in tests workflow #50761534420 (https://github.com/HelaFaye/OmniCortex/actions/runs/50761534420).
+The job verified the pinned SamsungLabs/LittleBit revision
+8d119d30b64c25f8750f82cceeb7bd0044221b78, hash-checked and loaded the published Qwen3-0.6B checkpoint on CPU,
+and completed finite-logit forward execution and greedy generation (12 generated tokens). The integrity report
+validated all **196 LittleBit layers**: each of the seven projections appears 28 times; all modules are binarized
+and folded; residual mode is consistent; folded factors are finite and correctly shaped; packed-factor tensor
+and shape metadata are valid. Retained report and logs: artifact 17419799145
+(https://github.com/HelaFaye/OmniCortex/actions/runs/50761534420/artifacts/17419799145).
+
+On that same 32138ce tests run, llama.cpp integration, LittleBit Q6_K GGUF import/forward, Browser UI, Godot,
+Kivy, and native Linux, Windows and macOS installer jobs passed. The pytest job was still running when the next
+commit superseded that head; the optional pinned mx job was skipped. This is a successful dedicated checkpoint
+smoke, not a claim that the entire workflow completed green.
+
+**Activation patcher compatibility:** upstream llama.cpp commit
+d106dbe71754139eb02cee17317ee915e8ffc0cd added ggml_backend_sched_can_reuse(sched.get()) to the graph-reuse
+condition. Commit 0ee4fcd moves the patcher anchor to the stable graph-parameter setup line immediately before
+the reuse branch and adds tests for both condition forms, idempotence, and fail-closed behavior. A source-level
+check confirms that this anchor exists in the pinned source and places the callback before the branch. The
+exact-head re-describe workflow is still running; do not claim the patched server builds until that job passes.
+
+**Code-change checks triggered on 0ee4fcd (before the documentation-only follow-up):**
+- tests #50762138253 (https://github.com/HelaFaye/OmniCortex/actions/runs/50762138253) — queued.
+- re-describe #50762138262 (https://github.com/HelaFaye/OmniCortex/actions/runs/50762138262) — running REA analysis, before llama.cpp build.
+- SWE-bench paired pilot #50762138261 (https://github.com/HelaFaye/OmniCortex/actions/runs/50762138261) — reasoning-off/on CPU jobs building their pinned runtime; no new predictions yet.
+- Android #50762138327 (https://github.com/HelaFaye/OmniCortex/actions/runs/50762138327) — APK build in progress.
+- binaries #50762138237 (https://github.com/HelaFaye/OmniCortex/actions/runs/50762138237) — target builds in progress; immutable-source and main-CI prechecks passed.
+
+These workflow statuses are snapshots from the code-bearing commit; the documentation-only handoff update
+retriggered PR checks. Use the live PR check list for the current branch-tip state. All of the above is hosted
+CPU/software CI. It does not establish LittleBit model quality, training success, GPU/ROCm support, or MI50/gfx906 qualification.
+
+## LittleBit HF smoke correction history
+
+Early jobs #50724588098 (https://github.com/HelaFaye/OmniCortex/actions/runs/50724588098) and
+#50725039527 (https://github.com/HelaFaye/OmniCortex/actions/runs/50725039527) were marked green although their
+Python smoke failed on int(None) in inspect_checkpoint; tee masked the exit code. Commit 58aef91 preserves valid
+nullable eff_bit and split_dim settings and enables pipefail. The 1a9ed5b attempt exposed the lowercase
+quantization-module versus class-name collision; 1dc5d10 added explicit upstream symbol aliases. A later run
+exposed the tokenizer field-name mismatch and lazy Qwen3 import inside PyTorch's meta-device context; the smoke
+applies these compatibility changes only to its temporary extracted copy, leaving the hash-pinned source archive
+unchanged.
+
+The 687b496 attempt exposed the saved-rank mismatch: the checkpoint stores rank 128 for attention q/k/v/o and
+rank 256 for MLP gate/up/down, while the pinned upstream global-eff_bit inference produced ranks 168 and 192.
+The Qwen3-specific adapter from 8ccf2c7 reads and validates the archived summary.json plan, then instantiates
+each projection with its saved rank. Commit 32138ce fixed the report-writer exception and added post-load checks;
+the dedicated real-checkpoint smoke then passed as documented above. Do not generalize this adapter to other
+architectures or arbitrary LittleBit checkpoints.
+
+## Model-run hardware provenance and LittleBit real-checkpoint CI — 2026-12-20/21
+
+## SWE-bench Lite paired prediction pilot — PR #57 (2026-12-20)
+
+PR #57 remains open, draft and unmerged on
+`bench/swebench-lite-pilot-20261220`; keep `main` unchanged. Base:
+`44a4f96e0074c5513ae1f081149e203a6973a160`.
+
+**Exact-head software CI before the model-retention addition:**
+[run #50703623235](https://github.com/HelaFaye/OmniCortex/actions/runs/50703623235)
+passed on `33de5a0d871180fcf679ba901254ac729699332a`. Pytest:
+**1,141 passed, 36 skipped, 6 warnings** in 304.71 seconds.
+llama.cpp integration: **25 passed, 2 skipped, 1 warning**. The LittleBit
+Q6_K importer smoke, Kivy, Browser UI, Godot and native Linux, Windows and
+macOS installer jobs passed. Optional mx snapshot and environment-dependent
+tests were skipped. CPU/software evidence only; not MI50/gfx906 qualification.
+
+**Completed reasoning-off prediction baseline:**
+[run #50703623247](https://github.com/HelaFaye/OmniCortex/actions/runs/50703623247)
+on `33de5a0d871180fcf679ba901254ac729699332a`. Both model-generation
+steps passed; validation failed closed on static findings and the artifact
+upload succeeded. Artifact [17400462276](https://github.com/HelaFaye/OmniCortex/actions/runs/50703623247)
+contains both prediction files, manifest and server logs.
+
+- LittleBit Q1_0 returned 3/3 records, zero request errors, but **0/3
+  non-empty patches**; all three were flagged `empty_patch`.
+- Dense Q8_0 returned 3/3 non-empty, structurally valid diffs. The gate
+  flagged `astropy__astropy-14182` for
+  `nonprogressing_while:table/connect.py:26` and
+  `astropy__astropy-14365` for `no_op_diff`.
+- Manual review of `astropy__astropy-12907` found a semantic miss the
+  static heuristics do not catch: the diff does not implement the reference
+  `_cstack` matrix-preservation change.
+
+**Latest completed paired prediction evidence:** workflow
+[#50725039493](https://github.com/HelaFaye/OmniCortex/actions/runs/50725039493)
+completed both reasoning-mode CPU jobs, uploaded their manifests/artifacts,
+then failed the static patch-quality gate. LittleBit Q1_0 returned **3/3
+empty patches** in both reasoning-off and reasoning-on. Dense Q8_0 had a
+`no_op_diff` on `astropy__astropy-14365` in reasoning-off and on
+`astropy__astropy-14182` plus `astropy__astropy-14365` in reasoning-on.
+This is a 3-task prediction-only pilot, not official resolution scoring.
+
+**Current paired rerun:** [#50762138261](https://github.com/HelaFaye/OmniCortex/actions/runs/50762138261)
+is running on current PR head `0ee4fcd`. At the latest check, both reasoning-off
+and reasoning-on jobs were building their pinned CPU runtime; prediction
+requests and artifacts were not yet available. Its predecessor run
+[#50761534492](https://github.com/HelaFaye/OmniCortex/actions/runs/50761534492)
+on `32138ce` was cancelled when the follow-up commit superseded that head.
+Inspect both current arms' artifacts and per-job hardware inventories before
+drawing conclusions.
+**Reasoning-mode comparison:****Reasoning-mode comparison:** prediction matrix
+[run #50715013500](https://github.com/HelaFaye/OmniCortex/actions/runs/50715013500)
+was started on `feece13630d4d536dacc1e7c12a8167960c7da67`, before the
+model-export workflow was added. At the latest check, reasoning-off had
+passed runtime build and model/dataset hash verification and was generating
+LittleBit predictions; reasoning-on had passed immutable source verification
+and was building the runtime. The matrix uses separate `reasoning=off/on`
+jobs and both model arms in each job. This companion model-export workflow
+does not modify the active prediction workflow or cancel those jobs.
+
+**Model asset retention:** companion workflow
+[`.github/workflows/swebench-model-assets.yml`](../.github/workflows/swebench-model-assets.yml)
+exports the LittleBit checkpoint archive, its Q1_0 GGUF, and the dense Q8_0
+reference to a hash-verified package. It preserves LittleBit `LICENSE` and
+`NOTICE`, the Qwen reference `LICENSE`, and `provenance.json`. The workflow
+uses a SHA/revision-keyed Actions cache and uploads a downloadable 14-day
+artifact. All three weight files are verified before upload. The model cards
+declare the LittleBit and dense weights Apache-2.0;
+the dense Qwen reference is also Apache-2.0. Model weights remain third-party
+assets, not OmniCortex-owned files. The first export attempt [run #50715793817](https://github.com/HelaFaye/OmniCortex/actions/runs/50715793817)
+failed in the checksum shell command because its filename escape was
+double-escaped; no artifact was uploaded. The corrected workflow explicitly
+installs the Hub client, exports the checkpoint as well as both GGUFs, and
+verifies each SHA-256 before upload.
+
+**Latest result (2026-12-21):** workflow
+[#50766305291](https://github.com/HelaFaye/OmniCortex/actions/runs/50766305291)
+completed both reasoning modes and uploaded both artifacts. LittleBit Q1_0
+returned 3/3 visible responses but 0/3 patches in both modes; all six
+completions ended at `finish_reason=length`. Dense Q8_0 returned 3/3
+structurally valid diffs in reasoning-off, with non-progressing-loop and
+no-op findings; reasoning-on returned 2/3 successful responses and one SSE
+JSON decoding error. No Docker resolution score exists. Runner inventories
+show different CPUs between reasoning modes, so cross-mode performance
+comparisons are not controlled. See [SWEBENCH_HANDOFF.md](SWEBENCH_HANDOFF.md)
+for artifacts, runner provenance, and limitations.
+
+**Next gates:** exact-head software CI, Android emulator verification of the
+Kivy private-cache correction, a fresh paired prediction run, substantive
+review of reference patches, and a separately provisioned Docker evaluation.
+LittleBit's generation quality remains an open model-quality gate. Keep PR #57
+draft and unmerged.
+
+See [SWEBENCH_HANDOFF.md](SWEBENCH_HANDOFF.md).
+
+---
+
 ## Merge batch complete — 2026-12-13
 
 The requested integration batch is merged. Current `main` before this documentation update is
@@ -850,3 +1036,40 @@ The existing `docs/LICENSING.md` interim rights-reserved posture remains unchang
 ## Licensing re-review — 2026-12-17
 
 The current source register and coverage audit were refreshed against `main@ab275b86fcd83aba854e00503f6db4274bc95530`. The NeuronScope comparison is now described consistently with its bounded result: no copied implementation blocks were identified in the reviewed operations, not a repository-wide clearance. The BSL remains draft-only; its `GPL-2.0-or-later` Change License requires a GPL-3.0 route if Apache-2.0 material is included in a combined work after the Change Date, and does not resolve pre-Change-Date mixed-license obligations. The ComfyUI custom-node boundary, rights-holder clearance and artifact-specific SBOM/notices remain release holds. No operative root license or release asset was added.
+
+
+## LittleBit / client validation follow-through — 2026-12-21
+
+PR [#57](https://github.com/HelaFaye/OmniCortex/pull/57) is still open, draft and unmerged at `fb0bcdcac2811e825f318594000519b269a3aff1`.
+
+- [Tests #50897145808, attempt 2](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145808): **success**. pytest 1,175 passed / 36 skipped / 6 warnings. Browser Playwright, Godot headless UI, Kivy/Xvfb, llama.cpp integration, published LittleBit HF checkpoint CPU load/generation, Qwen3 Q6_K import, and Linux x86-64 / Windows x64 / macOS ARM64 native installers passed. The optional mx-llama.cpp CPU slot snapshot was skipped. macOS ARM64 installer was initially cancelled in attempt 1, then the single job was rerun and passed in attempt 2.
+- [LittleBit client E2E #50897145957](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145957): **success** on the current PR head, covering CLI, Studio browser, Godot native UI and Kivy desktop. The model responses are still semantically poor and repetitive; the pass only proves the integrated client/model request and rendering paths.
+- [Binaries #50897145793](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145793): **10/10 platform/extension jobs passed**, including Linux ARMv7, Linux ARM64, Linux x86/x64, Windows x86/x64/ARM64, macOS x64/ARM64 and the browser extension. The source-only WIP prerelease/release jobs were skipped by design.
+- [Android #50897145946](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145946): APK build and x86_64 emulator both passed. The emulator log records **14 passed, 0 failed**, including writable app-private Kivy cache, pairing, model discovery, chat, risk/truth/emotion views, corrections, review, new-chat, restart and unpair. The scanner path invoked Google Play Services, but its QR module was still downloading and the app displayed its paste-link fallback; this is not a verified successful QR decode.
+- [re-describe #50897145933](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145933): **success**. Against Strata commit `8db8753d55850a1e36cf61db19faf8f08fa90f30`, REA 7.0.0 found 496 files. Evidence mode answered 1/10 fully correctly (mean score 0.233; 2 answer rows contained made-up file names; 0 errors). No-evidence mode answered 0/10 fully correctly (mean score 0.0; 9/10 declined; 0 errors). This is a low-scoring but completed analysis experiment, not a CI blocker. Its model and runner provenance are in artifact #17480797152.
+- [SWE-bench Lite paired pilot #50897145855](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145855): both reasoning-off/on arms have built the pinned CPU runtime, verified the model and retrieval dataset, generated the LittleBit Q1_0 predictions and are now generating dense Q8_0 reference predictions. The paired prediction report and static patch-quality results are not yet available. Docker resolution scoring is intentionally not run.
+
+The LittleBit upstream comparison and checkpoint-quality/licensing boundaries are documented in [LITTLEBIT.md](LITTLEBIT.md), [LITTLEBIT_HANDOFF.md](LITTLEBIT_HANDOFF.md), and [licensing/SOURCE_REGISTER.md](licensing/SOURCE_REGISTER.md). Do not promote the client E2E green result as model quality or MI50/ROCm qualification.
+
+
+## Latest paired prediction CI — 2026-12-21
+
+PR [#57](https://github.com/HelaFaye/OmniCortex/pull/57) remains open, draft and unmerged at `fb0bcdcac2811e825f318594000519b269a3aff1`. The completed current-head check rollup after workflow #50897145855: **26 success, 3 skipped, 2 failures, 0 queued/running**. Both failures are the paired SWE-bench reasoning-off/on jobs' intentional model-output quality gate, not infrastructure/build failures. Each run completed with 3/3 LittleBit and 3/3 dense-reference responses and zero request errors; LittleBit produced no patches and all six responses exhausted the 2,048-token cap. Dense Q8_0 produced 3/3 structurally valid diffs per mode but had two static quality findings per mode. See [workflow #50897145855](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145855) and [the SWE-bench handoff](SWEBENCH_HANDOFF.md).
+
+All other current-head suites passed: tests #50897145808 (pytest 1,175 passed / 36 skipped / 6 warnings; optional mx slot snapshot skipped), binaries #50897145793 (10/10 platform/extension jobs), Android #50897145946 (APK and x86_64 emulator, 14/14 checks), LittleBit client E2E #50897145957, and re-describe #50897145933 (experiment completed but low accuracy; see its artifact). Android QR decoding remains unverified because the emulator exercised the paste-link fallback while the optional scanner module downloaded.
+
+The follow-up changes the PR-triggered SWE-bench diagnostic to one fixed task and a 4,096-token cap to test whether the previous shared 2,048-token budget hid a final patch. Manual dispatch retains its three-task / 2,048-token defaults. Prompt/parser inspection found no extraction defect: dense fenced/tagged diffs extract successfully; LittleBit's six outputs contain no diff syntax and finish at the server token limit. No model pin is changed, and no official Docker resolution scoring ran. Keep PR #57 draft and unmerged pending the follow-up artifact and review.
+
+ 
+## Full-precision-first diagnostic and client CI follow-up — 2026-12-21
+
+PR [#57](https://github.com/HelaFaye/OmniCortex/pull/57) remains open, draft and unmerged at `1ceda34645478fadf9ccdc1a9146a20a8bb2af5e`.
+
+- SWE-bench paired pilot [#50923866524](https://github.com/HelaFaye/OmniCortex/actions/runs/50923866524): both reasoning modes completed build, checksum/source validation, inference and artifact upload; both failed the intended static gate. On `astropy__astropy-12907`, LittleBit Q1_0 returned 0/1 patches and exhausted the 4,096-token output budget in both modes. Dense Q8_0 returned a structurally valid diff in each mode, but this is not semantic correctness or a Docker resolution result. Docker scoring was not run.
+- Tests [#50923866463](https://github.com/HelaFaye/OmniCortex/actions/runs/50923866463): pytest and most integrations passed; macOS ARM64 installer job cancelled; optional mx snapshot skipped.
+- Binaries [#50923866464](https://github.com/HelaFaye/OmniCortex/actions/runs/50923866464): Linux ARMv7 was still building at the last poll; preserve that run and refresh its state before pushing.
+- Android [#50923866541](https://github.com/HelaFaye/OmniCortex/actions/runs/50923866541): APK built; emulator self-test failed because emulator requests to `10.0.2.2:8790` returned `Network is unreachable`; Kivy private-cache check passed. Harness now uses ADB reverse and loopback.
+- LittleBit client E2E [#50923866536](https://github.com/HelaFaye/OmniCortex/actions/runs/50923866536): server returned 503 after child exit `-4` (SIGILL). CLI smoke was falsely green because it accepted error output; follow-up rejects HTTP/model-load failures, tests the guard, and rebuilds with portable CPU flags under a new cache key.
+- Re-describe [#50923866527](https://github.com/HelaFaye/OmniCortex/actions/runs/50923866527) completed, but remains a low-quality exploratory result.
+
+Next precision test order: original dense BF16 → same-source dense Q8_0 → LittleBit Q1_0. The BF16/Q8 assets share `ggml-org/Qwen3-0.6B-GGUF@426eae92d7a4b4aa84982d7184666f40ca5f69d2`; LittleBit is explicitly documented as a separate QAT/distilled checkpoint arm. Current CI head predates these changes; no BF16 result exists yet.

@@ -461,7 +461,8 @@ def message_for(task: dict) -> dict:
                                         {"type": "image_url", "image_url": {"url": url}}]}
 
 
-def ask(url: str, model: str | None, message, a, usage: dict | None = None) -> str:
+def ask(url: str, model: str | None, message, a, usage: dict | None = None, stream: bool = False) -> str:
+    import json
     import requests
     if isinstance(message, str):
         message = {"role": "user", "content": message}
@@ -469,16 +470,74 @@ def ask(url: str, model: str | None, message, a, usage: dict | None = None) -> s
             "max_tokens": a.max_tokens}
     if model:
         body["model"] = model
+    if stream:
+        body["stream"] = True
     headers = {"Authorization": f"Bearer {a.api_key}"} if a.api_key else {}
-    r = requests.post(f"{url}/chat/completions", json=body, headers=headers, timeout=a.request_timeout)
-    r.raise_for_status()
-    d = r.json()
-    if usage is not None:
-        usage.update(d.get("usage") or {})
-    msg = d["choices"][0]["message"]
-    txt = msg.get("content") or ""
-    rc = msg.get("reasoning_content") or msg.get("reasoning")
+    timeout = (10, a.request_timeout) if stream else a.request_timeout
+
+    with requests.post(f"{url}/chat/completions", json=body, headers=headers,
+                       timeout=timeout, stream=stream) as r:
+        r.raise_for_status()
+        if stream and "text/event-stream" in r.headers.get("Content-Type", ""):
+            content, reasoning, data_lines = [], [], []
+
+            def consume_event(lines):
+                data = "\n".join(lines).strip()
+                if data == "[DONE]":
+                    return True
+                if not data:
+                    return False
+                event = json.loads(data)
+                if usage is not None:
+                    usage.update(event.get("usage") or {})
+                for choice in event.get("choices") or []:
+                    finish_reason = choice.get("finish_reason")
+                    if usage is not None and isinstance(finish_reason, str):
+                        usage["finish_reason"] = finish_reason
+                    delta = choice.get("delta") or {}
+                    part = delta.get("content")
+                    if isinstance(part, str):
+                        content.append(part)
+                    reason = delta.get("reasoning_content") or delta.get("reasoning")
+                    if isinstance(reason, str):
+                        reasoning.append(reason)
+                return False
+
+            for line in r.iter_lines(decode_unicode=True):
+                if isinstance(line, bytes):
+                    line = line.decode("utf-8")
+                if not line:
+                    if data_lines:
+                        done = consume_event(data_lines)
+                        data_lines.clear()
+                        if done:
+                            break
+                    continue
+                if line.startswith(":"):
+                    continue
+                field, separator, value = line.partition(":")
+                if separator and value.startswith(" "):
+                    value = value[1:]
+                if field == "data":
+                    data_lines.append(value)
+            else:
+                if data_lines:
+                    consume_event(data_lines)
+            txt, rc = "".join(content), "".join(reasoning)
+        else:
+            d = r.json()
+            choice = d["choices"][0]
+            if usage is not None:
+                usage.update(d.get("usage") or {})
+                finish_reason = choice.get("finish_reason")
+                if isinstance(finish_reason, str):
+                    usage["finish_reason"] = finish_reason
+            msg = choice["message"]
+            txt = msg.get("content") or ""
+            rc = msg.get("reasoning_content") or msg.get("reasoning")
     if rc and "</think>" not in txt:
+        if usage is not None:
+            usage["_reasoning_close_synthesized"] = True
         txt = f"<think>{rc}</think>{txt}"
     return txt
 

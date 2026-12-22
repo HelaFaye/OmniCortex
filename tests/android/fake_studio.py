@@ -3,10 +3,11 @@
 A stand-in Studio for the client's self-test (clients/kivy/omnicortex_client/selftest.py): pairing, models, a
 streamed chat and every reply check, over TLS with a self-signed certificate, the way a real Studio pairs.
 
-    python tests/android/fake_studio.py --host 0.0.0.0 --port 8790 --link-host 10.0.2.2 --out link.txt
+    python tests/android/fake_studio.py --host 127.0.0.1 --port 8790 --link-host 127.0.0.1 --out link.txt
+    adb reverse tcp:8790 tcp:8790
 
-Writes the pairing link (with the certificate's fingerprint) to --out and serves until killed. --link-host is
-the address the client uses: 10.0.2.2 is the computer running an Android emulator, seen from inside it.
+Writes the pairing link (with the certificate's fingerprint) to --out and serves until killed. The emulator
+uses 127.0.0.1 through ADB reverse so the test does not depend on guest routing to the host's 10.0.2.2 address.
 """
 from __future__ import annotations
 

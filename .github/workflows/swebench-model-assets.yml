@@ -1,0 +1,217 @@
+name: SWE-bench model asset export
+
+on:
+  push:
+    branches:
+      - bench/swebench-lite-pilot-20261220
+    paths:
+      - ".github/workflows/swebench-model-assets.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: swebench-model-assets-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  export-model-assets:
+    name: Export pinned SWE-bench model assets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MODEL_CACHE_DIR: .cache/swebench-model-assets
+      HF_HUB_CACHE: ${{ github.workspace }}/.cache/swebench-model-assets/hub
+      LITTLEBIT_SHA256: 32b4d986f6738a6a985eed80eaeece31a788876b0caa46aea5d2fa59468c2245
+      LITTLEBIT_CHECKPOINT_SHA256: 9067b2a3d611ac4ee05f100442cdcf8f6865c732a447ca749077be4f45c26874
+      REFERENCE_SHA256: 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031
+      LITTLEBIT_MODEL_CARD_REV: 54a22cbf433fe275cbdd3af32beb36065de14a1d
+      REFERENCE_REV: 1eaf4d9657fe65ad10a51eab76a8db5b363bddaa
+      LITTLEBIT_RELEASE: https://github.com/GeniusDevam/littlebit-gguf/releases/download/littlebit-qwen3-0.6b-v1
+      LITTLEBIT_RUNTIME_COMMIT: 9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c
+      LLAMA_CPP_COMMIT: 6aee50801d091f78b3baacd505f5e95d8e8f6838
+      HF_HUB_DISABLE_TELEMETRY: "1"
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Hugging Face Hub client
+        run: python -m pip install "huggingface_hub>=1.2.0,<2.0"
+
+      - name: Restore hash-pinned model asset cache
+        id: model-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.MODEL_CACHE_DIR }}
+          key: swebench-model-assets-v2-${{ env.LITTLEBIT_SHA256 }}-${{ env.LITTLEBIT_CHECKPOINT_SHA256 }}-${{ env.REFERENCE_SHA256 }}-${{ env.LITTLEBIT_MODEL_CARD_REV }}-${{ env.REFERENCE_REV }}
+
+      - name: Download or reuse model assets and preserve licenses
+        env:
+          LITTLEBIT_URL: https://github.com/GeniusDevam/littlebit-gguf/releases/download/littlebit-qwen3-0.6b-v1/littlebit-qwen3-0.6b-q4_k.gguf
+          LITTLEBIT_CHECKPOINT_URL: https://github.com/GeniusDevam/littlebit-gguf/releases/download/littlebit-qwen3-0.6b-v1/littlebit-qwen3-0.6b-checkpoint.tar
+        run: |
+          mkdir -p "$MODEL_CACHE_DIR/package/models" \
+            "$MODEL_CACHE_DIR/package/licenses/littlebit" \
+            "$MODEL_CACHE_DIR/package/licenses/dense-reference"
+
+          littlebit_model="$MODEL_CACHE_DIR/package/models/littlebit-qwen3-0.6b-q4_k.gguf"
+          if [[ ! -f "$littlebit_model" ]] || ! printf '%s  %s\n' "$LITTLEBIT_SHA256" "$littlebit_model" | sha256sum --check --status; then
+            rm -f "$littlebit_model" "$littlebit_model.part"
+            curl --fail --location --retry 4 --retry-all-errors "$LITTLEBIT_URL" -o "$littlebit_model.part"
+            printf '%s  %s\n' "$LITTLEBIT_SHA256" "$littlebit_model.part" | sha256sum --check
+            mv "$littlebit_model.part" "$littlebit_model"
+          else
+            echo "LittleBit GGUF cache hit; checksum verified."
+          fi
+
+          checkpoint="$MODEL_CACHE_DIR/package/models/littlebit-qwen3-0.6b-checkpoint.tar"
+          if [[ ! -f "$checkpoint" ]] || ! printf '%s  %s\n' "$LITTLEBIT_CHECKPOINT_SHA256" "$checkpoint" | sha256sum --check --status; then
+            rm -f "$checkpoint" "$checkpoint.part"
+            curl --fail --location --retry 4 --retry-all-errors "$LITTLEBIT_CHECKPOINT_URL" -o "$checkpoint.part"
+            printf '%s  %s\n' "$LITTLEBIT_CHECKPOINT_SHA256" "$checkpoint.part" | sha256sum --check
+            mv "$checkpoint.part" "$checkpoint"
+          else
+            echo "LittleBit checkpoint cache hit; checksum verified."
+          fi
+
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          import shutil
+          from pathlib import Path
+          from huggingface_hub import hf_hub_download
+
+          root = Path(os.environ["MODEL_CACHE_DIR"]) / "package"
+          models = root / "models"
+          licenses = root / "licenses"
+          hf_cache = os.environ["HF_HUB_CACHE"]
+
+          def sha256(path: Path) -> str:
+              digest = hashlib.sha256()
+              with path.open("rb") as stream:
+                  for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                      digest.update(chunk)
+              return digest.hexdigest()
+
+          def copy_hub_file(repo_id: str, revision: str, filename: str, destination: Path) -> Path:
+              cached = hf_hub_download(
+                  repo_id=repo_id,
+                  filename=filename,
+                  repo_type="model",
+                  revision=revision,
+                  cache_dir=hf_cache,
+              )
+              source = Path(cached)
+              destination.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copyfile(source, destination)
+              return destination
+
+          littlebit_path = models / "littlebit-qwen3-0.6b-q4_k.gguf"
+          checkpoint_path = models / "littlebit-qwen3-0.6b-checkpoint.tar"
+          expected_littlebit = os.environ["LITTLEBIT_SHA256"]
+          expected_checkpoint = os.environ["LITTLEBIT_CHECKPOINT_SHA256"]
+          if sha256(littlebit_path) != expected_littlebit:
+              raise SystemExit("LittleBit GGUF SHA-256 mismatch")
+          if sha256(checkpoint_path) != expected_checkpoint:
+              raise SystemExit("LittleBit checkpoint SHA-256 mismatch")
+
+          expected_reference = os.environ["REFERENCE_SHA256"]
+          reference_path = models / "Qwen3-0.6B-Q8_0.gguf"
+          if not reference_path.is_file() or sha256(reference_path) != expected_reference:
+              cached_reference = hf_hub_download(
+                  repo_id="Qwen/Qwen3-0.6B-GGUF",
+                  filename="Qwen3-0.6B-Q8_0.gguf",
+                  repo_type="model",
+                  revision=os.environ["REFERENCE_REV"],
+                  cache_dir=hf_cache,
+                  force_download=True,
+              )
+              shutil.copyfile(cached_reference, reference_path)
+          if sha256(reference_path) != expected_reference:
+              raise SystemExit("Dense Q8_0 model SHA-256 mismatch")
+
+          littlebit_license_repo = "DaddyDevam/littlebit-qwen3-0.6b"
+          littlebit_license_rev = os.environ["LITTLEBIT_MODEL_CARD_REV"]
+          copy_hub_file(littlebit_license_repo, littlebit_license_rev, "LICENSE",
+                        licenses / "littlebit" / "LICENSE")
+          copy_hub_file(littlebit_license_repo, littlebit_license_rev, "NOTICE",
+                        licenses / "littlebit" / "NOTICE")
+
+          copy_hub_file("Qwen/Qwen3-0.6B-GGUF", os.environ["REFERENCE_REV"], "LICENSE",
+                        licenses / "dense-reference" / "LICENSE")
+
+          provenance = {
+              "schema": "omnicortex.swebench-model-assets/1",
+              "purpose": "Temporary, reproducible model inputs for the SWE-bench Lite prediction pilot.",
+              "runtime": {
+                  "repository": "GeniusDevam/littlebit-gguf",
+                  "commit": os.environ["LITTLEBIT_RUNTIME_COMMIT"],
+                  "llama_cpp_commit": os.environ["LLAMA_CPP_COMMIT"],
+              },
+              "models": {
+                  "littlebit_checkpoint": {
+                      "file": "models/littlebit-qwen3-0.6b-checkpoint.tar",
+                      "source_release": os.environ["LITTLEBIT_CHECKPOINT_URL"],
+                      "sha256": expected_checkpoint,
+                      "size_bytes": checkpoint_path.stat().st_size,
+                      "format": "LittleBit safetensors checkpoint archive with config, tokenizer, training summary, LICENSE and NOTICE",
+                      "license": "Apache-2.0",
+                      "license_files": ["licenses/littlebit/LICENSE", "licenses/littlebit/NOTICE"],
+                  },
+                  "littlebit_q1_0": {
+                      "file": "models/littlebit-qwen3-0.6b-q4_k.gguf",
+                      "source_release": os.environ["LITTLEBIT_URL"],
+                      "model_card": f"https://huggingface.co/{littlebit_license_repo}/tree/{littlebit_license_rev}",
+                      "model_card_revision": littlebit_license_rev,
+                      "sha256": expected_littlebit,
+                      "size_bytes": littlebit_path.stat().st_size,
+                      "runtime_tensor_type": "Q1_0",
+                      "license": "Apache-2.0",
+                      "license_files": [
+                          "licenses/littlebit/LICENSE",
+                          "licenses/littlebit/NOTICE"
+                      ],
+                  },
+                  "dense_q8_0_reference": {
+                      "file": "models/Qwen3-0.6B-Q8_0.gguf",
+                      "repository": "Qwen/Qwen3-0.6B-GGUF",
+                      "revision": os.environ["REFERENCE_REV"],
+                      "sha256": expected_reference,
+                      "size_bytes": reference_path.stat().st_size,
+                      "tensor_type": "Q8_0",
+                      "license": "Apache-2.0",
+                      "license_files": ["licenses/dense-reference/LICENSE"],
+                  },
+              },
+              "note": "Model weights retain their upstream licenses; these assets are not OmniCortex-owned model weights.",
+          }
+          (root / "provenance.json").write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
+          (root / "README.txt").write_text(
+              "SWE-bench Lite model assets\n"
+              "============================\n\n"
+              "Both GGUF files are retained here as temporary workflow artifacts.\n"
+              "Verify hashes against provenance.json before use.\n"
+              "The LittleBit GGUF requires the pinned GeniusDevam/littlebit-gguf\n"
+              "runtime and its patched llama.cpp submodule; stock llama.cpp is not\n"
+              "sufficient. See licenses/ for the model license and notice files.\n",
+              encoding="utf-8",
+          )
+          for name, path in [
+              ("LittleBit Q1_0", littlebit_path),
+              ("Dense Q8_0 reference", reference_path),
+          ]:
+              print(f"{name}: {path.stat().st_size} bytes; SHA-256 {sha256(path)}")
+          PY
+
+      - name: Upload model assets and provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: swebench-model-assets-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .cache/swebench-model-assets/package/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 1

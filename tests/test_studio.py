@@ -1,5 +1,6 @@
 """Studio's OpenAI-compatible API, JIT loading, routing, TTL and chat storage
 against a fake llama-server."""
+import io
 import json
 import os
 import socket
@@ -249,6 +250,21 @@ def test_live_and_activation_recording(studio_srv, monkeypatch):
     assert s["activation"]["n"] >= 1 and s["activation"]["mean"] == 1.5
 
 
+def test_studio_streaming_payload_uses_common_fields_only():
+    messages = [{"role": "user", "content": "hello"}]
+    preset = {"temperature": 0.1, "top_p": 0.9, "max_tokens": 128}
+    payload = studio._streaming_chat_payload(messages, preset)
+
+    assert payload == {
+        "messages": messages,
+        "temperature": 0.1,
+        "top_p": 0.9,
+        "max_tokens": 128,
+        "stream": True,
+    }
+    assert "stream_options" not in payload
+
+
 def test_streaming_passthrough(studio_srv):
     req = urllib.request.Request(studio_srv + "/v1/chat/completions", method="POST",
                                  data=json.dumps({"model": "coder-gguf/coder-7b-q4_k_m", "stream": True,
@@ -257,6 +273,37 @@ def test_streaming_passthrough(studio_srv):
     with urllib.request.urlopen(req, timeout=30) as r:
         body = r.read().decode()
     assert body.count("data:") >= 3 and "[DONE]" in body and "predicted_per_second" in body
+
+
+def test_streaming_proxy_surfaces_upstream_http_error_details(monkeypatch):
+    body = json.dumps({
+        "error": {
+            "message": "unsupported request field: stream_options.include_usage",
+            "type": "invalid_request_error",
+        }
+    }).encode()
+
+    def reject_request(*_args, **_kwargs):
+        raise urllib.error.HTTPError(
+            "http://127.0.0.1:8080/v1/chat/completions",
+            400,
+            "Bad Request",
+            {},
+            io.BytesIO(body),
+        )
+
+    monkeypatch.setattr(studio, "server_running", lambda: True)
+    monkeypatch.setitem(studio.PROC, "port", 8080)
+    monkeypatch.setattr(urllib.request, "urlopen", reject_request)
+
+    with pytest.raises(RuntimeError) as error:
+        studio._proxy(
+            "/v1/chat/completions",
+            {"model": "littlebit", "messages": [{"role": "user", "content": "hi"}]},
+            stream_to=object(),
+        )
+    assert "HTTP 400 Bad Request" in str(error.value)
+    assert "stream_options.include_usage" in str(error.value)
 
 
 def test_idle_ttl_unloads(studio_srv):
@@ -309,7 +356,7 @@ def test_jobs_run_log_and_reject_injection(studio_srv, tmp_path):
         time.sleep(0.1)
     assert js[0]["status"] == "done"
     _, log = call(studio_srv, f"/api/jobs/{job['id']}/log")
-    assert "1/2 resolved" in log["log"]
+    assert "1/2 graded outcomes resolved" in log["log"]
     code, err = call(studio_srv, "/api/jobs", {"kind": "swe_import", "values": {"report": "--help", "model": "m"}})
     assert code == 400 and "may not start" in err["error"]
     code, _ = call(studio_srv, "/api/jobs", {"kind": "rm", "values": {}})

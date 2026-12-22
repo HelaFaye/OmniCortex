@@ -17,7 +17,21 @@ def main() -> int:
     parser.add_argument("--checkpoint", required=True, type=Path)
     parser.add_argument("--expected-source-sha256", required=True)
     parser.add_argument("--report", required=True, type=Path)
+    parser.add_argument("--runner-hardware", required=True, type=Path)
     args = parser.parse_args()
+
+    hardware_path = args.runner_hardware.resolve()
+    if not hardware_path.is_file():
+        raise SystemExit(f"runner hardware record missing: {hardware_path}")
+    hardware = json.loads(hardware_path.read_text(encoding="utf-8"))
+    if hardware.get("schema") != "omnicortex.runner-hardware/1":
+        raise SystemExit("runner hardware record has an unsupported schema")
+    runner_hardware = {
+        "file": hardware_path.name,
+        "sha256": hashlib.sha256(hardware_path.read_bytes()).hexdigest(),
+        "schema": hardware["schema"],
+        "captured_at_utc": hardware.get("captured_at_utc"),
+    }
 
     checkpoint = args.checkpoint.resolve()
     manifest_path = checkpoint / "omnicortex-gguf-source-manifest.json"
@@ -87,6 +101,7 @@ def main() -> int:
 
     report = {
         "schema": "omnicortex-littlebit-gguf-real-smoke/1",
+        "runner_hardware": runner_hardware,
         "source_sha256": actual_sha,
         "source_file_type": manifest["source"]["file_type"],
         "source_architecture": manifest["source"]["architecture"],

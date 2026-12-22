@@ -1,0 +1,445 @@
+name: SWE-bench Lite prediction pilot
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/swebench-lite-pilot.yml"
+      - "scripts/benchmarks.py"
+      - "scripts/hf_rows.py"
+      - "scripts/testqa.py"
+      - "scripts/runner_hardware.py"
+      - "tests/test_runner_hardware.py"
+      - "docs/CI_RUNNER_HARDWARE.md"
+  workflow_dispatch:
+    inputs:
+      task_limit:
+        description: "Number of fixed-order SWE-bench Lite test tasks (prediction only)"
+        required: true
+        type: choice
+        default: "3"
+        options: ["1", "3", "5"]
+      max_tokens:
+        description: "Completion budget shared by reasoning and final output"
+        required: true
+        type: choice
+        default: "2048"
+        options: ["2048", "4096"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: swebench-lite-pilot-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  predict:
+    name: SWE-bench Lite paired prediction pilot (reasoning ${{ matrix.reasoning }})
+    strategy:
+      fail-fast: false
+      matrix:
+        reasoning: [off, on]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      LITTLEBIT_BUILD_DIR: ${{ github.workspace }}/.littlebit-swebench-build
+      LITTLEBIT_JOBS: "2"
+      LITTLEBIT_NATIVE: "ON"
+      TASK_LIMIT: ${{ inputs.task_limit || '1' }}
+      GENERATION_MAX_TOKENS: ${{ inputs.max_tokens || '4096' }}
+      REASONING_MODE: ${{ matrix.reasoning }}
+      SWE_DATASET_REV: 8d4bee9605fd8d72f14373a7f64d070c92f575c8
+      SWE_DATASET_SHA256: 6089b58194f0298428bee5d2e707f47c6a4865ecc42cae557d5ea20e5c6d8cde
+      LITTLEBIT_RUNTIME_COMMIT: 9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c
+      LLAMA_CPP_COMMIT: 6aee50801d091f78b3baacd505f5e95d8e8f6838
+      LITTLEBIT_SHA256: 32b4d986f6738a6a985eed80eaeece31a788876b0caa46aea5d2fa59468c2245
+      QWEN_GGUF_REPO: ggml-org/Qwen3-0.6B-GGUF
+      QWEN_GGUF_REV: 426eae92d7a4b4aa84982d7184666f40ca5f69d2
+      FULL_PRECISION_SHA256: 65a16246f5814dc0587acadcf0328186b17febf6dcaeb1b13efa9243b551d38e
+      REFERENCE_SHA256: 361cc68159042c36ebff7715dc5a2e4612153e88f3e9c9c234820849d6dc9e1d
+      OMP_NUM_THREADS: "4"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+    steps:
+      - name: Check out the OmniCortex PR head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Check out the pinned LittleBit runtime and llama.cpp submodule
+        uses: actions/checkout@v4
+        with:
+          repository: GeniusDevam/littlebit-gguf
+          ref: 9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c
+          path: external/littlebit-gguf
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install CPU build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build curl
+
+      - name: Install the prediction and pinned-parquet reader dependencies
+        run: python -m pip install "requests>=2.32,<3" "pandas>=2.2,<3" "pyarrow>=18,<25" "huggingface_hub>=1.2.0,<2.0"
+
+      - name: Verify immutable source revisions
+        run: |
+          test "$(git -C external/littlebit-gguf rev-parse HEAD)" = "$LITTLEBIT_RUNTIME_COMMIT"
+          test "$(git -C external/littlebit-gguf/third_party/llama.cpp rev-parse HEAD)" = "$LLAMA_CPP_COMMIT"
+          git -C external/littlebit-gguf rev-parse HEAD
+          git -C external/littlebit-gguf/third_party/llama.cpp rev-parse HEAD
+
+      - name: Build the pinned CPU runtime and OpenAI-compatible server
+        run: |
+          bash external/littlebit-gguf/scripts/build.sh
+          cmake --build "$LITTLEBIT_BUILD_DIR" --parallel "$LITTLEBIT_JOBS" --target llama-server
+          test -x "$LITTLEBIT_BUILD_DIR/bin/llama-server"
+
+      - name: Download and verify model files and pinned retrieval dataset
+        env:
+          LITTLEBIT_URL: https://github.com/GeniusDevam/littlebit-gguf/releases/download/littlebit-qwen3-0.6b-v1/littlebit-qwen3-0.6b-q4_k.gguf
+        run: |
+          mkdir -p "$RUNNER_TEMP/swebench-models" artifacts/swebench-lite-pilot/predictions artifacts/swebench-lite-pilot/logs
+          curl --fail --location --retry 4 --retry-all-errors "$LITTLEBIT_URL" -o "$RUNNER_TEMP/swebench-models/littlebit-qwen3-0.6b-q4_k.gguf"
+          # huggingface_hub >=1.2.0 implements the Hub's RateLimit header-aware
+          # retry/wait policy for 429 resolver responses. Resolve immutable refs;
+          # never drop back to an unpinned "main" download on failure.
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from huggingface_hub import hf_hub_download
+
+          full_precision_model = hf_hub_download(
+              repo_id=os.environ["QWEN_GGUF_REPO"],
+              filename="Qwen3-0.6B-BF16.gguf",
+              repo_type="model",
+              revision=os.environ["QWEN_GGUF_REV"],
+          )
+          model = hf_hub_download(
+              repo_id=os.environ["QWEN_GGUF_REPO"],
+              filename="Qwen3-0.6B-Q8_0.gguf",
+              repo_type="model",
+              revision=os.environ["QWEN_GGUF_REV"],
+          )
+          dataset = hf_hub_download(
+              repo_id="princeton-nlp/SWE-bench_Lite_bm25_13K",
+              filename="data/test-00000-of-00001.parquet",
+              repo_type="dataset",
+              revision=os.environ["SWE_DATASET_REV"],
+          )
+          Path(os.environ["RUNNER_TEMP"], "swebench-models", "hf-paths.txt").write_text(
+              f"{full_precision_model}\n{model}\n{dataset}\n", encoding="utf-8"
+          )
+          print("Original dense BF16 model:", Path(full_precision_model).stat().st_size, "bytes")
+          print("Same-source dense Q8_0 model:", Path(model).stat().st_size, "bytes")
+          print("SWE-bench retrieval parquet:", Path(dataset).stat().st_size, "bytes")
+          PY
+          mapfile -t hf_paths < "$RUNNER_TEMP/swebench-models/hf-paths.txt"
+          test "${#hf_paths[@]}" -eq 3
+          FULL_PRECISION_MODEL="${hf_paths[0]}"
+          REFERENCE_MODEL="${hf_paths[1]}"
+          SWE_DATASET_FILE="${hf_paths[2]}"
+          printf '%s  %s\n' "$LITTLEBIT_SHA256" "$RUNNER_TEMP/swebench-models/littlebit-qwen3-0.6b-q4_k.gguf" | sha256sum --check
+          printf '%s  %s\n' "$FULL_PRECISION_SHA256" "$FULL_PRECISION_MODEL" | sha256sum --check
+          printf '%s  %s\n' "$REFERENCE_SHA256" "$REFERENCE_MODEL" | sha256sum --check
+          printf '%s  %s\n' "$SWE_DATASET_SHA256" "$SWE_DATASET_FILE" | sha256sum --check
+          {
+            echo "LITTLEBIT_MODEL=$RUNNER_TEMP/swebench-models/littlebit-qwen3-0.6b-q4_k.gguf"
+            echo "FULL_PRECISION_MODEL=$FULL_PRECISION_MODEL"
+            echo "REFERENCE_MODEL=$REFERENCE_MODEL"
+            echo "SWE_DATASET_FILE=$SWE_DATASET_FILE"
+          } >> "$GITHUB_ENV"
+          df -h "$GITHUB_WORKSPACE"
+          free -h
+          nproc
+
+      - name: Record runner hardware before model inference
+        run: python scripts/runner_hardware.py --output artifacts/swebench-lite-pilot/runner-hardware.json
+
+      - name: Generate original dense BF16 baseline predictions
+        continue-on-error: true
+        run: |
+          "$LITTLEBIT_BUILD_DIR/bin/llama-server" -m "$FULL_PRECISION_MODEL" -c 32768 -t 4 -ngl 0 --reasoning "$REASONING_MODE" --temp 0.7 --top-p 0.8 --top-k 20 --seed 42 --host 127.0.0.1 --port 8080 -np 1 > artifacts/swebench-lite-pilot/logs/full-precision-bf16-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
+          python - <<'PY'
+          import time
+          import urllib.request
+          for _ in range(90):
+              try:
+                  with urllib.request.urlopen("http://127.0.0.1:8080/health", timeout=2) as response:
+                      if response.status == 200:
+                          break
+              except Exception:
+                  time.sleep(2)
+          else:
+              raise SystemExit("Full-precision BF16 llama-server did not become healthy; see its log")
+          PY
+          python scripts/benchmarks.py swebench predict \
+            --endpoint http://127.0.0.1:8080/v1@qwen3-0.6b-bf16 \
+            --dataset "$SWE_DATASET_FILE" --split test --limit "$TASK_LIMIT" \
+            --max-tokens "$GENERATION_MAX_TOKENS" --temperature 0.7 --request-timeout 600 --stream \
+            --out artifacts/swebench-lite-pilot/predictions/full-precision-bf16.jsonl
+
+      - name: Generate dense Q8_0 reference predictions
+        continue-on-error: true
+        run: |
+          "$LITTLEBIT_BUILD_DIR/bin/llama-server" -m "$REFERENCE_MODEL" -c 32768 -t 4 -ngl 0 --reasoning "$REASONING_MODE" --temp 0.7 --top-p 0.8 --top-k 20 --seed 42 --host 127.0.0.1 --port 8080 -np 1 > artifacts/swebench-lite-pilot/logs/q8_0-reference-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
+          python - <<'PY'
+          import time
+          import urllib.request
+          for _ in range(90):
+              try:
+                  with urllib.request.urlopen("http://127.0.0.1:8080/health", timeout=2) as response:
+                      if response.status == 200:
+                          break
+              except Exception:
+                  time.sleep(2)
+          else:
+              raise SystemExit("Reference llama-server did not become healthy; see its log")
+          PY
+          python scripts/benchmarks.py swebench predict \
+            --endpoint http://127.0.0.1:8080/v1@qwen3-0.6b-q8_0 \
+            --dataset "$SWE_DATASET_FILE" --split test --limit "$TASK_LIMIT" \
+            --max-tokens "$GENERATION_MAX_TOKENS" --temperature 0.7 --request-timeout 600 --stream \
+            --out artifacts/swebench-lite-pilot/predictions/dense-q8_0.jsonl
+
+      - name: Generate LittleBit Q1_0 predictions
+        continue-on-error: true
+        run: |
+          "$LITTLEBIT_BUILD_DIR/bin/llama-server" -m "$LITTLEBIT_MODEL" -c 32768 -t 4 -ngl 0 --reasoning "$REASONING_MODE" --temp 0.7 --top-p 0.8 --top-k 20 --seed 42 --host 127.0.0.1 --port 8080 -np 1 > artifacts/swebench-lite-pilot/logs/littlebit-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
+          python - <<'PY'
+          import time
+          import urllib.request
+          for _ in range(90):
+              try:
+                  with urllib.request.urlopen("http://127.0.0.1:8080/health", timeout=2) as response:
+                      if response.status == 200:
+                          break
+              except Exception:
+                  time.sleep(2)
+          else:
+              raise SystemExit("LittleBit llama-server did not become healthy; see its log")
+          PY
+          python scripts/benchmarks.py swebench predict \
+            --endpoint http://127.0.0.1:8080/v1@littlebit-qwen3-0.6b-q1_0 \
+            --dataset "$SWE_DATASET_FILE" --split test --limit "$TASK_LIMIT" \
+            --max-tokens "$GENERATION_MAX_TOKENS" --temperature 0.7 --request-timeout 600 --stream \
+            --out artifacts/swebench-lite-pilot/predictions/littlebit-q1_0.jsonl
+
+      - name: Validate paired prediction coverage and write an unscored report
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, "scripts")
+          import benchmarks
+
+          root = Path("artifacts/swebench-lite-pilot")
+          files = {
+              "full_precision_bf16_reference": root / "predictions/full-precision-bf16.jsonl",
+              "dense_q8_0_reference": root / "predictions/dense-q8_0.jsonl",
+              "littlebit_q1_0": root / "predictions/littlebit-q1_0.jsonl",
+          }
+          expected = int(os.environ["TASK_LIMIT"])
+          predictions, failures, quality_findings = {}, [], []
+          for label, path in files.items():
+              if path.exists():
+                  rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+              else:
+                  rows = []
+                  failures.append(f"{label}: prediction file missing: {path}")
+              ids = [row.get("instance_id") for row in rows]
+              if len(rows) != expected:
+                  failures.append(f"{label}: expected {expected} prediction records, received {len(rows)}")
+              if len(ids) != len(set(ids)):
+                  failures.append(f"{label}: duplicate instance IDs")
+              errors = [row for row in rows if row.get("error")]
+              if errors:
+                  failures.append(f"{label}: {len(errors)} request(s) failed")
+              successful = [row for row in rows if not row.get("error")]
+              nonempty = [row for row in successful if row.get("model_patch", "").strip()]
+              valid = [row for row in nonempty if benchmarks.patch_ok(row["model_patch"])]
+              arm_findings = []
+              for row in successful:
+                  flags = benchmarks.patch_quality_flags(row.get("model_patch", ""))
+                  if flags:
+                      finding = {"instance_id": row["instance_id"], "flags": flags}
+                      arm_findings.append(finding)
+                      quality_findings.append({"model": label, **finding})
+              response_rows = {
+                  row.get("instance_id"): row["response"]
+                  for row in rows if isinstance(row.get("response"), dict)
+              }
+              response_by_instance = {
+                  iid: {
+                      "visible_characters": response.get("visible_characters", 0),
+                      "reasoning_present": response.get("reasoning_present", False),
+                      "reasoning_terminated": response.get("reasoning_terminated"),
+                      "reasoning_characters": response.get("reasoning_characters", 0),
+                      "truncated": response.get("truncated", False),
+                      "prompt_tokens": (response.get("usage") or {}).get("prompt_tokens"),
+                      "completion_tokens": (response.get("usage") or {}).get("completion_tokens"),
+                      "finish_reason": (response.get("usage") or {}).get("finish_reason"),
+                  }
+                  for iid, response in response_rows.items()
+              }
+              predictions[label] = {
+                  "response_diagnostics": response_by_instance,
+                  "empty_visible_response_ids": [
+                      iid for iid, response in response_rows.items()
+                      if not response.get("visible_text", "").strip()
+                  ],
+                  "unterminated_reasoning_ids": [
+                      iid for iid, response in response_rows.items()
+                      if response.get("reasoning_present") and not response.get("reasoning_terminated")
+                  ],
+                  "token_limit_ids": [
+                      iid for iid, response in response_rows.items()
+                      if (response.get("truncated")
+                          or (response.get("usage") or {}).get("finish_reason") == "length"
+                          or ((response.get("usage") or {}).get("completion_tokens") or 0) >= int(os.environ["GENERATION_MAX_TOKENS"]))
+                  ],
+                  "prediction_count": len(rows),
+                  "successful_response_count": len(successful),
+                  "request_error_count": len(errors),
+                  "request_errors": [{"instance_id": row["instance_id"], "error": row["error"]} for row in errors],
+                  "request_error_ids": [row["instance_id"] for row in errors],
+                  "nonempty_patch_count": len(nonempty),
+                  "structurally_valid_diff_count": len(valid),
+                  "static_quality_issue_count": len(arm_findings),
+                  "static_quality_issues": arm_findings,
+                  "empty_patch_ids": [row["instance_id"] for row in successful
+                                      if "model_patch" in row and not row["model_patch"].strip()],
+                  "malformed_or_missing_hunk_ids": [
+                      row["instance_id"] for row in nonempty if not benchmarks.patch_ok(row["model_patch"])
+                  ],
+                  "instance_ids": ids,
+              }
+          ordered_instance_ids = None
+          for label, result in predictions.items():
+              current_ids = result["instance_ids"]
+              if ordered_instance_ids is None:
+                  ordered_instance_ids = current_ids
+              elif current_ids != ordered_instance_ids:
+                  failures.append(f"{label}: model arm did not receive the same ordered SWE-bench instances")
+          hardware_path = root / "runner-hardware.json"
+          runner_hardware = None
+          hardware_sha256 = None
+          if hardware_path.is_file():
+              runner_hardware = json.loads(hardware_path.read_text(encoding="utf-8"))
+              hardware_sha256 = hashlib.sha256(hardware_path.read_bytes()).hexdigest()
+          else:
+              failures.append("runner hardware inventory missing")
+          manifest = {
+              "schema": "omnicortex-swebench-lite-prediction-pilot/6",
+              "runner_hardware": {
+                  "schema": runner_hardware.get("schema") if runner_hardware else None,
+                  "file": "runner-hardware.json" if runner_hardware else None,
+                  "sha256": hardware_sha256,
+                  "captured_at_utc": runner_hardware.get("captured_at_utc") if runner_hardware else None,
+              },
+              "status": ("predictions_flagged" if quality_findings else
+                         "predictions_incomplete" if failures else "predictions_only_unscored"),
+              "dataset": "princeton-nlp/SWE-bench_Lite_bm25_13K",
+              "dataset_revision": os.environ["SWE_DATASET_REV"],
+              "dataset_test_parquet_sha256": os.environ["SWE_DATASET_SHA256"],
+              "selection": "first N rows in the pinned test parquet; identical ordered instance IDs across all three arms",
+              "model_order": ["full_precision_bf16_reference", "dense_q8_0_reference", "littlebit_q1_0"],
+              "task_limit": int(os.environ["TASK_LIMIT"]),
+              "retrieval_context": "BM25, up to 13,000 cl100k_base tokens",
+              "generation": {
+                  "reasoning": os.environ["REASONING_MODE"],
+                  "reasoning_effort": "chat-template default",
+                  "token_budget": f"reasoning and final answer share max_tokens={int(os.environ['GENERATION_MAX_TOKENS'])}",
+                  "temperature": 0.7, "top_p": 0.8, "top_k": 20, "seed": 42,
+                  "max_tokens": int(os.environ["GENERATION_MAX_TOKENS"]),
+                  "context_size": 32768, "threads": 4, "backend": "CPU",
+              },
+              "runtime": {
+                  "repository": "GeniusDevam/littlebit-gguf",
+                  "commit": os.environ["LITTLEBIT_RUNTIME_COMMIT"],
+                  "llama_cpp_commit": os.environ["LLAMA_CPP_COMMIT"],
+              },
+              "models": {
+                  "full_precision_bf16_reference": {
+                      "repository": os.environ["QWEN_GGUF_REPO"],
+                      "revision": os.environ["QWEN_GGUF_REV"],
+                      "source_model": "Qwen/Qwen3-0.6B",
+                      "asset": "Qwen3-0.6B-BF16.gguf",
+                      "sha256": os.environ["FULL_PRECISION_SHA256"],
+                      "tensor_type": "BF16",
+                      "role": "original dense BF16 reference; no weight quantization",
+                  },
+                  "dense_q8_0_reference": {
+                      "repository": os.environ["QWEN_GGUF_REPO"],
+                      "revision": os.environ["QWEN_GGUF_REV"],
+                      "source_model": "Qwen/Qwen3-0.6B",
+                      "asset": "Qwen3-0.6B-Q8_0.gguf",
+                      "sha256": os.environ["REFERENCE_SHA256"],
+                      "tensor_type": "Q8_0",
+                      "role": "same-source dense quantized reference",
+                  },
+                  "littlebit_q1_0": {
+                      "repository": "GeniusDevam/littlebit-gguf",
+                      "asset": "littlebit-qwen3-0.6b-q4_k.gguf",
+                      "sha256": os.environ["LITTLEBIT_SHA256"],
+                      "runtime_tensor_type": "Q1_0",
+                      "role": "separately trained QAT/distilled checkpoint; not a quant-only conversion of the BF16 arm",
+                  },
+              },
+              "results": predictions,
+              "quality_findings": quality_findings,
+              "failures": failures,
+              "scoring": {
+                  "resolved_count": None,
+                  "reason": "Docker harness scoring intentionally not run on the standard hosted runner; patch syntax is not a resolution result",
+              },
+          }
+          (root / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("# SWE-bench Lite prediction pilot (unscored)\n\n")
+              summary.write(f"- Dataset revision: `{manifest['dataset_revision']}`\n")
+              summary.write(f"- Paired tasks: {manifest['task_limit']}\n")
+              summary.write(f"- Completion budget: {manifest['generation']['max_tokens']} tokens (reasoning and final output share it)\n")
+              summary.write(f"- Status: {manifest['status']}\n")
+              summary.write("- Docker-based SWE-bench resolution scoring was not run.\n\n")
+              summary.write("| Model arm | Responses | Request errors | Empty patches | Non-empty patches | Structurally valid diffs | Static flags |\n|---|---:|---:|---:|---:|---:|---:|\n")
+              for label, result in predictions.items():
+                  summary.write(f"| {label} | {result['successful_response_count']}/{expected} | {result['request_error_count']} | {len(result['empty_patch_ids'])} | {result['nonempty_patch_count']} | {result['structurally_valid_diff_count']} | {result['static_quality_issue_count']} |\n")
+              if quality_findings:
+                  summary.write("\n## Static patch-quality findings\n\n")
+                  for finding in quality_findings:
+                      summary.write(f"- {finding['model']} / {finding['instance_id']}: {', '.join(finding['flags'])}\n")
+              if failures:
+                  summary.write("\n## Prediction failures\n\n")
+                  summary.write("\n".join(f"- {failure}" for failure in failures) + "\n")
+          if quality_findings:
+              print("Static patch-quality findings:", file=sys.stderr)
+              for finding in quality_findings:
+                  print(f"{finding['model']} / {finding['instance_id']}: {', '.join(finding['flags'])}", file=sys.stderr)
+          if failures or quality_findings:
+              print("\n".join(failures), file=sys.stderr)
+              raise SystemExit(1)
+          PY
+
+      - name: Upload predictions, model logs and provenance
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: swebench-lite-prediction-pilot-${{ github.run_id }}-${{ github.run_attempt }}-reasoning-${{ matrix.reasoning }}
+          path: artifacts/swebench-lite-pilot/
+          if-no-files-found: warn
+          retention-days: 30
