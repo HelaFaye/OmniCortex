@@ -153,11 +153,11 @@ export OC_LLAMA_SERVER="$OC_LLAMA/build/bin/llama-server"
 export LLAMA_SERVER="$OC_LLAMA_SERVER"
 export SWE_DATASET_FILE="$RUN_DIR/dataset-test.parquet"
 
-printf 'export OMNICORTEX_DIR=%q\\nexport RUN_DIR=%q\\nexport OC_LLAMA=%q\\nexport OC_LLAMA_SERVER=%q\\nexport LLAMA_SERVER=%q\\nexport SWE_DATASET_FILE=%q\\n' \\
-  "$OMNICORTEX_DIR" "$RUN_DIR" "$OC_LLAMA" "$OC_LLAMA_SERVER" "$LLAMA_SERVER" "$SWE_DATASET_FILE" \\
+printf 'export OMNICORTEX_DIR=%q\nexport RUN_DIR=%q\nexport OC_LLAMA=%q\nexport OC_LLAMA_SERVER=%q\nexport LLAMA_SERVER=%q\nexport SWE_DATASET_FILE=%q\n' \
+  "$OMNICORTEX_DIR" "$RUN_DIR" "$OC_LLAMA" "$OC_LLAMA_SERVER" "$LLAMA_SERVER" "$SWE_DATASET_FILE" \
   > "$RUN_DIR/run-env.sh"
 chmod 600 "$RUN_DIR/run-env.sh"
-printf 'For every new terminal, run: source %q\\n' "$RUN_DIR/run-env.sh"
+printf 'For every new terminal, run: source %q\n' "$RUN_DIR/run-env.sh"
 ```
 
 For each arm below, use a fresh terminal (or stop the prior server fully before starting the next one). The setup block below writes a per-run `run-env.sh` containing the exact repository, model-run and server paths. In every fresh terminal, source that file using the exact command it prints. On the RK3588, the A76 cores are 4–7; pin server CPU work to those cores. Capture hardware **immediately before each model server starts**; do not reuse one snapshot for all three loads.
