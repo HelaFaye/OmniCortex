@@ -56,7 +56,7 @@ jobs:
             -r browser_tests/requirements.txt pytest
           echo "LITTLEBIT_BUILD_DIR=$GITHUB_WORKSPACE/.littlebit-client-build" >> "$GITHUB_ENV"
           echo "LITTLEBIT_JOBS=2" >> "$GITHUB_ENV"
-          echo "LITTLEBIT_NATIVE=ON" >> "$GITHUB_ENV"
+          echo "LITTLEBIT_NATIVE=OFF" >> "$GITHUB_ENV"
 
       - name: Install Chromium for the real web UI
         run: python -m playwright install --with-deps chromium
@@ -90,7 +90,7 @@ jobs:
         id: littlebit-build-cache
         with:
           path: .littlebit-client-build
-          key: littlebit-client-runtime-9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c-6aee50801d091f78b3baacd505f5e95d8e8f6838-cpu-v1
+          key: littlebit-client-runtime-9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c-6aee50801d091f78b3baacd505f5e95d8e8f6838-cpu-portable-v2
 
       - name: Build the pinned LittleBit CPU server
         if: steps.littlebit-build-cache.outputs.cache-hit != 'true'
@@ -340,6 +340,10 @@ jobs:
                   "runtime_commit": os.environ["LITTLEBIT_RUNTIME_COMMIT"],
                   "llama_cpp_commit": os.environ["LLAMA_CPP_COMMIT"],
                   "backend": "CPU",
+              },
+              "build": {
+                  "ggml_native": False,
+                  "binary_cache": "cpu-portable-v2",
               },
               "runner_hardware": {
                   "file": hardware_path.name if hardware else None,

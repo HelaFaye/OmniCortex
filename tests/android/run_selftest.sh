@@ -12,7 +12,7 @@ OUT=$2
 PKG=org.omnicortex.omnicortex
 mkdir -p "$OUT"
 
-python3 tests/android/fake_studio.py --host 0.0.0.0 --port 8790 --link-host 10.0.2.2 --out "$OUT/link.txt" \
+python3 tests/android/fake_studio.py --host 127.0.0.1 --port 8790 --link-host 127.0.0.1 --out "$OUT/link.txt" \
   > "$OUT/studio.log" 2>&1 &
 STUDIO=$!
 trap 'kill $STUDIO 2>/dev/null' EXIT
@@ -20,6 +20,9 @@ for _ in $(seq 60); do [ -s "$OUT/link.txt" ] && break; sleep 1; done
 [ -s "$OUT/link.txt" ] || { echo "the fake Studio did not start"; cat "$OUT/studio.log"; exit 1; }
 
 adb install -r -g "$APK" || exit 1
+adb reverse tcp:8790 tcp:8790 || exit 1
+trap 'kill "$STUDIO" 2>/dev/null; adb reverse --remove tcp:8790 >/dev/null 2>&1 || true' EXIT
+adb reverse --list | grep -q 'tcp:8790 tcp:8790' || { echo "ADB reverse for the local fake Studio is missing"; exit 1; }
 adb shell getprop ro.build.version.release | sed 's/^/Android /'
 
 # The self-test file goes into the app's private storage: only run-as can write there, and only on a debug build.
@@ -32,7 +35,7 @@ adb shell "run-as $PKG ls -l files/oc_selftest.json" || { echo "could not place 
 adb logcat -c
 adb logcat -v time > "$OUT/logcat.txt" 2>&1 &
 LOGCAT=$!
-trap 'kill $STUDIO $LOGCAT 2>/dev/null' EXIT
+trap 'kill "$STUDIO" "$LOGCAT" 2>/dev/null; adb reverse --remove tcp:8790 >/dev/null 2>&1 || true' EXIT
 adb shell am start -W -n "$PKG/org.kivy.android.PythonActivity"
 
 ours_on_top() { adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep -q "$PKG"; }

@@ -54,7 +54,10 @@ jobs:
       LITTLEBIT_RUNTIME_COMMIT: 9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c
       LLAMA_CPP_COMMIT: 6aee50801d091f78b3baacd505f5e95d8e8f6838
       LITTLEBIT_SHA256: 32b4d986f6738a6a985eed80eaeece31a788876b0caa46aea5d2fa59468c2245
-      REFERENCE_SHA256: 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031
+      QWEN_GGUF_REPO: ggml-org/Qwen3-0.6B-GGUF
+      QWEN_GGUF_REV: 426eae92d7a4b4aa84982d7184666f40ca5f69d2
+      FULL_PRECISION_SHA256: 65a16246f5814dc0587acadcf0328186b17febf6dcaeb1b13efa9243b551d38e
+      REFERENCE_SHA256: 361cc68159042c36ebff7715dc5a2e4612153e88f3e9c9c234820849d6dc9e1d
       OMP_NUM_THREADS: "4"
       HF_HUB_DISABLE_TELEMETRY: "1"
     steps:
@@ -111,11 +114,17 @@ jobs:
           from pathlib import Path
           from huggingface_hub import hf_hub_download
 
+          full_precision_model = hf_hub_download(
+              repo_id=os.environ["QWEN_GGUF_REPO"],
+              filename="Qwen3-0.6B-BF16.gguf",
+              repo_type="model",
+              revision=os.environ["QWEN_GGUF_REV"],
+          )
           model = hf_hub_download(
-              repo_id="Qwen/Qwen3-0.6B-GGUF",
+              repo_id=os.environ["QWEN_GGUF_REPO"],
               filename="Qwen3-0.6B-Q8_0.gguf",
               repo_type="model",
-              revision="1eaf4d9657fe65ad10a51eab76a8db5b363bddaa",
+              revision=os.environ["QWEN_GGUF_REV"],
           )
           dataset = hf_hub_download(
               repo_id="princeton-nlp/SWE-bench_Lite_bm25_13K",
@@ -124,20 +133,24 @@ jobs:
               revision=os.environ["SWE_DATASET_REV"],
           )
           Path(os.environ["RUNNER_TEMP"], "swebench-models", "hf-paths.txt").write_text(
-              f"{model}\n{dataset}\n", encoding="utf-8"
+              f"{full_precision_model}\n{model}\n{dataset}\n", encoding="utf-8"
           )
-          print("Q8_0 model:", Path(model).stat().st_size, "bytes")
+          print("Original dense BF16 model:", Path(full_precision_model).stat().st_size, "bytes")
+          print("Same-source dense Q8_0 model:", Path(model).stat().st_size, "bytes")
           print("SWE-bench retrieval parquet:", Path(dataset).stat().st_size, "bytes")
           PY
           mapfile -t hf_paths < "$RUNNER_TEMP/swebench-models/hf-paths.txt"
-          test "${#hf_paths[@]}" -eq 2
-          REFERENCE_MODEL="${hf_paths[0]}"
-          SWE_DATASET_FILE="${hf_paths[1]}"
+          test "${#hf_paths[@]}" -eq 3
+          FULL_PRECISION_MODEL="${hf_paths[0]}"
+          REFERENCE_MODEL="${hf_paths[1]}"
+          SWE_DATASET_FILE="${hf_paths[2]}"
           printf '%s  %s\n' "$LITTLEBIT_SHA256" "$RUNNER_TEMP/swebench-models/littlebit-qwen3-0.6b-q4_k.gguf" | sha256sum --check
+          printf '%s  %s\n' "$FULL_PRECISION_SHA256" "$FULL_PRECISION_MODEL" | sha256sum --check
           printf '%s  %s\n' "$REFERENCE_SHA256" "$REFERENCE_MODEL" | sha256sum --check
           printf '%s  %s\n' "$SWE_DATASET_SHA256" "$SWE_DATASET_FILE" | sha256sum --check
           {
             echo "LITTLEBIT_MODEL=$RUNNER_TEMP/swebench-models/littlebit-qwen3-0.6b-q4_k.gguf"
+            echo "FULL_PRECISION_MODEL=$FULL_PRECISION_MODEL"
             echo "REFERENCE_MODEL=$REFERENCE_MODEL"
             echo "SWE_DATASET_FILE=$SWE_DATASET_FILE"
           } >> "$GITHUB_ENV"
@@ -147,6 +160,56 @@ jobs:
 
       - name: Record runner hardware before model inference
         run: python scripts/runner_hardware.py --output artifacts/swebench-lite-pilot/runner-hardware.json
+
+      - name: Generate original dense BF16 baseline predictions
+        continue-on-error: true
+        run: |
+          "$LITTLEBIT_BUILD_DIR/bin/llama-server" -m "$FULL_PRECISION_MODEL" -c 32768 -t 4 -ngl 0 --reasoning "$REASONING_MODE" --temp 0.7 --top-p 0.8 --top-k 20 --seed 42 --host 127.0.0.1 --port 8080 -np 1 > artifacts/swebench-lite-pilot/logs/full-precision-bf16-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
+          python - <<'PY'
+          import time
+          import urllib.request
+          for _ in range(90):
+              try:
+                  with urllib.request.urlopen("http://127.0.0.1:8080/health", timeout=2) as response:
+                      if response.status == 200:
+                          break
+              except Exception:
+                  time.sleep(2)
+          else:
+              raise SystemExit("Full-precision BF16 llama-server did not become healthy; see its log")
+          PY
+          python scripts/benchmarks.py swebench predict \
+            --endpoint http://127.0.0.1:8080/v1@qwen3-0.6b-bf16 \
+            --dataset "$SWE_DATASET_FILE" --split test --limit "$TASK_LIMIT" \
+            --max-tokens "$GENERATION_MAX_TOKENS" --temperature 0.7 --request-timeout 600 --stream \
+            --out artifacts/swebench-lite-pilot/predictions/full-precision-bf16.jsonl
+
+      - name: Generate dense Q8_0 reference predictions
+        continue-on-error: true
+        run: |
+          "$LITTLEBIT_BUILD_DIR/bin/llama-server" -m "$REFERENCE_MODEL" -c 32768 -t 4 -ngl 0 --reasoning "$REASONING_MODE" --temp 0.7 --top-p 0.8 --top-k 20 --seed 42 --host 127.0.0.1 --port 8080 -np 1 > artifacts/swebench-lite-pilot/logs/q8_0-reference-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
+          python - <<'PY'
+          import time
+          import urllib.request
+          for _ in range(90):
+              try:
+                  with urllib.request.urlopen("http://127.0.0.1:8080/health", timeout=2) as response:
+                      if response.status == 200:
+                          break
+              except Exception:
+                  time.sleep(2)
+          else:
+              raise SystemExit("Reference llama-server did not become healthy; see its log")
+          PY
+          python scripts/benchmarks.py swebench predict \
+            --endpoint http://127.0.0.1:8080/v1@qwen3-0.6b-q8_0 \
+            --dataset "$SWE_DATASET_FILE" --split test --limit "$TASK_LIMIT" \
+            --max-tokens "$GENERATION_MAX_TOKENS" --temperature 0.7 --request-timeout 600 --stream \
+            --out artifacts/swebench-lite-pilot/predictions/dense-q8_0.jsonl
 
       - name: Generate LittleBit Q1_0 predictions
         continue-on-error: true
@@ -173,31 +236,6 @@ jobs:
             --max-tokens "$GENERATION_MAX_TOKENS" --temperature 0.7 --request-timeout 600 --stream \
             --out artifacts/swebench-lite-pilot/predictions/littlebit-q1_0.jsonl
 
-      - name: Generate dense Q8_0 reference predictions
-        continue-on-error: true
-        run: |
-          "$LITTLEBIT_BUILD_DIR/bin/llama-server" -m "$REFERENCE_MODEL" -c 32768 -t 4 -ngl 0 --reasoning "$REASONING_MODE" --temp 0.7 --top-p 0.8 --top-k 20 --seed 42 --host 127.0.0.1 --port 8080 -np 1 > artifacts/swebench-lite-pilot/logs/reference-server.log 2>&1 &
-          server_pid=$!
-          trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
-          python - <<'PY'
-          import time
-          import urllib.request
-          for _ in range(90):
-              try:
-                  with urllib.request.urlopen("http://127.0.0.1:8080/health", timeout=2) as response:
-                      if response.status == 200:
-                          break
-              except Exception:
-                  time.sleep(2)
-          else:
-              raise SystemExit("Reference llama-server did not become healthy; see its log")
-          PY
-          python scripts/benchmarks.py swebench predict \
-            --endpoint http://127.0.0.1:8080/v1@qwen3-0.6b-q8_0 \
-            --dataset "$SWE_DATASET_FILE" --split test --limit "$TASK_LIMIT" \
-            --max-tokens "$GENERATION_MAX_TOKENS" --temperature 0.7 --request-timeout 600 --stream \
-            --out artifacts/swebench-lite-pilot/predictions/dense-q8_0.jsonl
-
       - name: Validate paired prediction coverage and write an unscored report
         run: |
           python - <<'PY'
@@ -211,8 +249,9 @@ jobs:
 
           root = Path("artifacts/swebench-lite-pilot")
           files = {
-              "littlebit_q1_0": root / "predictions/littlebit-q1_0.jsonl",
+              "full_precision_bf16_reference": root / "predictions/full-precision-bf16.jsonl",
               "dense_q8_0_reference": root / "predictions/dense-q8_0.jsonl",
+              "littlebit_q1_0": root / "predictions/littlebit-q1_0.jsonl",
           }
           expected = int(os.environ["TASK_LIMIT"])
           predictions, failures, quality_findings = {}, [], []
@@ -289,8 +328,13 @@ jobs:
                   ],
                   "instance_ids": ids,
               }
-          if predictions["littlebit_q1_0"]["instance_ids"] != predictions["dense_q8_0_reference"]["instance_ids"]:
-              failures.append("Model arms did not receive the same SWE-bench instances")
+          ordered_instance_ids = None
+          for label, result in predictions.items():
+              current_ids = result["instance_ids"]
+              if ordered_instance_ids is None:
+                  ordered_instance_ids = current_ids
+              elif current_ids != ordered_instance_ids:
+                  failures.append(f"{label}: model arm did not receive the same ordered SWE-bench instances")
           hardware_path = root / "runner-hardware.json"
           runner_hardware = None
           hardware_sha256 = None
@@ -300,7 +344,7 @@ jobs:
           else:
               failures.append("runner hardware inventory missing")
           manifest = {
-              "schema": "omnicortex-swebench-lite-prediction-pilot/5",
+              "schema": "omnicortex-swebench-lite-prediction-pilot/6",
               "runner_hardware": {
                   "schema": runner_hardware.get("schema") if runner_hardware else None,
                   "file": "runner-hardware.json" if runner_hardware else None,
@@ -312,7 +356,8 @@ jobs:
               "dataset": "princeton-nlp/SWE-bench_Lite_bm25_13K",
               "dataset_revision": os.environ["SWE_DATASET_REV"],
               "dataset_test_parquet_sha256": os.environ["SWE_DATASET_SHA256"],
-              "selection": "first N rows in the pinned test parquet; identical ordered instance IDs for both arms",
+              "selection": "first N rows in the pinned test parquet; identical ordered instance IDs across all three arms",
+              "model_order": ["full_precision_bf16_reference", "dense_q8_0_reference", "littlebit_q1_0"],
               "task_limit": int(os.environ["TASK_LIMIT"]),
               "retrieval_context": "BM25, up to 13,000 cl100k_base tokens",
               "generation": {
@@ -329,8 +374,31 @@ jobs:
                   "llama_cpp_commit": os.environ["LLAMA_CPP_COMMIT"],
               },
               "models": {
-                  "littlebit_q1_0": {"asset": "littlebit-qwen3-0.6b-q4_k.gguf", "sha256": os.environ["LITTLEBIT_SHA256"], "runtime_tensor_type": "Q1_0"},
-                  "dense_q8_0_reference": {"asset": "Qwen3-0.6B-Q8_0.gguf", "sha256": os.environ["REFERENCE_SHA256"], "tensor_type": "Q8_0"},
+                  "full_precision_bf16_reference": {
+                      "repository": os.environ["QWEN_GGUF_REPO"],
+                      "revision": os.environ["QWEN_GGUF_REV"],
+                      "source_model": "Qwen/Qwen3-0.6B",
+                      "asset": "Qwen3-0.6B-BF16.gguf",
+                      "sha256": os.environ["FULL_PRECISION_SHA256"],
+                      "tensor_type": "BF16",
+                      "role": "original dense BF16 reference; no weight quantization",
+                  },
+                  "dense_q8_0_reference": {
+                      "repository": os.environ["QWEN_GGUF_REPO"],
+                      "revision": os.environ["QWEN_GGUF_REV"],
+                      "source_model": "Qwen/Qwen3-0.6B",
+                      "asset": "Qwen3-0.6B-Q8_0.gguf",
+                      "sha256": os.environ["REFERENCE_SHA256"],
+                      "tensor_type": "Q8_0",
+                      "role": "same-source dense quantized reference",
+                  },
+                  "littlebit_q1_0": {
+                      "repository": "GeniusDevam/littlebit-gguf",
+                      "asset": "littlebit-qwen3-0.6b-q4_k.gguf",
+                      "sha256": os.environ["LITTLEBIT_SHA256"],
+                      "runtime_tensor_type": "Q1_0",
+                      "role": "separately trained QAT/distilled checkpoint; not a quant-only conversion of the BF16 arm",
+                  },
               },
               "results": predictions,
               "quality_findings": quality_findings,

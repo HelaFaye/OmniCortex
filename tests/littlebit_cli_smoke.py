@@ -16,6 +16,19 @@ def run(command: list[str], timeout: int) -> subprocess.CompletedProcess[str]:
     return subprocess.run(command, cwd=ROOT, text=True, capture_output=True, timeout=timeout, check=False)
 
 
+def chat_failed(returncode: int, reply: str) -> bool:
+    """A CLI banner/error is not evidence of a successful model response."""
+    lowered = reply.lower()
+    failure_markers = (
+        "error:",
+        "studio said 4",
+        "studio said 5",
+        "backend hot-swap tried",
+        "could not load ",
+    )
+    return returncode != 0 or not reply.strip() or any(marker in lowered for marker in failure_markers)
+
+
 def main() -> int:
     artifacts = Path(os.environ.get("OC_LITTLEBIT_ARTIFACTS", "artifacts/littlebit-client-e2e")).resolve()
     artifacts.mkdir(parents=True, exist_ok=True)
@@ -37,7 +50,7 @@ def main() -> int:
     )
     reply = (chat.stdout or "").strip()
     (artifacts / "cli-chat-reply.txt").write_text(reply + "\n", encoding="utf-8")
-    if chat.returncode != 0 or not reply or reply.lower().startswith("error:"):
+    if chat_failed(chat.returncode, reply):
         raise SystemExit(f"CLI chat failed (exit={chat.returncode}): {reply[-2000:]} {chat.stderr[-2000:]}")
 
     report = {

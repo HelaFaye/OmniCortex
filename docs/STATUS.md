@@ -1030,3 +1030,17 @@ PR [#57](https://github.com/HelaFaye/OmniCortex/pull/57) remains open, draft and
 All other current-head suites passed: tests #50897145808 (pytest 1,175 passed / 36 skipped / 6 warnings; optional mx slot snapshot skipped), binaries #50897145793 (10/10 platform/extension jobs), Android #50897145946 (APK and x86_64 emulator, 14/14 checks), LittleBit client E2E #50897145957, and re-describe #50897145933 (experiment completed but low accuracy; see its artifact). Android QR decoding remains unverified because the emulator exercised the paste-link fallback while the optional scanner module downloaded.
 
 The follow-up changes the PR-triggered SWE-bench diagnostic to one fixed task and a 4,096-token cap to test whether the previous shared 2,048-token budget hid a final patch. Manual dispatch retains its three-task / 2,048-token defaults. Prompt/parser inspection found no extraction defect: dense fenced/tagged diffs extract successfully; LittleBit's six outputs contain no diff syntax and finish at the server token limit. No model pin is changed, and no official Docker resolution scoring ran. Keep PR #57 draft and unmerged pending the follow-up artifact and review.
+
+ 
+## Full-precision-first diagnostic and client CI follow-up — 2026-12-21
+
+PR [#57](https://github.com/HelaFaye/OmniCortex/pull/57) remains open, draft and unmerged at `1ceda34645478fadf9ccdc1a9146a20a8bb2af5e`.
+
+- SWE-bench paired pilot [#50923866524](https://github.com/HelaFaye/OmniCortex/actions/runs/50923866524): both reasoning modes completed build, checksum/source validation, inference and artifact upload; both failed the intended static gate. On `astropy__astropy-12907`, LittleBit Q1_0 returned 0/1 patches and exhausted the 4,096-token output budget in both modes. Dense Q8_0 returned a structurally valid diff in each mode, but this is not semantic correctness or a Docker resolution result. Docker scoring was not run.
+- Tests [#50923866463](https://github.com/HelaFaye/OmniCortex/actions/runs/50923866463): pytest and most integrations passed; macOS ARM64 installer job cancelled; optional mx snapshot skipped.
+- Binaries [#50923866464](https://github.com/HelaFaye/OmniCortex/actions/runs/50923866464): Linux ARMv7 was still building at the last poll; preserve that run and refresh its state before pushing.
+- Android [#50923866541](https://github.com/HelaFaye/OmniCortex/actions/runs/50923866541): APK built; emulator self-test failed because emulator requests to `10.0.2.2:8790` returned `Network is unreachable`; Kivy private-cache check passed. Harness now uses ADB reverse and loopback.
+- LittleBit client E2E [#50923866536](https://github.com/HelaFaye/OmniCortex/actions/runs/50923866536): server returned 503 after child exit `-4` (SIGILL). CLI smoke was falsely green because it accepted error output; follow-up rejects HTTP/model-load failures, tests the guard, and rebuilds with portable CPU flags under a new cache key.
+- Re-describe [#50923866527](https://github.com/HelaFaye/OmniCortex/actions/runs/50923866527) completed, but remains a low-quality exploratory result.
+
+Next precision test order: original dense BF16 → same-source dense Q8_0 → LittleBit Q1_0. The BF16/Q8 assets share `ggml-org/Qwen3-0.6B-GGUF@426eae92d7a4b4aa84982d7184666f40ca5f69d2`; LittleBit is explicitly documented as a separate QAT/distilled checkpoint arm. Current CI head predates these changes; no BF16 result exists yet.

@@ -328,3 +328,33 @@ The current PR-head client replay [#50897145957](https://github.com/HelaFaye/Omn
 The paired prediction run [#50897145855](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145855) completed but both reasoning-mode jobs correctly failed the static output-quality gate. LittleBit Q1_0 produced 0/3 patches in each mode; all six replies hit the 2,048-token completion cap and consisted of numeric/repetitive visible output. Dense Q8_0 produced three structurally valid diffs per mode, but each mode had two static quality findings (off: non-progressing loop plus no-op; on: two no-op diffs). No request errors occurred. Artifacts: [off](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145855/artifacts/17485877774), [on](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145855/artifacts/17485264597).
 
 Server logs show approximately 13.8k–15.1k input tokens and 2.5–2.8 output tokens/second for LittleBit on hosted CPU runners. The prepared BM25 prompt is passed through unchanged; tagged/fenced diff extraction works for dense outputs. LittleBit emitted no patch syntax, so this is presently model-output/budget evidence, not evidence of a parser defect. The follow-up PR-triggered run is intentionally reduced to one fixed task and a 4,096-token budget; manual dispatch retains its three-task, 2,048-token defaults and offers 1/3/5 tasks and 2,048/4,096 tokens. This diagnostic does not change either model pin and does not perform official Docker resolution scoring.
+
+ 
+## Full-precision-first paired diagnostic — next run
+
+The next paired CPU diagnostic starts with the highest-fidelity available reference, not Q8_0:
+1. **Original dense BF16** — `ggml-org/Qwen3-0.6B-GGUF`, immutable revision `426eae92d7a4b4aa84982d7184666f40ca5f69d2`, `Qwen3-0.6B-BF16.gguf`, SHA-256 `65a16246f5814dc0587acadcf0328186b17febf6dcaeb1b13efa9243b551d38e`.
+2. **Dense Q8_0** — the same repository and exact revision, `Qwen3-0.6B-Q8_0.gguf`, SHA-256 `361cc68159042c36ebff7715dc5a2e4612153e88f3e9c9c234820849d6dc9e1d`.
+3. **LittleBit Q1_0** — the separately trained QAT/distilled Qwen3-0.6B checkpoint, immutable release asset SHA-256 `32b4d986f6738a6a985eed80eaeece31a788876b0caa46aea5d2fa59468c2245`.
+
+BF16 and Q8_0 are two precision variants of the same dense Qwen3-0.6B source. LittleBit is a distinct QAT/distilled checkpoint, not merely a lower-bit re-encoding of those same weights; interpret it as a separate model/training-method arm. All three arms use the same pinned SWE-bench Lite rows, retrieval prompts, llama.cpp runtime build, reasoning setting, context, completion budget, temperature, top-p/top-k, seed and CPU runner. The manifest records all revisions and hashes and validates identical ordered task IDs across all three arms.
+
+The workflow uses the published BF16 GGUF directly, avoiding an unreviewed conversion dependency. The upstream model repository publishes BF16 and Q8_0 variants and identifies Qwen/Qwen3-0.6B as the source. The baseline run is pending; do not describe the intended design as measured evidence until its artifacts exist.
+
+## Exact-head result: bounded 4,096-token run #81
+
+Run [#50923866524](https://github.com/HelaFaye/OmniCortex/actions/runs/50923866524) completed both reasoning modes on head `1ceda34645478fadf9ccdc1a9146a20a8bb2af5e`, with the same one-task slice (`astropy__astropy-12907`):
+- LittleBit Q1_0 returned one successful HTTP response but **zero extracted patches** in both modes. Both replies were truncated at the shared 4,096-token limit and ended with `finish_reason=length`; the visible content is incoherent numeric text.
+- Dense Q8_0 returned one non-empty, structurally valid diff in each mode and had no current static-checker flags. This is not semantic correctness or a resolution score. Source inspection shows its new `CompoundModel` handling follows existing early-return/type-handling code, so its effectiveness is unproven.
+- Runtime builds, immutable input checks, inference and artifact uploads succeeded. The job failed at the intended static-quality gate because LittleBit produced empty patches.
+- The manifest records `resolved_count: null`; no official Docker SWE-bench harness scoring ran. A single task in two reasoning settings is diagnostic evidence, not a stable benchmark score.
+
+Artifacts: [reasoning off](https://github.com/HelaFaye/OmniCortex/actions/runs/50923866524/artifacts/17493316274) and [reasoning on](https://github.com/HelaFaye/OmniCortex/actions/runs/50923866524/artifacts/17493270829).
+
+## Client CI diagnosis and corrections
+
+The LittleBit client E2E artifact from [run #50923866536](https://github.com/HelaFaye/OmniCortex/actions/runs/50923866536) recorded a server-side `503` and llama-server child exit code `-4` (SIGILL). The CLI smoke incorrectly marked this as passed because it accepted a long error/banner string after a zero process exit. The follow-up adds explicit HTTP/model-load error rejection and regression tests. The workflow also compiles a portable `GGML_NATIVE=OFF` runtime and bumps its shared cache key; the prior cache used native CPU build settings without encoding runner CPU features. This is a mitigation for a likely cross-runner instruction-set mismatch, not a confirmed root cause until rerun.
+
+The Android emulator artifact from [run #50923866541](https://github.com/HelaFaye/OmniCortex/actions/runs/50923866541) shows the app's Kivy cache setup succeeded, while pairing and API steps failed with `Errno 101: Network is unreachable` to `10.0.2.2:8790`. The restart failure cascades from pairing never succeeding. The follow-up switches the harness to `adb reverse tcp:8790 tcp:8790` with a loopback pairing URL. This remains unverified until the next emulator run. The QR scanner opened Google Play Services, but QR decoding was not proven.
+
+PR #57 remains draft and unmerged. No model pin is changed for production, no MI50/ROCm qualification is implied, and no task is called resolved without Docker scoring.
