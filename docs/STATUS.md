@@ -1044,3 +1044,16 @@ PR [#57](https://github.com/HelaFaye/OmniCortex/pull/57) remains open, draft and
 - Re-describe [#50923866527](https://github.com/HelaFaye/OmniCortex/actions/runs/50923866527) completed, but remains a low-quality exploratory result.
 
 Next precision test order: original dense BF16 → same-source dense Q8_0 → LittleBit Q1_0. The BF16/Q8 assets share `ggml-org/Qwen3-0.6B-GGUF@426eae92d7a4b4aa84982d7184666f40ca5f69d2`; LittleBit is explicitly documented as a separate QAT/distilled checkpoint arm. Current CI head predates these changes; no BF16 result exists yet.
+
+
+## macOS package architecture correction — 2026-12-21
+
+PR [#59](https://github.com/HelaFaye/OmniCortex/pull/59) carries a focused correction on branch `fix/macos-binary-arch-gate-20261221`, based on PR #57's exact head `5c110e12698af7ada654fe81f28de561d81a11a2`. It targets PR #57's branch rather than `main`, keeping the validation workflow separate from the active SWE-bench and Linux ARMv7 jobs on PR #57.
+
+The defect is confirmed in binary run [#50932729005](https://github.com/HelaFaye/OmniCortex/actions/runs/50932729005): the `macos-x64` archive contains four x86_64 llama.cpp tools but an ARM64-only `omnicortex-remote`. The log records PyInstaller selecting ARM64 on the Apple-silicon runner. The package's host-side `--help` smoke therefore did not qualify the Intel artifact.
+
+The correction in `scripts/ci/build_unix.sh` explicitly passes PyInstaller `--target-arch x86_64` for `macos-x64` and `--target-arch arm64` for `macos-arm64`. It then checks the exact thin architecture of all five packaged executables using `lipo -archs` before the helper smoke and archive step. `docs/BINARIES.md` records this gate.
+
+PR #59 exact head: `17bfa14883885f0871008553a90463e08ec014be`. Its binaries workflow [#50939245639](https://github.com/HelaFaye/OmniCortex/actions/runs/50939245639) is in progress; tests [#50939247089](https://github.com/HelaFaye/OmniCortex/actions/runs/50939247089) are queued. The new packaging fix is not yet CI-qualified. Keep PR #59 draft and do not merge it into PR #57's branch until its macOS architecture checks pass and PR #57's existing active runs have completed.
+
+At the latest refresh, PR #57 binary run #50932729005 still has Linux ARMv7 in progress, and paired SWE-bench run #50932729002 still has both reasoning arms in progress. The cancelled macOS ARM64 attempt in the old binary run has no job log available; PR #59's new workflow is building both macOS targets with the architecture assertions instead.
