@@ -23,7 +23,7 @@ The two active engineering PRs are now merged:
 
 **Next work:** select a coding-capable model for future SWE-bench runs and use an appropriately provisioned Docker scoring environment. Continue hardware-specific MI50/gfx906 and Orange Pi qualification separately; hosted CPU jobs do not establish accelerator support, physical compatibility or performance. Do not promote LittleBit Q1_0 from the client E2E or negative SWE-bench pilot.
 
-The latest post-merge full tests run [#50951396986](https://github.com/HelaFaye/OmniCortex/actions/runs/50951396986) was queued at the pre-documentation main head. Refresh its outcome before relying on post-merge main CI as green.
+Post-merge `main` tests [#50951548519](https://github.com/HelaFaye/OmniCortex/actions/runs/50951548519) passed all 11 jobs on `ff50b65f4863fab1c84b8a1562725abf6de6c4b2`. The initial PR #60 exact-head tests [#50953811854](https://github.com/HelaFaye/OmniCortex/actions/runs/50953811854) passed all 10 executed jobs; the optional mx CPU snapshot was skipped. The follow-up runbook command-clarity edit requires its own exact-head CI. No target hardware or model inference has been qualified.
 
 ---
 
