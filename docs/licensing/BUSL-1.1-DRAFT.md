@@ -5,8 +5,13 @@
 > This file records proposed BSL 1.1 parameters and an Additional Use Grant. It is not the unmodified BSL 1.1 license with final parameters. Do not create a root `LICENSE`, add BSL headers to source files, tag a BSL release, or represent this proposal as granting rights until the Licensed Work, Licensor identity, version-specific dates, ownership, and legal review are complete.
 
 Draft prepared: 2026-12-04  
+Last reviewed: 2026-12-17  
 Proposed identifier: `BUSL-1.1`  
 Proposed Change License: `GPL-2.0-or-later`
+
+## Current distribution status — 2026-12-17
+
+No OmniCortex version has been publicly distributed under BSL 1.1. Existing pre-alpha source snapshots or artifacts were published under the interim rights-reserved posture and are not BSL distributions. No BSL Change Date has started or is currently running. Do not assign or backdate a Change Date now. When a future version is actually prepared for first public distribution under BSL 1.1, its completed license must state that version's exact Change Date and Change License; keep a separate record for each covered version.
 
 ## 1. Proposed BSL 1.1 parameters
 
