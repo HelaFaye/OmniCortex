@@ -47,6 +47,14 @@ and rejects residual quantizer state before save.
 
 The pinned dense Qwen3-0.6B Q6_K file passed inspection, all-311-tensor import/dequantization, BF16 safetensors export/reload and CPU forward pass on PR #42 exact head [49090973419](https://github.com/HelaFaye/OmniCortex/actions/runs/49090973419). The full combined main-bound stack also passed workflow [49091833704](https://github.com/HelaFaye/OmniCortex/actions/runs/49091833704). This does not establish tokenizer parity, greedy token-ID parity, next-token distribution fidelity, LittleBit training quality, or accelerator performance. No LittleBit training result or accelerator qualification is claimed.
 
+## Runner hardware provenance
+
+The real-file import/forward-smoke artifact retains `runner-hardware.json`
+and `runner-hardware.md` beside the source inspection, conversion manifest
+and forward-pass report. The report binds the exact inventory by filename,
+schema, UTC capture time and SHA-256. This describes the hosted CPU runner
+used for conversion/reload; it does not establish accelerator support.
+
 ## Ordered next steps
 
 1. Add deterministic tokenizer/config compatibility and source-manifest regression coverage around the already-passing dense Qwen3 import path.

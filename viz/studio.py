@@ -688,6 +688,22 @@ def load_presets():
     return out
 
 
+def _streaming_chat_payload(messages, preset):
+    """Build a portable streaming request without optional provider-specific usage extensions.
+
+    llama.cpp rejects OpenAI's optional stream_options.include_usage field. The proxy still
+    records usage/timing chunks whenever a backend emits them, so requesting that extension
+    is unnecessary and makes otherwise compatible servers reject the whole chat request.
+    """
+    return {
+        "messages": messages,
+        "temperature": preset.get("temperature", 0.7),
+        "top_p": preset.get("top_p", 0.95),
+        "max_tokens": preset.get("max_tokens", 2048),
+        "stream": True,
+    }
+
+
 def save_preset(name, cfg):
     st = load_settings()
     st.setdefault("__presets__", {})[name] = {
@@ -2286,6 +2302,29 @@ def _proxy_logged(path, payload, stream_to, hold_done, upstream, record, source,
                  seconds=time.time() - t0, source=source, **meas)
 
 
+def _upstream_http_error(e: urllib.error.HTTPError) -> RuntimeError:
+    """Preserve a bounded upstream API error body instead of hiding it behind HTTPError's generic text."""
+    try:
+        raw = e.read(8192).decode("utf-8", errors="replace").strip()
+    except Exception:
+        raw = ""
+    detail = raw
+    if raw:
+        try:
+            body = json.loads(raw)
+        except (TypeError, ValueError):
+            body = None
+        if isinstance(body, dict) and "error" in body:
+            error = body["error"]
+            if isinstance(error, dict):
+                detail = str(error.get("message") or error.get("detail") or raw)
+            elif isinstance(error, str):
+                detail = error
+    else:
+        detail = str(e.reason or "")
+    return RuntimeError(f"upstream returned HTTP {e.code} {e.reason}: {detail[:1000]}")
+
+
 def _proxy(path, payload, stream_to=None, hold_done=False, upstream=None, meas=None, guard=False):
     """Forward to the running llama-server. Streams SSE when asked.
 
@@ -2315,8 +2354,11 @@ def _proxy(path, payload, stream_to=None, hold_done=False, upstream=None, meas=N
             url, method="POST", data=json.dumps(payload).encode(),
             headers={"Content-Type": "application/json"})
         if stream_to is None:
-            with urllib.request.urlopen(req, timeout=900) as r:
-                return json.loads(r.read())
+            try:
+                with urllib.request.urlopen(req, timeout=900) as r:
+                    return json.loads(r.read())
+            except urllib.error.HTTPError as e:
+                raise _upstream_http_error(e) from e
         opener = lambda: urllib.request.urlopen(req, timeout=900)  # noqa: E731
     # Stream through untouched, keeping a copy of the text for stats.
     text, calls, finish = [], {}, None
@@ -2330,6 +2372,8 @@ def _proxy(path, payload, stream_to=None, hold_done=False, upstream=None, meas=N
         hit = None
         try:
             r = opener()
+        except urllib.error.HTTPError as e:
+            raise _upstream_http_error(e) from e
         except (urllib.error.URLError, ConnectionError) as e:
             # backend hot-swap: the local server died; reload it on the fallback ladder and send this once more
             m = PROC.get("model")
@@ -2344,7 +2388,10 @@ def _proxy(path, payload, stream_to=None, hold_done=False, upstream=None, meas=N
                 meas["hot_swapped"] = True
             req3 = urllib.request.Request(f"http://127.0.0.1:{PROC['port']}{path}", method="POST",
                                           data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
-            r = urllib.request.urlopen(req3, timeout=900)
+            try:
+                r = urllib.request.urlopen(req3, timeout=900)
+            except urllib.error.HTTPError as http_error:
+                raise _upstream_http_error(http_error) from http_error
         with r:
             for raw in r:
                 line = raw.decode(errors="replace").strip()
@@ -7151,12 +7198,7 @@ border-radius:6px;border:1px solid #6f93ff;background:#6f93ff;color:#0b0b0a;curs
                     except Exception as e:      # compression is a help, never the reason a chat fails
                         hist = {"history": "failed", "error": str(e)[:200]}
                     req["_compressed_history"] = hist
-                payload = {"messages": msgs,
-                           "temperature": preset.get("temperature", 0.7),
-                           "top_p": preset.get("top_p", 0.95),
-                           "max_tokens": preset.get("max_tokens", 2048),
-                           "stream": True,
-                           "stream_options": {"include_usage": True}}
+                payload = _streaming_chat_payload(msgs, preset)
                 if req.get("confidence"):
                     # Per-token top-5 probabilities from the engine (llama-server, vLLM), for the
                     # confidence strip under the reply. They cost little and change nothing sampled.

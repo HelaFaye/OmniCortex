@@ -34,10 +34,13 @@ load `OC_CLASSIFIER` if set. The expected size is layers × `feed_forward_length
 from the GGUF metadata (`OC_NFF` overrides it); a classifier for another model
 is refused.
 
-**3. `src/llama-context.cpp`, before the graph-reuse check in
-`process_ubatch`:** set the eval callback on every ubatch. **Without this the
-callback fires once and then silently stops**, because the callback is only
-installed when the graph is rebuilt and a server reuses it between decodes.
+**3. `src/llama-context.cpp`, immediately after graph parameters are built
+and before the graph-reuse branch in `process_ubatch`:** set the eval callback
+on every ubatch. The patcher anchors on the graph-parameter setup line rather
+than the full conditional, because upstream may add additional scheduler
+reuse predicates. **Without this the callback fires once and then silently
+stops**, because the callback is only installed when the graph is rebuilt and
+a server reuses it between decodes.
 Found by hrhdegenetrix in llama.cpp PR #20785. cett-dump never hits this: it
 evaluates one sequence per process.
 

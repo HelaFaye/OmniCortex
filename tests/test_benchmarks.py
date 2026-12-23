@@ -1,6 +1,7 @@
 import json
 import sys
 import threading
+from types import SimpleNamespace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -42,6 +43,179 @@ class Fake(BaseHTTPRequestHandler):
         pass
 
 
+class FakeStreaming(BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        assert body["stream"] is True
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.end_headers()
+        events = [
+            {"choices": [{"delta": {"reasoning_content": "private reasoning "}}]},
+            {"choices": [{"delta": {"content": "first "}}]},
+            {"choices": [{"delta": {"content": "second"}}]},
+            {"choices": [{"delta": {}, "finish_reason": "length"}], "usage": {"completion_tokens": 2}},
+        ]
+        for event in events:
+            self.wfile.write(("data: " + json.dumps(event) + "\n\n").encode())
+            self.wfile.flush()
+        self.wfile.write(b"data: [DONE]\n\n")
+        self.wfile.flush()
+
+    def log_message(self, *a):
+        pass
+
+
+def test_testqa_streamed_chat_completion():
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), FakeStreaming)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    usage = {}
+    args = SimpleNamespace(temperature=0.7, max_tokens=32, api_key="", request_timeout=5)
+    try:
+        reply = bm.tq.ask(f"http://127.0.0.1:{srv.server_port}", "m", "prompt", args,
+                          usage=usage, stream=True)
+    finally:
+        srv.shutdown()
+    assert reply == "<think>private reasoning </think>first second"
+    assert usage == {
+        "completion_tokens": 2,
+        "finish_reason": "length",
+        "_reasoning_close_synthesized": True,
+    }
+
+
+def test_testqa_streamed_chat_completion_accepts_multiline_sse_data():
+    class Multiline(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(b'data: {"choices":\n')
+            self.wfile.write(b'data: [{"delta":{"content":"assembled"}}]}\n\n')
+            self.wfile.write(b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n')
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush()
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Multiline)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    args = SimpleNamespace(temperature=0.7, max_tokens=32, api_key="", request_timeout=5)
+    try:
+        reply = bm.tq.ask(f"http://127.0.0.1:{server.server_port}", "m", "prompt", args, stream=True)
+    finally:
+        server.shutdown()
+    assert reply == "assembled"
+
+
+def test_swebench_predict_request_error_is_durable_and_retryable(tmp_path):
+    class FailOnce(BaseHTTPRequestHandler):
+        calls = 0
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            type(self).calls += 1
+            if type(self).calls == 1:
+                self.send_response(503)
+                self.end_headers()
+                return
+            reply = f"Here you go:\n<patch>\n{PATCH}</patch>"
+            out = json.dumps({"choices": [{"message": {"content": reply}}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            self.wfile.write(out)
+
+        def log_message(self, *a):
+            pass
+
+    FailOnce.calls = 0
+    ds = tmp_path / "one.jsonl"
+    ds.write_text(json.dumps({"instance_id": "org__a-1", "repo": "org/a",
+                              "problem_statement": "issue A", "text": "issue A"}) + "\n")
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), FailOnce)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    out = tmp_path / "retry.jsonl"
+    endpoint = f"http://127.0.0.1:{srv.server_port}/v1@m"
+    args = ["swebench", "predict", "--endpoint", endpoint,
+            "--dataset", str(ds), "--out", str(out)]
+    try:
+        assert bm.main(args) == 1
+        failed = [json.loads(line) for line in out.read_text().splitlines()]
+        assert len(failed) == 1 and "error" in failed[0]
+        assert "model_patch" not in failed[0]
+        assert bm.main(args) == 0
+    finally:
+        srv.shutdown()
+    retried = [json.loads(line) for line in out.read_text().splitlines()]
+    assert len(retried) == 1
+    assert retried[0]["model_patch"] == PATCH
+    assert "error" not in retried[0]
+
+
+
+def test_swebench_predict_retains_visible_response_usage_and_finish_reason(tmp_path):
+    ds = tmp_path / "one.jsonl"
+    ds.write_text(json.dumps({
+        "instance_id": "org__visible-1",
+        "repo": "org/visible",
+        "problem_statement": "issue A",
+        "text": "issue A with retrieved code",
+    }) + "\n")
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), FakeStreaming)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    out = tmp_path / "diagnostic.jsonl"
+    try:
+        assert bm.main([
+            "swebench", "predict", "--endpoint", f"http://127.0.0.1:{srv.server_port}/v1@m",
+            "--dataset", str(ds), "--out", str(out), "--stream",
+        ]) == 0
+    finally:
+        srv.shutdown()
+
+    row = json.loads(out.read_text(encoding="utf-8").splitlines()[0])
+    assert row["model_patch"] == ""
+    assert row["response"]["visible_text"] == "first second"
+    assert row["response"]["visible_characters"] == len("first second")
+    assert row["response"]["reasoning_present"] is True
+    assert row["response"]["reasoning_terminated"] is False
+    assert row["response"]["truncated"] is True
+    assert row["response"]["reasoning_characters"] == len("private reasoning ")
+    assert row["response"]["usage"] == {
+        "completion_tokens": 2,
+        "finish_reason": "length",
+    }
+    assert "private reasoning" not in json.dumps(row)
+
+
+def test_swebench_response_diagnostics_redacts_unterminated_reasoning():
+    diagnostics = bm._swebench_response_diagnostics(
+        "<think>unclosed private reasoning", {"completion_tokens": 32, "finish_reason": "length"}
+    )
+    assert diagnostics["visible_text"] == ""
+    assert diagnostics["visible_characters"] == 0
+    assert diagnostics["reasoning_present"] is True
+    assert diagnostics["reasoning_terminated"] is False
+    assert diagnostics["reasoning_characters"] == len("unclosed private reasoning")
+    assert diagnostics["truncated"] is True
+    assert diagnostics["usage"] == {"completion_tokens": 32, "finish_reason": "length"}
+
+
+def test_swebench_synthetic_reasoning_close_preserves_partial_visible_answer():
+    diagnostics = bm._swebench_response_diagnostics(
+        "<think>private reasoning</think>partial visible answer",
+        {"finish_reason": "length", "_reasoning_close_synthesized": True},
+    )
+    assert diagnostics["visible_text"] == "partial visible answer"
+    assert diagnostics["reasoning_present"] is True
+    assert diagnostics["reasoning_terminated"] is False
+    assert diagnostics["truncated"] is True
+    assert "private reasoning" not in json.dumps(diagnostics)
+
+
 def test_swebench_predict_and_import(tmp_path):
     ds = tmp_path / "lite.jsonl"
     ds.write_text("".join(json.dumps(r) + "\n" for r in [
@@ -71,9 +245,22 @@ def test_swebench_predict_and_import(tmp_path):
 
 
 def test_patch_extraction():
-    assert bm.extract_patch(f"```diff\n{PATCH}```") == PATCH
+    assert bm.extract_patch(f"{chr(96)*3}diff\n{PATCH}{chr(96)*3}") == PATCH
     assert bm.extract_patch("no diff here") == ""
     assert bm.extract_patch(f"<think>hmm</think><patch>{PATCH}</patch>") == PATCH
+
+    # A unified diff fenced as python with surrounding explanation must be
+    # normalized to the diff body only (a shape observed in the Q8_0 pilot).
+    fence = chr(96) * 3
+    fenced = (
+        fence + "python\n"
+        "--- a/example.py\n+++ b/example.py\n@@ -1 +1 @@\n-old\n+new\n"
+        + fence + "\nThis patch fixes the example."
+    )
+    expected = "--- a/example.py\n+++ b/example.py\n@@ -1 +1 @@\n-old\n+new\n"
+    assert bm.extract_patch(fenced) == expected
+    assert bm.patch_ok(bm.extract_patch(fenced))
+    assert not bm.patch_ok(fenced)
 
 
 def test_leaderboard_import_is_reference_only(tmp_path):
@@ -130,3 +317,63 @@ def test_swebench_train_data(tmp_path):
         assert benchmarks.patch_ok(benchmarks.extract_patch(r["messages"][1]["content"]))
     assert dpo and all(p["chosen"][0]["content"] != p["rejected"][0]["content"] for p in dpo)
     assert 0.2 <= 4 / len(sft) <= 0.3
+
+def test_swebench_import_excludes_infrastructure_ambiguous_and_incomplete(tmp_path):
+    report = {
+        "resolved_ids": ["solved"],
+        "empty_patch_ids": ["empty"],
+        "unresolved_ids": ["wrong", "infra", "ambiguous"],
+        "error_ids": ["unknown_error", "infra_error", "ambiguous_error"],
+        "infra_failure_ids": ["infra", "infra_error"],
+        "ambiguous_failure_ids": ["ambiguous", "ambiguous_error"],
+        "incomplete_ids": ["not_submitted"],
+    }
+    path = tmp_path / "official-results.json"
+    path.write_text(json.dumps(report))
+    stats = tmp_path / "stats"
+    assert bm.main(["swebench", "import", "--report", str(path), "--model", "m",
+                    "--record-stats", str(stats)]) == 0
+    graded = model_stats.StatsStore(stats).summary("m")["graded"]
+    assert (graded["n"], graded["correct"], graded["wrong"], graded["abstained"]) == (4, 1, 2, 1)
+    rows = [json.loads(line) for file in stats.glob("*.jsonl") for line in file.read_text().splitlines()]
+    ids = {row["task"] for row in rows}
+    assert ids == {"swebench:solved", "swebench:empty", "swebench:wrong", "swebench:unknown_error"}
+
+
+def test_swebench_patch_quality_flags_static_defects():
+    no_op = (
+        "--- a/example.py\n+++ b/example.py\n"
+        "@@ -1 +1 @@\n value = 1\n"
+    )
+    placeholder = (
+        "--- a/example.py\n+++ b/example.py\n"
+        "@@ -1 +1 @@\n-value = 1\n+# ... (same as in the original code)\n"
+    )
+    nonprogressing = (
+        "--- a/example.py\n+++ b/example.py\n"
+        "@@ -1,3 +1,3 @@\n"
+        " def draw(points, x, x1, y, err, dy):\n"
+        "-    while x != x1:\n"
+        "-        x += 1\n"
+        "+    while x != x1:\n"
+        "+        points.append((x, y))\n"
+        "+        err -= dy\n"
+    )
+    progressing = (
+        "--- a/example.py\n+++ b/example.py\n"
+        "@@ -1,2 +1,2 @@\n"
+        " def draw(x, x1):\n"
+        "-    while x != x1:\n"
+        "-        pass\n"
+        "+    while x != x1:\n"
+        "+        x += 1\n"
+    )
+
+    assert bm.patch_quality_flags(PATCH) == []
+    assert bm.patch_quality_flags("") == ["empty_patch"]
+    assert bm.patch_quality_flags(no_op) == ["no_op_diff"]
+    assert bm.patch_quality_flags(placeholder) == ["placeholder_content"]
+    assert bm.patch_quality_flags(nonprogressing) == [
+        "nonprogressing_while:example.py:2"
+    ]
+    assert bm.patch_quality_flags(progressing) == []

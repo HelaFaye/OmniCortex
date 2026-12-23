@@ -99,6 +99,22 @@ def test_qwen3_hf_hidden_states_build_emotion_vectors(tmp_path: Path) -> None:
     }
     started = time.monotonic()
     try:
+        hardware_path = Path(os.environ.get(
+            "OC_EMOTION_MODEL_RUNNER_HARDWARE",
+            report_path.parent / "runner-hardware.json",
+        )).resolve()
+        if not hardware_path.is_file():
+            raise AssertionError(f"runner hardware record is missing: {hardware_path}")
+        hardware = json.loads(hardware_path.read_text(encoding="utf-8"))
+        if hardware.get("schema") != "omnicortex.runner-hardware/1":
+            raise AssertionError("runner hardware record has an unsupported schema")
+        report["runner_hardware"] = {
+            "file": hardware_path.name,
+            "sha256": sha256_file(hardware_path),
+            "schema": hardware["schema"],
+            "captured_at_utc": hardware.get("captured_at_utc"),
+        }
+
         from huggingface_hub import snapshot_download
 
         model_dir = Path(snapshot_download(

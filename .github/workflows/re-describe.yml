@@ -138,6 +138,11 @@ jobs:
           echo "sha256=$model_sha256"
           ls -lh ~/models/$MODEL_FILE
 
+      - name: capture runner hardware before model loading
+        run: |
+          mkdir -p runs
+          python scripts/runner_hardware.py --workspace "$GITHUB_WORKSPACE" --output runs/runner-hardware.json
+
       - name: capture immutable run provenance
         id: provenance
         env:
@@ -156,8 +161,18 @@ jobs:
           export REA_PACKAGE_VERSION="$rea_package_version"
           mkdir -p runs
           python3 - <<'PY'
-          import json, os, platform, sys
+          import hashlib, json, os, platform, sys
+          hardware_path = "runs/runner-hardware.json"
+          with open(hardware_path, "rb") as hardware_file:
+              hardware_sha256 = hashlib.sha256(hardware_file.read()).hexdigest()
+          hardware = json.load(open(hardware_path, encoding="utf-8"))
           data = {
+              "runner_hardware": {
+                  "file": hardware_path,
+                  "sha256": hardware_sha256,
+                  "captured_at_utc": hardware["captured_at_utc"],
+                  "schema": hardware["schema"],
+              },
               "target_repo": os.environ["TARGET_REPO"],
               "target_commit": os.environ["TARGET_COMMIT_ACTUAL"],
               "target_created": os.environ["TARGET_CREATED"],
@@ -212,4 +227,6 @@ jobs:
             runs/*.err
             runs/llama-server.log
             runs/provenance.json
+            runs/runner-hardware.json
+            runs/runner-hardware.md
           if-no-files-found: warn

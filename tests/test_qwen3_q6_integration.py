@@ -57,7 +57,7 @@ def write_report(path: Path, report: dict) -> None:
 
 def test_official_qwen3_4b_q6_gguf_completes_chat_request(tmp_path: Path) -> None:
     """Load the immutable official Q6_K artifact and get a real model completion."""
-    report_path = Path(os.environ.get("OC_QWEN3_Q6_REPORT", "artifacts/qwen3-q6-smoke.json"))
+    report_path = Path(os.environ.get("OC_QWEN3_Q6_REPORT", "artifacts/qwen3-q6-smoke/report.json"))
     report = {
         "schema": "omnicortex-qwen3-q6-smoke/1",
         "status": "failed",
@@ -76,6 +76,22 @@ def test_official_qwen3_4b_q6_gguf_completes_chat_request(tmp_path: Path) -> Non
     log_handle = None
 
     try:
+        hardware_path = Path(os.environ.get(
+            "OC_QWEN3_Q6_RUNNER_HARDWARE",
+            report_path.parent / "runner-hardware.json",
+        )).resolve()
+        if not hardware_path.is_file():
+            raise AssertionError(f"runner hardware record is missing: {hardware_path}")
+        hardware = json.loads(hardware_path.read_text(encoding="utf-8"))
+        if hardware.get("schema") != "omnicortex.runner-hardware/1":
+            raise AssertionError("runner hardware record has an unsupported schema")
+        report["runner_hardware"] = {
+            "file": hardware_path.name,
+            "sha256": sha256_file(hardware_path),
+            "schema": hardware["schema"],
+            "captured_at_utc": hardware.get("captured_at_utc"),
+        }
+
         llama_root = Path(os.environ.get("OC_LLAMA", "")).expanduser().resolve()
         server_binary = llama_root / "build" / "bin" / "llama-server"
         assert llama_root.is_dir(), "OC_LLAMA must point to the pinned llama.cpp checkout"
