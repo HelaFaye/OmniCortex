@@ -12,7 +12,89 @@ The two prior engineering PRs are merged. The next planned coding-quality compar
 
 The post-merge `main` tests run [#50951548519](https://github.com/HelaFaye/OmniCortex/actions/runs/50951548519) completed successfully on `ff50b65f4863fab1c84b8a1562725abf6de6c4b2` (11/11 jobs). The original PR #60 head `49b84c1734e8ae4a55e230ace253afae46742f8f` also passed its exact-head tests [#50953811854](https://github.com/HelaFaye/OmniCortex/actions/runs/50953811854) (10 success; optional mx CPU snapshot skipped). A follow-up runbook edit is now fixing terminal-context reproducibility; its new head still needs exact-head CI. Neither run performs physical MI50 qualification.
 
+2026-12-23: merged `main` at `2eac309` (after PRs #56 and #58) into this branch; the only conflict was this file, resolved by keeping both sides. The new head needs exact-head CI.
+
 ---
+
+## LittleBit hosted CPU benchmark — first successful measurement (2026-12-19)
+
+The path-gated CPU-only A/B lane in `.github/workflows/tests.yml` completed its first
+full exact-head execution on PR #56, commit
+`d4730023bf195c8923e44d704a34ce87a65a50c8`. The dedicated benchmark job passed in
+[workflow run 50584511540](https://github.com/HelaFaye/OmniCortex/actions/runs/50584511540):
+the pinned LittleBit runtime and llama.cpp submodule were verified, both model
+SHA-256 checks passed, all five paired repetitions completed, and the report plus
+raw stdout/stderr logs were uploaded as
+[artifact 17349232239](https://github.com/HelaFaye/OmniCortex/actions/runs/50584511540/artifacts/17349232239)
+(`littlebit-cpu-throughput-50584511540-1`, 30-day retention).
+
+The runner was Ubuntu 24.04 / x86-64 on an AMD EPYC 9V45 host, with four logical
+CPUs exposed to the job. Settings were four threads, 128 prompt tokens, 32
+generation tokens, batch 2048, microbatch 512, CPU-only, five fresh-process
+pairs in alternating AB/BA order, and llama-bench's default warm-up.
+
+| Metric (median) | LittleBit GGUF (runtime Q1_0) | Qwen3 reference Q8_0 | LittleBit / reference |
+|---|---:|---:|---:|
+| Prompt processing, 128 tokens | 266.38 tok/s | 304.81 tok/s | 0.874x |
+| Generation, 32 tokens | 108.45 tok/s | 58.15 tok/s | 1.865x |
+| Peak process RSS | 309,676 KiB | 717,368 KiB | 0.432x |
+| GGUF file size | 131,172,416 bytes | 639,446,688 bytes | 0.205x |
+
+The report is complete: **10 successful process trials, zero failed trials**.
+This is a mixed performance result: the LittleBit checkpoint was faster on the
+short generation workload and used less memory/storage, but its prompt-processing
+throughput was lower. The release asset filename ends in `q4_k`, but `llama-bench`
+reports the LittleBit model type as `qwen3 0.6B Q1_0`; upstream format docs specify Q1_0
+compressed projection tensors. This is not a quality-equivalent comparison to dense Q8_0. The checkpoint
+publisher describes the LittleBit research artifact as experimental and low
+quality.
+
+This is evidence only for these two pinned GGUFs, the separately maintained
+`GeniusDevam/littlebit-gguf` runtime, the recorded workload and this hosted
+x86-64 runner. It does not qualify OmniCortex's SamsungLabs/LittleBit HF trainer,
+the GGUF importer, model quality, token fidelity, TTFT, concurrency, ARM,
+MI50/gfx906, ROCm/HIP, power/thermal behavior or physical hardware. The
+benchmark job's success is only one check in the workflow; consult the exact-head
+workflow and PR checks for the remaining suite.
+
+## Audit fixes — 2026-12-15 to 2026-12-21 (branch `fix/audit-findings`, in review)
+
+Three independent audits of `main` at `adf9327` agreed on one critical finding (the Studio ran code for
+any website: no token by default and no Host/Origin check), one break (the sparse classifier fails on
+scikit-learn 1.10), and that the `code_sandboxed` preset was not a sandbox. The branch fixes every
+finding that held up when checked against the code, one commit per area.
+
+**Behaviour changes, each with an opt-out:**
+
+- Every local server refuses requests whose `Host` is not the bound address or `localhost`, and
+  cross-site browser requests (Origin / `Sec-Fetch-Site`). Extra names: `--allowed-host` or
+  `OC_ALLOWED_HOSTS`. The Studio token stays opt-in (`launch.py --secure`).
+- `code_sandboxed` runs commands in a container; TestQA defaults to one when Docker or Podman is
+  present. The old local behaviour is the explicit `code_local` preset.
+- Tool-approval rules: `..` is resolved before matching, values over the match limit ask, and new
+  "exact" rules match only the exact call. Exact rules saved before this change stay loose until re-made.
+- Add-on digests include bytecode and packages may not ship it; add-on folders that already hold
+  `.pyc` files show as changed once.
+- Remote agent: downloads from the host's own loopback or link-local addresses are off
+  (`fetch_local` owner switch); the pairing attempt cap is 200 instead of 5.
+- CI tests Python 3.11 and 3.13, so check names gain the Python version.
+
+**Not changed, with reasons:** licence choice (owner decision); repository size and module splitting
+(large refactors with no defect to fix); broad `except`/`pass` cleanup and packaging (no specific
+failure found); `AGENTS.md` rules for other targets (owner's own instructions); signing add-on indexes
+(needs a key-management design: the docs now say an index is a publisher you trust); pinning Actions to
+commit SHAs and the sandbox image to a digest (follow-up; `OC_SANDBOX_IMAGE` added). The tuning
+worker's job timeout was already capped at 24 hours.
+
+**Verified here (2026-12-21, Python 3.13, CPU torch from PyPI, branch rebased on `44a4f96`):** full
+`pytest tests` on `main` gave 1,135 passed, 1 failed (`test_clip_neurons::test_full_pipeline`, the
+scikit-learn 1.10 break), 37 skipped. On this branch: 1,259 passed, 0 failed, 37 skipped.
+`ruff --select F821,F822,F823,E9,F63,F7 .` passes. The `model_transfer.py` aiohttp middleware has no
+test of its own, and the WebRTC page change is covered by a static test and a parse check.
+
+**Re-verified after merging `main` at `ff50b65` (2026-12-23, Python 3.11, scikit-learn 1.9.1):** the only conflict was this file. Full `pytest tests`: 1,265 passed, 0 failed, 55 skipped. The `ruff` selection above passes. The scikit-learn 1.10 fix was not re-run here, because this environment has 1.9.1; CI covers Python 3.11 and 3.13.
+
+**Next steps:** review the PR; re-make any exact tool rules; decide on Actions SHA pinning and index signing.
 
 ## Latest merged implementation status — 2026-12-21 PST (workflow timestamps 2026-12-22 UTC)
 
@@ -1055,6 +1137,12 @@ The existing `docs/LICENSING.md` interim rights-reserved posture remains unchang
 
 The current source register and coverage audit were refreshed against `main@ab275b86fcd83aba854e00503f6db4274bc95530`. The NeuronScope comparison is now described consistently with its bounded result: no copied implementation blocks were identified in the reviewed operations, not a repository-wide clearance. The BSL remains draft-only; its `GPL-2.0-or-later` Change License requires a GPL-3.0 route if Apache-2.0 material is included in a combined work after the Change Date, and does not resolve pre-Change-Date mixed-license obligations. The ComfyUI custom-node boundary, rights-holder clearance and artifact-specific SBOM/notices remain release holds. No operative root license or release asset was added.
 
+
+## Pilot variance and expanded sampling — 2026-12-20
+
+The second pilot on Intel Xeon 6975P-C completed in [run 50585239954](https://github.com/HelaFaye/OmniCortex/actions/runs/50585239954); its 10 successful process trials are retained in [artifact 17349064207](https://github.com/HelaFaye/OmniCortex/actions/runs/50585239954/artifacts/17349064207). Median pp128 was 176.50 vs 494.30 tok/s (0.357x), tg32 was 74.14 vs 45.38 tok/s (1.634x), and peak RSS was 312,212 vs 1,405,596 KiB (0.222x).
+
+Across the two five-pair pilots, throughput CVs were EPYC: prompt 1.81%/1.09%, generation 3.75%/1.39%; Xeon: prompt 0.54%/0.39%, generation 2.56%/0.77% (LittleBit/reference). The large host-to-host prompt difference is not explained by within-run dispersion. The next exact-head run uses three independent hosted runner replicas with 20 alternating AB/BA pairs each (up to 120 processes), explicitly sets `LITTLEBIT_NATIVE=ON`, and records replica identity, CPU identity/ISA, governor when exposed, and CMake cache settings. Keep absolute results stratified by host/build.
 
 ## LittleBit / client validation follow-through — 2026-12-21
 

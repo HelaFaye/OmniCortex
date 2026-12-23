@@ -217,7 +217,8 @@ def main():
                 self.wfile.write(body)
 
         print(f"delegating endpoint on http://127.0.0.1:{a.serve}/v1/chat/completions")
-        ThreadingHTTPServer(("127.0.0.1", a.serve), H).serve_forever()
+        import oc_security as sec
+        ThreadingHTTPServer(("127.0.0.1", a.serve), sec.guarded_handler(H, "127.0.0.1")).serve_forever()
         return
 
     if not a.task:

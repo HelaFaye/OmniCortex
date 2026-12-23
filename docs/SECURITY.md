@@ -19,6 +19,38 @@ Adaptive Tuning labs, the tracing proxy) refuse any non-loopback bind unless
 given `--allow-unauthenticated`. Reach them over an SSH tunnel
 (`ssh -L 8796:127.0.0.1:8796 host`) or through the hub instead.
 
+### The browser is an attacker on loopback
+
+"Bound to 127.0.0.1" keeps other machines out, but any web page the user
+visits can still send requests to `http://127.0.0.1:PORT`: "simple" cross-site
+POSTs (`text/plain`, forms, no Content-Type) go out without a CORS preflight,
+and DNS rebinding makes an attacker's hostname resolve to 127.0.0.1, so the
+page becomes same-origin with the service and can read answers and send JSON.
+Every local HTTP service (Studio, hub, control, live stream, dashboard, trace
+viewer, labs, tracing proxy, decode lab, transfer receiver, tuning worker,
+installer, scoreboard) therefore runs `oc_security.guard_request` before any
+route:
+
+- on a loopback bind the `Host` header must be a loopback name or address
+  (`127.0.0.1`, `localhost`, `*.localhost`, `[::1]`, any port), or a name the
+  operator listed with `--allowed-host NAME` (Studio) or `$OC_ALLOWED_HOSTS`
+  (all services; comma-separated; `*` turns the check off). Anything else gets
+  `421`. Add the name a local reverse proxy forwards here;
+- a state-changing request with `Sec-Fetch-Site: cross-site`, or with an
+  `Origin` that is not the service itself (including `null`), gets `403`;
+- a request from a browser (it carries `Origin`, `Sec-Fetch-*` or `Referer`)
+  must use `application/json` or another type a page cannot send cross-site
+  without a preflight, or an `Authorization`/`X-OmniCortex` header. Scripts and
+  API clients send none of those headers and are unaffected.
+
+`tests/test_cross_site_guard.py` posts the audited attack requests to Studio
+and a lab and expects them to be refused.
+
+For defence against other local users and programs as well, start Studio with
+a token on loopback too: `python scripts/launch.py --secure` creates
+`~/.omnicortex/studio.token` (0600) and opens the browser through a one-time
+login link. Local `/v1` clients then need `Authorization: Bearer <token>`.
+
 `--allow-plaintext` means "this port is reachable only through WireGuard,
 Tailscale or a TLS-terminating reverse proxy". The service still prints a
 warning.

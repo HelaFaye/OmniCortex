@@ -165,6 +165,17 @@ operator acknowledgement, not sandboxing. The upstream trainer hard-codes
 BF16 for student/teacher training and saved parameters. MI50/gfx906 training
 remains blocked pending a reviewed, numerically validated FP16/FP32 adaptation.
 
+### Hosted CPU performance microbenchmark (2026-12-19)
+
+A dedicated, path-gated `littlebit_cpu_benchmark` job in `.github/workflows/tests.yml` measures prompt-processing and generation throughput for
+an independently published Qwen3-0.6B LittleBit GGUF checkpoint versus a pinned Qwen3-0.6B Q8_0 reference.
+Both models are SHA-256 pinned; the patched GGUF runtime and llama.cpp submodule are pinned to immutable
+commits. The path-gated PR job is isolated from routine pytest; the lane also runs on main pushes and on manual `workflow_dispatch` of the existing tests workflow. Three independent Ubuntu 24.04 hosted-runner replicas are configured per PR run, with 20 fresh-process AB/BA pairs each; reports include replica ids, CPU/ISA fingerprints and effective CMake build settings and upload per-run
+JSON/logs, median/mean/spread, elapsed time and peak RSS. The first full benchmark job passed on PR #56's initial code head in [exact-head run #50584511540](https://github.com/HelaFaye/OmniCortex/actions/runs/50584511540): five alternating AB/BA pairs completed (10 fresh-process trials, zero failures), with raw JSON/Markdown and logs in [artifact 17349232239](https://github.com/HelaFaye/OmniCortex/actions/runs/50584511540/artifacts/17349232239). On the hosted AMD EPYC 9V45 x86-64 runner (four logical CPUs exposed), median LittleBit (runtime-reported Q1_0) versus Qwen3 Q8_0 results were 266.38 vs 304.81 tok/s prompt processing (0.874x), 108.45 vs 58.15 tok/s generation (1.865x), 309,676 vs 717,368 KiB peak RSS (0.432x), and 131,172,416 vs 639,446,688 bytes file size (0.205x). This is a mixed performance observation, not a quality-equivalent comparison. The release asset filename ends in `q4_k`, but llama-bench reports `qwen3 0.6B Q1_0`; upstream docs specify Q1_0 compressed projection tensors. This is a performance-only, CI-host-specific
+microbenchmark; it is not OmniCortex's official HF/PyTorch LittleBit trainer, model-quality validation,
+TTFT/server performance, MI50/gfx906 qualification or physical hardware evidence. The checkpoint publisher
+labels its model experimental and low quality. See [LITTLEBIT.md](LITTLEBIT.md) for exact pins and limits.
+
 ### LittleBit from GGUF (exploration, 2026-12-07)
 
 PR #42 merged this dense Qwen3 Q6_K import path into `main` at [`8c56762`](https://github.com/HelaFaye/OmniCortex/commit/8c56762850a2718e3d312c921f5616924882f9ce). Exact-head CI [49090973419](https://github.com/HelaFaye/OmniCortex/actions/runs/49090973419) verified the pinned `lmstudio-community/Qwen3-0.6B-GGUF` file, imported/dequantized all 311 tensors, exported BF16 safetensors, reloaded the checkpoint and passed a CPU forward pass. This validates the pinned dense Qwen3 import path only; it is not recovery of original HF weights and does not demonstrate LittleBit training, quality/fidelity or accelerator support. Qwen3-MoE, Qwen3-VL, Qwen4 and DeepSeek-V4 require independent tensor coverage, tokenizer/config checks and parity tests. See [LITTLEBIT_GGUF.md](LITTLEBIT_GGUF.md) and [LITTLEBIT_GGUF_HANDOFF.md](LITTLEBIT_GGUF_HANDOFF.md).
@@ -773,3 +784,6 @@ Phases 5 to 9 follow. The open items in [STATUS.md](STATUS.md)'s *Next stage* st
 - the per-layer size budget;
 - the fp16 range check;
 - A/B tests of settings.
+
+
+The second pilot was on Intel Xeon 6975P-C and recorded 176.50 vs 494.30 tok/s prompt processing (0.357x), 74.14 vs 45.38 tok/s generation (1.634x), and 0.222x peak RSS. The first EPYC pilot's prompt ratio was 0.874x. Each pilot had low within-host variation, so the runner/build difference is a major confounder. The current next run expands to 20 pairs and captures CPU ISA/CMake details. The release asset ends in `q4_k`, but runtime model type is Q1_0 for compressed projections.

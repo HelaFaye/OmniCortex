@@ -65,7 +65,7 @@ async function updateScratch(){try{const root=$('scratchRoot').value;const d=awa
 async function preview(){try{const d=await api('/api/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload())});$('scalePreview').innerHTML=d.scales.map(s=>`<span class="pill">${s.toFixed(3)}</span>`).join(' ');renderScaleChart(d);$('planTable').innerHTML='<table><tr><th>Scale</th><th>Mode</th><th>Expected</th></tr>'+d.scales.map(s=>`<tr><td>${s.toFixed(3)}</td><td>${s<1?'Suppression':s>1?'Amplification':'Baseline'}</td><td>${s<1?'reduce selected contribution':s>1?'increase selected contribution':'unchanged'}</td></tr>`).join('')+'</table>'}catch(e){$('scalePreview').innerHTML='<span class="err">'+escape(e.message)+'</span>'}}
 function renderScaleChart(d){let svg=$('scaleChart'),w=1000,h=260,l=50,r=15,t=20,b=35,x0=d.min,x1=d.max||1,xr=Math.max(1e-9,x1-x0);let pts=d.scales.map(s=>{let x=l+(s-x0)/xr*(w-l-r);let y=130-(s-1)*120/Math.max(Math.abs(x0-1),Math.abs(x1-1),0.01);return [x,Math.max(20,Math.min(220,y))]}),path=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ');let baseX=l+(1-x0)/xr*(w-l-r);svg.innerHTML=`<line x1="${baseX}" y1="20" x2="${baseX}" y2="225" stroke="#6c7380" stroke-dasharray="6 5"/><path d="${path}" fill="none" stroke="#91a8d0" stroke-width="3"/>`+pts.map((p,i)=>`<circle cx="${p[0]}" cy="${p[1]}" r="5" fill="#b9cbed"><title>${d.scales[i].toFixed(3)}</title></circle>`).join('')+'<text x="55" y="18" fill="#9ba4b2">suppression ← 1.0 baseline → amplification</text>'}
 async function start(){try{await preview();job=await api('/api/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload())});$('runStatus').textContent='Job '+job.id+' started';poll()}catch(e){$('runStatus').innerHTML='<span class="err">'+escape(e.message)+'</span>'}}
-async function stop(){if(job)try{await api('/api/stop?id='+job.id,{method:'POST'})}catch(e){$('runStatus').textContent=e.message}}
+async function stop(){if(job)try{await api('/api/stop?id='+job.id,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})}catch(e){$('runStatus').textContent=e.message}}
 async function refresh(){if(job)poll();else $('runStatus').textContent='No active job.'}
 async function poll(){if(!job)return;try{const d=await api('/api/job?id='+job.id);$('runStatus').textContent=d.status+'  '+d.completed+'/'+d.total+' candidates';$('log').textContent=JSON.stringify(d.history,null,2);if(d.done){$('top').innerHTML=d.error?'<span class="err">'+escape(d.error)+'</span>':'<span class="ok">Sweep complete</span>';job=null;return}setTimeout(poll,1000)}catch(e){$('runStatus').textContent=e.message}}
 if($('profile').value)loadProfile();preview();updateScratch();setInterval(updateScratch,5000);
@@ -77,8 +77,20 @@ def json_response(h: BaseHTTPRequestHandler, obj: dict, code=200):
     h.send_response(code);h.send_header('Content-Type','application/json');h.send_header('Content-Length',str(len(data)));h.end_headers();h.wfile.write(data)
 
 
+def evaluator_for(a):
+    """The evaluator command for a run. It runs a program, so by default it comes from the
+    command line (--evaluator-cmd), not from the page; --allow-page-evaluator restores the
+    page's field."""
+    page=str(a.get('evaluator_cmd') or '').strip();cli=STATE.get('evaluator_cmd','')
+    if not page or page==cli: return cli
+    if STATE.get('allow_page_evaluator'): return page
+    raise ValueError('the evaluator command runs a program, so this lab takes it from the command line: restart it with '
+                     '--evaluator-cmd "..." (or --allow-page-evaluator to accept the field on this page)')
+
+
 def body(h):
-    n=int(h.headers.get('Content-Length','0'));return json.loads(h.rfile.read(n) or b'{}')
+    import oc_security as sec
+    return sec.read_json_body(h, 1024 * 1024)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -105,7 +117,8 @@ class Handler(BaseHTTPRequestHandler):
             if u.path=='/api/preview':
                 a=body(self);sc=parse_scales(float(a['min_scale']),float(a['max_scale']),float(a['step']));json_response(self,{'scales':sc,'min':float(a['min_scale']),'max':float(a['max_scale'])});return
             if u.path=='/api/start':
-                a=body(self);sc=parse_scales(float(a['min_scale']),float(a['max_scale']),float(a['step']));jid=uuid.uuid4().hex[:12]
+                a=body(self);a['evaluator_cmd']=evaluator_for(a)
+                sc=parse_scales(float(a['min_scale']),float(a['max_scale']),float(a['step']));jid=uuid.uuid4().hex[:12]
                 job={'public':{'id':jid,'status':'starting','completed':0,'total':len(sc),'history':[]},'engine':SweepEngine(Path(a['output_dir'])/'sweep_state.json'),'args':a,'scales':sc}
                 with STATE['lock']: STATE['jobs'][jid]=job
                 def worker():
@@ -126,9 +139,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    ap=argparse.ArgumentParser();ap.add_argument('--host',default='127.0.0.1');ap.add_argument('--port',type=int,default=8797);ap.add_argument('--allow-unauthenticated',action='store_true',help='permit a non-loopback bind (no auth)');a=ap.parse_args()
+    ap=argparse.ArgumentParser();ap.add_argument('--host',default='127.0.0.1');ap.add_argument('--port',type=int,default=8797);ap.add_argument('--allow-unauthenticated',action='store_true',help='permit a non-loopback bind (no auth)')
+    ap.add_argument('--evaluator-cmd',default='',help='evaluator command template used for every run (argv; no shell)')
+    ap.add_argument('--allow-page-evaluator',action='store_true',help="accept an evaluator command typed on the page (it runs as you)")
+    a=ap.parse_args();STATE['evaluator_cmd']=a.evaluator_cmd.strip();STATE['allow_page_evaluator']=a.allow_page_evaluator
     import oc_security as sec; sec.loopback_only(a.host,'the Scale Sweep Lab',a.allow_unauthenticated)
-    s=ThreadingHTTPServer((a.host,a.port),Handler);print(f'OmniCortex Scale Sweep Lab: http://{a.host}:{a.port}')
+    s=ThreadingHTTPServer((a.host,a.port),sec.guarded_handler(Handler,a.host));print(f'OmniCortex Scale Sweep Lab: http://{a.host}:{a.port}')
     try:s.serve_forever()
     except KeyboardInterrupt:pass
     finally:s.server_close()

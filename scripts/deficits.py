@@ -606,7 +606,7 @@ def main(argv=None) -> int:
     p.add_argument("--review-dir", help="neuron review folder (default $OC_REVIEW_DIR or ~/.omnicortex/review)")
     p.add_argument("--focus-top", type=int, default=8, help="how many focus layers (default 8)")
     p.add_argument("--allow-exec", action="store_true", help="run code to verify code targets and variations")
-    p.add_argument("--sandbox", choices=["none", "docker", "podman"], default="none",
+    p.add_argument("--sandbox", choices=["auto", "none", "docker", "podman"], default="auto",
                    help="run that code in a locked-down container (see testqa.py --sandbox)")
     p.add_argument("--sandbox-image", default="python:3.12-slim")
     p.add_argument("--deficit-fraction", type=float, default=0.25, help="share of SFT examples that are deficits")

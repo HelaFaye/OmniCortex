@@ -207,8 +207,32 @@ document.getElementById('t').innerHTML+=j.board.map(b=>`<tr><td>${e(b.hf_repo||b
 <td>${b.accuracy==null?'':(b.accuracy*100).toFixed(1)+'%'}</td><td>${b.hallucination_rate==null?'':(b.hallucination_rate*100).toFixed(1)+'%'}</td><td>${b.items}</td><td>${b.submissions}</td><td class="n">${e(b.hardware.join('; '))}</td></tr>`).join('')})</script>"""
 
 
+class SubmitLimit:
+    """At most `limit` submissions per address per `window` seconds. Addresses with no
+    recent submission are dropped, so the table does not grow with every new address."""
+
+    def __init__(self, limit: int = 60, window: float = 3600, max_addresses: int = 4096):
+        self.limit, self.window, self.max_addresses = limit, window, max_addresses
+        self.hits: dict = defaultdict(list)
+        self.lock = threading.Lock()
+
+    def allow(self, ip: str, now: float | None = None) -> bool:
+        now = time.time() if now is None else now
+        with self.lock:
+            if len(self.hits) >= self.max_addresses:
+                for k in [k for k, ts in self.hits.items() if not ts or now - ts[-1] >= self.window]:
+                    del self.hits[k]
+            recent = [t for t in self.hits.get(ip, ()) if now - t < self.window]
+            if len(recent) >= self.limit:
+                self.hits[ip] = recent
+                return False
+            recent.append(now)
+            self.hits[ip] = recent
+            return True
+
+
 def make_handler(board: Board, admin_token: str):
-    hits: dict = defaultdict(list)
+    limit = SubmitLimit()
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -246,11 +270,8 @@ def make_handler(board: Board, admin_token: str):
             if self.path != "/api/submit":
                 return self._send(404, {"error": "not found"})
             ip = self.client_address[0]
-            now = time.time()
-            hits[ip] = [t for t in hits[ip] if now - t < 3600]
-            if len(hits[ip]) >= 60:
+            if not limit.allow(ip):
                 return self._send(429, {"error": "too many submissions from this address; try later"})
-            hits[ip].append(now)
             n = int(self.headers.get("Content-Length") or 0)
             if n <= 0 or n > MAX_BODY:
                 return self._send(413, {"error": "too large"})
@@ -275,7 +296,8 @@ def main(argv=None) -> int:
     a = p.parse_args(argv)
     token = Path(a.admin_token_file).read_text().strip() if a.admin_token_file else ""
     board = Board(a.db, a.tasks, a.verify_hf)
-    srv = ThreadingHTTPServer((a.host, a.port), make_handler(board, token))
+    import oc_security as sec
+    srv = ThreadingHTTPServer((a.host, a.port), sec.guarded_handler(make_handler(board, token), a.host))
     if a.tls_cert and a.tls_key:
         import ssl
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)

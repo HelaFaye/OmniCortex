@@ -37,6 +37,14 @@ opening a file.
 A rule allows, asks or denies one action (or `*`) on targets matching a
 pattern: `exact`, `prefix`, `glob` (`*` within a folder, `**` across folders)
 or `regex`. Allow rules are the whitelist and deny rules the blacklist.
+
+The built-in deny list of dangerous commands (`rm -rf ~`, `sudo`, `curl | sh`,
+...) is a speed bump, not a boundary: equivalent commands (`find ~ -delete`,
+`python -c "import shutil; ..."`) pass a pattern match. Treat allow rules as the
+boundary: a profile that should contain code allows only the container engine,
+as `code_sandboxed` does. Command lines are checked whole and again split on
+`;`, `&&`, `||`, `|`, `&`, newlines and command or process substitutions, so an
+allowed command cannot carry a second one.
 Patterns may use `{workdir}`, `{repo}`, `{home}`, `{tmp}` and
 `{omnicortex}`.
 
@@ -59,7 +67,8 @@ default comes from the most specific layer that sets one.
 | `standard` | The base. Denies the dangerous commands (removing home or root, formatting, raw device writes, fork bombs, power, `curl … \| sh`, `sudo`) and your secrets (`~/.ssh`, `~/.aws`, `.env`, keys…). Reading is fine; everything else asks. |
 | `read_only` | Reading only. |
 | `no_actions` | Nothing at all: question answering (TriviaQA, LiveBench, TestQA without code). |
-| `code_sandboxed` | Python, Docker or Podman; writes only in the job's folder; no network. |
+| `code_sandboxed` | Docker or Podman only (never Python on this machine); `run` only as `docker\|podman run` without host mounts, host namespaces, `--privileged`, `--cap-add`, `--device` or the engine's socket; writes only in the job's folder; no network. |
+| `code_local` | This machine's Python with CPU/memory/file-size limits only. **Not a security boundary**: pick it on purpose (for example `testqa.py --sandbox none --permissions code_local`) for code you would run yourself. |
 | `swe_bench` | git, Python, pytest, pip and Docker inside the checkout, packages from PyPI, never `git push` or git hooks. |
 | `developer` | A coding agent: writes in the project, its build tools, asks for the rest. |
 | `full` | Everything, except what the base denies. |

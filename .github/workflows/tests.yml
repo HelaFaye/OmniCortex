@@ -28,9 +28,116 @@ env:
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
 
 jobs:
+  benchmark_changes:
+    name: Detect LittleBit benchmark input changes
+    runs-on: ubuntu-24.04
+    outputs:
+      run: ${{ steps.detect.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            git diff --name-only "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/changed-files.txt"
+            cat "$RUNNER_TEMP/changed-files.txt"
+            if grep -F -q -e 'scripts/littlebit_cpu_bench.py' -e 'tests/test_littlebit_cpu_bench.py' -e '.github/workflows/tests.yml' -e 'docs/LITTLEBIT.md' -e 'docs/LITTLEBIT_GGUF_HANDOFF.md' -e 'docs/STATUS.md' -e 'docs/ROADMAP.md' -e 'AGENTS.md' "$RUNNER_TEMP/changed-files.txt"; then
+              echo "run=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "run=false" >> "$GITHUB_OUTPUT"
+            fi
+          elif [[ "$EVENT_NAME" == "push" && "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  littlebit_cpu_benchmark:
+    name: LittleBit Qwen3-0.6B CPU throughput A/B (replica ${{ matrix.replica }})
+    needs: benchmark_changes
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [1, 2, 3]
+    if: needs.benchmark_changes.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      LITTLEBIT_BUILD_DIR: ${{ github.workspace }}/.littlebit-gguf-build
+      LITTLEBIT_JOBS: "2"
+      LITTLEBIT_NATIVE: "ON"
+      LITTLEBIT_BENCH_REPLICA: "${{ matrix.replica }}"
+    steps:
+      - name: Checkout OmniCortex
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Checkout pinned LittleBit GGUF runtime and submodules
+        uses: actions/checkout@v4
+        with:
+          repository: GeniusDevam/littlebit-gguf
+          ref: 9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c
+          path: external/littlebit-gguf
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify immutable runtime revisions
+        env:
+          EXPECTED_RUNTIME: 9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c
+          EXPECTED_LLAMA_CPP: 6aee50801d091f78b3baacd505f5e95d8e8f6838
+        run: |
+          actual_runtime="$(git -C external/littlebit-gguf rev-parse HEAD)"
+          actual_llama_cpp="$(git -C external/littlebit-gguf/third_party/llama.cpp rev-parse HEAD)"
+          test "$actual_runtime" = "$EXPECTED_RUNTIME"
+          test "$actual_llama_cpp" = "$EXPECTED_LLAMA_CPP"
+          git -C external/littlebit-gguf status --short
+          printf 'LittleBit runtime: %s\nllama.cpp: %s\n' "$actual_runtime" "$actual_llama_cpp"
+      - name: Install CPU build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build time
+      - name: Build pinned CPU runtime
+        run: bash external/littlebit-gguf/scripts/build.sh
+      - name: Download and verify pinned model files
+        env:
+          LITTLEBIT_URL: https://github.com/GeniusDevam/littlebit-gguf/releases/download/littlebit-qwen3-0.6b-v1/littlebit-qwen3-0.6b-q4_k.gguf
+          LITTLEBIT_SHA256: 32b4d986f6738a6a985eed80eaeece31a788876b0caa46aea5d2fa59468c2245
+          REFERENCE_URL: https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/1eaf4d9657fe65ad10a51eab76a8db5b363bddaa/Qwen3-0.6B-Q8_0.gguf
+          REFERENCE_SHA256: 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031
+        run: |
+          mkdir -p "$RUNNER_TEMP/littlebit-models"
+          curl --fail --location --retry 4 --retry-all-errors "$LITTLEBIT_URL" -o "$RUNNER_TEMP/littlebit-models/littlebit-qwen3-0.6b-q4_k.gguf"
+          curl --fail --location --retry 4 --retry-all-errors "$REFERENCE_URL" -o "$RUNNER_TEMP/littlebit-models/qwen3-0.6b-q8_0.gguf"
+          printf '%s  %s\n' "$LITTLEBIT_SHA256" "$RUNNER_TEMP/littlebit-models/littlebit-qwen3-0.6b-q4_k.gguf" | sha256sum --check
+          printf '%s  %s\n' "$REFERENCE_SHA256" "$RUNNER_TEMP/littlebit-models/qwen3-0.6b-q8_0.gguf" | sha256sum --check
+          echo "LITTLEBIT_MODEL=$RUNNER_TEMP/littlebit-models/littlebit-qwen3-0.6b-q4_k.gguf" >> "$GITHUB_ENV"
+          echo "REFERENCE_MODEL=$RUNNER_TEMP/littlebit-models/qwen3-0.6b-q8_0.gguf" >> "$GITHUB_ENV"
+      - name: Run 20 paired CPU benchmark repetitions
+        run: |
+          python scripts/littlebit_cpu_bench.py --llama-bench "$LITTLEBIT_BUILD_DIR/bin/llama-bench" --littlebit-model "$LITTLEBIT_MODEL" --reference-model "$REFERENCE_MODEL" --littlebit-sha256 32b4d986f6738a6a985eed80eaeece31a788876b0caa46aea5d2fa59468c2245 --reference-sha256 9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031 --runtime-repository GeniusDevam/littlebit-gguf --runtime-commit 9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c --llama-cpp-commit 6aee50801d091f78b3baacd505f5e95d8e8f6838 --output-dir artifacts/littlebit-cpu-bench --threads 4 --prompt-tokens 128 --generation-tokens 32 --batch-size 2048 --ubatch-size 512 --repetitions 20
+      - name: Upload benchmark report and raw trial logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: littlebit-cpu-throughput-${{ github.run_id }}-replica-${{ matrix.replica }}-${{ github.run_attempt }}
+          path: artifacts/littlebit-cpu-bench/
+          if-no-files-found: warn
+          retention-days: 30
+
   pytest:
+    name: pytest (Python ${{ matrix.python }})
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.11 is the oldest supported; 3.13 is what new installs get (where scikit-learn 1.10 broke)
+        python: ["3.11", "3.13"]
     env:
       OC_SESSION_BENCH_ARTIFACT_DIR: ${{ github.workspace }}/session-bench-artifacts
       QWEN3_EMOTION_MODEL_REVISION: 167b8104f88905a951069f5f95f9776908da5f68
@@ -38,7 +145,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: |
             requirements*.txt
@@ -47,12 +154,15 @@ jobs:
       - name: install
         run: |
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install -r requirements.txt -r requirements-transfer-full.txt pytest sentencepiece peft trl uvicorn
+          python -m pip install -r requirements.txt -r requirements-transfer-full.txt pytest sentencepiece peft trl uvicorn ruff
           python -m pip freeze | grep -iE "^(torch|transformers|tokenizers|sentencepiece)==" | tee .test-cache-key
+          python -m pip freeze > "$RUNNER_TEMP/installed-${{ matrix.python }}.txt"   # outside the checkout: tests need it clean
+      - name: ruff (undefined names and syntax errors)
+        run: python -m ruff check --select F821,F822,F823,E9,F63,F7 .
       - uses: actions/cache@v4
         with:
           path: .test-cache
-          key: tiny-models-${{ hashFiles('tests/tiny_models.py', '.test-cache-key') }}
+          key: tiny-models-${{ matrix.python }}-${{ hashFiles('tests/tiny_models.py', '.test-cache-key') }}
       - uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface/hub
@@ -63,6 +173,7 @@ jobs:
           python scripts/runner_hardware.py \
             --output "$RUNNER_TEMP/emotion-builder-qwen3-0.6b/runner-hardware.json"
       - name: Run real Qwen3 Hugging Face/PyTorch emotion-vector build on CPU
+        if: matrix.python == '3.11'
         env:
           OC_RUN_EMOTION_MODEL_INTEGRATION: "1"
           OC_EMOTION_MODEL_REPORT: ${{ runner.temp }}/emotion-builder-qwen3-0.6b/report.json
@@ -74,7 +185,7 @@ jobs:
         run: |
           python -m pytest -q -s -p no:cacheprovider tests/test_emotions_model_integration.py
       - name: Upload Qwen3 emotion-builder report
-        if: always()
+        if: always() && matrix.python == '3.11'
         uses: actions/upload-artifact@v4
         with:
           name: emotion-builder-qwen3-0.6b-${{ github.run_id }}
@@ -98,10 +209,18 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: session-bench-resume-${{ github.run_id }}-${{ github.run_attempt }}
+          name: session-bench-resume-${{ github.run_id }}-${{ github.run_attempt }}-py${{ matrix.python }}
           path: session-bench-artifacts/
           if-no-files-found: warn
           retention-days: 14
+      - name: Upload the package versions this run tested
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installed-packages-py${{ matrix.python }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/installed-${{ matrix.python }}.txt
+          if-no-files-found: ignore
+          retention-days: 30
 
 
   littlebit-hf-real-checkpoint:

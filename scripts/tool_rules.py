@@ -27,6 +27,14 @@ arguments. Every condition of a rule must hold (negate inverts one). With
 "any" path matching several values, the condition holds when one of them
 matches (for negate: when none does).
 
+Paths in arguments are read both as written and with "." and ".." resolved
+(/home/me/notes/../../root reads as /root). An allow rule's condition has to
+hold for both readings; an ask or deny rule's condition for either. A value
+longer than MAX_MATCH_CHARS that a condition would have to read makes the call
+ask, rather than letting text past the limit go unchecked. Rules made from a
+chat's "always allow these arguments" match each value whole (\\A...\\Z) and
+only calls with exactly the recorded argument names ("exact_keys").
+
     python scripts/tool_rules.py                 # rules, quick settings, default
     python scripts/tool_rules.py add allow --server filesystem --tool read_file \\
         --arg 'path=^/home/me/notes/' --note "my notes are fine"
@@ -41,6 +49,7 @@ import fnmatch
 import json
 import math
 import os
+import posixpath
 import re
 import itertools
 import regex as timeout_regex
@@ -93,6 +102,24 @@ def kinds_of(annotations: dict | None) -> list[str]:
 
 class RuleRegexTimeout(TimeoutError):
     """A rule could not be evaluated safely within the configured time budget."""
+
+
+class ValueTooLong(RuleRegexTimeout):
+    """An argument value is longer than a condition may read."""
+
+
+_DOT_SEGMENT = re.compile(r"(?:^|[/\\])\.{1,2}(?:[/\\]|$)|[/\\]{2}")
+
+
+def _readings(text: str) -> list[str]:
+    """The text, and the same path with . and .. resolved when it has them."""
+    if not _DOT_SEGMENT.search(text):
+        return [text]
+    s = text.replace("\\", "/")
+    norm = posixpath.normpath(s)
+    if s.endswith("/") and not norm.endswith("/"):
+        norm += "/"
+    return [text] if norm == text else [text, norm]
 
 
 def _walk_values(obj, parts=None, deadline=None):
@@ -163,7 +190,10 @@ def _strings(obj, deadline=None):
 def _text(value, deadline=None) -> str:
     """Convert a value to bounded text without serializing an unlimited object."""
     if isinstance(value, str):
-        return value[:MAX_MATCH_CHARS]
+        if len(value) > MAX_MATCH_CHARS:
+            raise ValueTooLong(f"an argument is longer than {MAX_MATCH_CHARS} characters; "
+                               "manual approval required")
+        return value
 
     encoder = json.JSONEncoder(ensure_ascii=False, separators=(",", ":"))
     pieces = []
@@ -174,14 +204,11 @@ def _text(value, deadline=None) -> str:
             if deadline is not None and time.monotonic() >= deadline:
                 raise RuleRegexTimeout("tool-rule evaluation budget exceeded")
 
-            remaining = MAX_MATCH_CHARS - length
-            if remaining <= 0:
-                break
-
-            pieces.append(chunk[:remaining])
-            length += min(len(chunk), remaining)
-            if len(chunk) >= remaining:
-                break
+            length += len(chunk)
+            if length > MAX_MATCH_CHARS:
+                raise ValueTooLong(f"an argument is longer than {MAX_MATCH_CHARS} characters; "
+                                   "manual approval required")
+            pieces.append(chunk)
 
         return "".join(pieces)
     except RuleRegexTimeout:
@@ -201,7 +228,9 @@ def _compile_safe_regex(pattern: str):
         raise ValueError(f"bad regex {pattern!r}: {exc}") from exc
 
 
-def cond_holds(cond: dict, args: dict, deadline: float | None = None) -> bool:
+def cond_holds(cond: dict, args: dict, deadline: float | None = None, strict: bool = False) -> bool:
+    """strict (allow rules): every reading of a value must agree for it to
+    count as a match; otherwise (ask and deny rules) any reading may."""
     rx = _compile_safe_regex(cond["regex"])
     if deadline is not None and time.monotonic() >= deadline:
         raise RuleRegexTimeout("tool-rule evaluation budget exceeded")
@@ -231,8 +260,14 @@ def cond_holds(cond: dict, args: dict, deadline: float | None = None) -> bool:
             remaining = min(remaining, REGEX_TIMEOUT_SECONDS)
 
         try:
-            if not hit and rx.search(text, timeout=remaining):
-                hit = True
+            if not hit:
+                found = [bool(rx.search(r, timeout=remaining)) for r in _readings(text)]
+                if cond.get("negate"):
+                    # negate holds when no value matches, so for strict a value
+                    # counts as matching when any reading does (and lax: all)
+                    hit = any(found) if strict else all(found)
+                else:
+                    hit = all(found) if strict else any(found)
         except TimeoutError as exc:
             raise RuleRegexTimeout(
                 "regular-expression evaluation timed out"
@@ -250,7 +285,10 @@ def rule_matches(rule: dict, server: str, tool: str, kinds: list[str], args: dic
     k = rule.get("kind") or "any"
     if k != "any" and k not in kinds:
         return False
-    return all(cond_holds(c, args, deadline) for c in rule.get("args") or [])
+    if rule.get("exact_keys") is not None and set(args) != set(rule["exact_keys"]):
+        return False
+    strict = rule.get("action") == "allow"
+    return all(cond_holds(c, args, deadline, strict) for c in rule.get("args") or [])
 
 
 def validate_rule(r: dict) -> dict:
@@ -288,6 +326,12 @@ def validate_rule(r: dict) -> dict:
         ):
             raise ValueError(f"bad argument path {path!r}")
         out["args"].append({"path": path, "regex": c["regex"], "negate": bool(c.get("negate"))})
+    if r.get("exact_keys") is not None:
+        keys = r["exact_keys"]
+        if (not isinstance(keys, list) or len(keys) > MAX_CONDITIONS
+                or not all(isinstance(k, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,256}", k) for k in keys)):
+            raise ValueError("exact_keys is a list of argument names")
+        out["exact_keys"] = sorted(set(keys))
     if r.get("max_per_hour") not in (None, "", 0):
         try:
             n = int(r["max_per_hour"])
@@ -611,13 +655,17 @@ def rule_from_call(kind: str, server: str, tool: str, args: dict) -> dict:
 
         conds = []
         for key in sorted(keys):
-            text = _text(args[key])
+            try:
+                text = _text(args[key])
+            except ValueTooLong:
+                text = "x" * MAX_MATCH_CHARS
             if len(text) >= MAX_MATCH_CHARS:
                 raise ValueError(
                     f"argument {key!r} exceeds the exact-match text limit"
                 )
 
-            pattern = "^" + re.escape(text) + "$"
+            # \A...\Z: $ would also match before a trailing newline
+            pattern = r"\A" + re.escape(text) + r"\Z"
             if len(pattern) > MAX_REGEX:
                 raise ValueError(
                     f"argument {key!r} is too complex for an exact-match rule"
@@ -633,6 +681,7 @@ def rule_from_call(kind: str, server: str, tool: str, args: dict) -> dict:
             "server": server,
             "tool": tool,
             "args": conds,
+            "exact_keys": sorted(keys),
             "note": "these arguments, allowed from a chat",
         }
 

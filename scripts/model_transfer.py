@@ -55,6 +55,7 @@ ROOMS = web.AppKey("rooms", object)
 ICE = web.AppKey("ice", dict)
 ORIGINS = web.AppKey("allowed_origins", set)
 TURN = web.AppKey("turn", dict)
+BIND_HOST = web.AppKey("bind_host", str)
 
 
 def turn_servers(turn: dict | None, label: str) -> list[dict]:
@@ -286,6 +287,15 @@ async def security_headers(request: web.Request, handler):
     return resp
 
 
+@web.middleware
+async def host_guard(request: web.Request, handler):
+    """Refuse DNS-rebinding hostnames on a loopback bind (oc_security.host_header_ok)."""
+    bind = request.app.get(BIND_HOST) or ""
+    if bind and not sec.host_header_ok(request.headers.get("Host", ""), bind):
+        raise web.HTTPMisdirectedRequest(text="unknown Host; see --allowed-host / $OC_ALLOWED_HOSTS")
+    return await handler(request)
+
+
 async def health(_: web.Request) -> web.Response:
     return web.json_response({"ok": True, "service": "omnicortex-model-transfer", "p2p": True})
 
@@ -410,8 +420,9 @@ async def _announce(room: Room, peer: Peer, include_key: bool, turn: dict | None
 
 
 def build_app(ice: dict | None = None, allowed_origins: set[str] | None = None,
-              turn: dict | None = None) -> web.Application:
-    app = web.Application(middlewares=[security_headers])
+              turn: dict | None = None, bind_host: str = "") -> web.Application:
+    app = web.Application(middlewares=[host_guard, security_headers])
+    app[BIND_HOST] = bind_host
     app[ROOMS] = RoomManager()
     app[ICE] = ice or {"mode": "direct", "iceServers": [{"urls": DEFAULT_STUN}]}
     app[TURN] = turn or {}
@@ -481,7 +492,7 @@ def main(argv=None) -> int:
     if args.ice_mode == "relay" and not args.turn_url:
         print("error: --ice-mode relay needs --turn-url", file=sys.stderr)
         return 2
-    app = build_app(ice_from_args(args), set(args.allowed_origin), turn_from_args(args))
+    app = build_app(ice_from_args(args), set(args.allowed_origin), turn_from_args(args), bind_host=args.host)
     ssl_ctx = sec.server_ssl_context(args.tls_cert, args.tls_key) if tls else None
 
     scheme = "https" if tls else "http"

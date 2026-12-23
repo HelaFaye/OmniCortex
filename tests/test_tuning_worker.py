@@ -149,3 +149,25 @@ def test_remote_evaluator_keeps_dynamic_paths_as_literal_argv(tmp_path, monkeypa
         assert not (tmp_path / marker).exists()
     finally:
         store.close()
+
+
+def test_delete_only_removes_outputs_this_worker_made(worker, tmp_path):
+    c = adaptive_tuner.WorkerClient(worker, token=TOKEN)
+    c.submit({"job_id": "j1", "scale": 0.5})
+    assert c.wait("j1", poll=0.05)["status"] == "completed"
+    root = tmp_path / "root"
+    made = root / "model-supp500.gguf"
+    assert made.exists()
+    other = root / "keep.gguf"
+    other.write_bytes(b"GGUF")
+    lookalike = root / "model-amp2000.gguf"      # named like an output, but no manifest
+    lookalike.write_bytes(b"GGUF")
+    nested = root / "sub" / "model-supp500.gguf"
+    nested.parent.mkdir()
+    nested.write_bytes(b"GGUF")
+    for p in (other, lookalike, nested, tmp_path / "model.gguf"):
+        with pytest.raises(RuntimeError, match="400"):
+            c.delete_model(str(p))
+        assert p.exists()
+    c.delete_model(str(made))
+    assert not made.exists()

@@ -80,6 +80,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import oc_security as sec  # noqa: E402
 
 LOG6 = math.log(6)
 
@@ -343,14 +344,14 @@ def make_handler(lab: Lab):
             if self.path.startswith("/ns/"):
                 import feature_lab
                 try:
-                    req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                    req = sec.read_json_body(self, 16 * 1024 * 1024)
                 except ValueError:
                     return self._json(400, {"error": "body is not JSON"})
                 return self._json(*feature_lab.handle(lab, self.path, req))
             if self.path.rstrip("/") not in ("/v1/chat/completions", "/chat/completions"):
                 return self._json(404, {"error": "not found"})
             try:
-                req = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                req = sec.read_json_body(self, 16 * 1024 * 1024)
                 variant = req.get("model") or next(iter(lab.variants))
                 if variant not in lab.variants:
                     return self._json(404, {"error": {"message": f"no variant {variant!r}"}})
@@ -463,9 +464,8 @@ def main(argv=None) -> int:
             print(f"[{name}] {r['text']!r}  ({r['n_out']} tokens, mean spread "
                   f"{sum(r['spread']) / max(1, len(r['spread'])):.2f}{al}{dr})")
         return 0
-    import oc_security as sec
     sec.loopback_only(a.host, "decode_lab")
-    srv = ThreadingHTTPServer((a.host, a.port), make_handler(lab))
+    srv = ThreadingHTTPServer((a.host, a.port), sec.guarded_handler(make_handler(lab), a.host))
     print(f"decode_lab: {a.model} as {', '.join(variants)} at http://{a.host}:{a.port}/v1", flush=True)
     try:
         srv.serve_forever()

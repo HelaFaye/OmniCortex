@@ -397,3 +397,68 @@ The exact-head client E2E replies were highly repetitive and semantically poor e
 The pinned LittleBit Qwen3-0.6B Q1_0 GGUF was tested against dense Qwen3-0.6B Q8_0 on three fixed Astropy BM25-retrieval tasks with both reasoning modes. LittleBit returned no patch on all six requests, each consuming the full 2,048-token budget; visible text was numeric/repetitive rather than a unified diff. Dense Q8_0 returned structurally valid diffs but had two static quality findings in each mode. This is consistent with the published quality caveat, but the pilot does not establish the cause or generalize to all LittleBit checkpoints. The run is prediction-only and has no official SWE-bench resolution score. See [the detailed handoff](SWEBENCH_HANDOFF.md) and [the exact artifacts](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145855).
 
 The next PR-triggered diagnostic uses one fixed task and a 4,096-token completion budget to distinguish simple output truncation from persistent generation degeneration. No model source/runtime pin is changed by that experiment.
+
+## Hosted CPU performance benchmark (separate GGUF research implementation)
+
+The dedicated `littlebit_cpu_benchmark` job in `.github/workflows/tests.yml` measures CPU throughput for a published Qwen3-0.6B LittleBit
+GGUF checkpoint against a pinned Qwen3-0.6B Q8_0 GGUF reference. It checks exact source SHA-256 values,
+builds the separately maintained `GeniusDevam/littlebit-gguf` runtime at
+`9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c` and its `ggml-org/llama.cpp` submodule at
+`6aee50801d091f78b3baacd505f5e95d8e8f6838`, then runs three independent hosted runner replicas, each performing 20 fresh-process pairs in alternating AB/BA
+order on the GitHub-hosted CPU runner. CPU identity, ISA flags, governor when exposed, and effective CMake settings are retained.
+
+The measured workloads are `llama-bench` prompt processing (`pp128`) and generation (`tg32`), with four
+CPU threads, batch 2048, microbatch 512, CPU-only execution and one internal repetition per process. The
+report includes every trial, median/mean/spread, process wall time, peak RSS, model file sizes and source/runtime
+provenance, including replica identity; raw stdout/stderr are uploaded as a CI artifact. It is intentionally isolated from the fast test
+workflow and can also be invoked manually.
+
+**Interpretation boundary:** this is a performance-only experiment using an independently published
+experimental checkpoint and its separately maintained patched llama.cpp runtime. It does not run
+OmniCortex's pinned SamsungLabs/LittleBit HF/PyTorch trainer or the OmniCortex GGUF importer. The two files
+have different quantization and sizes; the result is not a quality-equivalent comparison. No perplexity,
+TestQA, KL, Truth Probe, H-Neuron/CETT, output fidelity, time-to-first-token, server concurrency, MI50/gfx906,
+ROCm/HIP, ARM, or physical-hardware qualification is implied. The upstream publisher cautions that this
+Qwen3-0.6B research checkpoint is low quality and is intended to test sub-1-bit tooling rather than practical
+chat quality.
+
+### First hosted CPU run — 2026-12-19
+
+The first exact-head A/B job passed in [CI run 50584511540](https://github.com/HelaFaye/OmniCortex/actions/runs/50584511540).
+It completed five alternating AB/BA pairs (10 successful fresh-process trials, zero
+failures) and uploaded the JSON/Markdown report and raw logs in
+[artifact 17349232239](https://github.com/HelaFaye/OmniCortex/actions/runs/50584511540/artifacts/17349232239).
+
+On the Ubuntu 24.04 x86-64 GitHub runner (AMD EPYC 9V45, four logical CPUs exposed),
+the median results were:
+
+| Metric | LittleBit GGUF (runtime Q1_0) | Qwen3 Q8_0 reference | Ratio |
+|---|---:|---:|---:|
+| Prompt processing (pp128) | 266.38 tok/s | 304.81 tok/s | 0.874x |
+| Generation (tg32) | 108.45 tok/s | 58.15 tok/s | 1.865x |
+| Peak process RSS | 309,676 KiB | 717,368 KiB | 0.432x |
+| GGUF file size | 131,172,416 bytes | 639,446,688 bytes | 0.205x |
+
+This is a mixed performance observation: higher short-generation throughput and lower
+memory/storage, but slower prompt processing. The release asset filename ends in `q4_k`, but
+`llama-bench` reports the LittleBit file's model type as `qwen3 0.6B Q1_0`; the pinned
+upstream format documentation specifies Q1_0 tensors for its compressed projections.
+The dense Q8_0 reference is not a quality-equivalent comparison. The publisher describes the
+LittleBit checkpoint as experimental and low quality. No model-quality, token-fidelity,
+serving/TTFT, concurrency, ARM, MI50/gfx906, ROCm/HIP, power/thermal or physical-device
+claim follows from this hosted CPU microbenchmark.
+
+
+
+### Second hosted CPU run — 2026-12-20
+
+The documentation-refreshed exact-head run [50585239954](https://github.com/HelaFaye/OmniCortex/actions/runs/50585239954) passed its five-pair pilot (10 successful fresh-process trials, zero failures); raw JSON/logs are in [artifact 17349064207](https://github.com/HelaFaye/OmniCortex/actions/runs/50585239954/artifacts/17349064207). The Ubuntu 24.04 host was Intel Xeon 6975P-C with four logical CPUs exposed.
+
+| Metric (median) | LittleBit runtime Q1_0 | Qwen3 Q8_0 reference | Ratio |
+|---|---:|---:|---:|
+| Prompt processing (pp128) | 176.50 tok/s | 494.30 tok/s | 0.357x |
+| Generation (tg32) | 74.14 tok/s | 45.38 tok/s | 1.634x |
+| Peak process RSS | 312,212 KiB | 1,405,596 KiB | 0.222x |
+| GGUF file size | 131,172,416 bytes | 639,446,688 bytes | 0.205x |
+
+Per-model throughput CVs on this host were 0.54%/0.39% for LittleBit/reference prompt processing and 2.56%/0.77% for generation. The EPYC pilot CVs were 1.81%/1.09% for prompt processing and 3.75%/1.39% for generation. The host-to-host prompt ratio difference is material; do not pool unlike CPUs or average absolute throughput across hosts. The next exact-head protocol expands to 20 pairs (40 process trials), records CPU ISA and CMake build settings, and explicitly sets `GGML_NATIVE=ON`.

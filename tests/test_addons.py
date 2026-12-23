@@ -261,3 +261,38 @@ def test_base_parts_cannot_be_removed():
         b.set("hneurons", False, with_dependents=True)
     listed = {x["name"]: x for x in b.list()}
     assert listed["retraining"]["base"] and listed["retraining"]["installed"] and not listed["graphs"]["base"]
+
+
+@pytest.mark.parametrize("bad", ["hello/__pycache__/hi.cpython-313.pyc", "hello/hi.pyc", "hello/.godot/x.res",
+                                 "hello/sub/HI.PYO"])
+def test_unpack_refuses_bytecode_and_caches(tmp_path, bad):
+    """Audit finding: Python runs a .pyc in place of its .py, so a package could
+    hide code from review in bytecode."""
+    with pytest.raises(A.AddonError, match="compiled or cache"):
+        A.unpack(_zip({"hello/plugin.json": MANIFEST, "hello/hi.py": "print('hi')", bad: "x"}), tmp_path)
+    assert not (tmp_path / "hello").exists()
+
+
+def test_pack_leaves_out_bytecode(tmp_path):
+    src = tmp_path / "src" / "hello"
+    (src / "__pycache__").mkdir(parents=True)
+    (src / "plugin.json").write_text(MANIFEST)
+    (src / "hi.py").write_text("print('hi')")
+    (src / "stray.pyc").write_bytes(b"x")
+    (src / "__pycache__" / "hi.cpython-313.pyc").write_bytes(b"x")
+    out = A.pack(src, tmp_path / "dist")
+    names = zipfile.ZipFile(out).namelist()
+    assert sorted(names) == ["hello/hi.py", "hello/plugin.json"]
+    A.unpack(out.read_bytes(), tmp_path / "installed")
+
+
+def test_web_index_cannot_point_at_a_local_file():
+    repo = "https://example.org/oc/index.json"
+    assert A.package_url(repo, "pkgs/a.zip") == "https://example.org/oc/pkgs/a.zip"
+    assert A.package_url(repo, "/pkgs/a.zip") == "https://example.org/pkgs/a.zip"
+    for bad in ("file:///etc/passwd", "ftp://example.org/a.zip"):
+        with pytest.raises(A.AddonError):
+            A.package_url(repo, bad)
+    # an index on this computer is the owner's own and may use paths
+    assert A.package_url("/srv/oc/index.json", "a.zip") == "/srv/oc/a.zip"
+    assert A.package_url("/srv/oc/index.json", "/elsewhere/a.zip") == "/elsewhere/a.zip"

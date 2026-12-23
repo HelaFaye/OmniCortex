@@ -289,7 +289,10 @@ el('pickDirBtn').onclick=async()=>{
   try{ state.destination=await showDirectoryPicker({mode:'readwrite'}); el('dest').textContent='Destination: '+state.destination.name; el('acceptBtn').disabled=!state.pendingBatch; }catch{}
 };
 el('acceptBtn').onclick=()=>{ const b=state.pendingBatch; if(!b||!state.destination) return;
-  b.rec=state.pendingRec; sendJson(b.rec,{t:'accept',batchId:b.batchId}); state.pendingBatch=null; state.pendingRec=null; syncPending(); };
+  b.rec=state.pendingRec;
+  // only the files of this accepted offer may be written, once each, at their offered size
+  b.rec.accepted=new Map(b.items.map(i=>[String(i.id),{name:String(i.name),size:Number(i.size)}]));
+  sendJson(b.rec,{t:'accept',batchId:b.batchId}); state.pendingBatch=null; state.pendingRec=null; syncPending(); };
 el('declineBtn').onclick=()=>{ if(state.pendingBatch) sendJson(state.pendingRec,{t:'decline',batchId:state.pendingBatch.batchId}); state.pendingBatch=null; state.pendingRec=null; syncPending(); };
 function syncPending(){ el('acceptBtn').disabled=!(state.pendingBatch&&state.destination); el('declineBtn').disabled=!state.pendingBatch;
   el('incoming').querySelectorAll('[data-pending]').forEach(n=>n.remove());
@@ -314,12 +317,17 @@ async function handleData(rec,data){
     else if(m.t==='file-begin'){ await beginReceive(rec,m); }
     else if(m.t==='file-end'){ await finishReceive(rec,m); }
     return; }
-  const rx=rec.rx; if(!rx) return; const f=parseFrame(data);
+  const rx=rec.rx; if(!rx||rx.error) return; const f=parseFrame(data);
   if(f.offset!==rx.offset){ rx.error=`offset mismatch ${f.offset} != ${rx.offset}`; return; }
+  if(rx.offset+f.data.byteLength>rx.size){ rx.error='more data than the offered size'; return; }
   await rx.writer.write(f.data); rx.hasher.update(f.data); rx.offset+=f.data.byteLength; updateItem(rx.node,rx.offset,rx.size,rx.started);
 }
 async function beginReceive(rec,m){
   if(!state.destination){ sendJson(rec,{t:'decline',batchId:m.id}); return; }
+  const want=rec.accepted&&rec.accepted.get(String(m.id));
+  if(!want||want.name!==String(m.name)||want.size!==Number(m.size)||!Number.isSafeInteger(want.size)||want.size<0){
+    log('ignored a file that was not in the accepted offer: '+String(m.name).slice(0,80)); return; }
+  rec.accepted.delete(String(m.id));
   const handle=await uniqueHandle(state.destination,String(m.name)); const writer=await handle.createWritable();
   rec.rx={id:m.id,writer,handle,offset:0,size:Number(m.size),hasher:new Sha256(),node:renderItem(el('incoming'),m,'receiving'),started:performance.now()};
 }
