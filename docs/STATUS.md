@@ -1,5 +1,46 @@
 # Progress and plan
 
+## LittleBit hosted CPU benchmark — first successful measurement (2026-12-19)
+
+The path-gated CPU-only A/B lane in `.github/workflows/tests.yml` completed its first
+full exact-head execution on PR #56, commit
+`d4730023bf195c8923e44d704a34ce87a65a50c8`. The dedicated benchmark job passed in
+[workflow run 50584511540](https://github.com/HelaFaye/OmniCortex/actions/runs/50584511540):
+the pinned LittleBit runtime and llama.cpp submodule were verified, both model
+SHA-256 checks passed, all five paired repetitions completed, and the report plus
+raw stdout/stderr logs were uploaded as
+[artifact 17349232239](https://github.com/HelaFaye/OmniCortex/actions/runs/50584511540/artifacts/17349232239)
+(`littlebit-cpu-throughput-50584511540-1`, 30-day retention).
+
+The runner was Ubuntu 24.04 / x86-64 on an AMD EPYC 9V45 host, with four logical
+CPUs exposed to the job. Settings were four threads, 128 prompt tokens, 32
+generation tokens, batch 2048, microbatch 512, CPU-only, five fresh-process
+pairs in alternating AB/BA order, and llama-bench's default warm-up.
+
+| Metric (median) | LittleBit GGUF (runtime Q1_0) | Qwen3 reference Q8_0 | LittleBit / reference |
+|---|---:|---:|---:|
+| Prompt processing, 128 tokens | 266.38 tok/s | 304.81 tok/s | 0.874x |
+| Generation, 32 tokens | 108.45 tok/s | 58.15 tok/s | 1.865x |
+| Peak process RSS | 309,676 KiB | 717,368 KiB | 0.432x |
+| GGUF file size | 131,172,416 bytes | 639,446,688 bytes | 0.205x |
+
+The report is complete: **10 successful process trials, zero failed trials**.
+This is a mixed performance result: the LittleBit checkpoint was faster on the
+short generation workload and used less memory/storage, but its prompt-processing
+throughput was lower. The release asset filename ends in `q4_k`, but `llama-bench`
+reports the LittleBit model type as `qwen3 0.6B Q1_0`; upstream format docs specify Q1_0
+compressed projection tensors. This is not a quality-equivalent comparison to dense Q8_0. The checkpoint
+publisher describes the LittleBit research artifact as experimental and low
+quality.
+
+This is evidence only for these two pinned GGUFs, the separately maintained
+`GeniusDevam/littlebit-gguf` runtime, the recorded workload and this hosted
+x86-64 runner. It does not qualify OmniCortex's SamsungLabs/LittleBit HF trainer,
+the GGUF importer, model quality, token fidelity, TTFT, concurrency, ARM,
+MI50/gfx906, ROCm/HIP, power/thermal behavior or physical hardware. The
+benchmark job's success is only one check in the workflow; consult the exact-head
+workflow and PR checks for the remaining suite.
+
 ## Audit fixes — 2026-12-15 to 2026-12-21 (branch `fix/audit-findings`, in review)
 
 Three independent audits of `main` at `adf9327` agreed on one critical finding (the Studio ran code for
@@ -1080,6 +1121,12 @@ The existing `docs/LICENSING.md` interim rights-reserved posture remains unchang
 
 The current source register and coverage audit were refreshed against `main@ab275b86fcd83aba854e00503f6db4274bc95530`. The NeuronScope comparison is now described consistently with its bounded result: no copied implementation blocks were identified in the reviewed operations, not a repository-wide clearance. The BSL remains draft-only; its `GPL-2.0-or-later` Change License requires a GPL-3.0 route if Apache-2.0 material is included in a combined work after the Change Date, and does not resolve pre-Change-Date mixed-license obligations. The ComfyUI custom-node boundary, rights-holder clearance and artifact-specific SBOM/notices remain release holds. No operative root license or release asset was added.
 
+
+## Pilot variance and expanded sampling — 2026-12-20
+
+The second pilot on Intel Xeon 6975P-C completed in [run 50585239954](https://github.com/HelaFaye/OmniCortex/actions/runs/50585239954); its 10 successful process trials are retained in [artifact 17349064207](https://github.com/HelaFaye/OmniCortex/actions/runs/50585239954/artifacts/17349064207). Median pp128 was 176.50 vs 494.30 tok/s (0.357x), tg32 was 74.14 vs 45.38 tok/s (1.634x), and peak RSS was 312,212 vs 1,405,596 KiB (0.222x).
+
+Across the two five-pair pilots, throughput CVs were EPYC: prompt 1.81%/1.09%, generation 3.75%/1.39%; Xeon: prompt 0.54%/0.39%, generation 2.56%/0.77% (LittleBit/reference). The large host-to-host prompt difference is not explained by within-run dispersion. The next exact-head run uses three independent hosted runner replicas with 20 alternating AB/BA pairs each (up to 120 processes), explicitly sets `LITTLEBIT_NATIVE=ON`, and records replica identity, CPU identity/ISA, governor when exposed, and CMake cache settings. Keep absolute results stratified by host/build.
 
 ## LittleBit / client validation follow-through — 2026-12-21
 
