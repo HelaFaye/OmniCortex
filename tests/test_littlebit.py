@@ -64,6 +64,143 @@ def test_inspect_reads_metadata_and_safetensors_header_only(tmp_path):
     assert all("sha256" not in item for item in report["files"] if item["path"] == "model.safetensors")
 
 
+def test_inspect_accepts_upstream_null_eff_bit_and_split_dim(tmp_path):
+    root = _checkpoint(tmp_path)
+    config_path = root / "littlebit_config.json"
+    config = json.loads(config_path.read_text())
+    config["eff_bit"] = None
+    config["split_dim"] = None
+    config_path.write_text(json.dumps(config))
+
+    report = littlebit.inspect_checkpoint(root)
+
+    assert report["quantization"]["eff_bit"] is None
+    assert report["quantization"]["split_dim"] is None
+    assert report["quantization"]["min_split_dim"] == 8
+
+
+def test_littlebit_real_smoke_loads_published_per_projection_rank_plan(tmp_path):
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tests"))
+    import littlebit_checkpoint_real_smoke as smoke  # noqa: PLC0415
+
+    summary = {
+        "training_commit": "e593d6553ef640d0a09ce85f49fc31d4f73286b6",
+        "plan": {
+            "layers": 28,
+            "per_layer": {
+                "q_proj": {"in": 1024, "out": 2048, "rank": 128},
+                "k_proj": {"in": 1024, "out": 1024, "rank": 128},
+                "v_proj": {"in": 1024, "out": 1024, "rank": 128},
+                "o_proj": {"in": 2048, "out": 1024, "rank": 128},
+                "gate_proj": {"in": 1024, "out": 3072, "rank": 256},
+                "up_proj": {"in": 1024, "out": 3072, "rank": 256},
+                "down_proj": {"in": 3072, "out": 1024, "rank": 256},
+            },
+        },
+    }
+    (tmp_path / "summary.json").write_text(json.dumps(summary))
+
+    result = smoke.load_checkpoint_rank_plan(tmp_path)
+
+    assert result["layers"] == 28
+    assert result["training_commit"] == summary["training_commit"]
+    assert result["per_layer"]["q_proj"]["rank"] == 128
+    assert result["per_layer"]["gate_proj"]["rank"] == 256
+    assert len(result["sha256"]) == 64
+
+
+def test_littlebit_real_smoke_rejects_incomplete_rank_plan(tmp_path):
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tests"))
+    import littlebit_checkpoint_real_smoke as smoke  # noqa: PLC0415
+
+    (tmp_path / "summary.json").write_text(json.dumps({
+        "plan": {"layers": 28, "per_layer": {"q_proj": {"in": 1024, "out": 2048, "rank": 128}}}
+    }))
+
+    with pytest.raises(SystemExit, match="unsupported checkpoint projection plan"):
+        smoke.load_checkpoint_rank_plan(tmp_path)
+
+def test_littlebit_real_smoke_normalizes_published_tokenizer_config(tmp_path):
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tests"))
+    import littlebit_checkpoint_real_smoke as smoke  # noqa: PLC0415
+
+    original = {
+        "tokenizer_class": "Qwen2Tokenizer",
+        "extra_special_tokens": ["<|im_start|>", "<|im_end|>"],
+        "model_max_length": 131072,
+    }
+    path = tmp_path / "tokenizer_config.json"
+    path.write_text(json.dumps(original))
+
+    result = smoke.normalize_tokenizer_config(tmp_path)
+    normalized = json.loads(path.read_text())
+
+    assert result["schema_normalized"] is True
+    assert result["normalization"] == "extra_special_tokens(list)->additional_special_tokens(list)"
+    assert result["source_sha256"] != result["normalized_sha256"]
+    assert "extra_special_tokens" not in normalized
+    assert normalized["additional_special_tokens"] == original["extra_special_tokens"]
+    assert normalized["model_max_length"] == 131072
+
+
+def test_littlebit_real_smoke_rejects_conflicting_special_token_lists(tmp_path):
+    import sys
+
+    sys.path.insert(0, str(ROOT / "tests"))
+    import littlebit_checkpoint_real_smoke as smoke  # noqa: PLC0415
+
+    path = tmp_path / "tokenizer_config.json"
+    path.write_text(json.dumps({
+        "extra_special_tokens": ["<|im_start|>"],
+        "additional_special_tokens": ["<|im_end|>"],
+    }))
+
+    with pytest.raises(SystemExit, match="conflicting"):
+        smoke.normalize_tokenizer_config(tmp_path)
+
+
+def test_littlebit_real_smoke_resolves_checkpoint_symbols_case_insensitively():
+    import sys
+    from types import SimpleNamespace
+
+    sys.path.insert(0, str(ROOT / "tests"))
+    import littlebit_checkpoint_real_smoke as smoke  # noqa: PLC0415
+
+    exports = SimpleNamespace(SmoothSign=object(), STEBinary=object())
+    modules = SimpleNamespace(LittleBitLinear=object(), littlebit=object())
+    assert smoke.resolve_export_name(exports, "smoothsign", "quant_func") == "SmoothSign"
+    assert smoke.resolve_export_name(exports, "STEBinary", "quant_func") == "STEBinary"
+    assert smoke.resolve_export_name(modules, "littlebit", "quant_mod") == "LittleBitLinear"
+
+
+def test_littlebit_real_smoke_normalizes_quantization_symbol_names(tmp_path):
+    import sys
+    from types import SimpleNamespace
+
+    sys.path.insert(0, str(ROOT / "tests"))
+    import littlebit_checkpoint_real_smoke as smoke  # noqa: PLC0415
+
+    (tmp_path / "littlebit_config.json").write_text(json.dumps({"quant_func": "smoothsign"}))
+    (tmp_path / "config.json").write_text(json.dumps({"quant_func": "smoothsign", "quant_mod": "littlebit"}))
+    functions = SimpleNamespace(SmoothSign=object())
+    modules = SimpleNamespace(LittleBitLinear=object())
+
+    result = smoke.normalize_quantization_config(tmp_path, functions, modules)
+    littlebit_config = json.loads((tmp_path / "littlebit_config.json").read_text())
+    model_config = json.loads((tmp_path / "config.json").read_text())
+
+    assert result["littlebit_config.json"]["schema_normalized"] is True
+    assert result["config.json"]["schema_normalized"] is True
+    assert littlebit_config["quant_func"] == "SmoothSign"
+    assert model_config["quant_func"] == "SmoothSign"
+    assert model_config["quant_mod"] == "LittleBitLinear"
+
 def test_inspect_hashes_weight_shards_only_when_requested(tmp_path):
     root = _checkpoint(tmp_path)
     report = littlebit.inspect_checkpoint(root, hash_weights=True)

@@ -16,6 +16,27 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "clients" / "kivy"))
 from omnicortex_client import api  # noqa: E402
+from omnicortex_client.runtime_env import configure_android_kivy_home  # noqa: E402
+
+
+def test_android_kivy_home_uses_writable_private_storage(tmp_path):
+    private = tmp_path / "private"
+    private.mkdir()
+    env = {"ANDROID_PRIVATE": str(private)}
+    actual = configure_android_kivy_home(env)
+    expected = private / ".kivy"
+    assert actual == str(expected)
+    assert expected.is_dir()
+    probe = expected / "write-test"
+    probe.write_text("ok", encoding="utf-8")
+    assert probe.read_text(encoding="utf-8") == "ok"
+
+
+def test_android_kivy_home_respects_explicit_override(tmp_path):
+    override = tmp_path / "chosen-cache"
+    env = {"ANDROID_PRIVATE": str(tmp_path / "private"), "KIVY_HOME": str(override)}
+    assert configure_android_kivy_home(env) == str(override)
+    assert not override.exists()
 
 TOKEN = "dev-token-123"
 

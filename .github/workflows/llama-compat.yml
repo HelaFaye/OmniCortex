@@ -100,8 +100,74 @@ jobs:
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -r requirements.txt pytest sentencepiece
           python -m pip install -e "$HOME/llama.cpp/gguf-py"
+      - name: Record runner hardware before model integration tests
+        run: |
+          mkdir -p artifacts/llama-compat
+          python scripts/runner_hardware.py --workspace "$GITHUB_WORKSPACE" --output artifacts/llama-compat/runner-hardware.json
       - name: Run real llama.cpp integration tests
+        id: integration
         run: |
           export OC_LLAMA="$HOME/llama.cpp"
           test -x "$OC_LLAMA/build/bin/llama-cett-dump"
           python -m pytest -q -p no:cacheprovider -rs tests/test_llamacpp_integration.py tests/test_truth_probe.py
+      - name: Write runner-bound compatibility test manifest
+        if: always()
+        env:
+          LLAMA_CPP_SHA: ${{ steps.upstream.outputs.sha }}
+          TEST_OUTCOME: ${{ steps.integration.outcome }}
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          import subprocess
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          root = Path("artifacts/llama-compat")
+          hardware_path = root / "runner-hardware.json"
+          binary = Path.home() / "llama.cpp" / "build" / "bin" / "llama-server"
+          hardware = None
+          if hardware_path.is_file():
+              hardware = json.loads(hardware_path.read_text(encoding="utf-8"))
+          server_sha = None
+          if binary.is_file():
+              digest = hashlib.sha256()
+              with binary.open("rb") as stream:
+                  for chunk in iter(lambda: stream.read(8 * 1024 * 1024), b""):
+                      digest.update(chunk)
+              server_sha = digest.hexdigest()
+          manifest = {
+              "schema": "omnicortex-llama-compat-run/1",
+              "captured_at_utc": datetime.now(timezone.utc).isoformat(),
+              "test_outcome": os.environ.get("TEST_OUTCOME", "unknown"),
+              "tests": [
+                  "tests/test_llamacpp_integration.py",
+                  "tests/test_truth_probe.py",
+              ],
+              "runtime": {
+                  "repository": "ggml-org/llama.cpp",
+                  "commit": os.environ.get("LLAMA_CPP_SHA"),
+                  "server_sha256": server_sha,
+              },
+              "runner_hardware": {
+                  "file": hardware_path.name if hardware else None,
+                  "schema": hardware.get("schema") if hardware else None,
+                  "captured_at_utc": hardware.get("captured_at_utc") if hardware else None,
+                  "sha256": hashlib.sha256(hardware_path.read_bytes()).hexdigest() if hardware else None,
+              },
+          }
+          root.mkdir(parents=True, exist_ok=True)
+          (root / "manifest.json").write_text(
+              json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+          )
+          print(json.dumps(manifest, indent=2, sort_keys=True))
+          PY
+      - name: Upload runner hardware and compatibility test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: llama-compat-runner-hardware-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/llama-compat/
+          if-no-files-found: warn
+          retention-days: 30

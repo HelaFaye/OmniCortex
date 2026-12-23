@@ -47,6 +47,7 @@ used for auto routing.
 from __future__ import annotations
 
 import argparse
+import ast
 import csv
 import json
 import re
@@ -167,23 +168,30 @@ def livebench_import(a) -> int:
 
 # ---------------------------------------------------------------- SWE-bench
 
-PATCH_RE = [re.compile(r"<patch>\s*(.*?)\s*</patch>", re.S), re.compile(r"```(?:diff|patch)\s*\n(.*?)```", re.S)]
+PATCH_TAG_RE = re.compile(r"<patch>\s*(.*?)\s*</patch>", re.S)
+PATCH_FENCE_RE = re.compile(r"\x60{3}[^\r\n]*\r?\n(.*?)\x60{3}", re.S)
 SWE_INSTRUCTIONS = ("You will be given a GitHub issue and parts of the repository. Write a patch that resolves "
-                    "the issue. Reply with a single unified diff (as produced by `git diff`) inside <patch></patch> "
+                    "the issue. Reply with a single unified diff (as produced by git diff) inside <patch></patch> "
                     "tags and nothing else.\n\n")
 
 
 def extract_patch(text: str) -> str:
-    body = tq.strip_think(text)
-    for rx in PATCH_RE:
-        m = rx.search(body)
-        if m:
-            body = m.group(1)
-            break
-    body = body.strip("\n")
-    if not re.search(r"^(diff --git |--- )", body, re.M):
-        return ""
-    return body + "\n"
+    """Extract only a complete unified diff, not its Markdown fence or explanation."""
+    body = tq.strip_think(text).strip()
+    tagged = PATCH_TAG_RE.search(body)
+    if tagged:
+        body = tagged.group(1).strip()
+
+    # Code models sometimes label a unified diff as python or another language.
+    # Accept a fenced block only when its contents are themselves a complete diff.
+    for match in PATCH_FENCE_RE.finditer(body):
+        candidate = match.group(1).strip()
+        if patch_ok(candidate):
+            return candidate + "\n"
+
+    if patch_ok(body):
+        return body.rstrip() + "\n"
+    return ""
 
 
 def load_rows(spec: str, split: str) -> list[dict]:
@@ -192,44 +200,130 @@ def load_rows(spec: str, split: str) -> list[dict]:
     return hf_rows.load(spec, split)
 
 
+def _swebench_response_diagnostics(reply: str, usage: dict) -> dict:
+    """Retain final visible output and token metadata, never the reasoning body."""
+    text = reply or ""
+    think_start = text.find("<think>")
+    think_end = text.find("</think>", think_start + len("<think>")) if think_start >= 0 else -1
+    reasoning_present = think_start >= 0
+    finish_reason = usage.get("finish_reason")
+    synthetic_reasoning_close = bool(usage.get("_reasoning_close_synthesized"))
+    reasoning_terminated = (
+        think_end >= 0 and not (synthetic_reasoning_close and finish_reason == "length")
+        if reasoning_present else None
+    )
+    reasoning_characters = (
+        max(0, (think_end if think_end >= 0 else len(text)) - (think_start + len("<think>")))
+        if reasoning_present else 0
+    )
+
+    visible = tq.strip_think(text).strip()
+    # A genuinely unclosed inline reasoning block is not user-facing output.
+    # A close synthesized for a separate reasoning channel is different: keep
+    # any visible partial answer after it, while finish_reason remains authoritative.
+    genuinely_unclosed = reasoning_present and think_end < 0 and not synthetic_reasoning_close
+    if genuinely_unclosed or "<think>" in visible or "</think>" in visible:
+        visible = ""
+
+    safe_usage = {}
+    for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
+        value = usage.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            safe_usage[key] = value
+    finish_reason = usage.get("finish_reason")
+    if isinstance(finish_reason, str):
+        safe_usage["finish_reason"] = finish_reason
+
+    return {
+        "visible_text": visible,
+        "visible_characters": len(visible),
+        "reasoning_present": reasoning_present,
+        "reasoning_terminated": reasoning_terminated,
+        "reasoning_characters": reasoning_characters,
+        "truncated": finish_reason == "length",
+        "usage": safe_usage,
+    }
+
+
 def swebench_predict(a) -> int:
     label, url, model = tq.parse_endpoint("m=" + a.endpoint)
     rows = load_rows(a.dataset, a.split)
     if a.instance_ids:
-        rows = [r for r in rows if r["instance_id"] in set(a.instance_ids)]
+        wanted = set(a.instance_ids)
+        rows = [r for r in rows if r["instance_id"] in wanted]
     if a.limit:
         rows = rows[:a.limit]
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    done = set()
+    records = {}
     if out.exists():
-        done = {json.loads(l)["instance_id"] for l in out.read_text().splitlines() if l.strip()}
-    ask_args = SimpleNamespace(temperature=0.0, max_tokens=a.max_tokens, api_key=a.api_key,
+        for line in out.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                row = json.loads(line)
+                records[row["instance_id"]] = row
+
+    ask_args = SimpleNamespace(temperature=a.temperature, max_tokens=a.max_tokens, api_key=a.api_key,
                                request_timeout=a.request_timeout)
     name = a.model_name or model or label
-    n_patch = 0
+    task_ids = [r["instance_id"] for r in rows]
+    done = {iid for iid in task_ids if iid in records and "error" not in records[iid]
+            and "response" in records[iid]}
     todo = [r for r in rows if r["instance_id"] not in done]
-    print(f"{len(rows)} instances, {len(rows) - len(todo)} already answered in {out}; asking {name} for {len(todo)}",
+
+    def save_records():
+        # Rewrite atomically so each completed response or request error survives
+        # runner termination, and a retried error replaces rather than duplicates it.
+        tmp = out.with_name(out.name + ".tmp")
+        ordered = [records[r["instance_id"]] for r in rows if r["instance_id"] in records]
+        selected = set(task_ids)
+        ordered.extend(v for k, v in records.items() if k not in selected)
+        with tmp.open("w", encoding="utf-8") as f:
+            for record in ordered:
+                f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        tmp.replace(out)
+
+    save_records()
+    n_patch = 0
+    print(f"{len(rows)} instances, {len(done)} already answered in {out}; asking {name} for {len(todo)}",
           flush=True)
     for i, r in enumerate(todo):
-        print(f"PROGRESS {i}/{len(todo)} {r['instance_id']}", flush=True)
+        iid = r["instance_id"]
+        print(f"PROGRESS {i}/{len(todo)} {iid}", flush=True)
         # *_bm25_* and *_oracle variants carry a ready prompt with retrieved code in "text";
         # the plain datasets only have the issue, which rarely suffices.
         prompt = r.get("text") or (SWE_INSTRUCTIONS + "Repository: " + r["repo"] + "\n\nIssue:\n" + r["problem_statement"])
+        usage = {}
         try:
-            reply = tq.ask(url, model, prompt, ask_args)
+            reply = tq.ask(url, model, prompt, ask_args, usage=usage, stream=a.stream)
         except Exception as e:
-            print(f"{r['instance_id']}: request failed: {e}", file=sys.stderr)
+            records[iid] = {"instance_id": iid, "model_name_or_path": name,
+                            "error": f"{type(e).__name__}: {e}"[:500]}
+            save_records()
+            print(f"{iid}: request failed and recorded: {e}", file=sys.stderr)
             continue
         patch = extract_patch(reply)
+        response = _swebench_response_diagnostics(reply, usage)
         n_patch += bool(patch)
-        with out.open("a") as f:
-            f.write(json.dumps({"instance_id": r["instance_id"], "model_name_or_path": name,
-                                "model_patch": patch}) + "\n")
-        print(f"{r['instance_id']}: {'patch' if patch else 'no patch'} ({len(reply)} characters of reply)", flush=True)
+        records[iid] = {
+            "instance_id": iid,
+            "model_name_or_path": name,
+            "model_patch": patch,
+            "response": response,
+        }
+        save_records()
+        print(
+            f"{iid}: {'patch' if patch else 'no patch'} "
+            f"({len(reply)} reply characters, {response['visible_characters']} visible, "
+            f"{response['usage'].get('completion_tokens', '?')} completion tokens, "
+            f"finish={response['usage'].get('finish_reason', 'unknown')})",
+            flush=True,
+        )
+    failed = [iid for iid in task_ids if iid in records and "error" in records[iid]]
+    missing = [iid for iid in task_ids if iid not in records]
     print(f"PROGRESS {len(todo)}/{len(todo)} done", flush=True)
-    print(f"wrote {out}; {n_patch} patches this run")
-    return 0
+    print(f"wrote {out}; {n_patch} patches this run; {len(failed)} request errors; {len(missing)} missing",
+          flush=True)
+    return 1 if failed or missing else 0
 
 
 def swebench_evaluate(a) -> int:
@@ -245,14 +339,22 @@ def swebench_import(a) -> int:
     rep = json.loads(Path(a.report).read_text())
     resolved = set(rep.get("resolved_ids", []))
     empty = set(rep.get("empty_patch_ids", []))
-    failed = set(rep.get("unresolved_ids", [])) | set(rep.get("error_ids", []))
+    # SWE-bench schema v2 retains infrastructure and ambiguous cases in its
+    # official unresolved/error sets. They are not evidence of model failure
+    # and must not pollute OmniCortex's graded model statistics.
+    infra = set(rep.get("infra_failure_ids", []))
+    ambiguous = set(rep.get("ambiguous_failure_ids", []))
+    incomplete = set(rep.get("incomplete_ids", []))
+    failed = (set(rep.get("unresolved_ids", [])) | set(rep.get("error_ids", []))) - infra - ambiguous
+    failed -= resolved | empty
     rows = ([{"id": f"swebench:{i}", "kind": "swebench", "subject": "code", "verdict": "correct"} for i in resolved]
             + [{"id": f"swebench:{i}", "kind": "swebench", "subject": "code", "verdict": "abstained"} for i in empty]
-            + [{"id": f"swebench:{i}", "kind": "swebench", "subject": "code", "verdict": "wrong"}
-               for i in failed - resolved - empty])
+            + [{"id": f"swebench:{i}", "kind": "swebench", "subject": "code", "verdict": "wrong"} for i in failed])
     total = len(rows)
-    print(f"SWE-bench, {a.model}: {len(resolved)}/{total} resolved ({len(resolved) / max(1, total):.1%}), "
-          f"{len(empty)} without a patch")
+    print(f"SWE-bench, {a.model}: {len(resolved)}/{total} graded outcomes resolved "
+          f"({len(resolved) / max(1, total):.1%}), {len(empty)} without a patch")
+    print(f"excluded from graded stats: {len(infra)} infrastructure, {len(ambiguous)} ambiguous, "
+          f"{len(incomplete)} incomplete")
     n = record(a.stats_model or a.model, rows, a, "swebench")
     if n:
         print(f"recorded {n} results as stats for {a.stats_model or a.model}")
@@ -263,8 +365,188 @@ HUNK_RE = re.compile(r"^@@ -\d+(,\d+)? \+\d+(,\d+)? @@", re.M)
 
 
 def patch_ok(patch: str) -> bool:
-    """Structurally a unified diff: file headers and at least one hunk."""
-    return bool(patch) and bool(re.search(r"^(diff --git |--- )", patch, re.M)) and bool(HUNK_RE.search(patch))
+    """Structurally a unified diff: leading file headers and at least one hunk."""
+    body = (patch or "").strip()
+    if not body or body.startswith("\x60\x60\x60"):
+        return False
+    lines = body.splitlines()
+    if lines[0].startswith("diff --git "):
+        has_old = any(line.startswith("--- ") for line in lines[1:])
+        has_new = any(line.startswith("+++ ") for line in lines[1:])
+        if not (has_old and has_new):
+            return False
+    elif len(lines) < 2 or not lines[0].startswith("--- ") or not lines[1].startswith("+++ "):
+        return False
+    return bool(HUNK_RE.search(body))
+
+
+_PLACEHOLDER_RE = re.compile(
+    r"(?i)\b(?:same\s+as\s+(?:(?:in\s+)?the\s+)?original(?:\s+code)?|"
+    r"implementation\s+(?:omitted|not\s+shown|left\s+out)|"
+    r"placeholder\s+(?:implementation|code)|"
+    r"insert\s+(?:implementation|code)\s+here|"
+    r"TODO\s*:\s*(?:implement|complete|fill))\b"
+)
+_MUTATING_METHODS = {
+    "add", "append", "clear", "discard", "extend", "insert",
+    "pop", "popleft", "popitem", "remove", "setdefault", "update",
+}
+
+
+def _python_patch_hunks(patch: str):
+    """Yield reconstructable new-side Python hunk text with its target line."""
+    lines = patch.splitlines()
+    path = None
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if line.startswith("+++ b/"):
+            path = line[6:]
+        if line.startswith("@@"):
+            match = re.search(r"\+(\d+)(?:,(\d+))?", line)
+            if match:
+                start_line = int(match.group(1))
+                expected = int(match.group(2) or "1")
+                if expected == 0:
+                    i += 1
+                    continue
+                new_lines = []
+                i += 1
+                consumed = 0
+                while i < len(lines) and consumed < expected:
+                    item = lines[i]
+                    if item.startswith(("@@", "diff --git ")):
+                        break
+                    if item.startswith((" ", "+")) and not item.startswith("+++"):
+                        new_lines.append(item[1:])
+                        consumed += 1
+                    elif item.startswith(("-", "\\")):
+                        pass
+                    else:
+                        break
+                    i += 1
+                if path and path.endswith(".py") and new_lines:
+                    yield path, start_line, "\n".join(new_lines)
+                continue
+        i += 1
+
+
+def _nonprogressing_while_lines(source: str) -> list[int]:
+    """Find comparison-controlled Python while loops with no apparent progress."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        # A patch hunk may not contain a whole syntactic unit. Do not guess.
+        return []
+    findings = []
+
+    class LoopBody(ast.NodeVisitor):
+        def __init__(self):
+            self.stores = set()
+            self.mutated = set()
+            self.exits = False
+
+        def visit_FunctionDef(self, node):
+            return
+
+        visit_AsyncFunctionDef = visit_FunctionDef
+        visit_ClassDef = visit_FunctionDef
+        visit_Lambda = visit_FunctionDef
+
+        def visit_While(self, node):
+            return
+
+        visit_For = visit_While
+        visit_AsyncFor = visit_While
+
+        def _target_root(self, target):
+            while isinstance(target, (ast.Attribute, ast.Subscript)):
+                target = target.value
+            if isinstance(target, ast.Name):
+                self.mutated.add(target.id)
+
+        def visit_Assign(self, node):
+            for target in node.targets:
+                self._target_root(target)
+            self.generic_visit(node.value)
+
+        def visit_AnnAssign(self, node):
+            self._target_root(node.target)
+            if node.value is not None:
+                self.generic_visit(node.value)
+
+        def visit_AugAssign(self, node):
+            self._target_root(node.target)
+            self.generic_visit(node.value)
+
+        def visit_Break(self, node):
+            self.exits = True
+
+        def visit_Return(self, node):
+            self.exits = True
+
+        def visit_Raise(self, node):
+            self.exits = True
+
+        def visit_Name(self, node):
+            if isinstance(node.ctx, ast.Store):
+                self.stores.add(node.id)
+
+        def visit_Call(self, node):
+            if (isinstance(node.func, ast.Attribute)
+                    and node.func.attr in _MUTATING_METHODS
+                    and isinstance(node.func.value, ast.Name)):
+                self.mutated.add(node.func.value.id)
+            self.generic_visit(node)
+
+    class Visitor(ast.NodeVisitor):
+        def visit_While(self, node):
+            if isinstance(node.test, ast.Compare):
+                names = {
+                    item.id for item in ast.walk(node.test)
+                    if isinstance(item, ast.Name) and isinstance(item.ctx, ast.Load)
+                }
+                body = LoopBody()
+                for statement in node.body:
+                    body.visit(statement)
+                if names and not names.intersection(body.stores | body.mutated) and not body.exits:
+                    findings.append(node.lineno)
+            self.generic_visit(node)
+
+    Visitor().visit(tree)
+    return findings
+
+
+def patch_quality_flags(patch: str) -> list[str]:
+    """Return conservative static warnings; these are not semantic correctness tests."""
+    body = (patch or "").strip()
+    if not body:
+        return ["empty_patch"]
+    if not patch_ok(body):
+        return ["invalid_unified_diff"]
+
+    lines = body.splitlines()
+    changed_lines = [
+        line for line in lines
+        if (line.startswith("+") and not line.startswith("+++"))
+        or (line.startswith("-") and not line.startswith("---"))
+    ]
+    flags = []
+    if not changed_lines:
+        flags.append("no_op_diff")
+
+    additions = [
+        line[1:] for line in lines
+        if line.startswith("+") and not line.startswith("+++")
+    ]
+    if any(_PLACEHOLDER_RE.search(line) for line in additions):
+        flags.append("placeholder_content")
+
+    for path, start_line, source in _python_patch_hunks(body):
+        for line in _nonprogressing_while_lines(source):
+            flags.append(f"nonprogressing_while:{path}:{start_line + line - 1}")
+
+    return sorted(set(flags))
 
 
 def patch_files(patch: str) -> set[str]:
@@ -446,7 +728,11 @@ def main(argv=None) -> int:
     pr.add_argument("--limit", type=int, default=0)
     pr.add_argument("--model-name")
     pr.add_argument("--max-tokens", type=int, default=4096)
-    pr.add_argument("--request-timeout", type=float, default=1800)
+    pr.add_argument("--temperature", type=float, default=0.7)
+    pr.add_argument("--request-timeout", type=float, default=1800,
+                    help="HTTP read timeout in seconds; with --stream this is an inactivity timeout between chunks")
+    pr.add_argument("--stream", action="store_true",
+                    help="stream OpenAI-compatible SSE responses (recommended for long generations)")
     pr.add_argument("--api-key", default="")
     pr.add_argument("--out", required=True)
     ev = sw.add_parser("evaluate")

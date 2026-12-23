@@ -11,6 +11,12 @@ from __future__ import annotations
 import os
 import platform
 
+from .runtime_env import configure_android_kivy_home
+
+# Kivy creates its icon/cache directories during import; set a writable,
+# app-private cache root before importing any Kivy modules.
+configure_android_kivy_home()
+
 from kivy.app import App
 from kivy.clock import Clock
 from kivy.lang import Builder

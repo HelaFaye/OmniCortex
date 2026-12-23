@@ -463,17 +463,28 @@ def inspect_checkpoint(
             resolved_config[key] = quant_config[key]
 
     try:
-        eff_bit = float(resolved_config["eff_bit"])
-        split_dim = int(resolved_config["split_dim"])
+        eff_bit = (
+            None if resolved_config["eff_bit"] is None
+            else float(resolved_config["eff_bit"])
+        )
+        split_dim = (
+            None if resolved_config["split_dim"] is None
+            else int(resolved_config["split_dim"])
+        )
         min_split_dim = int(resolved_config["min_split_dim"])
         itq_n_iter = int(resolved_config["itq_n_iter"])
         kv_factor = float(resolved_config["kv_factor"])
     except (TypeError, ValueError) as exc:
         raise LittleBitError(f"invalid LittleBit quantization parameters: {exc}") from exc
-    if not math.isfinite(eff_bit) or eff_bit <= 0:
-        raise LittleBitError("LittleBit eff_bit must be a finite positive number")
-    if split_dim <= 0 or min_split_dim <= 0 or itq_n_iter <= 0:
-        raise LittleBitError("LittleBit split_dim, min_split_dim, and itq_n_iter must be positive")
+    # The pinned upstream LittleBitLinear explicitly accepts eff_bit=None
+    # (disable target-based split estimation) and split_dim=None (derive/fall
+    # back through min_split_dim). Keep those serialized values intact.
+    if eff_bit is not None and (not math.isfinite(eff_bit) or eff_bit <= 0):
+        raise LittleBitError("LittleBit eff_bit must be null or a finite positive number")
+    if split_dim is not None and split_dim <= 0:
+        raise LittleBitError("LittleBit split_dim must be null or positive")
+    if min_split_dim <= 0 or itq_n_iter <= 0:
+        raise LittleBitError("LittleBit min_split_dim and itq_n_iter must be positive")
     if not math.isfinite(kv_factor) or kv_factor <= 0:
         raise LittleBitError("LittleBit kv_factor must be finite and positive")
     if not isinstance(resolved_config["residual"], bool) or not isinstance(resolved_config["use_itq"], bool):
