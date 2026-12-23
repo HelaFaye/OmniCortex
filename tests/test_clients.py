@@ -43,6 +43,16 @@ def test_terminal_client(studio_srv, capsys, tmp_path):  # noqa: F811
     assert rc == 1
 
 
+def test_godot_client_scripts_have_committed_uids():
+    """godot_project_imported imports the source tree in place, and Godot 4.4+ writes a .uid beside every
+    script it imports. A script without a committed .uid leaves untracked files behind, and later tests that
+    refuse a dirty checkout then fail on any machine with Godot installed (CI's pytest job has none)."""
+    client = ROOT / "plugins" / "godot-client" / "client"
+    missing = [str(p.relative_to(client)) for p in sorted(client.rglob("*.gd"))
+               if ".godot" not in p.parts and not p.with_name(p.name + ".uid").exists()]
+    assert not missing, f"commit the .uid Godot generates for: {missing}"
+
+
 def _godot():
     g = os.environ.get("OC_GODOT") or shutil.which("godot4") or shutil.which("godot")
     return g if g and os.path.exists(g) else None

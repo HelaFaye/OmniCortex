@@ -106,8 +106,14 @@ def test_same_size_output_requires_matching_provenance(tmp_path, monkeypatch):
     }))
 
     calls = []
+    real_run = tuning_worker.subprocess.run
 
     def fake_run(command, **kwargs):
+        # The patch replaces subprocess.run process-wide, so a background thread
+        # left by another test (e.g. a presence probe running loginctl or ps) can
+        # call it too. Count and fake only the tuning worker's own command.
+        if "--gguf" not in command:
+            return real_run(command, **kwargs)
         calls.append(command)
         source = Path(command[command.index("--gguf") + 1])
         destination = Path(command[command.index("--out") + 1])
