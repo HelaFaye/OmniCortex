@@ -198,8 +198,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path != "/api/sweep":
             return self._send(404, json.dumps({"error": "not found"}))
-        n = int(self.headers.get("Content-Length", 0))
-        req = json.loads(self.rfile.read(n) or b"{}")
+        req = sec.read_json_body(self, 1024 * 1024)
         eval_path = os.path.join(ROOT, "data", "consistency_samples.jsonl")
         if not os.path.exists(eval_path):
             return self._send(400, json.dumps(
@@ -333,7 +332,7 @@ def main():
     sec.loopback_only(a.host, "the dashboard", a.allow_unauthenticated)
     ROOT = os.path.abspath(a.root)
     print(f"OmniCortex on http://{a.host}:{a.port}  (root {ROOT})")
-    ThreadingHTTPServer((a.host, a.port), Handler).serve_forever()
+    ThreadingHTTPServer((a.host, a.port), sec.guarded_handler(Handler, a.host)).serve_forever()
 
 
 if __name__ == "__main__":

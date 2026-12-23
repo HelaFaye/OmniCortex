@@ -359,8 +359,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, json.dumps({"error": "not found"}))
 
     def do_POST(self):
-        n = int(self.headers.get("Content-Length", 0))
-        req = json.loads(self.rfile.read(n) or b"{}")
+        req = sec.read_json_body(self, 1024 * 1024)
         if self.path == "/api/login":
             if STATE["token"] and hmac.compare_digest(str(req.get("token", "")),
                                                       STATE["token"]):
@@ -664,7 +663,7 @@ def main():
         print(f"  {n:<8} {s['script']:<18} {'ok' if ok else 'MISSING'}")
 
     threading.Thread(target=reaper, daemon=True).start()
-    srv = ThreadingHTTPServer((a.host, a.port), Handler)
+    srv = ThreadingHTTPServer((a.host, a.port), sec.guarded_handler(Handler, a.host))
     if tls:
         srv.socket = sec.server_ssl_context(a.tls_cert, a.tls_key).wrap_socket(
             srv.socket, server_side=True, do_handshake_on_connect=False)

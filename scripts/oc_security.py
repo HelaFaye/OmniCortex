@@ -231,6 +231,169 @@ def loopback_only(host: str, name: str, allow_unauthenticated: bool = False) -> 
         "or run it under viz/hub.py, or pass --allow-unauthenticated on a network you trust.")
 
 
+# ---------------------------------------------------------------- browser guard
+#
+# "Bound to 127.0.0.1" keeps other machines out, but not the user's own web
+# browser: any page it visits can send requests to http://127.0.0.1:PORT.
+# Two browser behaviours matter:
+#
+# * a "simple" cross-site POST (text/plain, form or no Content-Type) is sent
+#   without a CORS preflight. The page cannot read the answer, but the request
+#   still runs;
+# * DNS rebinding points an attacker's hostname at 127.0.0.1, which makes the
+#   page same-origin with the local service: it can then read answers and send
+#   JSON. Only the Host header gives that away.
+#
+# guard_request() refuses both, for every local HTTP service, in one place.
+
+ALLOWED_HOSTS_ENV = "OC_ALLOWED_HOSTS"     # extra Host names, comma-separated; "*" allows any
+SIMPLE_CONTENT_TYPES = {"", "text/plain", "application/x-www-form-urlencoded", "multipart/form-data"}
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+# Any of these marks a request as coming from a web browser.
+BROWSER_HEADERS = ("Origin", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Referer")
+
+
+def allowed_hosts(extra=()) -> set[str]:
+    """Extra Host names from ``extra`` and $OC_ALLOWED_HOSTS, lower-cased."""
+    names = {str(h).strip().lower().rstrip(".") for h in extra if str(h).strip()}
+    names |= {h.strip().lower().rstrip(".") for h in os.environ.get(ALLOWED_HOSTS_ENV, "").split(",")
+              if h.strip()}
+    return names
+
+
+def host_name(host_header: str) -> str:
+    """The name part of a Host header: 'Example.com:80' -> 'example.com', '[::1]:7870' -> '::1'."""
+    h = (host_header or "").strip().lower()
+    if h.startswith("["):
+        return h[1:h.find("]")] if "]" in h else ""
+    if h.count(":") == 1:
+        h = h.split(":", 1)[0]
+    return h.rstrip(".")
+
+
+def host_header_ok(host_header: str, bind_host: str, extra=()) -> bool:
+    """Is ``host_header`` a name this service may be reached by?
+
+    Only loopback binds are checked: a network bind already needs a token (or an
+    explicit --allow-unauthenticated), and the browser never holds that token
+    for an attacker's hostname. On loopback the Host must be a loopback name or
+    literal, or one the operator listed (--allowed-host / $OC_ALLOWED_HOSTS,
+    for example a name a local reverse proxy forwards). Any port is accepted, so
+    SSH tunnels to another local port keep working."""
+    if not is_loopback(bind_host):
+        return True
+    extras = allowed_hosts(extra)
+    if "*" in extras:
+        return True
+    name = host_name(host_header)
+    if not name:
+        return False
+    if name == "localhost" or name.endswith(".localhost") or name in extras:
+        return True
+    try:
+        return ipaddress.ip_address(name).is_loopback
+    except ValueError:
+        return False
+
+
+def cross_site_reason(method: str, headers, host_header: str = "") -> str | None:
+    """Why a state-changing request looks like a browser cross-site request, or None.
+
+    * ``Sec-Fetch-Site: cross-site`` is refused;
+    * an ``Origin`` that is present and is not this service (including the
+      opaque ``null`` origin) is refused;
+    * a request from a browser (it carries Origin, Sec-Fetch-* or Referer) must
+      use a Content-Type that browsers cannot send cross-site without a CORS
+      preflight, such as application/json, or carry an Authorization or
+      X-OmniCortex header. These services answer no preflight, so such a
+      request can only come from their own pages.
+
+    Scripts and API clients (curl, urllib, the OpenAI SDK) send none of the
+    browser headers and are unaffected."""
+    if str(method).upper() in SAFE_METHODS:
+        return None
+    get = headers.get
+    if (get("Sec-Fetch-Site") or "").strip().lower() == "cross-site":
+        return "cross-site requests are refused"
+    origin = (get("Origin") or "").strip()
+    if origin:
+        from urllib.parse import urlparse
+        try:
+            netloc = urlparse(origin).netloc.lower()
+        except ValueError:
+            netloc = ""
+        if origin.lower() == "null" or not netloc or netloc != (host_header or "").strip().lower():
+            return "cross-origin requests are refused"
+    if not any(get(h) for h in BROWSER_HEADERS):
+        return None
+    if get("Authorization") or get("X-OmniCortex"):
+        return None
+    ctype = (get("Content-Type") or "").split(";", 1)[0].strip().lower()
+    if ctype in SIMPLE_CONTENT_TYPES:
+        return "send this request as application/json"
+    return None
+
+
+def guard_request(handler, bind_host: str, extra_hosts=()) -> tuple[int, str] | None:
+    """Check one request on a BaseHTTPRequestHandler. Returns (status, error) to
+    refuse it, or None to let it through."""
+    host = handler.headers.get("Host", "")
+    if not host_header_ok(host, bind_host, extra_hosts):
+        return 421, (f"this service does not answer to Host {host_name(host)!r}; to allow a name, "
+                     f"start it with --allowed-host NAME or set ${ALLOWED_HOSTS_ENV}")
+    why = cross_site_reason(handler.command, handler.headers, host)
+    if why:
+        return 403, why
+    return None
+
+
+def refuse_request(handler, status: int, error: str) -> None:
+    body = json.dumps({"error": error}).encode()
+    try:
+        handler.send_response(status)
+        handler.send_header("Content-Type", "application/json")
+        handler.send_header("Content-Length", str(len(body)))
+        handler.send_header("Connection", "close")
+        handler.end_headers()
+        if handler.command != "HEAD":
+            handler.wfile.write(body)
+    except OSError:
+        pass
+    handler.close_connection = True
+
+
+def guarded_handler(handler_cls, bind_host: str, extra_hosts=()):
+    """A subclass of ``handler_cls`` whose do_* methods run guard_request() first.
+
+    Use it for every local HTTP server:
+        ThreadingHTTPServer((host, port), sec.guarded_handler(Handler, host))"""
+    attrs = {}
+    for name in ("do_GET", "do_HEAD", "do_POST", "do_PUT", "do_PATCH", "do_DELETE", "do_OPTIONS"):
+        inner = getattr(handler_cls, name, None)
+        if inner is None:
+            continue
+
+        def wrapped(self, _inner=inner):
+            refused = guard_request(self, bind_host, extra_hosts)
+            if refused:
+                return refuse_request(self, *refused)
+            return _inner(self)
+        wrapped.__name__ = name
+        attrs[name] = wrapped
+    return type(handler_cls.__name__, (handler_cls,), attrs)
+
+
+def read_json_body(handler, limit: int = MAX_JSON_BYTES):
+    """Read a bounded JSON request body (Content-Length only)."""
+    try:
+        n = int(handler.headers.get("Content-Length") or 0)
+    except ValueError:
+        raise ValueError("invalid Content-Length") from None
+    if n < 0 or n > limit:
+        raise ValueError(f"request body too large (limit {limit} bytes)")
+    return json.loads(handler.rfile.read(n) or b"{}")
+
+
 def server_ssl_context(certfile: str, keyfile: str) -> ssl.SSLContext:
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2

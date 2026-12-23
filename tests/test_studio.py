@@ -241,7 +241,10 @@ def test_live_and_activation_recording(studio_srv, monkeypatch):
     deadline = time.time() + 10
     while time.time() < deadline:
         _, st = call(studio_srv, "/api/stats")
-        if st["models"][CODER]["activation"]["n"] >= 1:
+        m = st["models"][CODER]
+        # The handler sends each reply before note_reply() records its live stat, so wait for all
+        # three live records as well as the first activation score.
+        if m["live"]["n"] >= 3 and m["activation"]["n"] >= 1:
             break
         time.sleep(0.2)
     s = st["models"][CODER]

@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -114,7 +115,25 @@ def test_pairing_tls_pinning_and_mcp(tmp_path, backend):
         rt.close_api()
 
 
-def test_code_dies_after_five_wrong_tries(tmp_path, backend):
+def test_a_few_bogus_proofs_do_not_end_the_code(tmp_path, backend):
+    """Audit finding: five bogus /pair proofs from anyone ended the open code."""
+    nsr.ApiHandler.throttle = nsr.Throttle()
+    ag, rt, url = make_agent(tmp_path, backend)
+    try:
+        code = nsr.norm_code(ag.pairing.open()["code"])
+        for _ in range(5):
+            st, _, _ = nsr.http_json(url, "POST", "/pair", {"proof": "x"})
+            assert st == 403
+        st, out, _ = nsr.http_json(url, "POST", "/pair", {"proof": nsr.pair_proof(code, "", "claim")})
+        assert st == 200 and out["token"]
+    finally:
+        rt.close_api()
+        nsr.ApiHandler.throttle = nsr.Throttle()
+
+
+def test_code_dies_after_max_wrong_tries(tmp_path, backend, monkeypatch):
+    monkeypatch.setattr(nsr, "MAX_ATTEMPTS", 5)
+    nsr.ApiHandler.throttle = nsr.Throttle()
     ag, rt, url = make_agent(tmp_path, backend)
     try:
         code = nsr.norm_code(ag.pairing.open()["code"])
@@ -126,6 +145,25 @@ def test_code_dies_after_five_wrong_tries(tmp_path, backend):
         assert ag.pairing.current() is None
     finally:
         rt.close_api()
+        nsr.ApiHandler.throttle = nsr.Throttle()
+
+
+def test_valid_token_is_not_locked_out_by_bad_ones(tmp_path, backend):
+    """Audit finding: the failure throttle came before the token check, so ten bad
+    tokens from one address (every client, behind ssh or a tunnel) locked out
+    the paired controllers."""
+    nsr.ApiHandler.throttle = nsr.Throttle()
+    ag, rt, url = make_agent(tmp_path, backend)
+    try:
+        _, tok = ag.controllers.add("studio", "vpn")
+        for _ in range(30):
+            st, _, _ = nsr.http_json(url, "GET", "/v1/models", token="wrong")
+        assert st == 429
+        st, out, _ = nsr.http_json(url, "GET", "/v1/models", token=tok)
+        assert st == 200
+    finally:
+        rt.close_api()
+        nsr.ApiHandler.throttle = nsr.Throttle()
 
 
 def test_permissions_uploads_and_install(tmp_path, backend):
@@ -182,6 +220,12 @@ def test_permissions_uploads_and_install(tmp_path, backend):
         st, out, _ = nsr.http_json(url, "POST", "/v1/chat/completions",
                                    {"model": "tiny-chat", "messages": [{"role": "user", "content": "hi"}]}, token=tok)
         assert st == 200 and out["choices"][0]["message"]["content"]
+        # busy or too hot: the pass-through refuses new work like the chat tool (audit finding)
+        ag.set_busy({"why": "owner gaming", "source": "owner", "since": time.time(), "until": None})
+        st, out, _ = nsr.http_json(url, "POST", "/v1/chat/completions",
+                                   {"model": "tiny-chat", "messages": [{"role": "user", "content": "hi"}]}, token=tok)
+        assert st == 503 and "owner gaming" in out["error"]["message"]
+        ag.set_busy(None)
     finally:
         rt.close_api()
 
@@ -198,6 +242,7 @@ def test_receive_file_downloads_and_checks(tmp_path, backend):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     ag = nsr.Agent(tmp_path / "host")
     ag.cfg.update(detect=False)
+    ag.cfg["allow"]["fetch_local"] = True      # the test server is on loopback
     try:
         base = f"http://127.0.0.1:{srv.server_port}/m.gguf"
         bad = ag.call_tool("receive_file", {"url": base, "name": "bad.gguf", "sha256": "0" * 64}, "t")
@@ -706,6 +751,7 @@ def _run_fake_download(monkeypatch, agent, dest, response, sha=""):
         sha,
         "",
         None,
+        True,       # a fake connection has no socket to check the peer address of
     )
     return agent.transfers[tid], conn
 
@@ -947,5 +993,147 @@ def test_put_upload_reservations_prevent_transfer_collisions(tmp_path, backend):
         assert status == 400, payload
         assert symlink_part.is_symlink()
         assert outside.read_bytes() == b"protected"
+    finally:
+        rt.close_api()
+
+
+@pytest.mark.parametrize("url", ["http://127.0.0.1:9/x.gguf", "http://localhost:9/x.gguf",
+                                 "http://169.254.169.254/latest/meta-data/x", "http://[::1]:9/x.gguf",
+                                 "http://[::ffff:127.0.0.1]:9/x.gguf", "http://0.0.0.0:9/x.gguf"])
+def test_receive_file_refuses_this_computer_and_link_local(tmp_path, url):
+    """Audit finding: a paired controller could make the host fetch from its own
+    services or cloud metadata, with the error body sent back."""
+    ag = nsr.Agent(tmp_path / "host")
+    ag.cfg.update(detect=False)
+    r = ag.call_tool("receive_file", {"url": url, "name": "x.gguf"}, "t")
+    assert r["isError"] and "fetch_local" in json.dumps(r)
+    assert ag.t_transfers({})["transfers"] == []
+
+
+def test_fetch_address_rules():
+    assert nsr.fetch_address_refused("192.168.1.20") == ""
+    assert nsr.fetch_address_refused("100.101.102.103") == ""      # Tailscale
+    assert nsr.fetch_address_refused("fd00::5") == ""
+    assert nsr.fetch_address_refused("8.8.8.8") == ""
+    for bad in ("127.0.0.2", "169.254.1.1", "fe80::1%eth0", "224.0.0.1", "::"):
+        assert nsr.fetch_address_refused(bad), bad
+
+
+def test_receive_file_error_does_not_echo_the_body(tmp_path):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import threading
+
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(403)
+            self.end_headers()
+            self.wfile.write(b"SECRET-INTERNAL-PAGE")
+
+        def log_message(self, *a):
+            pass
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    ag = nsr.Agent(tmp_path / "host")
+    ag.cfg.update(detect=False)
+    ag.cfg["allow"]["fetch_local"] = True
+    try:
+        ag.call_tool("receive_file", {"url": f"http://127.0.0.1:{srv.server_port}/x.gguf"}, "t")
+        for _ in range(100):
+            rows = ag.t_transfers({})["transfers"]
+            if rows and rows[0]["status"] not in ("running", "checking"):
+                break
+            time.sleep(0.05)
+        assert rows[0]["status"] == "failed" and "SECRET" not in json.dumps(rows)
+    finally:
+        srv.shutdown()
+
+
+def test_host_chosen_name_does_not_take_over_a_link(studio_srv, tmp_path, backend):
+    """Audit finding: an invite with no name let the claiming host pick one, and
+    Remote.add replaced any link of that name, redirecting its traffic."""
+    import studio
+    studio.remote().add({"name": "laptop", "method": "direct", "url": "https://10.0.0.9:47871", "token": "x"})
+    try:
+        st, inv = call(studio_srv, "/api/remote/invite", {})
+        assert st == 200
+        ag = nsr.Agent(tmp_path / "host")
+        ag.cfg.update(detect=False, backends=[{"kind": "llama-server", "url": backend}], name="laptop")
+        entry = nsr.claim_invite(ag, inv["invite"])
+        names = {h["name"]: h for h in studio.remote().hosts()}
+        assert names["laptop"]["url"] == "https://10.0.0.9:47871"
+        assert entry.get("name", "laptop-2") == "laptop-2" and names["laptop-2"]["method"] == "callhome"
+    finally:
+        for n in ("laptop", "laptop-2"):
+            studio.remote().remove(n)
+
+
+def test_busy_and_pairing_times_are_bounded():
+    now = time.time()
+    assert nsr.busy_until(1e308, None) <= now + nsr.MAX_BUSY_SECONDS + 5
+    assert nsr.busy_until(None, float("inf")) <= now + nsr.MAX_BUSY_SECONDS + 5
+    assert nsr.busy_until(None, 1e300) <= now + nsr.MAX_BUSY_SECONDS + 5
+    assert abs(nsr.busy_until(30, None) - (now + 1800)) < 5
+    assert nsr.busy_until(None, None) is None
+    with pytest.raises(nsr.ToolError):
+        nsr.busy_until("lots", None)
+    assert nsr.pair_ttl(1e308) == nsr.MAX_PAIR_TTL
+    assert nsr.pair_ttl(float("nan")) == nsr.PAIR_TTL
+    assert nsr.pair_ttl(1) == 30 and nsr.pair_ttl(None) == nsr.PAIR_TTL
+
+
+def test_huge_busy_minutes_do_not_break_every_call(tmp_path, backend):
+    ag, rt, url = make_agent(tmp_path, backend)
+    try:
+        r = ag.call_tool("set_busy", {"busy": True, "minutes": 1e308}, "t")
+        assert not r["isError"], r
+        r = ag.call_tool("chat", {"messages": [{"role": "user", "content": "hi"}]}, "t")
+        assert r["isError"] and r["content"][0]["text"].startswith(nsr.BUSY_PREFIX)
+    finally:
+        rt.close_api()
+
+
+def test_activity_log_hides_tokens_in_arguments():
+    out = nsr.log_args({"url": "https://u:pw@h.example:8443/f.gguf?token=abc#x", "token": "s3cret",
+                        "nested": {"api_key": "k"}, "file": "a.gguf"})
+    assert "abc" not in out and "s3cret" not in out and "pw" not in out and '"k"' not in out
+    assert "https://h.example:8443/f.gguf" in out and "a.gguf" in out
+
+
+def test_upload_hash_runs_outside_the_transfer_lock(tmp_path, backend, monkeypatch):
+    ag, rt, url = make_agent(tmp_path, backend)
+    try:
+        token = nsr.pair_direct(url, nsr.norm_code(ag.pairing.open()["code"]), "studio")["token"]
+        started, release = threading.Event(), threading.Event()
+        real = nsr.file_sha256
+
+        def slow_hash(p):
+            started.set()
+            release.wait(10)
+            return real(p)
+        monkeypatch.setattr(nsr, "file_sha256", slow_hash)
+        body = b"hello"
+        digest = hashlib.sha256(body).hexdigest()
+        result = {}
+
+        def send():
+            conn = nsr.open_conn(url, None, 20)
+            try:
+                conn.request("PUT", f"/upload/big.gguf?offset=0&final=1&sha256={digest}", body=body,
+                             headers={"Authorization": f"Bearer {token}"})
+                r = conn.getresponse()
+                result["status"], result["body"] = r.status, json.loads(r.read())
+            finally:
+                conn.close()
+        t = threading.Thread(target=send)
+        t.start()
+        assert started.wait(10)
+        got = ag.transfer_lock.acquire(timeout=2)       # downloads and polling can still take the lock
+        assert got
+        ag.transfer_lock.release()
+        assert "big.gguf" in ag.upload_writing
+        release.set()
+        t.join(10)
+        assert result["status"] == 200 and result["body"]["complete"], result
+        assert (ag.incoming() / "big.gguf").read_bytes() == body and not ag.upload_writing
     finally:
         rt.close_api()

@@ -209,6 +209,34 @@ def _fetch(url: str, limit: int = MAX_PACKAGE) -> bytes:
     return data
 
 
+def package_url(repo: str, url: str | None) -> str:
+    """Where a package listed in a repository's index lives. An index fetched
+    over the web may only point at web addresses: a path or file:// address in
+    it would make this computer read one of its own files."""
+    url = str(url or "")
+    if not url:
+        raise AddonError("the index gives no url for this add-on")
+    if re.match(r"^https?://", repo):
+        full = urllib.parse.urljoin(repo, url)
+        if not re.match(r"^https?://", full):
+            raise AddonError(f"{url}: an add-on index on the web can only point at web addresses")
+        return full
+    if re.match(r"^https?://", url):
+        return url
+    return str(Path(repo).expanduser().parent / url.removeprefix("file://"))
+
+
+CACHE_PARTS = ("__pycache__", ".godot")
+CACHE_SUFFIXES = (".pyc", ".pyo")
+
+
+def _is_cache(name: str) -> bool:
+    """Python bytecode or Godot's import cache: Python runs a .pyc in place of
+    its .py, so a package could hide code from review in one."""
+    parts = Path(name.replace("\\", "/")).parts
+    return any(p in CACHE_PARTS for p in parts) or name.lower().endswith(CACHE_SUFFIXES)
+
+
 def unpack(data: bytes, dest_root: Path) -> tuple[str, Path]:
     """Check a package (.zip) and unpack it into dest_root/<name>. -> (name, folder).
     plugin.json may sit at the top or in one top folder. No absolute paths, .., links or devices."""
@@ -228,6 +256,8 @@ def unpack(data: bytes, dest_root: Path) -> tuple[str, Path]:
             raise AddonError(f"unsafe path in package: {n}")
         if (i.external_attr >> 16) & 0o170000 in (0o120000, 0o020000, 0o060000, 0o010000):
             raise AddonError(f"links and device files are not allowed: {n}")
+        if _is_cache(n):
+            raise AddonError(f"compiled or cache files are not allowed (ship the source): {n}")
     if "plugin.json" in names:
         prefix = ""
     else:
@@ -321,9 +351,7 @@ class Packages:
             if a.get("name") == name and (repo is None or a["repo"] == repo):
                 if not a.get("sha256"):
                     raise AddonError(f"{name}: the index gives no sha256, so it cannot be checked")
-                url = a["url"] if re.match(r"^https?://|^/", a["url"] or "") else urllib.parse.urljoin(a["repo"], a["url"]) \
-                    if re.match(r"^https?://", a["repo"]) else str(Path(a["repo"]).expanduser().parent / a["url"])
-                return self.install_bytes(_fetch(url), a["sha256"])
+                return self.install_bytes(_fetch(package_url(a["repo"], a["url"])), a["sha256"])
         raise AddonError(f"no add-on {name!r} in the repositories")
 
     def uninstall(self, name: str) -> None:
@@ -347,7 +375,8 @@ def pack(folder: str | Path, out_dir: str | Path) -> Path:
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for p in sorted(folder.rglob("*")):
             rel = p.relative_to(folder)
-            if p.is_file() and not any(part in ("__pycache__", ".git", ".venv", "venv", ".godot") for part in rel.parts):
+            if p.is_file() and not any(part in ("__pycache__", ".git", ".venv", "venv", ".godot") for part in rel.parts) \
+                    and not p.name.lower().endswith(CACHE_SUFFIXES):
                 z.write(p, f"{m['name']}/{rel.as_posix()}")
     return out
 

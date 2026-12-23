@@ -944,7 +944,7 @@ def main(argv=None) -> int:
             return 2
         Handler.receiver = Receiver(Path(a.root), a.max_active)
         Handler.token = token
-        srv = server_class((bind_host, a.port), Handler, max_threads=a.max_threads)
+        srv = server_class((bind_host, a.port), sec.guarded_handler(Handler, bind_host), max_threads=a.max_threads)
         if tls:
             ctx = sec.server_ssl_context(a.tls_cert, a.tls_key)
             srv.socket = ctx.wrap_socket(srv.socket, server_side=True, do_handshake_on_connect=False)

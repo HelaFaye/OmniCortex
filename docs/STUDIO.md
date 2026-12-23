@@ -434,8 +434,13 @@ python viz/studio.py --host 0.0.0.0 --token-file ~/.config/omnicortex/studio.tok
 - The browser login sets an HttpOnly, SameSite=Strict cookie (Secure under TLS).
   API clients send `Authorization: Bearer <token>`.
 - Failed logins are throttled per address. Request bodies are bounded.
-- Jobs are off on a network bind unless `--allow-remote-jobs` is given, and
-  only accept JSON requests, so a cross-site form cannot start one.
+- Jobs are off on a network bind unless `--allow-remote-jobs` is given.
+- Every request first passes a browser guard: on loopback the `Host` header must
+  be a loopback name (or one given with `--allowed-host` / `$OC_ALLOWED_HOSTS`),
+  which stops DNS rebinding, and state-changing requests from another origin, or
+  browser requests that are not JSON, are refused. See SECURITY.md, "The browser
+  is an attacker on loopback".
+- `python scripts/launch.py --secure` requires a token on loopback too.
 
 See [SECURITY.md](SECURITY.md).
 

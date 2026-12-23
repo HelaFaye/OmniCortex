@@ -238,10 +238,37 @@ _limit(resource.RLIMIT_CORE, 0)
 
 # Container sandbox for model-written code: set by --sandbox (or by callers via
 # configure_sandbox). None means the rlimited local interpreter.
-SANDBOX = {"engine": None, "image": "python:3.12-slim"}
+# Pin a digest for reproducible, tamper-evident runs: OC_SANDBOX_IMAGE=python:3.12-slim@sha256:<digest>
+SANDBOX = {"engine": None, "image": os.environ.get("OC_SANDBOX_IMAGE") or "python:3.12-slim"}
+
+
+_ENGINE_UP: dict = {}
+
+
+def engine_running(engine: str) -> bool:
+    """Is this container engine installed and answering? An installed docker whose daemon
+    is stopped would otherwise fail every run, and each failure would read as wrong code."""
+    if engine not in _ENGINE_UP:
+        ok = False
+        if shutil.which(engine):
+            try:
+                ok = subprocess.run([engine, "info", "--format", "{{.ServerVersion}}"], capture_output=True,
+                                    timeout=15, stdin=subprocess.DEVNULL).returncode == 0
+            except (OSError, subprocess.SubprocessError):
+                ok = False
+        _ENGINE_UP[engine] = ok
+    return _ENGINE_UP[engine]
+
+
+def resolve_sandbox(engine: str | None) -> str:
+    """'auto' -> docker or podman when installed and running, else 'none'. Other values pass through."""
+    if engine == "auto":
+        return next((e for e in ("docker", "podman") if engine_running(e)), "none")
+    return engine or "none"
 
 
 def configure_sandbox(engine: str | None, image: str | None = None) -> None:
+    engine = resolve_sandbox(engine)
     if engine in (None, "", "none"):
         SANDBOX["engine"] = None
         return
@@ -265,7 +292,11 @@ def _sandbox_cmd(engine: str, image: str, workdir: str, name: str, timeout: floa
             image, "python", "-I", "/work/candidate.py"]
 
 
-def run_code(code: str, tests: list[str], timeout: float = 10.0, mem_mb: int = 1024) -> tuple[str, str]:
+_UNSET = object()
+
+
+def run_code(code: str, tests: list[str], timeout: float = 10.0, mem_mb: int = 1024,
+             engine=_UNSET, image: str | None = None) -> tuple[str, str]:
     """Run candidate code plus tests in a fresh interpreter.
 
     Default isolation is best effort: separate process, empty temp cwd, -I (no
@@ -273,8 +304,16 @@ def run_code(code: str, tests: list[str], timeout: float = 10.0, mem_mb: int = 1
     rlimits on POSIX, wall-clock timeout. That is NOT a security sandbox.
     With --sandbox docker|podman the code runs in a throwaway container with no
     network, a read-only root, all capabilities dropped, no-new-privileges, an
-    unprivileged user, and memory/CPU/pid limits. Returns (verdict, detail)."""
-    engine = SANDBOX["engine"]
+    unprivileged user, and memory/CPU/pid limits. Returns (verdict, detail).
+
+    Callers that check a permission for a particular engine (graph nodes) pass
+    ``engine`` (None for the local interpreter) so another run reconfiguring the
+    module-wide default cannot swap it between the check and the run."""
+    if engine is _UNSET:
+        engine = SANDBOX["engine"]
+    elif engine in ("", "none"):
+        engine = None
+    image = image or SANDBOX["image"]
     with tempfile.TemporaryDirectory(prefix="testqa-") as d:
         prelude = RUNNER.format(cpu=int(timeout) + 1, mem=mem_mb * 1024 * 1024) if os.name == "posix" or engine else ""
         body = [prelude, code, "", "# --- tests ---"]
@@ -289,7 +328,7 @@ def run_code(code: str, tests: list[str], timeout: float = 10.0, mem_mb: int = 1
             os.chmod(d, 0o755)
             os.chmod(path, 0o644)
             name = "testqa-" + os.urandom(8).hex()
-            cmd = _sandbox_cmd(engine, SANDBOX["image"], d, name, timeout, mem_mb)
+            cmd = _sandbox_cmd(engine, image, d, name, timeout, mem_mb)
             env, cwd = None, None
             wall = timeout + 30                   # container start-up is not the candidate's time
         else:
@@ -320,7 +359,12 @@ def exec_permitted(model: str, a) -> tuple[bool, str]:
     import permissions as P
     prog = SANDBOX["engine"] or sys.executable
     d = P.Policy().check("exec", prog, model=model, job="testqa", profile=getattr(a, "permissions", "") or "")
-    return d["effect"] == "allow", f"exec {prog}: {d['effect']} ({d['why']})"
+    why = f"exec {prog}: {d['effect']} ({d['why']})"
+    if d["effect"] != "allow" and not SANDBOX["engine"]:
+        why += ("; the default code_sandboxed policy runs code only in a container: install Docker or Podman "
+                "(--sandbox auto finds it), or pass --permissions code_local to run it with this machine's "
+                "Python under resource limits only")
+    return d["effect"] == "allow", why
 
 
 def grade_code_exec(text: str, task: dict, allow_exec: bool, timeout: float) -> tuple[str, str]:
@@ -734,8 +778,10 @@ def main(argv=None) -> int:
     p.add_argument("--allow-exec", action="store_true", help="run code_exec tasks (executes model-written code)")
     p.add_argument("--permissions", default="", help="permission profile for running code (default: the policy for job testqa; docs/PERMISSIONS.md)")
     p.add_argument("--exec-timeout", type=float, default=10.0)
-    p.add_argument("--sandbox", choices=["none", "docker", "podman"], default="none",
-                   help="run --allow-exec code in a locked-down container (no network, read-only, unprivileged)")
+    p.add_argument("--sandbox", choices=["auto", "none", "docker", "podman"], default="auto",
+                   help="run --allow-exec code in a locked-down container (no network, read-only, unprivileged); "
+                        "auto (default) uses docker or podman when installed. Without a container the code runs "
+                        "only under a policy that allows local Python, such as --permissions code_local")
     p.add_argument("--sandbox-image", default="python:3.12-slim", help="container image with python")
     p.add_argument("--concurrency", default="auto",
                    help="requests in flight per server: a number, or auto (start at one and add while "
@@ -790,8 +836,10 @@ def main(argv=None) -> int:
     if kinds.get("code_exec") and not a.allow_exec:
         print("  code_exec tasks will be checked for syntax only; --allow-exec runs them "
               "(model-written code; add --sandbox docker to contain it)")
-    elif kinds.get("code_exec") and a.sandbox == "none":
-        print("  running model-written code with rlimits only; --sandbox docker isolates it in a container")
+    elif kinds.get("code_exec") and not SANDBOX["engine"]:
+        print("  no container sandbox (" + ("--sandbox none" if a.sandbox == "none" else "Docker/Podman not found or not running")
+              + "): model-written code runs only if the permission policy allows this machine's Python "
+              "(--permissions code_local), with rlimits only")
     cache_dir = Path(a.cache) if a.cache else None
     if cache_dir:
         cache_dir.mkdir(parents=True, exist_ok=True)

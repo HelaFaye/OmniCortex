@@ -72,7 +72,7 @@ function render() {
       <table><tr><th>source</th><th>setup</th><th class="n">value</th><th class="n">n</th></tr>
       ${it.rows.map(r => `<tr><td>${esc(r.source)}${r.via ? `<div class="dim">via ${esc(r.via)}</div>` : ""}</td>
         <td>${esc(r.variant)}${r.related ? '<span class="tag">related</span>' : ""}<div class="dim">${detailText(r.detail)}</div></td>
-        <td class="n">${fmt(r.value, r.unit)}</td><td class="n">${r.n ?? ""}</td></tr>`).join("")}</table></details>`;
+        <td class="n">${fmt(r.value, r.unit)}</td><td class="n">${esc(r.n ?? "")}</td></tr>`).join("")}</table></details>`;
   }
   $("#stats").innerHTML = html || `<div class="empty">${REC && REC.stats.length ? "Nothing matches these filters."
     : REC && !REC.configured ? 'No sources yet. Add a review board or your Studio under <a href="#" id="go-opts">⚙ settings</a>.'
@@ -85,7 +85,7 @@ function renderSources() {
   $("#srccount").textContent = src.length ? `(${src.filter(s => s.ok).length}/${src.length} answered)` : "";
   $("#sources").innerHTML = src.map(s => `<div class="s"><input type="checkbox" data-id="${esc(s.id)}" ${OFF.has(s.id) ? "" : "checked"}>
     <span>${esc(s.name)}<span class="tag">${esc(s.kind)}</span>${s.via ? `<span class="dim"> via ${esc(s.via)}</span>` : ""}</span>
-    <span class="dim">${s.stats ?? (REC.stats.filter(x => x.source === s.id).length)} stats</span>
+    <span class="dim">${esc(s.stats ?? (REC.stats.filter(x => x.source === s.id).length))} stats</span>
     ${s.ok ? "" : `<span class="err" title="${esc(s.error)}">error</span>`}</div>`).join("") || '<div class="s dim">none configured</div>';
   document.querySelectorAll("#sources input").forEach(i => i.onchange = () => {
     if (i.checked) OFF.delete(i.dataset.id); else OFF.add(i.dataset.id);

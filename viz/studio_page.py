@@ -1141,8 +1141,12 @@ color:#0d1117;border-radius:6px;cursor:pointer;font:500 13px ui-sans-serif,syste
 <form id="f"><h1>OmniCortex Studio</h1>
 <input id="t" type="password" placeholder="access token" autofocus>
 <button>Unlock</button><div class="e" id="e"></div></form>
-<script>document.getElementById('f').onsubmit=async e=>{e.preventDefault();
+<script>const f=document.getElementById('f');f.onsubmit=async e=>{e.preventDefault();
 const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},
 body:JSON.stringify({token:document.getElementById('t').value})});
-if(r.ok) location.reload(); else document.getElementById('e').textContent='Incorrect token.';};
+if(r.ok){history.replaceState(null,'',location.pathname.startsWith('/login')?'/':location.pathname);location.reload();}
+else document.getElementById('e').textContent='Incorrect token.';};
+// scripts/launch.py --secure opens /login#t=TOKEN: the fragment never reaches the server or its log.
+if(location.hash.startsWith('#t=')){document.getElementById('t').value=decodeURIComponent(location.hash.slice(3));
+history.replaceState(null,'',location.pathname);f.requestSubmit();}
 </script>"""

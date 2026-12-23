@@ -62,7 +62,7 @@ either type the code or paste the pairing link. With *Same network*,
 Studio lists this host on its own. Each code:
 - is valid for 10 minutes;
 - works once;
-- dies after five wrong tries.
+- dies after 200 wrong tries (each address may try 10 times a minute), so a few bogus tries from someone else do not end it.
 
 The code itself never crosses the network: each side proves it knows the
 code, and the proof is bound to the certificate the controller sees. A

@@ -1,5 +1,44 @@
 # Progress and plan
 
+## Audit fixes — 2026-12-15 to 2026-12-21 (branch `fix/audit-findings`, in review)
+
+Three independent audits of `main` at `adf9327` agreed on one critical finding (the Studio ran code for
+any website: no token by default and no Host/Origin check), one break (the sparse classifier fails on
+scikit-learn 1.10), and that the `code_sandboxed` preset was not a sandbox. The branch fixes every
+finding that held up when checked against the code, one commit per area.
+
+**Behaviour changes, each with an opt-out:**
+
+- Every local server refuses requests whose `Host` is not the bound address or `localhost`, and
+  cross-site browser requests (Origin / `Sec-Fetch-Site`). Extra names: `--allowed-host` or
+  `OC_ALLOWED_HOSTS`. The Studio token stays opt-in (`launch.py --secure`).
+- `code_sandboxed` runs commands in a container; TestQA defaults to one when Docker or Podman is
+  present. The old local behaviour is the explicit `code_local` preset.
+- Tool-approval rules: `..` is resolved before matching, values over the match limit ask, and new
+  "exact" rules match only the exact call. Exact rules saved before this change stay loose until re-made.
+- Add-on digests include bytecode and packages may not ship it; add-on folders that already hold
+  `.pyc` files show as changed once.
+- Remote agent: downloads from the host's own loopback or link-local addresses are off
+  (`fetch_local` owner switch); the pairing attempt cap is 200 instead of 5.
+- CI tests Python 3.11 and 3.13, so check names gain the Python version.
+
+**Not changed, with reasons:** licence choice (owner decision); repository size and module splitting
+(large refactors with no defect to fix); broad `except`/`pass` cleanup and packaging (no specific
+failure found); `AGENTS.md` rules for other targets (owner's own instructions); signing add-on indexes
+(needs a key-management design: the docs now say an index is a publisher you trust); pinning Actions to
+commit SHAs and the sandbox image to a digest (follow-up; `OC_SANDBOX_IMAGE` added). The tuning
+worker's job timeout was already capped at 24 hours.
+
+**Verified here (2026-12-21, Python 3.13, CPU torch from PyPI, branch rebased on `44a4f96`):** full
+`pytest tests` on `main` gave 1,135 passed, 1 failed (`test_clip_neurons::test_full_pipeline`, the
+scikit-learn 1.10 break), 37 skipped. On this branch: 1,259 passed, 0 failed, 37 skipped.
+`ruff --select F821,F822,F823,E9,F63,F7 .` passes. The `model_transfer.py` aiohttp middleware has no
+test of its own, and the WebRTC page change is covered by a static test and a parse check.
+
+**Re-verified after merging `main` at `ff50b65` (2026-12-23, Python 3.11, scikit-learn 1.9.1):** the only conflict was this file. Full `pytest tests`: 1,265 passed, 0 failed, 55 skipped. The `ruff` selection above passes. The scikit-learn 1.10 fix was not re-run here, because this environment has 1.9.1; CI covers Python 3.11 and 3.13.
+
+**Next steps:** review the PR; re-make any exact tool rules; decide on Actions SHA pinning and index signing.
+
 ## Latest merged implementation status — 2026-12-21 PST (workflow timestamps 2026-12-22 UTC)
 
 Both reviewed workstreams are merged into `main`; the repository's current main head before this documentation follow-up is `13a468cec43661fe7ecd39949c479c633194ceb8`.

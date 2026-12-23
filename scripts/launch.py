@@ -13,6 +13,12 @@ stop it from the terminal it printed, or with --stop.
     python scripts/launch.py            # start if needed, open the browser
     python scripts/launch.py --no-browser
     python scripts/launch.py --stop
+    python scripts/launch.py --secure     # require a token even on 127.0.0.1
+
+--secure creates ~/.omnicortex/studio.token (0600) on first use, starts Studio
+with it and opens the browser through a one-time login link, so other local
+users and programs need the token too. Once that file exists the launcher
+always uses it; delete the file to go back to a token-free local Studio.
 """
 from __future__ import annotations
 
@@ -23,6 +29,7 @@ import signal
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
 import webbrowser
 from pathlib import Path
@@ -31,6 +38,20 @@ ROOT = Path(__file__).resolve().parents[1]
 STATE_DIR = Path.home() / ".omnicortex"
 PIDFILE = STATE_DIR / "studio.pid"
 LOG = STATE_DIR / "studio.log"
+TOKEN_FILE = STATE_DIR / "studio.token"
+
+
+def local_token(create: bool) -> str:
+    """The launcher's Studio token: created on first --secure, then reused."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import oc_security as sec
+    if TOKEN_FILE.exists():
+        return sec.read_secret_file(TOKEN_FILE)
+    if not create:
+        return ""
+    token = sec.generate_token()
+    sec.write_secret_file(TOKEN_FILE, token)
+    return token
 
 
 def _get(url: str, timeout: float = 2):
@@ -48,7 +69,7 @@ def running(base: str) -> bool:
     return code in (200, 401)
 
 
-def start(port: int, workspace: str | None = None) -> subprocess.Popen:
+def start(port: int, workspace: str | None = None, token: bool = False) -> subprocess.Popen:
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     log = open(LOG, "ab")
     kw = {}
@@ -57,7 +78,8 @@ def start(port: int, workspace: str | None = None) -> subprocess.Popen:
     else:
         kw["start_new_session"] = True             # keeps running when the launcher's terminal closes
     proc = subprocess.Popen([sys.executable, "-u", str(ROOT / "viz" / "studio.py"), "--port", str(port),
-                             *(["--workspace", workspace] if workspace else [])],
+                             *(["--workspace", workspace] if workspace else []),
+                             *(["--token-file", str(TOKEN_FILE)] if token else [])],
                             stdout=log, stderr=subprocess.STDOUT, cwd=str(ROOT), **kw)
     PIDFILE.write_text(str(proc.pid))
     return proc
@@ -74,7 +96,10 @@ def main(argv=None) -> int:
     p.add_argument("--no-browser", action="store_true")
     p.add_argument("--stop", action="store_true", help="stop the Studio this launcher started")
     p.add_argument("--workspace", help="start Studio in this workspace (Settings -> Workspaces)")
+    p.add_argument("--secure", action="store_true",
+                   help=f"require a token even on 127.0.0.1 (created in {TOKEN_FILE}; delete it to turn this off)")
     a = p.parse_args(argv)
+    token = local_token(a.secure or os.environ.get("OC_STUDIO_SECURE") == "1")
     base = f"http://127.0.0.1:{a.port}"
 
     if a.stop:
@@ -88,7 +113,7 @@ def main(argv=None) -> int:
         return 0
 
     if not running(base):
-        proc = start(a.port, a.workspace)
+        proc = start(a.port, a.workspace, bool(token))
         print(f"starting OmniCortex Studio on {base} (log: {LOG})")
         end = time.time() + 60
         while time.time() < end and not running(base):
@@ -106,7 +131,11 @@ def main(argv=None) -> int:
     code, setup = _get(base + "/api/setup")
     ready = bool(setup and setup["ready"]["server"] and setup["ready"]["models"])
     url = base + ("/" if ready or code != 200 else "/setup")
-    print(f"open {url}")
+    if token and code == 401:
+        url = base + "/login#t=" + urllib.parse.quote(token)
+        print(f"open {base}/login (token in {TOKEN_FILE})")
+    else:
+        print(f"open {url}")
     if not a.no_browser:
         webbrowser.open(url)
     return 0

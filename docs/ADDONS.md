@@ -89,7 +89,22 @@ downloads ([PLUGINS.md](PLUGINS.md)).
 
 - **From a file.** Drop a `.zip` on the Add-ons page. `plugin.json` sits at the top of the zip or in one top folder. Absolute paths, `..`, links and device files are refused; at most 200 MB and 5000 files.
 - **From a repository.** Add the address of an `index.json` (https, or a path on this computer). Every package it lists can be installed or updated, and each download must match the `sha256` the index gives.
+- **A web index can only point at web addresses.** Package addresses in an index fetched over https are read relative to the index and must stay http(s); a path or `file://` address there is refused. An index on this computer may use paths.
 - **Uninstall** deletes an installed package's folder. A package that came with OmniCortex (in the checkout's `plugins/`) can only be turned off.
+
+### What turning a package on allows
+
+A package that is on runs with your powers, the same as OmniCortex itself:
+
+- its jobs, reply checks, graph nodes and MCP tools run as Python or commands under your user account, with your files and network;
+- its page is served from the Studio's own address, so its scripts can call every Studio API you can.
+
+Installing or updating a package always leaves it off until you turn it on, and
+the Studio hashes the whole folder (bytecode included; `.pyc` and `__pycache__` are
+refused in packages) so a package changed on disk shows as changed and does
+not run until you turn it on again. The `sha256` in an index proves only that the download is the
+file that index lists, not who made it: a repository you add is a publisher you
+trust. Read a package, or get it from someone you trust, before you turn it on.
 
 Make a package and a repository:
 

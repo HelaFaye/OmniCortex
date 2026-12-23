@@ -128,3 +128,30 @@ def test_plugin_mcp_servers_join_the_hub(tmp_path):
     hub = mcp_client.MCPHub(tmp_path / "none.json")
     hub.extra = pm.mcp_servers
     assert "plugin-tools" in hub.load()
+
+
+def test_bytecode_counts_toward_the_hash_and_runs_write_none(tmp_path):
+    """Audit finding: digest() skipped __pycache__, so a shipped .pyc could hide
+    code from the review that approved the hash, and changes to it never
+    switched the add-on off."""
+    d = tmp_path / "plugins" / "claim-spotter"
+    shutil.copytree(EXAMPLE, d, ignore=shutil.ignore_patterns("__pycache__"))
+    pm = oc_plugins.Plugins([tmp_path / "plugins"], tmp_path / "state.json")
+    pm.set_enabled("claim-spotter", True)
+    pm.run_check("claim-spotter", "claims", {"text": "It opened in 1889."})
+    assert not list(d.rglob("*.pyc")), "running a check wrote bytecode"
+    assert pm.get("claim-spotter")["status"] == "on"
+    (d / "__pycache__").mkdir()
+    (d / "__pycache__" / "check.cpython-313.pyc").write_bytes(b"hidden")
+    assert pm.get("claim-spotter", need_on=False)["status"] == "changed"
+    spec_interp = pm.job_specs()
+    assert spec_interp == {}   # off again until re-approved
+
+
+def test_plugin_jobs_run_without_writing_bytecode(tmp_path):
+    d = tmp_path / "plugins" / "claim-spotter"
+    shutil.copytree(EXAMPLE, d, ignore=shutil.ignore_patterns("__pycache__"))
+    pm = oc_plugins.Plugins([tmp_path / "plugins"], tmp_path / "state.json")
+    pm.set_enabled("claim-spotter", True)
+    spec = pm.job_specs()["plugin:claim-spotter:collect"]
+    assert spec["interp"][1:] == ["-B"]

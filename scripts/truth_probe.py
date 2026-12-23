@@ -284,13 +284,13 @@ def _fit(method, Z, y, C):
       massmean  the direction from the false answers' mean to the true answers' mean, with a 1-D logistic fit on
                 the projection for calibration (Marks & Tegmark 2023: generalises better than logistic regression)
       logreg    L2 logistic regression with inverse strength C"""
-    from sklearn.linear_model import LogisticRegression
+    from sk_compat import logistic_regression
     if method == "massmean":
         d = Z[y == 1].mean(0) - Z[y == 0].mean(0)
         d = d / (np.linalg.norm(d) + 1e-9)
-        cal = LogisticRegression(C=1e4, max_iter=1000).fit((Z @ d)[:, None], y)
+        cal = logistic_regression("l2", 1e4, max_iter=1000).fit((Z @ d)[:, None], y)
         return (d * cal.coef_[0, 0]).astype(np.float32), float(cal.intercept_[0])
-    clf = LogisticRegression(C=C, max_iter=3000).fit(Z, y)
+    clf = logistic_regression("l2", C, max_iter=3000).fit(Z, y)
     return clf.coef_[0].astype(np.float32), float(clf.intercept_[0])
 
 

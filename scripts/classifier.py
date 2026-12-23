@@ -28,13 +28,13 @@ import os
 import sys
 
 import numpy as np
-from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (accuracy_score, precision_recall_fscore_support,
                              roc_auc_score)
 from tqdm import tqdm
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hostcheck import guard  # noqa: E402
+from sk_compat import logistic_regression  # noqa: E402
 
 
 def parse_args():
@@ -195,8 +195,8 @@ def main():
 
         print(f"fitting {args.penalty} / C={args.C} / solver={args.solver} "
               f"on {len(y)} rows ({int(y.sum())} positive)")
-        clf = LogisticRegression(
-            penalty=args.penalty, C=args.C, solver=args.solver,
+        clf = logistic_regression(
+            args.penalty, args.C, solver=args.solver,
             max_iter=args.max_iter, random_state=42, verbose=1,
         )
         clf.fit(X, y)

@@ -65,6 +65,13 @@ decided in this order:
      lists and objects; `*` alone means any text anywhere in the arguments.
      All conditions of a rule must hold.
 
+     Paths are read as written and with `.` and `..` resolved, so
+     `^/home/me/notes/` does not allow `/home/me/notes/../../root/.ssh`: an
+     allow rule must match both readings, a deny or ask rule either. Links
+     are not followed (the server may be on another machine), so an allow
+     rule on a folder trusts what is inside it. A value longer than 20,000
+     characters that a condition would have to read makes the call ask.
+
    It can also have a **limit** (allow at most N calls an hour, then ask),
    an **expiry** and a note. Each rule counts its hits.
 2. The server's **`autoApprove`** list in `mcp.json`, as in Cline and Claude
@@ -84,7 +91,10 @@ decided in this order:
 On an approval card in chat, besides *Allow once* and *Deny*, **always…**
 adds a rule:
 - always allow this tool;
-- always allow these exact arguments (each argument matched literally);
+- always allow these exact arguments (each argument matched whole and
+  literally, and only with exactly these argument names, so an extra `cwd`
+  asks again; rules made this way before this change match the old,
+  looser way until you make them again);
 - always deny this tool.
 
 Paired devices can answer an approval but not create rules.

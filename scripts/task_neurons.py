@@ -31,10 +31,10 @@ import os
 import sys
 
 import numpy as np
-from sklearn.linear_model import LogisticRegression
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from classifier import collect_paths, load_matrix  # noqa: E402
+from sk_compat import logistic_regression  # noqa: E402
 
 
 def parse_args():
@@ -110,8 +110,8 @@ def layer_profile(neurons, n_layers, n_neurons, bins=10):
 def train_one(paths, n_features, args, n_layers, n_experts, n_neurons):
     X, y = load_matrix(paths, n_features, None,
                        (n_layers, n_experts, n_neurons))
-    clf = LogisticRegression(penalty="l1", C=args.C, solver=args.solver,
-                             max_iter=args.max_iter, random_state=42)
+    clf = logistic_regression("l1", args.C, solver=args.solver,
+                              max_iter=args.max_iter, random_state=42)
     clf.fit(X, y)
     coef = clf.coef_[0].astype(np.float32)
     del X, y
