@@ -35,6 +35,8 @@ scikit-learn 1.10 break), 37 skipped. On this branch: 1,259 passed, 0 failed, 37
 `ruff --select F821,F822,F823,E9,F63,F7 .` passes. The `model_transfer.py` aiohttp middleware has no
 test of its own, and the WebRTC page change is covered by a static test and a parse check.
 
+**Re-verified after merging `main` at `ff50b65` (2026-12-23, Python 3.11, scikit-learn 1.9.1):** the only conflict was this file. Full `pytest tests`: 1,265 passed, 0 failed, 55 skipped. The `ruff` selection above passes. The scikit-learn 1.10 fix was not re-run here, because this environment has 1.9.1; CI covers Python 3.11 and 3.13.
+
 **Next steps:** review the PR; re-make any exact tool rules; decide on Actions SHA pinning and index signing.
 
 ## Latest merged implementation status — 2026-12-21 PST (workflow timestamps 2026-12-22 UTC)
