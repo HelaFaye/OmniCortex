@@ -63,7 +63,7 @@ This does not clear the pre-Change-Date position. MariaDB's [BSL adoption FAQ](h
 ## Next required work
 
 1. Complete contributor and copyright-holder review over the full Git history and PR records.
-2. Extend the file/hunk-level source and history review beyond the H-Neurons paths already mapped and the NeuronScope operations already compared; classify any remaining generated, copied, adapted or third-party-origin material before publishing a Licensed Work manifest.
+2. Extend the file/hunk-level source and history review beyond the H-Neurons paths already mapped and the NeuronScope operations already compared; classify any remaining generated, copied, adapted, AI-assisted or third-party-origin material before publishing a Licensed Work manifest.
 3. Resolve the ComfyUI custom-node licensing boundary.
 4. Classify every file intended for a BSL or alternative licensed work manifest.
 5. Generate separate SBOMs/notices for Linux/macOS/Windows archives, Android APK, browser extensions, PyInstaller/remote-agent artifact and statically linked llama.cpp tools.
@@ -111,6 +111,26 @@ Accordingly, this register records NeuronScope as a design/functional reference 
 Neither comparison audits every OmniCortex file, the full commit/PR history, generated code, or all contributors. Revisit the mapping if new upstream-derived code is found. Third-party source-derived files must remain separately identified in any future BSL Licensed Work manifest; the BSL proposal cannot replace their MIT obligations.
 
 
+## 2026-12-17 contributor-attribution spot-check
+
+GitHub path-history records show commits authored under the `claude` login with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` trailers in multiple files relevant to the proposed BSL Licensed Work and the H-Neurons adaptations:
+
+| Path | Path-history result | Claude-attributed commits |
+|---|---:|---|
+| `scripts/classifier.py` | 3 commits | 1: `1900db3f9c64bf58faf1df6bebe55b45192cceb2` (CLIP/SigLIP H-Neurons extension) |
+| `scripts/extract_activations.py` | 5 commits | 3: `6a22e4a008b917491b2804571b4b456d83872577`, `f4b7ae361ce0be384d1b1e06a8b54039c081a171`, `c084e47de72df4171a47dd70c2f578df8a6540c5` |
+| `scripts/intervene_model.py` | 5 commits | 2: `f4b7ae361ce0be384d1b1e06a8b54039c081a171`, `c084e47de72df4171a47dd70c2f578df8a6540c5` |
+| `scripts/collect_responses_lmstudio.py` | 2 commits | 1: `c084e47de72df4171a47dd70c2f578df8a6540c5` |
+| `clients/kivy/omnicortex_client/app.py` | 4 commits | 3: `e6cf440d39ea04e5d09915d6f780893a4d1edaa1`, `01fcb271b90d900030accb3578c6905f7e432236`, `92eb6096933bc9b81857846edba74cc8a8170021` |
+| `integrations/nemo_gym/omnicortex_testqa/app.py` | 1 commit | 1: `6526b37de2b5c6c312b7098ed8b8f2a4fcd9ad7f` |
+
+Additional repository path-history samples found Claude-attributed commits in `docs/` (4 in the first 100 results) and `tests/` (2 in the first 100 results). The NeMo integration path is entirely represented by the Claude-attributed commit in the returned path history. The Kivy client and H-Neurons scripts contain both Claude-attributed and HelaFaye-authored commits.
+
+This overlaps the source-adaptation findings above: H-Neurons MIT obligations remain attached to code adapted from upstream, while Git metadata separately records AI-tool participation in subsequent edits/extensions. Neither attribution determines whether the tool output is copyrightable, who owns it, or whether an assignment/license grant exists.
+
+Before adopting any BSL 1.1 terms or defining a Licensed Work, obtain a human maintainer/rightsholder determination for the AI-assisted paths, preserve all applicable third-party notices, and map mixed-origin files at commit/hunk level where needed. The BSL proposal remains non-operative. These path-history samples are not a complete repository-wide contributor ledger or legal clearance.
+
+
 ## Maintainer authorship declaration
 
 The maintainer identifies original, project-specific OmniCortex work that is not copied or adapted from third-party material and is not otherwise attributable to another rights holder as the maintainer's own work. No software tool or service is designated as an author, co-author, contributor, copyright holder, or licensor for that original project-specific work.
@@ -132,6 +152,16 @@ The reviewed OmniCortex paths are:
 The installer does not vendor the ComfyUI repository into OmniCortex. It clones ComfyUI at install time, and its `update` action pulls the selected branch. The current installed source revision is therefore **not pinned** by this register. The optional ComfyUI-Manager and three LLM node packs are separately cloned and also need their own immutable revisions and license/notice review before any release image or reproducible build can include them.
 
 This comparison is evidence that the reviewed OmniCortex files are a separately authored host-management wrapper and custom-node implementation, not a copy of ComfyUI source. It does **not** resolve whether a custom node installed into ComfyUI's extension directory is a GPL-3.0 derivative/combined work in the relevant distribution context. Keep the custom-node boundary as a legal review hold; do not place `plugins/comfyui/comfy_nodes/omnicortex_nodes/**` in the proposed BSL Licensed Work until resolved. If redistributing ComfyUI itself, comply with GPL-3.0 and its corresponding-source and notice obligations.
+
+### Contributor history for the ComfyUI integration
+
+Path history reports the GitHub `claude` author login and `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` trailer for three revisions of `plugins/comfyui/comfy.py`:
+- `752af9e87ab3eaeb6e4001f7ddb83d4045471f31` — initial add-on/ComfyUI tab;
+- `651411b6b548947e35d25a5f74b7ac6d0215018e` — rename;
+- `f4b7ae361ce0be384d1b1e06a8b54039c081a171` — final rename/attribution update.
+
+The custom-node file `plugins/comfyui/comfy_nodes/omnicortex_nodes/__init__.py` also has Claude attribution in `f4b7ae361ce0be384d1b1e06a8b54039c081a171`. This is Git metadata, not a determination of copyrightability, authorship, ownership or assignment. Include these paths in the same human maintainer/rightsholder review as the other AI-assisted files above.
+
 
 ## 2026-12-17 BSL distribution status
 

@@ -2,7 +2,7 @@
 
 ## Licensing BSL-scope docs re-landed on `main` — 2026-12-23
 
-The licensing documentation from PR #55 (its PR #54 closeout and the later BSL-scope commits) had merged only into that PR's integration branch, never `main`. It is re-applied here as one change on `main` at `e4bb501`; the dated 2026-12-17 sections below are unchanged from PR #55. `docs/licensing/FILE_SCOPE_REGISTER.csv` remains keyed to source commit `08b944e17dfb10176de097ff5f3f7a987b1f92e9` and was not regenerated, so it does not list files added since. Following maintainer commit `5a27286`, the register replaces its AI-attribution spot-check and ComfyUI contributor-history notes with the maintainer authorship declaration. No root license, SPDX metadata or release notice is added, and the BSL remains a draft.
+The licensing documentation from PR #55 (its PR #54 closeout and the later BSL-scope commits) had merged only into that PR's integration branch, never `main`. It is re-applied here as one change on `main` at `e4bb501`; the dated 2026-12-17 sections below are unchanged from PR #55. `docs/licensing/FILE_SCOPE_REGISTER.csv` remains keyed to source commit `08b944e17dfb10176de097ff5f3f7a987b1f92e9` and was not regenerated, so it does not list files added since. Maintainer commit `5a27286` on that branch had removed the register's AI-attribution spot-check and ComfyUI contributor-history notes; at the maintainer's direction they are kept here alongside the new maintainer authorship declaration, and the review-scope item again names AI-assisted material. No root license, SPDX metadata or release notice is added, and the BSL remains a draft.
 
 
 ## Next coding-quality experiment — 2026-12-21 PST
