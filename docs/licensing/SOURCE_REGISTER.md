@@ -1,7 +1,7 @@
 # OmniCortex source and license register
 
 **Review date:** 2026-12-17  
-**Reviewed default-branch baseline:** `main@ab275b86fcd83aba854e00503f6db4274bc95530`  
+**Reviewed default-branch baseline:** `main@a309ef25ff733f9c0e52151e8dce3e180c56cdbc`  
 **Status:** preliminary path/source register; not a complete SBOM, license grant, rights opinion or release notice bundle.
 
 ## Current project licensing posture
@@ -12,9 +12,11 @@ Keep the licensing hold. Do not add a root BSL file, BSL source headers, a root 
 
 ## Candidate and excluded file scope
 
+The working scope inventory is in [`BSL-SCOPE-MANIFEST-DRAFT.md`](BSL-SCOPE-MANIFEST-DRAFT.md). The companion [`FILE_SCOPE_REGISTER.csv`](FILE_SCOPE_REGISTER.csv) records all 642 tracked blob paths at `08b944e17dfb10176de097ff5f3f7a987b1f92e9`, with blob SHAs and conservative initial triage labels. These are not rights or ownership findings. Exact path/hash approvals still require file-level source and rights review.
+
 | Path / material | Current evidence | Treatment / remaining work |
 |---|---|---|
-| Original core Python, Studio, CLI and service code under `scripts/**`, `viz/**`, `web/**`, `remote/**`, `clients/**` | Mixed project code and integrations; current commit history has not been fully rights-audited | Candidate for a future project license only after file-level author and upstream-origin review. |
+| Original core Python, Studio, CLI and service code under `scripts/**`, `viz/**`, `web/**`, `remote/**`, `clients/**` | The maintainer claims original, project-specific work not identified as upstream-derived or otherwise third-party material as their own work. The directories also contain integrations and files with separate provenance. | Candidate for the BSL Licensed Work only after a file-level scope manifest separates original project work from MIT-adapted files, third-party components, external integrations and any other rights-holder material. |
 | Tests, browser tests, docs, plugin manifests and generated data | Heterogeneous original material, fixtures and referenced datasets | Classify each source file; decide whether prose/docs have separate terms. |
 | `scripts/interventions.py` | Compared against `RudrenduPaul/NeuronScope@7b36f97577343709a54d62b5069b5551b73e5eee` in the 2026-12-17 source review | The reviewed operations use a separate Hugging Face Transformers implementation; no copied implementation blocks were identified in the compared operations/schema. Retain attribution as a functional/design reference; do not currently classify the reviewed operations as MIT-derived. This is not a repository-wide clearance. |
 | H-Neurons-related pipeline/features | `README.md` and `docs/CREDITS.md` identify H-Neurons research lineage; exact upstream MIT notice is retained in `third-party/H-NEURONS-MIT.txt` | The 2026-12-17 comparison maps five adapted pipeline paths later in this register. Preserve MIT notice for those files; review remaining related paths and full history before finalizing a Licensed Work manifest. Method attribution alone does not license the whole repository. |
@@ -45,7 +47,9 @@ The current draft proposes:
 - BSL 1.1;
 - a US$2,000,000 worldwide consolidated Gross Receipts threshold for the Additional Use Grant's Production Use permission;
 - `GPL-2.0-or-later` as the Change License;
-- a per-version Change Date no later than four years after first public distribution.
+- a per-version Change Date no later than four years after first public distribution under BSL 1.1.
+
+No OmniCortex version has been distributed under BSL 1.1. Earlier public source snapshots and pre-alpha artifacts were not BSL distributions and do not start a BSL Change Date. No BSL Change Date is running or assigned. Every future BSL-covered version must receive its own explicit first-distribution record and Change Date in the completed license.
 
 All values remain draft-only. The named Licensor, exact Licensed Work path manifest, contributors' rights, historic README statement, ComfyUI boundary, release artifact notices and legal/accounting review remain blockers. The BSL cannot grant commercial rights to LittleBit CC BY-NC assets or any other third-party work.
 
@@ -59,7 +63,7 @@ This does not clear the pre-Change-Date position. MariaDB's [BSL adoption FAQ](h
 ## Next required work
 
 1. Complete contributor and copyright-holder review over the full Git history and PR records.
-2. Extend the file/hunk-level source and history review beyond the H-Neurons paths already mapped and the NeuronScope operations already compared; classify any remaining generated, adapted or AI-assisted material before publishing a Licensed Work manifest.
+2. Extend the file/hunk-level source and history review beyond the H-Neurons paths already mapped and the NeuronScope operations already compared; classify any remaining generated, copied, adapted, AI-assisted or third-party-origin material before publishing a Licensed Work manifest.
 3. Resolve the ComfyUI custom-node licensing boundary.
 4. Classify every file intended for a BSL or alternative licensed work manifest.
 5. Generate separate SBOMs/notices for Linux/macOS/Windows archives, Android APK, browser extensions, PyInstaller/remote-agent artifact and statically linked llama.cpp tools.
@@ -127,6 +131,12 @@ This overlaps the source-adaptation findings above: H-Neurons MIT obligations re
 Before adopting any BSL 1.1 terms or defining a Licensed Work, obtain a human maintainer/rightsholder determination for the AI-assisted paths, preserve all applicable third-party notices, and map mixed-origin files at commit/hunk level where needed. The BSL proposal remains non-operative. These path-history samples are not a complete repository-wide contributor ledger or legal clearance.
 
 
+## Maintainer authorship declaration
+
+The maintainer identifies original, project-specific OmniCortex work that is not copied or adapted from third-party material and is not otherwise attributable to another rights holder as the maintainer's own work. No software tool or service is designated as an author, co-author, contributor, copyright holder, or licensor for that original project-specific work.
+
+This declaration does not claim ownership of upstream-derived code, third-party libraries, models, datasets, assets, or material owned by another contributor. Those items remain separately classified under their applicable licenses and terms. The declaration also does not resolve the specific ComfyUI custom-node extension boundary described below.
+
 ## 2026-12-17 ComfyUI boundary verification
 
 The current ComfyUI source was pinned for this review to [`Comfy-Org/ComfyUI@54b3ffae67eac45e521394004a2cdec39181b26f`](https://github.com/Comfy-Org/ComfyUI/tree/54b3ffae67eac45e521394004a2cdec39181b26f). Its root `LICENSE` blob `f288702d2fa16d3cdf0035b15a9fcbc552cd88e7` is the full GNU GPL version 3 text.
@@ -151,6 +161,11 @@ Path history reports the GitHub `claude` author login and `Co-Authored-By: Claud
 - `f4b7ae361ce0be384d1b1e06a8b54039c081a171` — final rename/attribution update.
 
 The custom-node file `plugins/comfyui/comfy_nodes/omnicortex_nodes/__init__.py` also has Claude attribution in `f4b7ae361ce0be384d1b1e06a8b54039c081a171`. This is Git metadata, not a determination of copyrightability, authorship, ownership or assignment. Include these paths in the same human maintainer/rightsholder review as the other AI-assisted files above.
+
+
+## 2026-12-17 BSL distribution status
+
+No OmniCortex version has been publicly distributed under BSL 1.1. The public pre-alpha source and artifacts remain subject to the interim rights-reserved notice, not the BSL proposal. Accordingly, no BSL Change Date has started. A future BSL release must set and record the exact Change Date for that version; it must not backdate that date to an earlier public source snapshot or pre-alpha publication.
 
 
 ---
