@@ -1,5 +1,15 @@
 # Roadmap
 
+## Next coding-model qualification — 2026-12-21 PST
+
+Next planned experiment: official Qwen2.5-Coder-7B-Instruct GGUF, same-source FP16 / Q8_0 / Q4_K_M comparison. The exact model revision, hashes, Apache-2.0 provenance, dataset pin, five-task protocol and MI50 gates are captured in [SWEBENCH_CODING_MODEL_HANDOFF.md](SWEBENCH_CODING_MODEL_HANDOFF.md).
+
+The first stage is prediction-only on five identical ordered BM25 test tasks. No score is claimed from that subset. Use the existing SWE-bench predictor; preserve per-arm server logs, raw JSONL and a separate hardware inventory immediately before each model load. Run on the physical Orange Pi + MI50 using the pinned mx-llama.cpp/HIP stack only after the gfx906 smoke and full backend parity gates pass. Do not use hosted CPU CI for the 15.2 GB FP16 reference: its standard worker memory is not appropriate for this model and does not qualify gfx906.
+
+The model run has **not** been started. The documentation branch does not alter `main`. A failed FP16 load must be retained as a failed highest-fidelity arm; do not silently replace it with Q8_0. If the five-task results contain useful reviewable patches, predeclare a larger follow-up before running it. Official resolution scoring remains a separate, properly provisioned Docker-harness gate.
+
+---
+
 ## Current main status — 2026-12-21 PST (workflow timestamps 2026-12-22 UTC)
 
 The two active engineering PRs are now merged:
@@ -13,7 +23,7 @@ The two active engineering PRs are now merged:
 
 **Next work:** select a coding-capable model for future SWE-bench runs and use an appropriately provisioned Docker scoring environment. Continue hardware-specific MI50/gfx906 and Orange Pi qualification separately; hosted CPU jobs do not establish accelerator support, physical compatibility or performance. Do not promote LittleBit Q1_0 from the client E2E or negative SWE-bench pilot.
 
-The latest post-merge full tests run [#50951396986](https://github.com/HelaFaye/OmniCortex/actions/runs/50951396986) was queued at the pre-documentation main head. Refresh its outcome before relying on post-merge main CI as green.
+Post-merge `main` tests [#50951548519](https://github.com/HelaFaye/OmniCortex/actions/runs/50951548519) passed all 11 jobs on `ff50b65f4863fab1c84b8a1562725abf6de6c4b2`. The initial PR #60 exact-head tests [#50953811854](https://github.com/HelaFaye/OmniCortex/actions/runs/50953811854) passed all 10 executed jobs; the optional mx CPU snapshot was skipped. The follow-up runbook command-clarity edit requires its own exact-head CI. No target hardware or model inference has been qualified.
 
 ---
 

@@ -1,5 +1,21 @@
 # Progress and plan
 
+## Next coding-quality experiment — 2026-12-21 PST
+
+The two prior engineering PRs are merged. The next planned coding-quality comparison is a separate, hardware-gated Qwen2.5-Coder-7B-Instruct runbook on branch `bench/qwen25-coder7b-swebench-handoff-20261221`; it has not been executed.
+
+- Candidate: official `Qwen/Qwen2.5-Coder-7B-Instruct-GGUF`, immutable revision `13fb94bfda8c8cf22497dc57b78f391a9acb426a`, Apache-2.0.
+- Comparison order: original unquantized FP16 → same-source Q8_0 → same-source Q4_K_M. The FP16 file is 15.2 GB (not BF16); the exact hashes, dataset pin and runbook are in [SWEBENCH_CODING_MODEL_HANDOFF.md](SWEBENCH_CODING_MODEL_HANDOFF.md).
+- First stage is a five-task, one-mode, prediction-only screen on the same ordered BM25 rows across all three variants. No SWE-bench resolution score is claimed.
+- The Orange Pi 5 Plus / MI50 target requires the existing `docs/MX_LLAMA.md` preflight, physical gfx906 HIP smoke, exact pinned mx build and CPU/GPU parity pass before model inference. Use the required direct-I/O (`-lm dio`) loading mode; the mx guide records mmap as hanging on this stack.
+- No model download, model load, inference, GPU parity or physical hardware run has been performed for this candidate in this documentation-only update. Do not infer support or performance from the model's nominal 32 GB GPU fit.
+
+The post-merge `main` tests run [#50951548519](https://github.com/HelaFaye/OmniCortex/actions/runs/50951548519) completed successfully on `ff50b65f4863fab1c84b8a1562725abf6de6c4b2` (11/11 jobs). The original PR #60 head `49b84c1734e8ae4a55e230ace253afae46742f8f` also passed its exact-head tests [#50953811854](https://github.com/HelaFaye/OmniCortex/actions/runs/50953811854) (10 success; optional mx CPU snapshot skipped). A follow-up runbook edit is now fixing terminal-context reproducibility; its new head still needs exact-head CI. Neither run performs physical MI50 qualification.
+
+2026-12-23: merged `main` at `2eac309` (after PRs #56 and #58) into this branch; the only conflict was this file, resolved by keeping both sides. The new head needs exact-head CI.
+
+---
+
 ## LittleBit hosted CPU benchmark — first successful measurement (2026-12-19)
 
 The path-gated CPU-only A/B lane in `.github/workflows/tests.yml` completed its first
