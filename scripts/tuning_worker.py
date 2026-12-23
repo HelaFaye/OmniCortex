@@ -525,9 +525,13 @@ def app(store: Store, token: str):
             self.sendj({"error": "not-found"}, 404)
 
         def safe_model_path(self, path):
+            # only a file this worker wrote: in its root, named like its outputs,
+            # with the provenance manifest it writes beside each one
             p = Path(path).resolve()
-            if store.root not in p.parents or p.suffix != ".gguf" or p == store.source:
-                raise ValueError("path must be a generated .gguf inside the worker root")
+            name_ok = re.fullmatch(re.escape(store.source.stem) + r"-(?:supp\d{3,}|amp\d{3,}|base100)\.gguf", p.name)
+            if p.parent != store.root or p == store.source or not name_ok \
+                    or store._existing_output_scale(p)[1] is None:
+                raise ValueError("path must be a .gguf this worker generated")
             return p
 
         def do_POST(self):
@@ -583,7 +587,7 @@ def main(argv=None):
     srv = None
     try:
         srv = oc_http.BoundedThreadingHTTPServer(
-            (a.host, a.port), app(store, token), max_threads=a.max_threads
+            (a.host, a.port), sec.guarded_handler(app(store, token), a.host), max_threads=a.max_threads
         )
         if tls:
             srv.socket = sec.server_ssl_context(a.tls_cert, a.tls_key).wrap_socket(

@@ -38,6 +38,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+MAX_REQUEST_BYTES = 64 * 1024 * 1024    # chat requests may carry images; anything larger is refused
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "viz"))
 
@@ -206,6 +207,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         n = int(self.headers.get("Content-Length", 0))
+        if n < 0 or n > MAX_REQUEST_BYTES:
+            self.send_error(413, f"request body too large (limit {MAX_REQUEST_BYTES} bytes)")
+            return
         raw = self.rfile.read(n)
         if self.path == "/api/score":
             return self._score(raw)
@@ -318,7 +322,7 @@ def main():
           f"tracing 1 in {a.trace_every}")
     print("cost: one extra prefill per traced response, on the machine holding "
           "the GGUF")
-    ThreadingHTTPServer((a.host, a.port), Handler).serve_forever()
+    ThreadingHTTPServer((a.host, a.port), sec.guarded_handler(Handler, a.host)).serve_forever()
 
 
 if __name__ == "__main__":

@@ -62,6 +62,10 @@ import re
 import sys
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:          # annotations only; torch is imported where it is used
+    import torch
 
 WRITE_NAMES = {"attn": ("o_proj", "out_proj", "dense", "c_proj", "wo"),
                "mlp": ("down_proj", "fc2", "c_proj", "w2", "dense_4h_to_h")}

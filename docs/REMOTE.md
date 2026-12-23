@@ -61,7 +61,7 @@ Open Studio → **Remote** (*Remote* in the sidebar) → **Add a host**.
    Each code:
    - is good for 10 minutes;
    - works once;
-   - dies after five wrong tries.
+   - dies after 200 wrong tries (each address may try 10 times a minute), so a few bogus tries from someone else do not end it.
 
    After pairing, Studio shows the certificate as four plus four
    characters; the host's console shows the same.
@@ -119,11 +119,17 @@ The host's tools are:
 - `host_info`
 - `list_backends`
 - `list_models`
-- `chat`
+- `chat` (and the `/v1` pass-through): both refuse new work while the host
+  is marked busy or too hot
 - `load_model` and `unload_model`: LM Studio through its `lms` command,
   Ollama by keep-alive; llama-server serves its one model
 - `list_files`
-- `receive_file` and `transfers`
+- `receive_file` and `transfers`: downloads from LAN, VPN and public
+  addresses, and from the Studio the host calls home to. It refuses the
+  host's own addresses (127.0.0.1, ::1) and link-local ones (169.254.x,
+  where cloud metadata lives) unless the owner turns on `fetch_local`, so a
+  controller cannot reach services that only listen on the host. Errors
+  carry the HTTP status, not the page.
 - `install_model`
 - `delete_file`: off unless the host's owner allows it
 - `telemetry`: GPU temperatures (edge, junction, memory), VRAM, load and

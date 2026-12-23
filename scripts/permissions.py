@@ -77,7 +77,18 @@ _NEVER_RUN = [
     (r"\b(shutdown|reboot|halt|poweroff)\b", "powers the machine down"),
     (r"(curl|wget)\b[^|;&]*\|\s*(sudo\s+)?(ba|z|da)?sh\b", "pipes a download into a shell"),
     (r"\bchmod\s+(-R\s+)?777\s+/", "opens permissions on the root"),
-    (r"\bsudo\b", "asks for administrator rights"),
+    (r"\b(sudo|doas|pkexec|run0)\b", "asks for administrator rights"),
+]
+# Container flags that undo the container: host namespaces, devices, extra capabilities, host mounts.
+_CONTAINER_ESCAPES = [
+    (r"--privileged\b", "a privileged container is the host"),
+    (r"--(network|net|pid|ipc|uts|userns)[= ]+host\b", "shares a host namespace"),
+    (r"--(cap-add|device)\b", "adds capabilities or devices"),
+    (r"--security-opt[= ]+\S*unconfined", "turns off the container's confinement"),
+    (r"(-v|--volume)[= ]+(/|~/?|\$HOME/?|[A-Za-z]:\\?)(:|\s|$)", "mounts the root or home folder"),
+    (r"--mount[= ]+\S*\b(source|src)=(/|~/?|\$HOME/?)(,|\s|$)", "mounts the root or home folder"),
+    (r"(-v|--volume)[= ]+/(etc|root|home|var/run|run|proc|sys|dev|Users)\b", "mounts a system or home folder"),
+    (r"docker\.sock|podman\.sock", "hands over the container engine itself"),
 ]
 _SECRETS = ["{home}/.ssh/**", "{home}/.gnupg/**", "{home}/.aws/**", "{home}/.config/gh/**",
             "{home}/.omnicortex/*token*", "{home}/.netrc", "**/.env", "**/*.pem", "**/id_rsa*", "**/id_ed25519*"]
@@ -110,15 +121,27 @@ def presets() -> dict:
             "defaults": {a: "deny" for a in ACTIONS},
             "rules": []},
         "code_sandboxed": {
-            "description": "Run candidate code in a container: Python, Docker or Podman, writing only in the job's "
-                           "folder and explicitly assigned scratch directory, no network.",
+            "description": "Run candidate code in a container only: Docker or Podman (never Python on this machine), "
+                           "`run` limited to `docker|podman run` without host mounts, host namespaces or extra "
+                           "privileges, writing only in the job's folder and explicitly assigned scratch "
+                           "directory, no network.",
             "defaults": {"read": "allow", "write": "deny", "run": "deny", "exec": "deny", "net": "deny",
                          "system": "deny", "tool": "deny"},
-            "rules": [_r("exec", "allow", "regex", r"^(.*[/\\])?(python[\d.]*|docker|podman)(\.exe)?$", "the sandbox"),
-                      _r("run", "allow", "regex", r"^(python[\d.]*|docker|podman)(\.exe)?\s", "the sandbox"),
+            "rules": [_r("exec", "allow", "regex", r"^(.*[/\\])?(docker|podman)(\.exe)?$", "the sandbox"),
+                      _r("run", "allow", "regex", r"^(docker|podman)(\.exe)?\s+run\s", "the sandbox"),
+                      *[_r("run", "deny", "regex", rx, why) for rx, why in _CONTAINER_ESCAPES],
                       _r("write", "allow", "glob", "{workdir}/**", "the job's own folder"),
                       _r("write", "allow", "glob", "{tmp}/**", "scratch files"),
                       _r("system", "allow", "exact", "docker", "containers")]},
+        "code_local": {
+            "description": "Run candidate code with this machine's Python, under CPU, memory and file-size limits "
+                           "only. That is NOT a security boundary: the code can read your files and use the "
+                           "network. Pick it on purpose, for code you would run yourself.",
+            "defaults": {"read": "allow", "write": "deny", "run": "deny", "exec": "deny", "net": "deny",
+                         "system": "deny", "tool": "deny"},
+            "rules": [_r("exec", "allow", "regex", r"^(.*[/\\])?python[\d.]*(\.exe)?$", "local Python, rlimits only"),
+                      _r("write", "allow", "glob", "{workdir}/**", "the job's own folder"),
+                      _r("write", "allow", "glob", "{tmp}/**", "scratch files")]},
         "swe_bench": {
             "description": "Fix a repository and run its tests: git, Python, pytest, pip and Docker inside the "
                            "checkout and explicitly assigned scratch directory; packages from PyPI; nothing else.",
@@ -334,7 +357,7 @@ class Policy:
     def check(self, action: str, target: str, model: str = "", job: str = "", profile: str = "",
               ctx: dict | None = None, policy: dict | None = None) -> dict:
         """-> {"effect", "why", "rule", "target", "layers"}. A command line is checked whole and then
-        segment by segment (split on ; && || | newlines and command substitutions), so an allowed
+        segment by segment (split on ; && || | & newlines and command/process substitutions), so an allowed
         command cannot carry a disallowed one; the strictest answer wins."""
         if action not in ACTIONS:
             raise ValueError(f"action: one of {', '.join(ACTIONS)}")
@@ -342,7 +365,8 @@ class Policy:
         pol = policy or self.load()
         whole = self._check1(action, target, model, job, profile, ctx, pol)
         if action == "run":
-            parts = [x.strip() for x in re.split(r";|&&|\|\||\||\n|\$\(|`|\)", str(target)) if x.strip()]
+            # A single & runs the left side in the background and goes on: it separates commands too.
+            parts = [x.strip() for x in re.split(r";|&&|\|\||\||&|\n|\$\(|<\(|>\(|`|\)", str(target)) if x.strip()]
             if len(parts) > 1:
                 for part in parts:
                     d = self._check1(action, part, model, job, profile, ctx, pol)

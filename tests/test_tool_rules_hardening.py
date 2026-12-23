@@ -202,3 +202,53 @@ def test_rule_from_call_preserves_exact_supported_arguments():
         validated, "server", "tool", ["unknown"],
         {"command": "echo hello", "count": 4},
     )
+
+
+# ---- audit findings: path tricks, text past the limit, extra keys, trailing newline
+
+NOTES = {"id": "notes", "action": "allow", "server": "filesystem", "tool": "read_file",
+         "args": [{"path": "path", "regex": "^/home/me/notes/"}]}
+SSH = {"id": "ssh", "action": "deny", "server": "*", "tool": "*",
+       "args": [{"path": "*", "regex": r"^/root/\.ssh"}]}
+
+
+def _m(rule, args):
+    return rules.rule_matches(rules.validate_rule(rule), "filesystem", "read_file", ["read_only"], args,
+                              time.monotonic() + 2)
+
+
+def test_allow_rules_see_dot_dot_resolved():
+    assert _m(NOTES, {"path": "/home/me/notes/a.md"})
+    assert _m(NOTES, {"path": "/home/me/notes/sub/../a.md"})
+    assert not _m(NOTES, {"path": "/home/me/notes/../../../root/.ssh/id_rsa"})
+    assert not _m(NOTES, {"path": "/home/me/notes/..\\..\\..\\root\\.ssh\\id_rsa"})
+
+
+def test_deny_rules_see_either_reading():
+    assert _m(SSH, {"path": "/home/me/notes/../../../root/.ssh/id_rsa"})
+    assert _m(SSH, {"path": "/root/.ssh/id_rsa"})
+    assert not _m(SSH, {"path": "/home/me/notes/a.md"})
+
+
+def test_negated_allow_condition_is_strict_too():
+    rule = {"id": "nossh", "action": "allow", "args": [{"path": "path", "regex": "/root", "negate": True}]}
+    assert _m(rule, {"path": "/home/me/a"})
+    assert not _m(rule, {"path": "/home/me/../../root/x"})
+
+
+def test_values_past_the_limit_make_the_call_ask(tmp_path):
+    r = rules.Rules(tmp_path / "rules.json")
+    r.add({"action": "deny", "tool": "*", "args": [{"path": "*", "regex": "rm -rf"}]})
+    padded = {"command": "x" * rules.MAX_MATCH_CHARS + " ; rm -rf ~"}
+    d = r.decide("shell", "run", padded, {"readOnlyHint": False}, record=False)
+    assert d["action"] == "ask" and "longer than" in d["reason"]
+    assert r.decide("shell", "run", {"command": "ls"}, {"readOnlyHint": False}, record=False)["by"] != "rule"
+
+
+def test_exact_argument_rules_need_the_same_keys_and_whole_values():
+    rule = rules.validate_rule(rules.rule_from_call("args", "s", "t", {"command": "echo hello"}))
+    ok = lambda a: rules.rule_matches(rule, "s", "t", ["unknown"], a, time.monotonic() + 2)  # noqa: E731
+    assert ok({"command": "echo hello"})
+    assert not ok({"command": "echo hello", "cwd": "/etc"})
+    assert not ok({"command": "echo hello\n"})
+    assert not ok({})

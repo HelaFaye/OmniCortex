@@ -524,7 +524,8 @@ def serve(port: int = 0, open_browser: bool = True) -> None:
                 return self._send(200, {"ok": True})
             return self._send(404, {"error": "not found"})
 
-    srv = ThreadingHTTPServer(("127.0.0.1", port), H)
+    import oc_security as sec
+    srv = ThreadingHTTPServer(("127.0.0.1", port), sec.guarded_handler(H, "127.0.0.1"))
     url = f"http://127.0.0.1:{srv.server_port}/{token}/"
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     print(f"OmniCortex installer: {url}\n(open it in a browser if it did not open; Ctrl+C to quit)", flush=True)
