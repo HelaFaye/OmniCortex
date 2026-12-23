@@ -114,7 +114,8 @@ model name : ignored second CPU
     assert info["cpu_stepping"] == "4"
     assert info["cpu_microcode"] == "0x1234"
     assert info["cpu_model_name"] == "Example Xeon"
-    assert info["cpu_features"] == ["avx", "avx2", "avx512f", "fma"]
+    # Every flag the kernel reports is kept (sorted), including fpu.
+    assert info["cpu_features"] == ["avx", "avx2", "avx512f", "fma", "fpu"]
 
 
 def test_cmake_build_metadata_captures_native_cpu_settings(tmp_path):
