@@ -331,7 +331,8 @@ def test_chat_history_roundtrip(studio_srv):
                                                 "messages": [{"role": "user", "content": "old"}]})
     assert legacy["session_id"] == legacy["id"]
     _, lst = call(studio_srv, "/api/chats")
-    assert [c["id"] for c in lst] == [saved["id"]] and lst[0]["n"] == 1
+    assert {c["id"] for c in lst} == {saved["id"], legacy["id"]}
+    assert next(c for c in lst if c["id"] == saved["id"])["n"] == 1
     _, got = call(studio_srv, f"/api/chats/{saved['id']}")
     assert got["messages"][0]["content"] == "hi"
     _, found = call(studio_srv, "/api/chats/search?q=hi")
@@ -341,6 +342,7 @@ def test_chat_history_roundtrip(studio_srv):
     code, _ = call(studio_srv, "/api/chats/../../etc")
     assert code == 404
     call(studio_srv, "/api/chats/delete", {"id": saved["id"]})
+    call(studio_srv, "/api/chats/delete", {"id": legacy["id"]})
     assert call(studio_srv, "/api/chats")[1] == []
     _, after_delete = call(studio_srv, "/api/chats/search?q=hi")
     assert after_delete["results"] == []
