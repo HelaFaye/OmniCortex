@@ -24,7 +24,7 @@ OmniCortex consumes the maintained [HelaFaye/LittleBit](https://github.com/HelaF
 ## Maintained fork pin and license
 
 The integration now consumes [HelaFaye/LittleBit](https://github.com/HelaFaye/LittleBit), the maintained fork of [SamsungLabs/LittleBit](https://github.com/SamsungLabs/LittleBit), at immutable commit
-[`b6acb8ef8159e4a394c43edaac54134b653435d9`](https://github.com/HelaFaye/LittleBit/commit/b6acb8ef8159e4a394c43edaac541b653435d9).
+[`b6acb8ef8159e4a394c43edaac54134b653435d9`](https://github.com/HelaFaye/LittleBit/commit/b6acb8ef8159e4a394c43edaac54134b653435d9).
 At the time of this review, that fork commit is identical to SamsungLabs/LittleBit `main`; it contains 15 commits after the former OmniCortex pin `8d119d30b64c25f8750f82cceeb7bd0044221b78`.
 The reviewed upstream changes include default-deny model remote-code execution, safer `torch.load(weights_only=True)` handling, strict missing-parameter checks, Transformers 5 / Hugging Face Hub 1 compatibility, resumable training checkpoints, teacher offloading, and opt-in chunked distillation loss.
 
@@ -165,7 +165,7 @@ the report records that as `operator-asserted`.
 
 It does not download models or datasets. Use local, reviewed, immutable snapshots for both models and retain
 the input file. The evaluator also verifies that the imported LittleBit loader actually comes from the pinned
-upstream checkout, not a different installed Python package.
+maintained-fork checkout, not a different installed Python package.
 
 The evaluator runs one model at a time. It writes the reference's float32, full-vocabulary log-probabilities
 to a temporary memory-mapped file, unloads the reference model, and then loads LittleBit. The temporary
@@ -183,10 +183,11 @@ perplexity for both models, checkpoint/config/tokenizer hashes, text and token-I
 device, and a preliminary keeps/check/loses result using the existing next-token thresholds. Weight shards
 are SHA-256 hashed by default; --skip-weight-hash omits the potentially expensive full-file reads.
 
-**Remote model code is an explicit trust decision.** The pinned LittleBit loader itself hard-codes
-Transformers trust_remote_code=True. This evaluator therefore refuses to start unless
---trust-remote-code is supplied. Review the model and tokenizer Python code before opting in; the
-environment is not a sandbox.
+**Remote model code is an explicit trust decision.** The maintained fork defaults
+`trust_remote_code=False` in its loader and tokenizer paths. OmniCortex still requires
+`--trust-remote-code` as an additional operator acknowledgement before this evaluator starts,
+then passes the opt-in through to model loading. Review the model and tokenizer Python code before
+opting in; the environment is not a sandbox.
 
 This report uses its own preliminary schema and is deliberately not accepted by scripts/accept_gate.py.
 The next-token report measures only distributions. The paired TestQA report adds answer retention, but neither
