@@ -1930,6 +1930,7 @@ def chat_with_tools(wfile, payload: dict, msgs: list, hub, upstream=None) -> dic
         validate_mcp_target(server, tool)
         if not isinstance(nested, dict):
             raise oc_session_compact.SessionError("MCP proxy arguments must be an object")
+        bridge.validate_args(nested)
         if not store.branch_active(session_id):
             store.branch(session_id, parent_messages, f"Inspect MCP server {server} from Python REPL")
         call_key = os.urandom(8).hex()
@@ -2007,6 +2008,7 @@ def chat_with_tools(wfile, payload: dict, msgs: list, hub, upstream=None) -> dic
                         nested = args.get("args", {})
                         if not tool or not isinstance(nested, dict):
                             raise oc_session_compact.SessionError("call requires tool and object args")
+                        bridge.validate_args(nested)
                         validate_mcp_target(server, tool)
                     # Validate the request before opening a branch so malformed calls
                     # cannot strand the session in branch-active mode.

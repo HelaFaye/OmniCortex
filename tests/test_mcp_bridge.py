@@ -173,3 +173,13 @@ def test_bridge_rejects_tool_names_that_collide_after_normalization():
             return [{"name": "ghidra", "transport": "stdio", "connected": True, "tools": []}]
     with pytest.raises(mcp_bridge.MCPBridgeError, match="collide after normalization"):
         mcp_bridge.MCPBridge(CollisionHub()).list_tools("ghidra")
+
+
+def test_bridge_rejects_oversized_arguments_before_external_call():
+    import pytest
+    import mcp_bridge
+    hub = Hub()
+    bridge = mcp_bridge.MCPBridge(hub)
+    with pytest.raises(mcp_bridge.MCPBridgeError, match="1 MiB limit"):
+        bridge.call("ghidra", "decompile", {"source": "x" * (mcp_bridge.MAX_ARGUMENT_BYTES + 1)},
+                    lambda _info, _args: pytest.fail("authorization should not run"))

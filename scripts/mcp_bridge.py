@@ -17,6 +17,7 @@ class MCPBridgeError(RuntimeError):
 MAX_SERVER_TOOLS = 128
 MAX_SCHEMA_BYTES = 64 * 1024
 MAX_TOTAL_SCHEMA_BYTES = 64 * 1024
+MAX_ARGUMENT_BYTES = 1024 * 1024
 
 
 def _field(obj, *names):
@@ -94,10 +95,21 @@ class MCPBridge:
             out.append(entry)
         return out
 
-    def call(self, server: str, tool: str, args: dict,
-             authorize: Callable[[dict, dict], None]) -> str:
+    @staticmethod
+    def validate_args(args: dict) -> None:
         if not isinstance(args, dict):
             raise MCPBridgeError("MCP arguments must be a JSON object")
+        try:
+            encoded = json.dumps(args, ensure_ascii=False, allow_nan=False,
+                                 separators=(",", ":")).encode("utf-8")
+        except (TypeError, ValueError, RecursionError) as exc:
+            raise MCPBridgeError(f"MCP arguments must be bounded JSON: {exc}") from exc
+        if len(encoded) > MAX_ARGUMENT_BYTES:
+            raise MCPBridgeError("MCP arguments exceed the 1 MiB limit")
+
+    def call(self, server: str, tool: str, args: dict,
+             authorize: Callable[[dict, dict], None]) -> str:
+        self.validate_args(args)
         name = mcp_client._safe(str(server))
         fn = name + mcp_client.SEP + mcp_client._safe(str(tool))
         try:
