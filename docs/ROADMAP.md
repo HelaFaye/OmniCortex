@@ -1,5 +1,15 @@
 # Roadmap
 
+## LittleBit implementation ownership and integration migration — 2026-12-24
+
+The LittleBit implementation workstream is moving to the maintained [HelaFaye/LittleBit](https://github.com/HelaFaye/LittleBit) fork. The current fork `main` pin `b6acb8ef8159e4a394c43edaac54134b653435d9` matches SamsungLabs/LittleBit `main` and is 15 commits beyond OmniCortex's former runtime pin. The fork inherits CC BY-NC 4.0; the repository move is an ownership/workflow boundary, not a license change or grant of commercial rights.
+
+The integration branch `chore/littlebit-fork-integration-20261224` moves the OmniCortex wrapper and real-checkpoint CI to that immutable fork, verifies its Git origin and commit, and updates the current integration/security/licensing records. Keep LittleBit algorithms, trainer, inference loader, checkpoint serialization and implementation-level tests in the fork. Keep OmniCortex orchestration, matched evaluation, quality gates, reporting and product surfaces here. The old SamsungLabs pins in dated benchmark and handoff entries remain historical unless an entry explicitly describes the current dependency.
+
+**After the migration:** plan a clean-room, independently licensable low-bit training/inference implementation in a separate repository, not inside the CC BY-NC fork and not by porting its implementation. First author an independent design specification, record provenance, inventory dependencies/assets, and obtain patent/freedom-to-operate review before commercial or licensing claims. The sequence and technical acceptance gates are tracked in [issue #68](https://github.com/HelaFaye/OmniCortex/issues/68). Do not start implementation until the fork migration and current integration quality/provenance gates are complete.
+
+---
+
 ## Next coding-model qualification — 2026-12-21 PST
 
 Next planned experiment: official Qwen2.5-Coder-7B-Instruct GGUF, same-source FP16 / Q8_0 / Q4_K_M comparison. The exact model revision, hashes, Apache-2.0 provenance, dataset pin, five-task protocol and MI50 gates are captured in [SWEBENCH_CODING_MODEL_HANDOFF.md](SWEBENCH_CODING_MODEL_HANDOFF.md).
