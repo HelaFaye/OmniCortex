@@ -64,6 +64,7 @@ python3 scripts/install_product.py --profile client
 python3 scripts/install_product.py --profile combined --yes --torch none
 python3 scripts/install_product.py --profile client --check
 ./install.sh                                  # the original Linux/macOS script, still supported
+python3 scripts/install_product.py --deploy proxmox --ctid 101   # into a Proxmox VE LXC container (see PROXMOX.md)
 ```
 
 Then start it from the shortcut, `OmniCortex.bat` or `./omnicortex`.
