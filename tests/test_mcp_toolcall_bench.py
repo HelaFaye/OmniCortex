@@ -27,26 +27,19 @@ def _case():
     }
 
 
-def _run(mode):
+def _run(mode="router"):
     case = _case()
     hub = FixtureHub(case)
     mcp_name = hub.original_to_mcp["read_file"]
-    if mode == "eager":
-        responses = [
-            {"text": "", "tool_calls": [{"id": "e1", "name": mcp_name,
-             "arguments": json.dumps({"path": "README.md"})}]},
-            {"text": "The configured port is 8431.", "tool_calls": []},
-        ]
-    else:
-        responses = [
-            {"text": "", "tool_calls": [{"id": "s1", "name": "oc_tool_search",
-             "arguments": json.dumps({"query": mcp_name, "limit": 5})}]},
-            {"text": "", "tool_calls": [{"id": "d1", "name": "oc_tool_describe",
-             "arguments": json.dumps({"name": mcp_name})}]},
-            {"text": "", "tool_calls": [{"id": "c1", "name": "oc_tool_call",
-             "arguments": json.dumps({"name": mcp_name, "arguments": {"path": "README.md"}})}]},
-            {"text": "The configured port is 8431.", "tool_calls": []},
-        ]
+    server = hub.servers[mcp_name]
+    responses = [
+        {"text": "", "tool_calls": [{"id": "list1", "name": "mcp_tools",
+         "arguments": json.dumps({"action": "list", "server": server})}]},
+        {"text": "", "tool_calls": [{"id": "call1", "name": "mcp_tools",
+         "arguments": json.dumps({"action": "call", "server": server, "tool": "read_file",
+                                  "args": {"path": "README.md"}})}]},
+        {"text": "The configured port is 8431.", "tool_calls": []},
+    ]
     offered = []
     requests_log = []
     def fake_proxy(_path, payload, **_kwargs):
@@ -61,32 +54,26 @@ def _run(mode):
     return hub, offered, calls, failures, searches, discovery, approvals, verdict, reasons, final
 
 
-def test_eager_arm_uses_full_fixture_catalog_and_real_dispatcher():
-    hub, offered, calls, failures, searches, discovery, approvals, verdict, reasons, final = _run("eager")
+def test_compact_router_keeps_external_schemas_out_of_the_model_prefix():
+    hub, offered, calls, failures, searches, discovery, approvals, verdict, reasons, final = _run()
     assert len(hub.definitions) >= studio.oc_mcp_search.DEFAULT_DEFERRAL_THRESHOLD
-    assert len(offered) == 2
-    assert all(len(tools) == len(hub.definitions) for tools in offered)
+    assert len(offered) == 3
+    assert all([x["function"]["name"] for x in tools] ==
+               ["core_memory", "scope", "history", "python_repl", "mcp_tools"] for tools in offered)
+    assert all(hub.original_to_mcp["read_file"] not in
+               [x["function"]["name"] for x in tools] for tools in offered)
     assert calls == [{"tool": "read_file", "args": {"path": "README.md"}}]
     assert not failures and not searches and not approvals
-    assert discovery["expected_tool_search_recall"] is None
-    assert discovery["expected_tool_schema_availability"] == 1.0
-    assert discovery["false_retrieved_names"] is None
     assert verdict == "correct" and not reasons
     assert "8431" in final["text"]
 
 
-def test_deferred_arm_uses_production_stages_and_original_tool_identity():
-    hub, offered, calls, failures, searches, discovery, approvals, verdict, reasons, final = _run("deferred")
-    assert len(offered) == 4 and all(len(tools) == 3 for tools in offered)
-    assert calls == [{"tool": "read_file", "args": {"path": "README.md"}}]
-    assert not failures
-    assert searches[0]["ok"] and hub.original_to_mcp["read_file"] in searches[0]["results"]
-    assert discovery["expected_tool_search_recall"] == 1.0
-    assert discovery["expected_tool_schema_availability"] is None
-    assert discovery["false_retrieved_names"] == []
-    assert verdict == "correct" and not reasons
-    assert "8431" in final["text"]
-    assert not approvals
+def test_router_uses_original_tool_identity_and_lists_only_selected_server():
+    hub, offered, calls, failures, searches, discovery, approvals, verdict, reasons, final = _run()
+    assert calls[0]["tool"] == "read_file"
+    assert hub.dispatches[0]["name"] == hub.original_to_mcp["read_file"]
+    assert not failures and not approvals
+    assert verdict == "correct" and "8431" in final["text"]
 
 
 
@@ -102,9 +89,13 @@ def test_write_path_uses_real_permissions_and_fixture_only_approval(monkeypatch)
     }
     hub = FixtureHub(case)
     mcp_name = hub.original_to_mcp["write_file"]
+    server = hub.servers[mcp_name]
     responses = [
-        {"text": "", "tool_calls": [{"id": "w1", "name": mcp_name,
-         "arguments": json.dumps({"path": "output.txt", "content": "done"})}]},
+        {"text": "", "tool_calls": [{"id": "wl", "name": "mcp_tools",
+         "arguments": json.dumps({"action": "list", "server": server})}]},
+        {"text": "", "tool_calls": [{"id": "wc", "name": "mcp_tools",
+         "arguments": json.dumps({"action": "call", "server": server, "tool": "write_file",
+                                  "args": {"path": "output.txt", "content": "done"}})}]},
         {"text": "Created output.txt.", "tool_calls": []},
     ]
     offered = []

@@ -69,6 +69,9 @@ def collect(case,hub,events,requests_log,mode):
         card=event.get("tool_call")
         if not isinstance(card,dict): continue
         name=str(card.get("name") or ""); result=results.get(card.get("key")) or {}
+        if name=="mcp_tools" and card.get("trust")=="local":
+            # Router schema listing is a local capability lookup, not an executed fixture action.
+            continue
         if name=="oc_tool_search":
             raw=card.get("arguments") or {}; query=raw.get("query") if isinstance(raw,dict) else None; found=[]
             if result.get("ok"):
