@@ -11,7 +11,10 @@ package.domain = org.omnicortex
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,json
 source.exclude_dirs = bin,.buildozer,__pycache__
-version = 0.1.0
+# The project version lives in the repository's VERSION file (read relative to clients/kivy, where buildozer
+# runs); tests/test_project_version.py and the Android workflow check the APK carries it.
+version.regex = ^(\d+\.\d+\.\d+)\s*$
+version.filename = ../../VERSION
 # python3 brings OpenSSL (TLS with certificate pinning); Kivy 2.3 needs filetype to load images; pyjnius
 # reaches Google's code scanner for QR pairing
 requirements = python3,kivy==2.3.1,filetype,pyjnius

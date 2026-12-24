@@ -10,7 +10,7 @@ on:
   push:
     tags: ["v*"]
   pull_request:
-    paths: [".github/workflows/binaries.yml", "scripts/ci/**", "scripts/build_llama_tools.sh",
+    paths: ["VERSION", ".github/workflows/binaries.yml", "scripts/ci/**", "scripts/build_llama_tools.sh",
             "llama-tools/**", "remote/**", "extension/**"]
   workflow_dispatch:
     inputs:
@@ -69,12 +69,17 @@ jobs:
       tests_run_id: ${{ steps.verify.outputs.tests_run_id }}
       android_run_id: ${{ steps.verify.outputs.android_run_id }}
     steps:
+      - uses: actions/checkout@v4
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
       - name: Require successful main tests and Android workflows for the tag commit
         id: verify
         if: ${{ startsWith(github.ref, 'refs/tags/v') }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          want="v$(tr -d '[:space:]' < VERSION)"
+          test "$GITHUB_REF_NAME" = "$want" || { echo "Tag $GITHUB_REF_NAME does not match VERSION ($want)"; exit 1; }
+          test -f "docs/releases/$GITHUB_REF_NAME.md" || { echo "Missing release notes docs/releases/$GITHUB_REF_NAME.md"; exit 1; }
           tests_run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=100" --jq '[.workflow_runs[] | select(.status == "completed" and .conclusion == "success") | .id] | .[0] // empty')
           test -n "$tests_run" || { echo "No successful main test workflow for $GITHUB_SHA"; exit 1; }
           android_run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=100" --jq '[.workflow_runs[] | select(.status == "completed" and .conclusion == "success") | .id] | .[0] // empty')
@@ -217,7 +222,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - name: package
-        run: python extension/build.py --out dist --version "$(echo "${GITHUB_REF_NAME#v}" | grep -E '^[0-9]+(\.[0-9]+){0,3}$' || echo 0.1.0)"
+        run: python extension/build.py --out dist   # version from the VERSION file
       - uses: actions/upload-artifact@v4
         with:
           name: omnicortex-extension

@@ -1,5 +1,15 @@
 # Progress and plan
 
+## Release preparation: v0.1.2 and a single project version — 2026-12-24
+
+- The root `VERSION` file (`0.1.2`) is now the project version:
+  - the Kivy APK reads it through Buildozer's `version.filename`;
+  - the browser extensions take their manifest version from it;
+  - the release gate requires the tag to be `v` plus `VERSION`, with notes in `docs/releases/`.
+- v0.1.1's APK still carried 0.1.0. The Android workflow now checks the built APK's manifest `versionName` and file name with `tests/android/check_apk_version.sh`.
+- Checked here: `tests/test_project_version.py` (7 tests). It covers Buildozer 1.5.0's actual lookup, the extension ZIP manifests, the workflow gates, and the APK checker against a fake `aapt`. The real APK check runs only in the Android workflow.
+- Release notes: [releases/v0.1.2.md](releases/v0.1.2.md). Steps and what remains: [RELEASE_HANDOFF.md](RELEASE_HANDOFF.md).
+
 ## Installer: standalone or Proxmox VE deployment — 2026-12-24
 
 `scripts/install_product.py` gains `--deploy standalone|proxmox` (default standalone, unchanged). `--deploy proxmox` (`scripts/install_proxmox.py`) detects where it runs:

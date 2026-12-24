@@ -33,7 +33,7 @@ name. For an existing install:
 
 Prebuilt binaries for Windows, macOS and Linux (x64, x86, ARM64, ARM): [docs/BINARIES.md](docs/BINARIES.md).
 
-**Latest release:** [`v0.1.1` — pre-alpha](https://github.com/HelaFaye/OmniCortex/releases/tag/v0.1.1). See the [release notes](docs/releases/v0.1.1.md) for deliverables, CI qualification, packaging boundaries and known limitations. The earlier [`v0.1.0` source-only WIP](docs/releases/v0.1.0.md) remains a historical snapshot.
+**Latest release:** [`v0.1.2` — pre-alpha](https://github.com/HelaFaye/OmniCortex/releases/tag/v0.1.2). See the [release notes](docs/releases/v0.1.2.md) for what changed, deliverables, CI qualification, packaging boundaries and known limitations. Earlier: [`v0.1.1`](docs/releases/v0.1.1.md) and the [`v0.1.0` source-only WIP](docs/releases/v0.1.0.md).
 
 Progress, what has been checked on real hardware, and the plan: [docs/STATUS.md](docs/STATUS.md). Release state and the next packaging work are tracked in [docs/RELEASE_HANDOFF.md](docs/RELEASE_HANDOFF.md).
 CI model-run artifacts retain the actual runner configuration (CPU, RAM, accelerator/driver, effective resource limits and software stack): [runner hardware provenance](docs/CI_RUNNER_HARDWARE.md).
