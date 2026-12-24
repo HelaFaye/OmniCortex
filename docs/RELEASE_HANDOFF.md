@@ -10,7 +10,10 @@ Updated 2026-12-24. v0.1.2 is being prepared from `main`; its notes are [release
    - `extension/build.py` defaults to `VERSION`.
    - The binaries workflow's release gate refuses a tag other than `v$(cat VERSION)`, and a tag without `docs/releases/<tag>.md`.
    - `tests/test_project_version.py` covers these checks, including the checker against a fake `aapt`.
-2. **After merge:** the `main` push runs of `tests.yml` and `android.yml` for the merge commit must both succeed. The Android run must show the version check passing on the real APK.
+2. **After merge:** the `main` push runs of `tests.yml` and `android.yml` for the merge commit must complete. Android must succeed; the Android run must show the version check passing on the real APK. In `tests.yml` every job except macOS ones must succeed or be skipped (`scripts/ci/release_gate.py`).
+   - **Observed 2026-12-24:** on `7995db0`, Android run 51569519571 passed and the APK reported `versionName 0.1.2`.
+   - In tests run 51569519481 every job passed except "Native client installer (macOS ARM64)". GitHub could not assign it a hosted runner, on the first run and on re-run ("not acquired by Runner of type hosted even after multiple attempts"). The binaries PR run's `macos-x64` job failed the same way.
+   - So macOS jobs became non-blocking. The gate records their results, the release attaches the macOS archives only when they build, and `BUILD_PROVENANCE.txt` lists anything not built.
 3. **Tag:** push `v0.1.2` at that exact merge commit. Do not retag or move v0.1.1.
 4. **After the binaries workflow:** record here, as for v0.1.1, the run IDs, the asset count, the APK file name and the `SHA256SUMS` check.
 

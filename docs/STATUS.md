@@ -1,5 +1,13 @@
 # Progress and plan
 
+## Release gate: macOS jobs recorded, not required — 2026-12-24
+
+- **Why:** GitHub's hosted macOS runners could not be assigned twice on `main` (`7995db0`) for "Native client installer (macOS ARM64)", and the same happened to the binaries `macos-x64` job. Every other test job passed.
+- **Gate:** `binaries.yml`'s release gate now reads the newest completed `main` tests run through `scripts/ci/release_gate.py`. Every job must succeed or be skipped except macOS jobs, whose results go into `BUILD_PROVENANCE.txt`. Android must still succeed.
+- **macOS builds:** `continue-on-error`.
+- **Release job:** requires the Linux x64/ARM64, Windows x64/ARM64 and both extension assets, and lists the optional assets not built.
+- **Tests:** `tests/test_release_gate.py` covers the gate decisions and the workflow wiring.
+
 ## Release preparation: v0.1.2 and a single project version — 2026-12-24
 
 - The root `VERSION` file (`0.1.2`) is now the project version:
