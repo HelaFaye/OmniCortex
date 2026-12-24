@@ -1880,7 +1880,9 @@ def chat_with_tools(wfile, payload: dict, msgs: list, hub, upstream=None) -> dic
         raw = _mcp_authorize_and_call(bridge, server, tool, nested, payload, wfile)
         filtered, metadata = store.ingest(session_id, server, raw)
         artifact = None
-        if metadata.get("offloaded"):
+        if metadata.get("variable_name"):
+            # Keep every recoverable original reachable in this same REPL turn,
+            # including small lossless-compression changes that were not offloaded.
             artifact = {"variable_name": metadata["variable_name"], "payload": raw}
             executor._variables[metadata["variable_name"]] = raw
         return {"content": filtered, "artifact": artifact}
@@ -1953,7 +1955,7 @@ def chat_with_tools(wfile, payload: dict, msgs: list, hub, upstream=None) -> dic
                             raise oc_session_compact.SessionError("call requires tool and object args")
                         raw = _mcp_authorize_and_call(bridge, server, tool, nested, payload, wfile)
                         filtered, metadata = store.ingest(session_id, server, raw)
-                        if metadata.get("offloaded"):
+                        if metadata.get("variable_name"):
                             executor._variables[metadata["variable_name"]] = raw
                         result = {"result": filtered, "ingestion": metadata}
                     else:
