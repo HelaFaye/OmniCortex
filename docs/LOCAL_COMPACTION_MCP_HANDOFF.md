@@ -50,7 +50,7 @@ External MCP tool definitions are never copied into the top-level model tool arr
 ### MCP bridge and transport
 
 - \`scripts/mcp_bridge.py\` is a compact facade over the existing \`MCPHub\`; it does not create a second transport manager.
-- Existing \`~/.omnicortex/mcp.json\` remains the canonical registry for compatibility. A duplicate \`mcp_servers.json\` is intentionally not introduced.
+- The canonical registry is \`~/.omnicortex/mcp_servers.json\`. An existing \`~/.omnicortex/mcp.json\` is selected only when the canonical file is absent, preserving legacy installs without maintaining two active registries. Studio, the MCP CLI and the Connectors settings page resolve the same path.
 - Stdio and Streamable HTTP remain supported; explicit \`transport: "sse"\` selects the legacy SSE client transport. Schemas are cached by the existing hub and returned only when the model asks for one server.
 - The static system-prefix catalog is limited to sanitized connected server names and tool counts. Remote-controlled tool descriptions are deliberately excluded from the system prompt to prevent connector-supplied prompt injection. It does not contain tool schemas.
 - Both \`mcp_tools\` and REPL proxy calls resolve the original server/tool and invoke the existing tool rules, operator trust policy, action permissions, and one-time approval path. Remote annotations and server-supplied trust do not bypass those checks.
@@ -66,7 +66,7 @@ External MCP tool definitions are never copied into the top-level model tool arr
 - MCP calls are never authorized against the router name; authorization uses the original server, tool, and nested arguments.
 - Unreviewed/untrusted servers still require one-time approval. Existing deny rules and action-level permission checks remain authoritative.
 - The REPL is a constrained execution environment, not a hardened OS sandbox for hostile multi-tenant code. POSIX resource limits are unavailable on some platforms; the wall timeout and AST restrictions still apply.
-- The current session-ID fallback hashes model, system prompt, and first user message. Clients should provide a stable \`session_id\` for guaranteed isolation between chats that begin with identical prompts.
+- Studio now generates, sends and persists a UUID session ID per chat; older saved chats fall back to their saved chat ID. External API clients should send \`session_id\` or \`chat_session_id\`; the legacy fallback hashes model, system prompt and first user message and can collide for separate chats with identical openings.
 - Compaction is skipped when the active engine context size cannot be determined and while a branch is active.
 - FTS5 availability is required from the platform SQLite build.
 
@@ -80,6 +80,9 @@ External MCP tool definitions are never copied into the top-level model tool arr
 - \`tests/test_mcp_bridge.py\`
 - \`tests/test_mcp_tool_search_dispatch.py\`
 - \`tests/test_connectors.py\`
+- \`tests/fake_mcp_http_server.py\`
+- \`tests/test_studio.py\`
+- \`viz/studio_page.py\`
 
 ## Post-review hardening — 2026-12-24
 
