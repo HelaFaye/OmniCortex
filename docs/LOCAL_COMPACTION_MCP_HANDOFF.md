@@ -81,6 +81,24 @@ External MCP tool definitions are never copied into the top-level model tool arr
 - \`tests/test_mcp_tool_search_dispatch.py\`
 - \`tests/test_connectors.py\`
 
+## Post-review hardening — 2026-12-24
+
+The first PR-head review found that the REPL child included every `ctx_artifact_N` payload in its result-state JSON and then rejected payloads above 64 KiB. The child now omits immutable artifact variables from returned state; they remain stored in the parent SQLite artifact table and are loaded for subsequent REPL invocations. A regression test reads the length of a 512 KiB artifact without sending that artifact back through the result pipe.
+
+A second review found that losslessly crushed payloads below the 4,000-token offload threshold were archived, but their original variables were not added to the already-running executor. The router and REPL callback now bind any returned `variable_name`, not only offloaded artifacts. A Studio integration test checks same-turn recovery after a lossless transform.
+
+Scope return now validates all requested memory updates and the aggregate memory budget before archiving the branch trace. A regression test verifies that invalid promotion leaves the branch active and does not create a searchable trace block.
+
+Commits added after the initial PR head:
+- `7f5ec25bf071a88ff974778b9cf01c47fb13b61c` — keep large artifact payloads out of REPL result IPC.
+- `978fb9e6d550c7cb8c4dcb84df82188c0b403337` — large-artifact regression test.
+- `f08799a26995e51b06f13aedc068c94e64c8bc02` — bind every recoverable original in the active executor.
+- `a0bcf441941afaeb98597120ba252632426b2802` — validate scope promotion before archiving.
+- `0b5849dad3405b81229066385c927dfdfcbcc493` — failed-promotion regression test.
+- `5f82134138fb75a36ca1841222f6d3967d3590d4` — same-turn recovery regression test.
+
+The original PR-head tests run `51588407426` (#669) was still executing at the time of this update; its Python 3.11 and 3.13 pytest steps had started, and Ruff had passed. The follow-up head `5f82134138fb75a36ca1841222f6d3967d3590d4` had no associated run returned by the workflow-run query. Therefore neither the new regression tests nor the final branch head are CI-qualified yet.
+
 ## Verification plan
 
 Run focused tests first:
