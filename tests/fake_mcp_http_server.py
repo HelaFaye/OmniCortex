@@ -2,9 +2,9 @@
 """A real FastMCP HTTP/SSE fixture for transport integration tests."""
 import argparse
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
-app = FastMCP("omnicortex-test-http")
+app = MCPServer("omnicortex-test-http")
 
 
 @app.tool()
@@ -30,9 +30,12 @@ def main():
     parser.add_argument("--transport", choices=("streamable-http", "sse"), required=True)
     parser.add_argument("--port", type=int, required=True)
     args = parser.parse_args()
-    app.settings.host = "127.0.0.1"
-    app.settings.port = args.port
-    app.run(transport=args.transport)
+    if args.transport == "streamable-http":
+        app.run(transport=args.transport, host="127.0.0.1", port=args.port,
+                streamable_http_path="/mcp")
+    else:
+        app.run(transport="sse", host="127.0.0.1", port=args.port,
+                sse_path="/sse")
 
 
 if __name__ == "__main__":
