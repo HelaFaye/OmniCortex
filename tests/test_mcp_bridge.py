@@ -132,6 +132,12 @@ def test_bridge_uses_real_http_and_sse_hubs(tmp_path, transport, endpoint):
         assert authorized[0][0]["server"] == "calc"
         assert authorized[0][0]["tool"] == "add"
         assert authorized[0][1] == {"a": 19, "b": 23}
+        large_authorized = []
+        large = bridge.call("calc", "large_output", {"lines": 5000},
+                            lambda info, args: large_authorized.append((info, args)))
+        assert len(large) > 100_000
+        assert large_authorized[0][0]["tool"] == "large_output"
+        assert large_authorized[0][1] == {"lines": 5000}
     finally:
         hub.close()
         proc.terminate()
