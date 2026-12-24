@@ -834,7 +834,7 @@ def model_tools() -> list[dict]:
       tool("history","Search archived turns or recall an exact block by ID. Large exact blocks may be offloaded to ctx_artifact_N; use python_repl to inspect them.",
            {"action":{"type":"string","enum":["search","recall"]},"query_or_block_id":{"type":"string","maxLength":1024}},
            ["action","query_or_block_id"]),
-      tool("python_repl","Run bounded Python in a constrained local subprocess over archived ctx_artifact_N variables. No imports, shell, filesystem or direct network; MCP proxies use normal approval.",
+      tool("python_repl","Run bounded Python in a constrained local subprocess over archived ctx_artifact_N variables. Use llm_query(prompt) for bounded recursive model calls and mcp[\"server\"][\"tool\"](...) for approved MCP calls. No imports, shell, filesystem or direct network.",
            {"code":{"type":"string","maxLength":12000}},["code"]),
       tool("mcp_tools","List schemas for one connected MCP server, or call one tool through existing server-trust, tool-rule, action-permission and approval checks.",
            {"action":{"type":"string","enum":["list","call"]},"server":{"type":"string","maxLength":64},
