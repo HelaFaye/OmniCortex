@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed (release engineering, v0.1.2)
+
+- One project version, in the root `VERSION` file (`0.1.2`). The Android APK, the browser extensions and the release tag gate all read it, and the Android workflow checks the APK manifest's `versionName`. See [docs/releases/v0.1.2.md](docs/releases/v0.1.2.md).
+
 ### Added (tool-call benchmark)
 
 - `scripts/toolcall_bench.py` and the job **Benchmarks → Tool-call benchmark** check whether a model calls the right

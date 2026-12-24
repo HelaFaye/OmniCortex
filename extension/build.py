@@ -8,7 +8,7 @@ Package the browser extension (docs/BROWSER_EXTENSION.md):
 Safari (macOS, iOS) takes the Chromium folder through Apple's converter, which needs Xcode:
     xcrun safari-web-extension-converter build/extension-chromium
 
-    python extension/build.py [--out dist] [--version 0.1.0]
+    python extension/build.py [--out dist] [--version X.Y.Z]   # default: the repository's VERSION file
 """
 import argparse
 import json
@@ -70,7 +70,7 @@ def build(out: Path, version: str) -> list[Path]:
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--out", default=str(ROOT / "dist"))
-    p.add_argument("--version", default="0.1.0")
+    p.add_argument("--version", default=(ROOT / "VERSION").read_text().strip())
     a = p.parse_args()
     for z in build(Path(a.out), a.version):
         print(z)

@@ -1,6 +1,20 @@
-# Release handoff — v0.1.1 completed
+# Release handoff — v0.1.2 in preparation; v0.1.1 completed
 
-Updated 2026-12-05. This document records the completed v0.1.1 binary pre-alpha release and the next release-engineering work. The canonical release notes are [releases/v0.1.1.md](releases/v0.1.1.md); project status is [STATUS.md](STATUS.md), package boundaries are [BINARIES.md](BINARIES.md), and hardware qualification is [GFX906_INFERENCE_HANDOFF.md](GFX906_INFERENCE_HANDOFF.md).
+Updated 2026-12-24. v0.1.2 is being prepared from `main`; its notes are [releases/v0.1.2.md](releases/v0.1.2.md). The v0.1.1 record below is unchanged. Project status is [STATUS.md](STATUS.md), package boundaries are [BINARIES.md](BINARIES.md), and hardware qualification is [GFX906_INFERENCE_HANDOFF.md](GFX906_INFERENCE_HANDOFF.md).
+
+## v0.1.2 — steps
+
+1. **Done in the release-preparation PR:** the project version moves to the root `VERSION` file (`0.1.2`). This closes "Android versioning", item 6 of the ordered work below.
+   - `clients/kivy/buildozer.spec` reads it through `version.filename`/`version.regex`.
+   - The Android workflow's APK job runs `tests/android/check_apk_version.sh`. It reads the manifest `versionName` with the SDK's `aapt`/`aapt2` and checks the file name too.
+   - `extension/build.py` defaults to `VERSION`.
+   - The binaries workflow's release gate refuses a tag other than `v$(cat VERSION)`, and a tag without `docs/releases/<tag>.md`.
+   - `tests/test_project_version.py` covers these checks, including the checker against a fake `aapt`.
+2. **After merge:** the `main` push runs of `tests.yml` and `android.yml` for the merge commit must both succeed. The Android run must show the version check passing on the real APK.
+3. **Tag:** push `v0.1.2` at that exact merge commit. Do not retag or move v0.1.1.
+4. **After the binaries workflow:** record here, as for v0.1.1, the run IDs, the asset count, the APK file name and the `SHA256SUMS` check.
+
+The remote agent (`remote/`) keeps its own package version, `0.1.0`. It is versioned separately; this release does not change it.
 
 ## Completed release — do not retag or rebuild
 
@@ -59,9 +73,9 @@ The profile installer runs from a repository checkout. It does not yet create po
 3. **Native Linux packages:** after dependency/licensing review, build Arch/Endeavour PKGBUILD, Debian/Ubuntu .deb, and architecture-aware ARM64 packaging for Armbian/Raspberry Pi OS. Decide whether armhf/ARMv7 should be Studio-only or unsupported.
 4. **Windows and macOS packaging:** choose signed MSI/MSIX and signed/notarized DMG/PKG or documented portable packages. No unsigned installer should be presented as a trusted release distribution.
 5. **Package validation:** clean install/upgrade/uninstall tests in VMs or target images for each OS/architecture; test client-only pairing against a separate Studio host and combined local operation separately. ARM hardware validation is distinct from CI builds and QEMU.
-6. **Android versioning:** replace the static Buildozer version with a version supplied from the release tag/project version and add a CI assertion against APK manifest metadata.
+6. **Android versioning:** done for v0.1.2 (see the steps above); confirm it on the first real APK built from `main`.
 7. **Release workflow:** preserve immutable source refs and exact-main tests/Android gates. Avoid making best-effort 32-bit/QEMU jobs block required release uploads after required artifacts are ready.
 8. **Rights and notices:** continue ownership/provenance/GPL-boundary and artifact-level third-party notice clearance. v0.1.1 publication did not create a general license or activate the draft BSL grant.
 9. **Hardware qualification:** run the operator-only MI50/gfx906 HIP build, backend-op parity and GPU session-snapshot procedure; hosted CPU and emulator checks are not substitutes.
 
-Do not create another tag, modify v0.1.1 assets, infer a license grant, or claim physical hardware qualification as part of this closeout.
+Do not modify v0.1.1 assets, infer a license grant, or claim physical hardware qualification. v0.1.2 is tagged only after the steps above.

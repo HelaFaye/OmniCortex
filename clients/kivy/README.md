@@ -63,7 +63,7 @@ Tests: `tests/test_kivy_client.py`. They cover the API and controller against a 
 
 ```bash
 pip install buildozer==1.5.0 cython==3.0.11
-cd clients/kivy && buildozer android debug          # bin/omnicortex-0.1.0-*-debug.apk
+cd clients/kivy && buildozer android debug          # bin/omnicortex-<VERSION>-*-debug.apk
 ```
 
 CI builds the same APK on every change to the client (`.github/workflows/android.yml`; download it from the run's
