@@ -187,3 +187,16 @@ def test_repl_supports_bracketed_mcp_server_names():
 
 def test_token_estimate_is_not_low_for_cjk_text():
     assert sc.estimate_tokens("漢" * 1200) >= 1200
+
+
+def test_large_history_recall_is_offloaded_but_remains_exact(tmp_path):
+    store = sc.SessionStore(tmp_path / "state.sqlite")
+    messages = [{"role": "user", "content": "archived detail " * 5000}]
+    block_id = store.archive("s", messages, 0, 0)
+    raw = store.recall("s", block_id)
+    executor = sc.LocalToolExecutor(store, "s")
+    result = executor.execute("history", {"action": "recall", "query_or_block_id": block_id})
+    variable = result["ingestion"]["variable_name"]
+    assert result["ingestion"]["offloaded"] is True
+    assert executor._variables[variable] == raw
+    assert store.recall("s", block_id) == raw

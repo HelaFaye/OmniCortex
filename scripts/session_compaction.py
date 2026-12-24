@@ -866,7 +866,19 @@ class LocalToolExecutor:
             if args["action"] == "search":
                 return {"results": self.store.search(self.session, args["query_or_block_id"])}
             if args["action"] == "recall":
-                return {"messages": self.store.recall(self.session, args["query_or_block_id"])}
+                raw = self.store.recall(self.session, args["query_or_block_id"])
+                try:
+                    filtered, meta = self.store.ingest(self.session, "history", raw)
+                except Exception as exc:
+                    limit = 12000
+                    filtered = raw[:limit]
+                    truncated = len(raw) > limit
+                    filtered += "\\n[history artifact could not be stored; exact block remains in SQLite]"
+                    meta = {"offloaded": False, "archive_error": f"{type(exc).__name__}: {exc}",
+                            "truncated": truncated}
+                if meta.get("variable_name"):
+                    self._variables[meta["variable_name"]] = raw
+                return {"messages": filtered, "ingestion": meta}
             raise SessionError("history action must be search or recall")
         if name == "python_repl":
             result = run_repl(args["code"], self._variables, llm_query=llm_query,
@@ -887,7 +899,7 @@ class LocalToolExecutor:
                     raise SessionError("MCP router is unavailable or call arguments are invalid")
                 raw = str(mcp_router("call", args["server"], args["tool"], args.get("args", {})))
                 filtered, meta = self.store.ingest(self.session, args["server"], raw)
-                if meta.get("offloaded"):
+                if meta.get("variable_name"):
                     self._variables[meta["variable_name"]] = raw
                 return {"result": filtered, "ingestion": meta}
             raise SessionError("mcp_tools action must be list or call")
