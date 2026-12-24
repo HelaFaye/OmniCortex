@@ -127,7 +127,7 @@ The current source inventory is in [`SOURCE_REGISTER.md`](SOURCE_REGISTER.md). I
 - The first addendum recorded NeuronScope source comparison as pending. The subsequent 2026-12-17 comparison in `SOURCE_REGISTER.md` inspected `core/trace.py`, the TransformerLens backend and schema against `scripts/interventions.py`; no copied implementation blocks were identified in the reviewed operations. That bounded result does not clear unreviewed files or full history.
 - H-Neurons remains a credited research lineage and MIT source repository. Method attribution alone does not prove source copying or authorize a project-wide MIT license.
 - OmniCortex ComfyUI custom-node source remains in this repository and is installed into ComfyUI's custom-node extension area. No final GPL-3.0 combined-work determination is made.
-- The LittleBit source checkout remains external and pinned at `8d119d30b64c25f8750f82cceeb7bd0044221b78`; the source repository declares CC BY-NC 4.0. Model/checkpoint, base-model, tokenizer and dataset terms remain separate.
+- At the original 2026-12-17 source-register review point, the LittleBit checkout was external at `8d119d30b64c25f8750f82cceeb7bd0044221b78` and declared CC BY-NC 4.0. The 2026-12-24 migration now proposes `HelaFaye/LittleBit@b6acb8ef8159e4a394c43edaac54134b653435d9`, which inherits the same license. Model/checkpoint, base-model, tokenizer and dataset terms remain separate.
 - v0.1.1 release assets include native archives, Android APK and browser extensions, but this update has not generated or verified a complete artifact-level SBOM/notice bundle.
 - The BSL draft, US$2,000,000 threshold and `GPL-2.0-or-later` Change License remain proposals only.
 
