@@ -324,7 +324,12 @@ def test_idle_ttl_unloads(studio_srv):
 
 
 def test_chat_history_roundtrip(studio_srv):
-    _, saved = call(studio_srv, "/api/chats", {"title": "t1", "messages": [{"role": "user", "content": "hi"}]})
+    _, saved = call(studio_srv, "/api/chats", {"title": "t1", "session_id": "session-one",
+                                               "messages": [{"role": "user", "content": "hi"}]})
+    assert saved["session_id"] == "session-one"
+    _, legacy = call(studio_srv, "/api/chats", {"title": "legacy",
+                                                "messages": [{"role": "user", "content": "old"}]})
+    assert legacy["session_id"] == legacy["id"]
     _, lst = call(studio_srv, "/api/chats")
     assert [c["id"] for c in lst] == [saved["id"]] and lst[0]["n"] == 1
     _, got = call(studio_srv, f"/api/chats/{saved['id']}")
