@@ -87,7 +87,7 @@ The initial manual dispatch, [run #530](https://github.com/HelaFaye/OmniCortex/a
 
 The hosted AMD EPYC 9V45 runner exposed four logical CPUs. Median prompt-processing throughput was 266.38 tok/s for the LittleBit GGUF versus 304.81 tok/s for Qwen3 Q8_0 (0.874x); generation throughput was 108.45 versus 58.15 tok/s (1.865x); median peak RSS was 309,676 versus 717,368 KiB (0.432x); and file size was 131,172,416 versus 639,446,688 bytes (0.205x). The result is mixed: better short-generation throughput and lower memory/storage, but slower prompt processing. The differently quantized checkpoints are not a quality-equivalent comparison.
 
-This remains a performance-only hosted x86-64 microbenchmark of an independently published experimental/low-quality research checkpoint and its separately maintained patched llama.cpp runtime. It does not measure model quality or output fidelity and does not test OmniCortex's official SamsungLabs/LittleBit HF/PyTorch trainer or GGUF importer. No MI50/gfx906, ROCm/HIP, ARM, TTFT, serving/concurrency, power/thermal or physical-hardware qualification is implied.
+This remains a performance-only hosted x86-64 microbenchmark of an independently published experimental/low-quality research checkpoint and its separately maintained patched llama.cpp runtime. It does not measure model quality or output fidelity and does not test OmniCortex's maintained HelaFaye/LittleBit HF/PyTorch fork or GGUF importer. No MI50/gfx906, ROCm/HIP, ARM, TTFT, serving/concurrency, power/thermal or physical-hardware qualification is implied.
 
 
 ## Second pilot and expanded sampling — 2026-12-20
