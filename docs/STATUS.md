@@ -1,5 +1,12 @@
 # Progress and plan
 
+## Local reversible compaction and compact MCP router — 2026-12-24
+
+Implementation is being developed on `feat/local-compaction-mcp-bridge-20261224`, based on `main` at `7995db0932ceb1a0b03f8a4990b1e3144785830c`. It adds a five-tool model surface (`core_memory`, `scope`, `history`, `python_repl`, `mcp_tools`), a private SQLite/WAL session store with pinned memory, FTS5-backed exact history blocks, digest-verified reversible prompt cuts, 80%/45% hysteresis, constrained subprocess REPL with MCP server proxies, deterministic domain cleanup and >4K-token artifact offload. External MCP calls reuse `MCPHub` and the existing trust, tool-rule, action-permission and one-time approval path; stdio, Streamable HTTP and explicit SSE transport are supported. No external MCP tool schemas are injected into the top-level model tool list.
+
+The optional Headroom adapter uses lossless-only SmartCrusher and syntax-validated CodeCompressor when `headroom-ai` is already installed; the package is not added to core requirements because its upstream dependency set is substantial. The exact client session ID should be supplied by Studio for guaranteed isolation; the current fallback is derived from model/system/first user prompt. Backend-specific KV-cache rewind is not claimed. Focused and full exact-head CI are pending; see [LOCAL_COMPACTION_MCP_HANDOFF.md](LOCAL_COMPACTION_MCP_HANDOFF.md) for contracts, limitations and ordered verification.
+
+
 ## Release preparation: v0.1.2 and a single project version — 2026-12-24
 
 - The root `VERSION` file (`0.1.2`) is now the project version:

@@ -224,3 +224,16 @@ def test_mcp_tool_info_only_honors_autoapprove_for_trusted_server():
 
     hub.specs["web"]["trust"] = "trusted"
     assert hub.auto_approved("web__read")
+
+
+def test_http_connector_transport_defaults_and_explicit_sse(tmp_path):
+    path = tmp_path / "mcp.json"
+    mcp_client.save_server(path, "streamable", {"url": "https://example.test/mcp"})
+    assert "transport" not in mcp_client.read_config(path)["mcpServers"]["streamable"]
+    mcp_client.save_server(path, "events", {"url": "https://example.test/sse", "transport": "sse"})
+    assert mcp_client.read_config(path)["mcpServers"]["events"]["transport"] == "sse"
+    try:
+        mcp_client.save_server(path, "bad", {"url": "https://example.test/mcp", "transport": "websocket"})
+        assert False, "unsupported transport should fail"
+    except ValueError:
+        pass

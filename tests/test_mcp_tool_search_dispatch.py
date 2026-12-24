@@ -1,4 +1,4 @@
-"""Studio integration tests for deferred MCP tool discovery."""
+"""Studio integration tests for the compact local-tool and MCP-router interface."""
 import io
 import json
 import sys
@@ -8,9 +8,43 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "viz"))
 sys.path.insert(0, str(ROOT / "scripts"))
 import studio
+import session_compaction as sc
 
 
-class _Rules:
+class Tool:
+    name = "decompile"
+    description = "Decompile a function and return pseudocode"
+    inputSchema = {"type": "object", "properties": {"address": {"type": "string"}},
+                   "required": ["address"]}
+
+
+class Conn:
+    connected = True
+    tools = [Tool()]
+
+
+class Hub:
+    conns = {"ghidra": Conn()}
+
+    def __init__(self):
+        self.info_calls = []
+        self.tool_calls = []
+
+    def status(self):
+        return [{"name": "ghidra", "transport": "stdio", "connected": True,
+                 "tools": [{"name": "decompile"}]}]
+
+    def tool_info(self, name):
+        self.info_calls.append(name)
+        return {"server": "ghidra", "tool": "decompile", "annotations": {},
+                "auto_approve": True, "trust": "untrusted"}
+
+    def call(self, name, args):
+        self.tool_calls.append((name, dict(args)))
+        return True, "int main(void) { return 0; }"
+
+
+class Rules:
     def __init__(self):
         self.calls = []
 
@@ -19,190 +53,90 @@ class _Rules:
         return {"action": "allow", "by": "autoApprove", "reason": "fixture"}
 
 
-class _Hub:
-    def __init__(self, tool_defs):
-        self.tool_defs = tool_defs
-        self.info_calls = []
-        self.tool_calls = []
-
-    def openai_tools(self):
-        return self.tool_defs
-
-    def tool_info(self, name):
-        self.info_calls.append(name)
-        return {
-            "server": "github",
-            "tool": "create_issue",
-            "annotations": {"readOnlyHint": False},
-            "auto_approve": True,
-            "trust": "untrusted",
-        }
-
-    def call(self, name, arguments):
-        self.tool_calls.append((name, dict(arguments)))
-        return True, "created issue #314"
+def completion(name, arguments, call_id):
+    return {"text": "", "tool_calls": [{
+        "id": call_id, "name": name, "arguments": json.dumps(arguments)}]}
 
 
-def _tool(name, description, properties=None):
-    return {
-        "type": "function",
-        "function": {
-            "name": name,
-            "description": description,
-            "parameters": {"type": "object", "properties": properties or {}},
-        },
-    }
+def setup(monkeypatch, tmp_path):
+    store = sc.SessionStore(tmp_path / "compaction.sqlite3")
+    monkeypatch.setattr(studio, "compaction_store", lambda: store)
+    events, requests = [], []
+    monkeypatch.setattr(studio, "sse", lambda _w, event: events.append(event))
+    monkeypatch.setattr(studio, "tool_rules", lambda: Rules())
+    monkeypatch.setattr(studio, "with_permissions", lambda decision, *_args: decision)
+    monkeypatch.setattr(studio, "wait_approval", lambda key: True)
+    studio.PENDING_CALLS.clear()
+    return store, events, requests
 
 
-def _completion(name, arguments, call_id):
-    return {
-        "text": "",
-        "tool_calls": [{
-            "id": call_id,
-            "name": name,
-            "arguments": json.dumps(arguments),
-        }],
-    }
-
-
-def test_deferred_bridge_resolves_original_tool_and_preserves_authorization(monkeypatch):
-    tool_defs = [
-        _tool("github__create_issue", "Create a GitHub issue", {"title": {}, "body": {}})
-    ]
-    tool_defs.extend(
-        _tool(f"other{i}__tool{i}", f"Unrelated utility tool {i}", {"value": {}})
-        for i in range(15)
-    )
-    hub = _Hub(tool_defs)
-    rules = _Rules()
+def test_model_sees_only_four_local_tools_and_one_mcp_router(monkeypatch, tmp_path):
+    store, events, requests = setup(monkeypatch, tmp_path)
+    hub = Hub()
     responses = [
-        _completion("oc_tool_search", {"query": "create github issue"}, "s1"),
-        _completion("oc_tool_describe", {"name": "github__create_issue"}, "s2"),
-        _completion("oc_tool_call", {
-            "name": "github__create_issue",
-            "arguments": {"title": "Search result", "body": "Found through BM25"},
-        }, "s3"),
-        {"text": "Created the issue.", "tool_calls": []},
+        completion("mcp_tools", {"action": "list", "server": "ghidra"}, "list1"),
+        completion("mcp_tools", {"action": "call", "server": "ghidra", "tool": "decompile",
+                                "args": {"address": "0x401000"}}, "call1"),
+        completion("scope", {"action": "return", "goal_or_summary": "Decompilation confirms a trivial main."}, "return1"),
+        {"text": "Done.", "tool_calls": []},
     ]
-    proxy_calls = []
-    events = []
 
-    def fake_proxy(path, payload, **kwargs):
-        proxy_calls.append((path, payload["tools"], list(payload["messages"])))
+    def fake_proxy(_path, payload, **_kwargs):
+        requests.append(payload)
         return responses.pop(0)
 
-    def wait_approval(key):
-        pending = studio.PENDING_CALLS[key]
-        assert pending["server"] == "github"
-        assert pending["tool"] == "create_issue"
-        assert pending["args"] == {"title": "Search result", "body": "Found through BM25"}
-        assert pending["trust"] == "untrusted"
-        return True
-
     monkeypatch.setattr(studio, "proxy", fake_proxy)
-    monkeypatch.setattr(studio, "sse", lambda _w, event: events.append(event))
-    monkeypatch.setattr(studio, "tool_rules", lambda: rules)
-    monkeypatch.setattr(studio, "with_permissions", lambda decision, *_args: decision)
-    monkeypatch.setattr(studio, "wait_approval", wait_approval)
-    studio.PENDING_CALLS.clear()
-
-    result = studio.chat_with_tools(
-        io.BytesIO(), {"model": "fixture-model"},
-        [{"role": "user", "content": "Create a GitHub issue"}], hub,
-    )
-
-    assert result["text"] == "Created the issue."
-    assert all(len(tools) == 3 for _path, tools, _msgs in proxy_calls)
-    assert [name for name in hub.info_calls] == ["github__create_issue"]
-    assert hub.tool_calls == [(
-        "github__create_issue",
-        {"title": "Search result", "body": "Found through BM25"},
-    )]
-    # The original, resolved operation—not oc_tool_call—is authorized.
-    assert rules.calls == [(
-        "github", "create_issue",
-        {"title": "Search result", "body": "Found through BM25"},
-        {}, False,
-    )]
+    result = studio.chat_with_tools(io.BytesIO(), {"model": "fixture-model"},
+                                    [{"role": "user", "content": "Inspect the binary"}], hub)
+    assert result["text"] == "Done."
+    names = [t["function"]["name"] for t in requests[0]["tools"]]
+    assert names == ["core_memory", "scope", "history", "python_repl", "mcp_tools"]
+    assert all(len(req["tools"]) == 5 for req in requests)
+    assert not any(t["function"]["name"] == "ghidra__decompile" for t in requests[0]["tools"])
+    assert hub.info_calls == ["ghidra__decompile"]
+    assert hub.tool_calls == [("ghidra__decompile", {"address": "0x401000"})]
+    assert store.branch_active(studio.compaction_session_id({"model": "fixture-model"},
+        [{"role": "user", "content": "Inspect the binary"}])) is False
+    assert store.recall("derived-" + __import__("hashlib").sha256(
+        ("fixture-model\0\0Inspect the binary").encode()).hexdigest()[:40], "b1")
     assert not studio.PENDING_CALLS
-    tool_cards = [event["tool_call"] for event in events if "tool_call" in event]
-    assert [card["name"] for card in tool_cards] == [
-        "oc_tool_search", "oc_tool_describe", "github__create_issue",
-    ]
-    assert tool_cards[-1]["bridge_name"] == "oc_tool_call"
-    tool_results = [event["tool_result"] for event in events if "tool_result" in event]
-    assert len(tool_results) == 3 and all(event["ok"] for event in tool_results)
+    assert any(e.get("tool_call", {}).get("bridge_name") == "mcp_tools" for e in events)
 
 
-def test_deferred_catalog_rejects_direct_hidden_tool_call(monkeypatch):
-    tool_defs = [_tool(f"server__tool{i}", f"tool capability {i}") for i in range(16)]
-    hub = _Hub(tool_defs)
+def test_python_repl_can_batch_external_mcp_calls_under_normal_approval(monkeypatch, tmp_path):
+    store, events, requests = setup(monkeypatch, tmp_path)
+    hub = Hub()
     responses = [
-        _completion("server__tool0", {"value": 1}, "direct"),
-        {"text": "I need to search first.", "tool_calls": []},
+        completion("python_repl", {
+            "code": 'result = ghidra.decompile(address="0x401000")'
+        }, "repl1"),
+        completion("scope", {"action": "return", "goal_or_summary": "The function at 0x401000 is main."}, "return1"),
+        {"text": "Done.", "tool_calls": []},
     ]
-    events = []
-    monkeypatch.setattr(studio, "proxy", lambda *_args, **_kwargs: responses.pop(0))
-    monkeypatch.setattr(studio, "sse", lambda _w, event: events.append(event))
-    hub.tool_info = lambda _name: (_ for _ in ()).throw(AssertionError("hidden tool must not resolve"))
-    hub.call = lambda *_args: (_ for _ in ()).throw(AssertionError("hidden tool must not execute"))
-
-    studio.chat_with_tools(
-        io.BytesIO(), {"model": "fixture-model"},
-        [{"role": "user", "content": "Use a server tool"}], hub,
-    )
-    result = next(event["tool_result"] for event in events if "tool_result" in event)
-    assert not result["ok"]
-    assert "MCP tools are deferred" in result["text"]
+    monkeypatch.setattr(studio, "proxy", lambda _path, payload, **_kwargs:
+                        (requests.append(payload), responses.pop(0))[1])
+    result = studio.chat_with_tools(io.BytesIO(), {"model": "fixture-model"},
+                                    [{"role": "user", "content": "Decompile main"}], hub)
+    assert result["text"] == "Done."
+    assert hub.tool_calls == [("ghidra__decompile", {"address": "0x401000"})]
+    assert any(e.get("tool_call", {}).get("name") == "ghidra__decompile" for e in events)
+    assert all(len(req["tools"]) == 5 for req in requests)
+    assert store.search(studio.compaction_session_id({"model": "fixture-model"},
+        [{"role": "user", "content": "Decompile main"}]), "main")
 
 
-
-def test_discovery_stages_cannot_be_chained_before_results_are_returned(monkeypatch):
-    tool_defs = [
-        _tool("github__create_issue", "Create a GitHub issue", {"title": {}, "body": {}})
-    ]
-    tool_defs.extend(
-        _tool(f"other{i}__tool{i}", f"Unrelated utility tool {i}", {"value": {}})
-        for i in range(15)
-    )
-    hub = _Hub(tool_defs)
-    hub.tool_info = lambda name: {
-        "server": "github", "tool": "create_issue", "annotations": {},
-        "auto_approve": False, "trust": "trusted",
-    }
-    rules = _Rules()
+def test_local_core_memory_and_history_tools_work_without_any_mcp_server(monkeypatch, tmp_path):
+    store, events, requests = setup(monkeypatch, tmp_path)
     responses = [
-        _completion("oc_tool_search", {"query": "create github issue"}, "s1"),
-        {
-            "text": "",
-            "tool_calls": [
-                {"id": "d1", "name": "oc_tool_describe",
-                 "arguments": json.dumps({"name": "github__create_issue"})},
-                {"id": "c1", "name": "oc_tool_call",
-                 "arguments": json.dumps({"name": "github__create_issue",
-                                          "arguments": {"title": "Too early", "body": "same batch"}})},
-            ],
-        },
-        _completion("oc_tool_call", {
-            "name": "github__create_issue",
-            "arguments": {"title": "Ready", "body": "after describe result"},
-        }, "c2"),
-        {"text": "done", "tool_calls": []},
+        completion("core_memory", {"action": "replace", "block": "goal", "new_text": "Preserve exact history"}, "mem1"),
+        completion("core_memory", {"action": "read", "block": "goal"}, "mem2"),
+        {"text": "Pinned.", "tool_calls": []},
     ]
-    events = []
-    monkeypatch.setattr(studio, "proxy", lambda *_args, **_kwargs: responses.pop(0))
-    monkeypatch.setattr(studio, "sse", lambda _w, event: events.append(event))
-    monkeypatch.setattr(studio, "tool_rules", lambda: rules)
-    monkeypatch.setattr(studio, "with_permissions", lambda decision, *_args: decision)
-
-    studio.chat_with_tools(
-        io.BytesIO(), {"model": "fixture-model"},
-        [{"role": "user", "content": "Create an issue"}], hub,
-    )
-    results = [event["tool_result"] for event in events if "tool_result" in event]
-    assert [item["ok"] for item in results] == [True, True, False, True]
-    assert "previously returned" in results[2]["text"]
-    assert hub.tool_calls == [(
-        "github__create_issue",
-        {"title": "Ready", "body": "after describe result"},
-    )]
+    monkeypatch.setattr(studio, "proxy", lambda _path, payload, **_kwargs:
+                        (requests.append(payload), responses.pop(0))[1])
+    result = studio.chat_with_tools(io.BytesIO(), {"model": "fixture-model"},
+                                    [{"role": "user", "content": "Remember the goal"}], None)
+    assert result["text"] == "Pinned."
+    assert all(len(req["tools"]) == 5 for req in requests)
+    assert "Preserve exact history" in requests[-1]["messages"][-1]["content"] or any(
+        "Preserve exact history" in json.dumps(m) for m in requests[-1]["messages"])

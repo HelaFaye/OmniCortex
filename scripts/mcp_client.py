@@ -38,7 +38,7 @@ from pathlib import Path
 
 DEFAULT_CONFIG = Path.home() / ".omnicortex" / "mcp.json"
 SEP = "__"
-MAX_RESULT_CHARS = 20000
+MAX_RESULT_CHARS = 16 * 1024 * 1024
 SERVER_TRUST_LEVELS = frozenset({"unknown", "trusted", "untrusted"})
 RECONNECT_BASE_SECONDS = 1.0
 RECONNECT_MAX_SECONDS = 30.0
@@ -117,9 +117,13 @@ class _Conn:
 
     def transport(self):
         if self.spec.get("url"):
+            headers = http_headers(self.spec) or None
+            if self.spec.get("transport", "http") == "sse":
+                from mcp.client.sse import sse_client
+                return sse_client(self.spec["url"], headers=headers)
             from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
             return streamable_http_client(self.spec["url"],
-                                          http_client=create_mcp_http_client(headers=http_headers(self.spec) or None))
+                                          http_client=create_mcp_http_client(headers=headers))
         from mcp import StdioServerParameters
         from mcp.client.stdio import stdio_client
         env = None
@@ -348,7 +352,7 @@ class MCPHub:
         for name, spec in self.load().items():
             c = self.conns.get(name)
             live = bool(c and c.connected)
-            out.append({"name": name, "transport": "http" if spec.get("url") else "stdio",
+            out.append({"name": name, "transport": spec.get("transport", "http") if spec.get("url") else "stdio",
                         "trust": trust_level(spec),
                         "disabled": bool(spec.get("disabled")), "connected": live,
                         "reconnecting": bool(c and not live and c.task is not None and not c.task.done()),
@@ -656,7 +660,7 @@ def _masked(d: dict) -> dict:
 
 
 def public_spec(spec: dict) -> dict:
-    out = {k: spec[k] for k in ("command", "args", "cwd", "url", "token_file", "token_env", "autoApprove", "disabled")
+    out = {k: spec[k] for k in ("command", "args", "cwd", "url", "transport", "token_file", "token_env", "autoApprove", "disabled")
            if k in spec}
     out["trust"] = trust_level(spec)
     if spec.get("env"):
@@ -696,6 +700,11 @@ def clean_spec(spec: dict, old: dict | None = None) -> dict:
         raise ValueError("trust: choose unknown, trusted or untrusted")
     out["trust"] = trust
     if spec.get("url"):
+        transport = spec.get("transport", old.get("transport"))
+        if transport is not None:
+            if transport not in ("http", "sse"):
+                raise ValueError("transport: choose http (Streamable HTTP) or sse")
+            out["transport"] = transport
         url = str(spec["url"]).strip()
         if not re.match(r"^https?://[^\s/]+", url):
             raise ValueError("url: http(s)://host[:port]/path")

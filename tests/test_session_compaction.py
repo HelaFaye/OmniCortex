@@ -1,0 +1,116 @@
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import session_compaction as sc
+
+
+def test_core_memory_budget_and_exact_replace(tmp_path):
+    store = sc.SessionStore(tmp_path / "state.sqlite")
+    store.memory_edit("s", "replace", "goal", new_text="Fix the parser")
+    store.memory_edit("s", "append", "goal", new_text="Keep compatibility")
+    result = store.memory_edit("s", "replace_text", "goal", "parser", "tokenizer")
+    assert result["content"] == "Fix the tokenizer\nKeep compatibility"
+    assert store.render_memory("s").startswith("PINNED CORE MEMORY")
+    try:
+        store.memory_edit("s", "replace_text", "goal", "missing", "x")
+        assert False, "missing exact match should fail"
+    except sc.SessionError:
+        pass
+
+
+def test_history_blocks_are_exact_and_fts_searchable(tmp_path):
+    store = sc.SessionStore(tmp_path / "state.sqlite")
+    messages = [{"role": "user", "content": "Where is symbol FUN_401000?"},
+                {"role": "assistant", "content": "It is in parser.c at line 42."}]
+    block = store.archive("s", messages, 0, 1)
+    assert block == "b1"
+    assert store.recall("s", block) == messages
+    hits = store.search("s", "FUN_401000")
+    assert hits and hits[0]["block_id"] == block
+
+
+def test_artifact_ingestion_preserves_raw_and_returns_preview(tmp_path):
+    store = sc.SessionStore(tmp_path / "state.sqlite")
+    raw = json.dumps({"items": [{"id": i, "value": "payload " * 100} for i in range(800)],
+                      "nextCursor": "secret-cursor", "unused": None})
+    filtered, meta = store.ingest("s", "biomcp", raw, threshold=10)
+    stub = json.loads(filtered)
+    assert meta["offloaded"] and stub["artifact"] == "ctx_artifact_1"
+    assert "nextCursor" not in filtered
+    assert store.artifact("s", "ctx_artifact_1") == raw
+    assert sc.crush_payload("unity", '{"localToWorldMatrix":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1],"x":1}') == '{"x":1}'
+
+
+def test_branch_return_archives_trace_and_promotes_only_explicit_updates(tmp_path):
+    store = sc.SessionStore(tmp_path / "state.sqlite")
+    base = [{"role": "user", "content": "Inspect this binary"}]
+    store.branch("s", base, "Find entry point")
+    trace = [{"role": "assistant", "content": "candidate 0x401000"}]
+    result = store.return_branch("s", "Entry point likely 0x401000", {"env_state": "verified: entry 0x401000"}, trace)
+    assert result["restore_messages"] == base
+    assert result["archived_trace"] == "b1"
+    assert store.recall("s", "b1") == trace
+    assert store.memory("s")["env_state"] == "verified: entry 0x401000"
+
+
+def test_compaction_cuts_only_complete_old_turns_and_keeps_memory(tmp_path):
+    store = sc.SessionStore(tmp_path / "state.sqlite")
+    store.memory_edit("s", "replace", "goal", new_text="Preserve exact source")
+    messages = [{"role": "system", "content": "You are precise"}]
+    for i in range(8):
+        messages.extend([{"role": "user", "content": f"turn {i} " + "data " * 180},
+                         {"role": "assistant", "content": f"answer {i} " + "facts " * 180}])
+    compacted, info = store.compact("s", messages, 1800, reserve=100)
+    assert info and info["status"] == "cut"
+    assert any("PINNED CORE MEMORY" in m.get("content", "") for m in compacted)
+    assert store.recall("s", info["block_id"])
+
+
+def test_repl_isolated_and_artifact_binding(tmp_path):
+    store = sc.SessionStore(tmp_path / "state.sqlite")
+    store.save_artifact("s", "alpha\nbeta\ngamma")
+    executor = sc.LocalToolExecutor(store, "s")
+    result = executor.execute("python_repl", {"code": "result = ctx_artifact_1.splitlines()"})
+    assert result["result"] == ["alpha", "beta", "gamma"]
+    try:
+        sc.run_repl("import os", {})
+        assert False, "imports must be blocked"
+    except (sc.SessionError, SyntaxError, ValueError):
+        pass
+
+
+def test_exactly_five_model_facing_tools():
+    names = [t["function"]["name"] for t in sc.model_tools()]
+    assert names == ["core_memory", "scope", "history", "python_repl", "mcp_tools"]
+
+
+def test_repl_can_call_server_proxy_and_llm_query_without_schema_injection():
+    calls = []
+    def mcp_call(server, tool, args):
+        calls.append((server, tool, args))
+        return {"content": "decompiled function body", "artifact": None}
+    result = sc.run_repl(
+        'result = ghidra.decompile(address="0x401000")',
+        {}, mcp_call=mcp_call, mcp_servers=["ghidra"])
+    assert result["result"] == "decompiled function body"
+    assert calls == [("ghidra", "decompile", {"address": "0x401000"})]
+    llm = sc.run_repl('result = llm_query("summarize this")', {},
+                      llm_query=lambda prompt: "summary: " + prompt)
+    assert llm["result"] == "summary: summarize this"
+
+
+def test_compaction_reuses_verified_cuts_instead_of_archiving_twice(tmp_path):
+    store = sc.SessionStore(tmp_path / "state.sqlite")
+    messages = [{"role": "system", "content": "system"}]
+    for i in range(8):
+        messages.extend([{"role": "user", "content": f"turn {i} " + "data " * 180},
+                         {"role": "assistant", "content": f"answer {i} " + "facts " * 180}])
+    first, info = store.compact("s", messages, 1800, reserve=100)
+    assert info["status"] == "cut"
+    second, info2 = store.compact("s", messages, 1800, reserve=100)
+    assert [m["content"] for m in second if "Archived block" in m.get("content", "")] == [
+        m["content"] for m in first if "Archived block" in m.get("content", "")]
+    assert info2["status"] in {"hysteresis-hold", "below-trigger"}
