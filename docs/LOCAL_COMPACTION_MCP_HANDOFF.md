@@ -52,7 +52,7 @@ External MCP tool definitions are never copied into the top-level model tool arr
 - \`scripts/mcp_bridge.py\` is a compact facade over the existing \`MCPHub\`; it does not create a second transport manager.
 - Existing \`~/.omnicortex/mcp.json\` remains the canonical registry for compatibility. A duplicate \`mcp_servers.json\` is intentionally not introduced.
 - Stdio and Streamable HTTP remain supported; explicit \`transport: "sse"\` selects the legacy SSE client transport. Schemas are cached by the existing hub and returned only when the model asks for one server.
-- The static system-prefix catalog is limited to a short line of connected server names/capability descriptions. It does not contain tool schemas.
+- The static system-prefix catalog is limited to sanitized connected server names and tool counts. Remote-controlled tool descriptions are deliberately excluded from the system prompt to prevent connector-supplied prompt injection. It does not contain tool schemas.
 - Both \`mcp_tools\` and REPL proxy calls resolve the original server/tool and invoke the existing tool rules, operator trust policy, action permissions, and one-time approval path. Remote annotations and server-supplied trust do not bypass those checks.
 
 ### Headroom integration
@@ -87,7 +87,7 @@ The first PR-head review found that the REPL child included every `ctx_artifact_
 
 A second review found that losslessly crushed payloads below the 4,000-token offload threshold were archived, but their original variables were not added to the already-running executor. The router and REPL callback now bind any returned `variable_name`, not only offloaded artifacts. A Studio integration test checks same-turn recovery after a lossless transform.
 
-The MCP bridge has integration tests that start real FastMCP subprocesses through `MCPHub` for stdio, Streamable HTTP, and legacy SSE, list their schemas, call `calc__add`, and verify the authorization callback receives the original server/tool/arguments. These exercise the local MCP client/server exchanges for all three supported transports; they do not qualify arbitrary third-party deployments, remote TLS/proxy configurations, or server-specific semantics.
+The MCP bridge has integration tests that start real FastMCP subprocesses through `MCPHub` for stdio, Streamable HTTP, and legacy SSE, list their schemas, call `calc__add`, and verify the authorization callback receives the original server/tool/arguments. These exercise the local MCP client/server exchanges for all three supported transports; HTTP/SSE cases also transfer a response above 100 KB. Separate Studio integration tests exercise >4K-token artifact offload and same-turn REPL recall, and prove that denying an untrusted server's approval prevents invocation. They do not qualify arbitrary third-party deployments, remote TLS/proxy configurations, or server-specific semantics.
 
 Scope return now validates all requested memory updates and the aggregate memory budget before archiving the branch trace. A regression test verifies that invalid promotion leaves the branch active and does not create a searchable trace block.
 
@@ -106,7 +106,7 @@ Commits added after the initial PR head:
 - `5a4fa7548a8d0d3e62dd3a53e2bbcbb15df99663` — saved-chat session identity regression test.
 - `05cee151d6041ae1cc82a199814fa4e9b60ed005` — explicit session identity stability test.
 
-The original PR-head tests run `51588407426` (#669) is still executing against an obsolete revision; its Python 3.11 and 3.13 pytest steps had started, and Ruff had passed. Workflow #673 was cancelled after a newer branch update. Tests workflow #682 was queued for implementation/test head `05cee151d6041ae1cc82a199814fa4e9b60ed005`; subsequent status/handoff documentation commits will move the PR head and may supersede that run. Confirm the exact current PR head and its associated run before treating the latest tests as CI-qualified.
+The original PR-head tests run `51588407426` (#669) is still executing against an obsolete revision; its Python 3.11 and 3.13 pytest steps had started, and Ruff had passed. Workflow #673 was cancelled after a newer branch update. Tests workflow #695 was queued for the branch head before the most recent status/handoff documentation commits. Confirm the exact current PR head and its associated run before treating the latest tests as CI-qualified.
 
 ## Verification plan
 
@@ -122,8 +122,7 @@ Then the full existing pytest suite and inspect the exact-head \`.github/workflo
 
 1. Run focused tests and fix failures.
 2. Run the full pytest suite through the existing workflow; inspect every job and exact branch SHA.
-3. Extend the live MCP integration tests with large-output offload and an approval-denial path; current transport tests prove schema listing, tool invocation and original-tool authorization.
-4. Run the focused tests and full pytest matrix against the latest PR head; fix any failures before review.
+3. Run the focused tests and full pytest matrix against the latest PR head; fix any failures before review.
 5. Exercise external OpenAI-compatible clients with explicit `session_id`; the first-party Studio UI now generates, persists and restores one.
 6. Decide whether to publish a pinned optional Headroom extra after reviewing its full dependency and licensing impact.
 7. Only after those gates, mark the PR ready for review; do not merge before exact-head CI passes.
