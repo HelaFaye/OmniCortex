@@ -26,7 +26,7 @@ Keep trust separate from disabled state, tool rules and action permissions.
 - Missing/invalid trust values resolve to `unknown`.
 - Disabled remains a separate setting and disables exposure/connection.
 - Plugin-provided MCP transports remain plugin-managed. Any plugin-supplied trust field is
-  discarded; only a trust-only `mcp.json` entry overlays operator trust without replacing the
+  discarded; only a trust-only `mcp_servers.json` entry overlays operator trust without replacing the
   plugin command/URL. Overrides match exact original names; a regression fixture ensures a
   `plugin.server` override cannot transfer trust to `plugin_server`.
 
@@ -99,7 +99,7 @@ dependency installed; no local pytest pass is claimed.
   and external effects displayed by Studio.
 - Trust does not replace the action-level permission policy, does not enable retries, and does
   not grant access to disabled connectors.
-- A trust-only plugin override is stored in `mcp.json`; deleting that override returns the plugin
+- A trust-only plugin override is stored in `mcp_servers.json`; deleting that override returns the plugin
   server to `unknown` on the next load.
 
 ## Worktree and merge state
