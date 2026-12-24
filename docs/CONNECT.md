@@ -59,7 +59,7 @@ OmniCortex has three MCP pieces. Pick by what should control what:
 **C. Tools in Studio's chat**
 1. Install the MCP client library once: Setup → Requirements (`mcp`), or
    `pip install mcp`.
-2. Write `~/.omnicortex/mcp.json` in the format LM Studio and Claude
+2. Write `~/.omnicortex/mcp_servers.json` in the format LM Studio and Claude
    Desktop use ([STUDIO.md](STUDIO.md#tools-mcp) has an example), or turn on
    a plugin that brings an MCP server (Settings → Plugins).
 3. In the chat, tick **tools**. Each call asks first unless its tool is
@@ -206,7 +206,10 @@ Each MCP server has an operator-controlled trust setting in Settings → Connect
 | **Trusted** | Existing tool rules, annotations and the server's `autoApprove` setting may apply. Every call still passes the separate action-permission policy; deny rules remain authoritative. |
 | **Untrusted** | Every call requires one-time approval. `readOnlyHint`, `autoApprove` and standing allow rules are ignored. Explicit deny rules and action-permission denials still block the call. The approval UI/API will not create a standing allow rule for an untrusted server. |
 
-Disabled connectors are not exposed to chat. Changing trust does not change the transport command, URL, credentials or plugin implementation. Plugin-provided trust declarations are ignored; only an operator-controlled trust-only override stored in `mcp.json` can change a plugin server's trust. The plugin still owns its transport.
+
+
+New installations use `~/.omnicortex/mcp_servers.json` as the single MCP registry. For compatibility, an existing `~/.omnicortex/mcp.json` is used only when `mcp_servers.json` does not exist; once the new file exists, it takes precedence. Do not maintain two active registries.
+Disabled connectors are not exposed to chat. Changing trust does not change the transport command, URL, credentials or plugin implementation. Plugin-provided trust declarations are ignored; only an operator-controlled trust-only override stored in `mcp_servers.json` can change a plugin server's trust. The plugin still owns its transport.
 
 The Connectors **Test** action lists tools for unreviewed/untrusted servers but does not execute a tool based on its own read-only annotation. Only a trusted server may be probed that way. This is an operator trust decision, not a proof that a trusted server is safe; inspect the server and its source before trusting it.
 
