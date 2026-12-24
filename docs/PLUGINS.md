@@ -8,7 +8,7 @@ with a `plugin.json`, and it can add any of:
 | `jobs` | a script with a form | Jobs → *Plugins: name* |
 | `checks` | a script that looks at a reply | *plugins* under each reply in the chat |
 | `page` | a folder of HTML, CSS and JavaScript | Settings → Plugins → *open page* (`/plugins/<name>/`) |
-| `mcp` | an MCP server | the chat's **tools**, like servers in `mcp.json` |
+| `mcp` | an MCP server | the chat's **tools**, like servers in `mcp_servers.json` |
 
 `plugins/claim-spotter/` in the repository has one of each but MCP. It marks
 the checkable claims in a reply (numbers, dates, quotations) and collects
@@ -113,7 +113,7 @@ its start. It is on Studio's own address, so it can use Studio's API with
 
 ### MCP
 
-`mcp` takes what an `mcp.json` entry takes (`command` + `args` + `env`, or
+`mcp` takes what an `mcp_servers.json` entry takes (`command` + `args` + `env`, or
 `url` + `headers`). The server starts in the plugin's folder when the plugin
 is turned on, and its tools join the chat's **tools** as `plugin-<name>`.
 They follow the tool-approval rules like any other tool.
