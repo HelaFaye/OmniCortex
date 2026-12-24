@@ -19,6 +19,12 @@ def echo(text: str) -> str:
     return text
 
 
+@app.tool()
+def large_output(lines: int = 5000) -> str:
+    """Return a deterministic large response for artifact-offload transport tests."""
+    return "verified-output-line\\n" * max(0, min(lines, 8000))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--transport", choices=("streamable-http", "sse"), required=True)
