@@ -873,7 +873,7 @@ class LocalToolExecutor:
                     limit = 12000
                     filtered = raw[:limit]
                     truncated = len(raw) > limit
-                    filtered += "\\n[history artifact could not be stored; exact block remains in SQLite]"
+                    filtered += "\n[history artifact could not be stored; exact block remains in SQLite]"
                     meta = {"offloaded": False, "archive_error": f"{type(exc).__name__}: {exc}",
                             "truncated": truncated}
                 if meta.get("variable_name"):
