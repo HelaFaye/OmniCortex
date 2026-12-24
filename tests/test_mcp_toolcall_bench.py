@@ -64,6 +64,9 @@ def test_compact_router_keeps_external_schemas_out_of_the_model_prefix():
                [x["function"]["name"] for x in tools] for tools in offered)
     assert calls == [{"tool": "read_file", "args": {"path": "README.md"}}]
     assert not failures and not approvals
+    assert metrics["top_level_schemas_per_request"] == 5
+    assert metrics["selected_server_schemas_listed"] == 1
+    assert metrics["false_tool_calls"] == 0
     assert verdict == "correct" and not reasons
     assert "8431" in final["text"]
 
