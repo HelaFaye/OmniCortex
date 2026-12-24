@@ -59,11 +59,12 @@ properties it needs; it does not resolve or install package versions.
 **Model-code trust remains default-deny.** The maintained fork now defaults `trust_remote_code` to false in training, evaluation, tokenizer loading, and its quantized-model loader. OmniCortex retains an additional explicit `--trust-remote-code` acknowledgement at its own CLI and Studio launch boundaries, and passes that choice through to the fork. A model repository can still supply Python code when the operator opts in; that flag is an acknowledgement, not a sandbox.
 
 The generic `scripts/littlebit.py train` and `evaluate` commands refuse to proceed unless the operator
-passes `--trust-remote-code`. Studio exposes the same unchecked-by-default option on both jobs. This flag
-is an explicit acknowledgement gate; it does not change the pinned upstream implementation or sandbox
-the resulting process. Review the model and tokenizer code and dependencies first, prefer immutable local
-snapshots after review, and do not expose secrets or broad host credentials to a training/evaluation job.
-A dedicated virtual environment limits dependency collisions but is not a sandbox.
+passes `--trust-remote-code`. Studio exposes the same unchecked-by-default option on both jobs. When supplied,
+the wrapper passes this opt-in to the maintained fork's model and tokenizer loaders, which otherwise default
+to `trust_remote_code=False`. The flag is an explicit acknowledgement, not a sandbox. Review model and
+tokenizer code and dependencies first, prefer immutable local snapshots after review, and do not expose
+secrets or broad host credentials to a training/evaluation job. A dedicated virtual environment limits
+dependency collisions but is not a sandbox.
 
 The training wrapper now resolves a Hub model ID and requested branch/tag/commit (default:
 `main`) through Hugging Face Hub metadata, downloads the resolved 40-character commit snapshot,
