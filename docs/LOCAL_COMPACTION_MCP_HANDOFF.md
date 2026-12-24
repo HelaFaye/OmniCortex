@@ -130,3 +130,14 @@ Then the full existing pytest suite and inspect the exact-head \`.github/workflo
 4. Exercise external OpenAI-compatible clients with explicit `session_id`; the first-party Studio UI now generates, persists and restores one.
 5. Decide whether to publish a pinned optional Headroom extra after reviewing its full dependency and licensing impact.
 6. Only after those gates, mark the PR ready for review; do not merge before exact-head CI passes.
+
+
+## CI follow-up — 2026-12-24
+
+The first exact-head CI run exposed two small implementation/test issues and two assertions that did not distinguish schema discovery from execution:
+
+- MCP result text now normalizes lone Unicode surrogates to U+FFFD before applying the UTF-8 byte ceiling; Python's direct encoder replacement would otherwise emit ASCII `?`.
+- MCP router target validation no longer performs a redundant `tool_info()` lookup before the bridge's authorized call path. The bridge remains the single source of the original tool metadata used for authorization.
+- Router schema discovery is itself a successful local tool operation and emits its own correlated tool-call/result events. Approval tests now select the actual `calc__add` event and correlate its result by call key, rather than counting schema-discovery events as executions.
+
+These changes require a fresh exact-head CI run; no result from the previous head qualifies them.
