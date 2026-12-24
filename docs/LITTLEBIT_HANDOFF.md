@@ -289,3 +289,14 @@ The [paired SWE-bench Lite pilot #50897145855](https://github.com/HelaFaye/OmniC
 The completed paired pilot [#50897145855](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145855) gives the current LittleBit Q1_0 serving artifact a negative coding-generation result on three fixed Astropy issues: reasoning-off and reasoning-on each returned 3/3 successful requests but 0/3 patches, with every response ending at the shared 2,048-token limit. The visible output was numeric/repetitive rather than a diff. Dense Q8_0 generated 3/3 structurally valid diffs per mode but each had two static quality findings, including no-op diffs. Artifacts: [reasoning off](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145855/artifacts/17485877774), [reasoning on](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145855/artifacts/17485264597).
 
 A prompt/parser audit found the pinned BM25 prompt is passed through unchanged and the existing extractor successfully accepts dense tagged/fenced diffs. LittleBit produced no patch markup; the observed `finish_reason=length` plus server-side 2,048-token completion counts point to model generation quality and possibly budget exhaustion, not a parsing regression. The next PR-triggered check is reduced to one fixed task with 4,096 completion tokens. Do not update the SamsungLabs source pin, LittleBit GGUF runtime pin, or model assets based on this pilot alone. No Docker resolution score is available.
+
+
+## Maintained LittleBit fork migration — 2026-12-24
+
+The active OmniCortex HF/PyTorch integration migration now targets [HelaFaye/LittleBit](https://github.com/HelaFaye/LittleBit) at `b6acb8ef8159e4a394c43edaac54134b653435d9`, rather than checking out the former direct SamsungLabs pin `8d119d30b64c25f8750f82cceeb7bd0044221b78`. The fork currently matches SamsungLabs/LittleBit `main` and contains 15 upstream commits beyond the former pin. Older mentions of the SamsungLabs pin above document the historical PR #57 checkpoint-smoke run, not the new current dependency.
+
+The fork includes default-deny `trust_remote_code`, safer weights-only loading, stricter checkpoint validation, Transformers 5 / Hub 1 compatibility, resumable checkpoints, teacher offload, and optional chunked KD loss. The trainer still hard-codes BF16; these changes do not establish FP16/FP32 training or MI50/gfx906 support.
+
+The fork inherits CC BY-NC 4.0. This migration changes repository ownership and maintenance, not source rights or checkpoint/model-asset terms. OmniCortex continues to exclude the implementation and independently licensed assets from its proposed BSL Licensed Work. The integration validator now checks the fork's Git origin as well as the immutable commit and clean worktree.
+
+Current code/CI migration is tracked on the OmniCortex integration branch; exact-head CI and the resulting PR status must be recorded before treating this pin as merged or qualified.
