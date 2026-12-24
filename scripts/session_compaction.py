@@ -431,9 +431,8 @@ class SessionStore:
             raise SessionError("no active branch")
         base = json.loads(row["base_json"])
         trace = branch_messages or []
-        block_id = self.archive(session, trace, len(base), len(base) + max(0, len(trace) - 1)) if trace else None
         # Validate all explicitly promoted facts and their combined budget before
-        # writing any block, so a failed promotion cannot leave a partial update.
+        # archiving the trace or mutating pinned state.
         updates = memory_updates or {}
         if not isinstance(updates, dict):
             raise SessionError("memory_updates must be an object")
@@ -445,6 +444,7 @@ class SessionStore:
             candidate[block] = value
         if self._memory_tokens(candidate) > MAX_MEMORY_TOKENS:
             raise SessionError(f"core memory budget exceeded ({MAX_MEMORY_TOKENS} tokens)")
+        block_id = self.archive(session, trace, len(base), len(base) + max(0, len(trace) - 1)) if trace else None
         with self._db() as db:
             for block, value in updates.items():
                 db.execute("INSERT INTO session_memory VALUES(?,?,?,?) ON CONFLICT(session,name) "
