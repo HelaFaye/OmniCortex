@@ -1,5 +1,13 @@
 # Progress and plan
 
+## Release gate: macOS jobs recorded, not required — 2026-12-24
+
+- **Why:** GitHub's hosted macOS runners could not be assigned twice on `main` (`7995db0`) for "Native client installer (macOS ARM64)", and the same happened to the binaries `macos-x64` job. Every other test job passed.
+- **Gate:** `binaries.yml`'s release gate now reads the newest completed `main` tests run through `scripts/ci/release_gate.py`. Every job must succeed or be skipped except macOS jobs, whose results go into `BUILD_PROVENANCE.txt`. Android must still succeed.
+- **macOS builds:** `continue-on-error`.
+- **Release job:** requires the Linux x64/ARM64, Windows x64/ARM64 and both extension assets, and lists the optional assets not built.
+- **Tests:** `tests/test_release_gate.py` covers the gate decisions and the workflow wiring.
+
 ## Local reversible compaction and compact MCP router — 2026-12-24
 
 Implementation is developed on `feat/local-compaction-mcp-bridge-20261224`, based on `main` at `7995db0932ceb1a0b03f8a4990b1e3144785830c`. It adds a five-tool model surface (`core_memory`, `scope`, `history`, `python_repl`, `mcp_tools`), a private SQLite/WAL session store with pinned memory, FTS5-backed exact history blocks, digest-verified reversible prompt cuts, 80%/45% hysteresis, constrained subprocess REPL with MCP server proxies, deterministic domain cleanup and >4K-token artifact offload. External MCP calls reuse `MCPHub` and the existing trust, tool-rule, action-permission and one-time approval path. The bridge now has live integration coverage for stdio, Streamable HTTP and legacy SSE, with schemas listed lazily per server and no external MCP schemas added to the top-level model tool list.
@@ -13,6 +21,7 @@ Post-review hardening fixed large artifact IPC, same-turn recovery of losslessly
 Regression coverage now includes large artifact access, same-turn original recovery, failed scope promotion, branch-parent verification, tool-call/multimodal/Unicode token accounting, BioMCP cursor preservation, bracketed MCP proxy calls, real stdio/HTTP/SSE MCP calls with original-tool authorization, large HTTP/SSE responses, denied approval with no tool invocation, remote-description exclusion from the system catalog, and saved-chat session identity. Branches currently retain the parent prompt and disable compaction while active; they are reversible snapshots rather than isolated branch contexts. Latest code/test commits include `6115939abc90b2fda6c0faf04cf120c78e5f62cb` (chat history test correction), `7067792d078515a177368e341296f08c4f64eeca` (large-response offload and approval-denial integration), `a96be69d5c1190e7ed6bb6e019412ffd58df58b0` and `7cfc763215d5ae14d73dbbc5aaf03ef851f000a9` (large HTTP/SSE response), `d0f8aec0a4d751c44f021c4195853e09d82a9aad` and `bb74810436ec35de6784d83161670a4c403820a1` (untrusted descriptions excluded from system catalog), and `28b06ba0594c253a7b22256ffe02a646efa9ca72`, `b914264fc75d63a358043aaae5fe8db5aa9d0e34`, `da14932954cce5ff5e020512e5fbecec8ab56c02` (canonical `mcp_servers.json` path and legacy fallback). Tests workflow #695 was pending for the branch head at the time of this update; the latest code is not yet CI-qualified. Do not treat the integration tests as passing until the exact current head's pytest matrix completes.
 
 See [LOCAL_COMPACTION_MCP_HANDOFF.md](LOCAL_COMPACTION_MCP_HANDOFF.md) for contracts, limitations and ordered verification.
+
 
 ## Release preparation: v0.1.2 and a single project version — 2026-12-24
 
