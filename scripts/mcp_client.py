@@ -36,7 +36,17 @@ import threading
 from concurrent.futures import Future
 from pathlib import Path
 
-DEFAULT_CONFIG = Path.home() / ".omnicortex" / "mcp.json"
+DEFAULT_CONFIG = Path.home() / ".omnicortex" / "mcp_servers.json"
+LEGACY_CONFIG = Path.home() / ".omnicortex" / "mcp.json"
+
+
+def default_config_path() -> Path:
+    """Use one registry: prefer mcp_servers.json, otherwise keep an existing mcp.json in place."""
+    if DEFAULT_CONFIG.exists() or not LEGACY_CONFIG.exists():
+        return DEFAULT_CONFIG
+    return LEGACY_CONFIG
+
+
 SEP = "__"
 MAX_RESULT_CHARS = 16 * 1024 * 1024
 SERVER_TRUST_LEVELS = frozenset({"unknown", "trusted", "untrusted"})
@@ -250,7 +260,7 @@ class _Conn:
 
 class MCPHub:
     def __init__(self, config: str | Path | None = None):
-        self.config_path = Path(config or DEFAULT_CONFIG).expanduser()
+        self.config_path = Path(config or default_config_path()).expanduser()
         self.loop = asyncio.new_event_loop()
         self.thread = threading.Thread(target=self.loop.run_forever, daemon=True, name="mcp-hub")
         self.thread.start()
@@ -603,7 +613,7 @@ class _Bridge:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--config", default=str(DEFAULT_CONFIG))
+    p.add_argument("--config", default=str(default_config_path()))
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("tools")
     c = sub.add_parser("call")
