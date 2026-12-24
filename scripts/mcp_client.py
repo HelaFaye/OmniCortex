@@ -3,7 +3,7 @@
 MCP client for Studio: connect to MCP servers and expose their tools to chat.
 
 Servers are configured in the format LM Studio and Claude Desktop use
-(default ~/.omnicortex/mcp.json):
+(default ~/.omnicortex/mcp_servers.json; existing ~/.omnicortex/mcp.json remains a legacy fallback):
 
     {"mcpServers": {
         "files":  {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/home/me/notes"]},
@@ -37,11 +37,11 @@ from concurrent.futures import Future
 from pathlib import Path
 
 DEFAULT_CONFIG = Path.home() / ".omnicortex" / "mcp_servers.json"
-LEGACY_CONFIG = Path.home() / ".omnicortex" / "mcp.json"
+LEGACY_CONFIG = Path.home() / ".omnicortex" / "mcp_servers.json"
 
 
 def default_config_path() -> Path:
-    """Use one registry: prefer mcp_servers.json, otherwise keep an existing mcp.json in place."""
+    """Use one registry: prefer mcp_servers.json, otherwise keep an existing mcp_servers.json in place."""
     if DEFAULT_CONFIG.exists() or not LEGACY_CONFIG.exists():
         return DEFAULT_CONFIG
     return LEGACY_CONFIG
@@ -285,7 +285,7 @@ class MCPHub:
         servers = dict(configured)
         if self.extra:
             # A plugin provides transport configuration, never operator trust. Strip any
-            # plugin-supplied trust claim before applying the separate mcp.json override.
+            # plugin-supplied trust claim before applying the separate mcp_servers.json override.
             for name, spec in (self.extra() or {}).items():
                 if isinstance(spec, dict):
                     plugin_spec = dict(spec)
@@ -637,7 +637,7 @@ if __name__ == "__main__":
     raise SystemExit(main())
 
 
-# ------------------------------------------------------------ editing mcp.json (Studio's Connectors page)
+# ------------------------------------------------------------ editing mcp_servers.json (Studio's Connectors page)
 MASK = "••••••"
 SERVER_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$")
 ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,99}$")
