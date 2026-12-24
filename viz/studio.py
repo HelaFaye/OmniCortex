@@ -1808,7 +1808,8 @@ def prepare_compacted_messages(payload: dict, msgs: list[dict], session_id: str 
 
 
 def _mcp_authorize_and_call(bridge, server: str, tool: str, args: dict,
-                            payload: dict, wfile, call_key: str | None = None):
+                            payload: dict, wfile, call_key: str | None = None,
+                            event_state: dict | None = None):
     """The router's only execution path; preserve original-tool policy and approval."""
     def authorize(info, call_args):
         trust = info.get("trust", "unknown")
@@ -1837,6 +1838,8 @@ def _mcp_authorize_and_call(bridge, server: str, tool: str, args: dict,
             "needs_approval": needs_approval,
             "decision": {k: decision[k] for k in ("action", "by", "reason")},
             "trust": trust, "checks": decision.get("checks") or []}})
+        if event_state is not None:
+            event_state["emitted"] = True
         if decision["action"] == "deny":
             raise PermissionError(f"not allowed: {decision['reason']} (Settings → Tool approval)")
         if needs_approval:
@@ -1986,6 +1989,7 @@ def chat_with_tools(wfile, payload: dict, msgs: list, hub, upstream=None) -> dic
             except (TypeError, ValueError) as exc:
                 args, error = {}, f"invalid arguments: {exc}"
             result = None
+            mcp_event_state = {"emitted": False}
             local = name in {"core_memory", "scope", "history", "python_repl", "mcp_tools"}
             if error is None and not local:
                 error = "Only core_memory, scope, history, python_repl and mcp_tools are exposed in this session."
@@ -2012,8 +2016,10 @@ def chat_with_tools(wfile, payload: dict, msgs: list, hub, upstream=None) -> dic
                             "needs_approval": False,
                             "decision": {"action": "allow", "by": "local", "reason": "server-scoped schema lookup"},
                             "trust": "local", "checks": []}})
+                        mcp_event_state["emitted"] = True
                     else:
-                        raw = _mcp_authorize_and_call(bridge, server, tool, nested, payload, wfile, call_key=key)
+                        raw = _mcp_authorize_and_call(bridge, server, tool, nested, payload, wfile,
+                                                      call_key=key, event_state=mcp_event_state)
                         filtered, metadata = ingest_mcp_result(server, raw)
                         if metadata.get("variable_name"):
                             executor._variables[metadata["variable_name"]] = raw
@@ -2049,6 +2055,11 @@ def chat_with_tools(wfile, payload: dict, msgs: list, hub, upstream=None) -> dic
             if name != "mcp_tools":
                 sse(wfile, {"tool_call": {"key": key, "name": name, "arguments": args,
                     "needs_approval": False, "decision": decision, "trust": "local", "checks": []}})
+            elif error is not None and not mcp_event_state["emitted"]:
+                sse(wfile, {"tool_call": {"key": key, "name": name, "arguments": args,
+                    "needs_approval": False,
+                    "decision": {"action": "deny", "by": "router", "reason": error},
+                    "trust": "unknown", "checks": []}})
             text = json.dumps(result, ensure_ascii=False, default=str) if error is None else error
             sse(wfile, {"tool_result": {"key": key, "ok": error is None, "text": text[:20000]}})
             if not folded:

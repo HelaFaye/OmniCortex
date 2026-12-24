@@ -257,5 +257,7 @@ def test_invalid_mcp_router_action_does_not_open_a_branch(monkeypatch, tmp_path)
                                     [{"role": "user", "content": "Inspect the server"}], Hub())
     assert result["text"] == "The router request was rejected."
     assert not store.branch_active("invalid-session")
-    failure = next(e["tool_result"] for e in events if e.get("tool_result"))
+    call_event = next(e["tool_call"] for e in events if e.get("tool_call", {}).get("name") == "mcp_tools")
+    failure = next(e["tool_result"] for e in events if e.get("tool_result", {}).get("key") == call_event["key"])
+    assert call_event["decision"]["action"] == "deny"
     assert not failure["ok"] and "action must be list or call" in failure["text"]
