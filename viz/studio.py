@@ -1864,6 +1864,38 @@ def chat_with_tools(wfile, payload: dict, msgs: list, hub, upstream=None) -> dic
     executor = oc_session_compact.LocalToolExecutor(store, session_id)
     bridge = oc_mcp_bridge.MCPBridge(hub) if hub is not None else None
     tool_defs = oc_session_compact.model_tools()
+
+    def validate_mcp_target(server, tool=None):
+        if bridge is None:
+            raise oc_session_compact.SessionError("no MCP servers are connected")
+        server = str(server or "")
+        safe_server = oc_mcp._safe(server)
+        if not server or safe_server != server or server not in {row["name"] for row in bridge.servers()}:
+            raise oc_session_compact.SessionError(f"MCP server {server!r} is not connected")
+        if tool is not None:
+            tool = str(tool or "")
+            safe_tool = oc_mcp._safe(tool)
+            if not tool or safe_tool != tool:
+                raise oc_session_compact.SessionError("invalid MCP tool name")
+            try:
+                bridge.hub.tool_info(server + oc_mcp.SEP + safe_tool)
+            except KeyError as exc:
+                raise oc_session_compact.SessionError(f"MCP tool {server}/{tool} is not available") from exc
+        return server
+
+    def ingest_mcp_result(server, raw):
+        try:
+            return store.ingest(session_id, server, raw)
+        except Exception as exc:
+            limit = 12000
+            preview = raw[:limit]
+            truncated = len(raw) > limit
+            if truncated:
+                preview += "\\n[response truncated because local artifact retention failed]"
+            else:
+                preview += f"\\n[response retained only in this result; local artifact storage failed: {type(exc).__name__}]"
+            return preview, {"offloaded": False, "archive_error": f"{type(exc).__name__}: {exc}",
+                             "truncated": truncated}
     messages = list(msgs)
     # Keep only a compact capability index in the stable system prefix.
     if bridge is not None:
@@ -1877,12 +1909,13 @@ def chat_with_tools(wfile, payload: dict, msgs: list, hub, upstream=None) -> dic
             else:
                 messages.insert(0, {"role": "system", "content": catalog})
     def repl_mcp_call(server, tool, nested):
-        if bridge is None:
-            raise oc_session_compact.SessionError("no MCP servers are connected")
+        validate_mcp_target(server, tool)
+        if not isinstance(nested, dict):
+            raise oc_session_compact.SessionError("MCP proxy arguments must be an object")
         if not store.branch_active(session_id):
             store.branch(session_id, parent_messages, f"Inspect MCP server {server} from Python REPL")
         raw = _mcp_authorize_and_call(bridge, server, tool, nested, payload, wfile)
-        filtered, metadata = store.ingest(session_id, server, raw)
+        filtered, metadata = ingest_mcp_result(server, raw)
         artifact = None
         if metadata.get("variable_name"):
             # Keep every recoverable original reachable in this same REPL turn,
@@ -1938,38 +1971,41 @@ def chat_with_tools(wfile, payload: dict, msgs: list, hub, upstream=None) -> dic
                 error = "Only core_memory, scope, history, python_repl and mcp_tools are exposed in this session."
             try:
                 if error is None and name == "mcp_tools":
-                    if bridge is None:
-                        raise oc_session_compact.SessionError("no MCP servers are connected")
-                    server = str(args.get("server") or "")
-                    if not server:
-                        raise oc_session_compact.SessionError("mcp_tools requires a server name")
-                    # External exploration is automatically isolated from the parent timeline.
+                    action = args.get("action")
+                    if action not in {"list", "call"}:
+                        raise oc_session_compact.SessionError("mcp_tools action must be list or call")
+                    server = validate_mcp_target(args.get("server"))
+                    tool, nested = None, {}
+                    if action == "call":
+                        tool = str(args.get("tool") or "")
+                        nested = args.get("args", {})
+                        if not tool or not isinstance(nested, dict):
+                            raise oc_session_compact.SessionError("call requires tool and object args")
+                        validate_mcp_target(server, tool)
+                    # Validate the request before opening a branch so malformed calls
+                    # cannot strand the session in branch-active mode.
                     if not store.branch_active(session_id):
                         store.branch(session_id, parent_messages, f"Inspect MCP server {server}")
-                    if args.get("action") == "list":
+                    if action == "list":
                         result = {"server": server, "tools": bridge.list_tools(server)}
                         sse(wfile, {"tool_call": {"key": key, "name": name, "arguments": args,
                             "needs_approval": False,
                             "decision": {"action": "allow", "by": "local", "reason": "server-scoped schema lookup"},
                             "trust": "local", "checks": []}})
-                    elif args.get("action") == "call":
-                        tool = str(args.get("tool") or "")
-                        nested = args.get("args", {})
-                        if not tool or not isinstance(nested, dict):
-                            raise oc_session_compact.SessionError("call requires tool and object args")
+                    else:
                         raw = _mcp_authorize_and_call(bridge, server, tool, nested, payload, wfile, call_key=key)
-                        filtered, metadata = store.ingest(session_id, server, raw)
+                        filtered, metadata = ingest_mcp_result(server, raw)
                         if metadata.get("variable_name"):
                             executor._variables[metadata["variable_name"]] = raw
                         result = {"result": filtered, "ingestion": metadata}
-                    else:
-                        raise oc_session_compact.SessionError("mcp_tools action must be list or call")
                 elif error is None:
                     if name == "scope" and args.get("action") == "branch":
                         if store.branch_active(session_id):
                             raise oc_session_compact.SessionError("a branch is already active")
                         result = executor.execute(name, args, parent_messages)
                     elif name == "scope" and args.get("action") == "return":
+                        if len(calls) != 1:
+                            raise oc_session_compact.SessionError("scope return must be the only tool call in its response")
                         result = executor.execute(name, args, messages)
                         messages = apply_pinned_memory(result["restore_messages"], store, session_id) + [
                             {"role": "assistant", "content": "Subtask returned. " + str(result["summary"])}]

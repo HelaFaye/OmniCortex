@@ -239,3 +239,20 @@ def test_untrusted_mcp_tool_is_not_invoked_when_user_denies_approval(monkeypatch
                        if e.get("tool_result", {}).get("key") == call_event["key"])
     assert tool_result["ok"] is False and "declined" in tool_result["text"]
     assert not studio.PENDING_CALLS
+
+
+def test_invalid_mcp_router_action_does_not_open_a_branch(monkeypatch, tmp_path):
+    store, events, requests = setup(monkeypatch, tmp_path)
+    responses = [
+        completion("mcp_tools", {"action": "delete", "server": "ghidra"}, "bad1"),
+        {"text": "The router request was rejected.", "tool_calls": []},
+    ]
+    monkeypatch.setattr(studio, "proxy", lambda _path, payload, **_kwargs:
+                        (requests.append(payload), responses.pop(0))[1])
+    result = studio.chat_with_tools(io.BytesIO(), {"model": "fixture-model", "session_id": "invalid-session"},
+                                    [{"role": "user", "content": "Inspect the server"}], Hub())
+    assert result["text"] == "The router request was rejected."
+    assert not store.branch_active("invalid-session")
+    failure = next(e["tool_result"] for e in events if e.get("tool_result", {}).get("key") ==
+                   next(e["tool_call"]["key"] for e in events if e.get("tool_call", {}).get("name") == "mcp_tools"))
+    assert not failure["ok"] and "action must be list or call" in failure["text"]
