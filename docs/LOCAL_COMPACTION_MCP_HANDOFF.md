@@ -87,6 +87,8 @@ The first PR-head review found that the REPL child included every `ctx_artifact_
 
 A second review found that losslessly crushed payloads below the 4,000-token offload threshold were archived, but their original variables were not added to the already-running executor. The router and REPL callback now bind any returned `variable_name`, not only offloaded artifacts. A Studio integration test checks same-turn recovery after a lossless transform.
 
+The MCP bridge also now has an integration test that starts the repository's real fake stdio MCP subprocess through `MCPHub`, lists its schemas, calls the original `calc__add` tool, and verifies the authorization callback receives the original server/tool/arguments. This qualifies the local stdio bridge path with a real MCP client/server exchange; it does not qualify remote Streamable HTTP or SSE deployments.
+
 Scope return now validates all requested memory updates and the aggregate memory budget before archiving the branch trace. A regression test verifies that invalid promotion leaves the branch active and does not create a searchable trace block.
 
 Commits added after the initial PR head:
@@ -96,8 +98,9 @@ Commits added after the initial PR head:
 - `a0bcf441941afaeb98597120ba252632426b2802` — validate scope promotion before archiving.
 - `0b5849dad3405b81229066385c927dfdfcbcc493` — failed-promotion regression test.
 - `5f82134138fb75a36ca1841222f6d3967d3590d4` — same-turn recovery regression test.
+- `d53bb3875bb492306e75f4c0a13b117d5eb09708` — real stdio MCP bridge integration test.
 
-The original PR-head tests run `51588407426` (#669) was still executing at the time of this update; its Python 3.11 and 3.13 pytest steps had started, and Ruff had passed. The follow-up head `5f82134138fb75a36ca1841222f6d3967d3590d4` had no associated run returned by the workflow-run query. Therefore neither the new regression tests nor the final branch head are CI-qualified yet.
+The original PR-head tests run `51588407426` (#669) was still executing at the time of this update; its Python 3.11 and 3.13 pytest steps had started, and Ruff had passed. The follow-up head `dd205fa2626bcc6333626d72882b3a503c4780b9` has tests workflow #673 pending; the subsequent stdio-test head `d53bb3875bb492306e75f4c0a13b117d5eb09708` has no associated run returned by the workflow-run query at this update. Therefore the latest stdio integration test is not CI-qualified yet.
 
 ## Verification plan
 
@@ -113,7 +116,7 @@ Then the full existing pytest suite and inspect the exact-head \`.github/workflo
 
 1. Run focused tests and fix failures.
 2. Run the full pytest suite through the existing workflow; inspect every job and exact branch SHA.
-3. Add an end-to-end test for an actual local fake MCP server using stdio and Streamable HTTP/SSE, including large-output offload and an approval denial.
+3. Add a local Streamable HTTP and SSE MCP server fixture to complement the now-present real stdio bridge integration test; include large-output offload and an approval-denial path.
 4. Verify stable session IDs from the Studio client and update the client request contract if it currently omits one.
 5. Decide whether to publish a pinned optional Headroom extra after reviewing its full dependency and licensing impact.
 6. Only after those gates, open a PR; do not merge on mock-only evidence.
