@@ -828,15 +828,15 @@ def model_tools() -> list[dict]:
            {"action":{"type":"string","enum":["read","replace","append","replace_text"]},
             "block":{"type":"string","enum":sorted(MEMORY_NAMES)},"old_text":{"type":"string"},
             "new_text":{"type":"string"}},["action","block"]),
-      tool("scope","Start a reversible subtask branch by saving the parent transcript. Return restores the parent and archives the branch trace. Parent context remains in the active prompt while exploring. Actions: branch, return.",
+      tool("scope","Start a reversible subtask branch by saving the parent transcript. Return restores the parent and archives the branch trace. Parent context remains in the active prompt while exploring; branches are not isolated prompts. Promote only independently verified memory_updates. Actions: branch, return.",
            {"action":{"type":"string","enum":["branch","return"]},"goal_or_summary":{"type":"string"},
             "memory_updates":{"type":"object","additionalProperties":{"type":"string"}}},["action","goal_or_summary"]),
       tool("history","Search archived turns or recall an exact block by ID.",
            {"action":{"type":"string","enum":["search","recall"]},"query_or_block_id":{"type":"string"}},
            ["action","query_or_block_id"]),
-      tool("python_repl","Run bounded Python over archived ctx_artifact_N variables. No imports, shell, files or network.",
+      tool("python_repl","Run bounded Python in a constrained local subprocess over archived ctx_artifact_N variables. No imports, shell, filesystem or direct network; MCP proxies use normal approval.",
            {"code":{"type":"string"}},["code"]),
-      tool("mcp_tools","List schemas for one connected MCP server, or call one tool. Calls require normal operator approval.",
+      tool("mcp_tools","List schemas for one connected MCP server, or call one tool through existing server-trust, tool-rule, action-permission and approval checks.",
            {"action":{"type":"string","enum":["list","call"]},"server":{"type":"string"},
             "tool":{"type":"string"},"args":{"type":"object"}},["action","server"])
     ]
