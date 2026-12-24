@@ -6,6 +6,7 @@ This exercises the Studio dispatcher/catalog, not MCP wire transport or external
 """
 from __future__ import annotations
 import argparse, copy, hashlib, io, json, os, statistics, sys, tempfile, time
+from types import SimpleNamespace
 from pathlib import Path
 from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,6 +69,21 @@ class FixtureHub:
             raise ValueError("fixture catalog is below the production deferral threshold")
         raw = json.dumps(self.definitions,sort_keys=True,separators=(",",":"))
         self.catalog_sha256 = hashlib.sha256(raw.encode()).hexdigest()
+        grouped = {}
+        for mcp_name, original in self.names.items():
+            definition = next(row["function"] for row in self.definitions
+                              if row["function"]["name"] == mcp_name)
+            grouped.setdefault(self.servers[mcp_name], []).append(SimpleNamespace(
+                name=original, description=definition.get("description", ""),
+                inputSchema=copy.deepcopy(definition.get("parameters") or obj({}))))
+        self.conns = {name: SimpleNamespace(connected=True, tools=tools)
+                      for name, tools in grouped.items()}
+
+    def status(self):
+        return [{"name": name, "transport": "stdio", "connected": conn.connected,
+                 "tools": [{"name": tool.name, "description": tool.description}
+                           for tool in conn.tools]}
+                for name, conn in self.conns.items()]
 
     def _add(self,server,original,description,parameters,executable):
         name=f"{server}__{original}"

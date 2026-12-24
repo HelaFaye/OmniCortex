@@ -519,9 +519,9 @@ def test_mcp_tool_calls_with_approval(studio_srv, tmp_path, monkeypatch, auto, a
                                    "messages": [{"role": "user", "content": "what is 2+40?"}]})
         if approver:
             approver.join()
-        (tc,) = [e["tool_call"] for e in ev if "tool_call" in e]
-        (tr,) = [e["tool_result"] for e in ev if "tool_result" in e]
-        assert tc["name"] == "calc__add" and tc["arguments"] == {"a": 2, "b": 40}
+        (tc,) = [e["tool_call"] for e in ev if e.get("tool_call", {}).get("name") == "calc__add"]
+        (tr,) = [e["tool_result"] for e in ev if e.get("tool_result", {}).get("key") == tc["key"]]
+        assert tc["arguments"] == {"a": 2, "b": 40}
         assert tc["needs_approval"] is (allow is not None)
         text = "".join(e["choices"][0]["delta"].get("content", "") for e in ev if "choices" in e)
         if allow is False:
@@ -546,8 +546,8 @@ def test_mcp_tool_rules_deny_and_always(studio_srv, tmp_path, monkeypatch):
         rules.add({"id": "noadd", "action": "deny", "server": "calc", "tool": "add",
                    "args": [{"path": "b", "regex": "^40$"}], "note": "no forty"})
         ev = sse_chat(studio_srv, {"model": CODER, "tools": True, "messages": [{"role": "user", "content": "2+40?"}]})
-        (tc,) = [e["tool_call"] for e in ev if "tool_call" in e]
-        (res,) = [e["tool_result"] for e in ev if "tool_result" in e]
+        (tc,) = [e["tool_call"] for e in ev if e.get("tool_call", {}).get("name") == "calc__add"]
+        (res,) = [e["tool_result"] for e in ev if e.get("tool_result", {}).get("key") == tc["key"]]
         assert not tc["needs_approval"] and tc["decision"]["action"] == "deny"
         assert not res["ok"] and "rule noadd" in res["text"]
         rules.remove("noadd")
@@ -568,7 +568,7 @@ def test_mcp_tool_rules_deny_and_always(studio_srv, tmp_path, monkeypatch):
         t.join()
         assert [e["tool_result"]["ok"] for e in ev if "tool_result" in e] == [True]
         ev = sse_chat(studio_srv, {"model": CODER, "tools": True, "messages": [{"role": "user", "content": "2+40?"}]})
-        (tc,) = [e["tool_call"] for e in ev if "tool_call" in e]
+        (tc,) = [e["tool_call"] for e in ev if e.get("tool_call", {}).get("name") == "calc__add"]
         assert not tc["needs_approval"] and tc["decision"]["by"] == "rule"
         code, st = call(studio_srv, "/api/settings")
         assert code == 200 and {t["tool"] for t in st["tools"]} == {"add", "echo", "boom"}
@@ -1623,8 +1623,10 @@ def test_unknown_mcp_server_ignores_autoapprove_and_requires_approval(studio_srv
         events = sse_chat(studio_srv, {"model": CODER, "tools": True,
                              "messages": [{"role": "user", "content": "what is 2+40?"}]})
         thread.join()
-        (tool_call,) = [event["tool_call"] for event in events if "tool_call" in event]
-        (tool_result,) = [event["tool_result"] for event in events if "tool_result" in event]
+        (tool_call,) = [event["tool_call"] for event in events
+                        if event.get("tool_call", {}).get("name") == "calc__add"]
+        (tool_result,) = [event["tool_result"] for event in events
+                          if event.get("tool_result", {}).get("key") == tool_call["key"]]
         assert tool_call["trust"] == "unknown"
         assert tool_call["needs_approval"] is True and tool_call["decision"]["by"] == "trust"
         assert decided == [200] and tool_result["ok"] and tool_result["text"] == "42"
@@ -1664,8 +1666,10 @@ def test_trust_downgrade_while_approval_waits_blocks_standing_allow(studio_srv, 
         events = sse_chat(studio_srv, {"model": CODER, "tools": True,
                              "messages": [{"role": "user", "content": "what is 2+40?"}]})
         thread.join()
-        (tool_call,) = [event["tool_call"] for event in events if "tool_call" in event]
-        (tool_result,) = [event["tool_result"] for event in events if "tool_result" in event]
+        (tool_call,) = [event["tool_call"] for event in events
+                        if event.get("tool_call", {}).get("name") == "calc__add"]
+        (tool_result,) = [event["tool_result"] for event in events
+                          if event.get("tool_result", {}).get("key") == tool_call["key"]]
         assert tool_call["trust"] == "unknown" and tool_call["needs_approval"] is True
         assert outcomes == [400, 200] and tool_result["ok"]
         import tool_rules as tr
@@ -1710,8 +1714,10 @@ def test_untrusted_mcp_server_ignores_standing_allow_but_keeps_deny(studio_srv, 
         events = sse_chat(studio_srv, {"model": CODER, "tools": True,
                              "messages": [{"role": "user", "content": "what is 2+40?"}]})
         thread.join()
-        (tool_call,) = [event["tool_call"] for event in events if "tool_call" in event]
-        (tool_result,) = [event["tool_result"] for event in events if "tool_result" in event]
+        (tool_call,) = [event["tool_call"] for event in events
+                        if event.get("tool_call", {}).get("name") == "calc__add"]
+        (tool_result,) = [event["tool_result"] for event in events
+                          if event.get("tool_result", {}).get("key") == tool_call["key"]]
         assert tool_call["trust"] == "untrusted"
         assert tool_call["needs_approval"] is True and tool_call["decision"]["by"] == "trust"
         assert attempted == [400, 400, 200] and tool_result["ok"]
@@ -1730,8 +1736,10 @@ def test_untrusted_mcp_server_ignores_standing_allow_but_keeps_deny(studio_srv, 
         events = sse_chat(studio_srv, {"model": CODER, "tools": True,
                              "messages": [{"role": "user", "content": "what is 2+40?"}]})
         thread.join()
-        (again,) = [event["tool_call"] for event in events if "tool_call" in event]
-        (failed,) = [event["tool_result"] for event in events if "tool_result" in event]
+        (again,) = [event["tool_call"] for event in events
+                    if event.get("tool_call", {}).get("name") == "calc__add"]
+        (failed,) = [event["tool_result"] for event in events
+                     if event.get("tool_result", {}).get("key") == again["key"]]
         assert again["needs_approval"] is True and not failed["ok"]
         rules.remove("would-allow")
         rules.add({"id": "never-add", "action": "deny", "server": "calc", "tool": "add"})
