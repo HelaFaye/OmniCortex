@@ -101,7 +101,7 @@ def test_bridge_uses_real_http_and_sse_hubs(tmp_path, transport, endpoint):
     proc = subprocess.Popen(
         [sys.executable, str(root / "tests" / "fake_mcp_http_server.py"),
          "--transport", transport, "--port", str(port)],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
     )
     config = tmp_path / f"{transport}.json"
     mcp_client.save_server(config, "calc", {
@@ -115,7 +115,10 @@ def test_bridge_uses_real_http_and_sse_hubs(tmp_path, transport, endpoint):
         listening = False
         while time.monotonic() < deadline:
             if proc.poll() is not None:
-                raise AssertionError(f"fake {transport} MCP server exited: {proc.returncode}")
+                detail = proc.stderr.read().strip() if proc.stderr else ""
+                raise AssertionError(
+                    f"fake {transport} MCP server exited: {proc.returncode}; stderr: {detail}"
+                )
             try:
                 with socket.create_connection(("127.0.0.1", port), timeout=0.2):
                     listening = True
