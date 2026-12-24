@@ -373,11 +373,11 @@ other GGUF architectures remain unqualified.
 
 ## Upstream and published Qwen3-0.6B checkpoint review — 2026-12-21
 
-The SamsungLabs reference was rechecked against [SamsungLabs/LittleBit](https://github.com/SamsungLabs/LittleBit) at `b6acb8ef8159e4a394c43edaac54134b653435d9` (current upstream `main` at review time). The active integration pin remains `8d119d30b64c25f8750f82cceeb7bd0044221b78`, 15 commits behind that revision.
+At the 2026-12-21 review point, [SamsungLabs/LittleBit](https://github.com/SamsungLabs/LittleBit) `main` was at `b6acb8ef8159e4a394c43edaac54134b653435d9`, while the then-active OmniCortex integration pin remained `8d119d30b64c25f8750f82cceeb7bd0044221b78`, 15 commits behind. This paragraph records the pre-migration state; the 2026-12-24 maintained-fork migration and current pin are documented above.
 
-The intervening upstream changes include default-deny remote-code loading, safer `torch.load(weights_only=True)`, strict missing-parameter checks, Transformers 5 compatibility, safer checkpoint saving/upload, resumable training, teacher offload, and optional chunked distillation loss to reduce peak memory. The latest upstream still configures training with `bf16=True`; it does not remove the MI50/gfx906 training blocker.
+The intervening upstream changes included default-deny remote-code loading, safer `torch.load(weights_only=True)`, strict missing-parameter checks, Transformers 5 compatibility, safer checkpoint saving/upload, resumable training, teacher offload, and optional chunked distillation loss to reduce peak memory. The reviewed trainer still configures training with `bf16=True`; it does not remove the MI50/gfx906 training blocker.
 
-Do not move the pin as part of the current client/SWE-bench pilot. The intervening changes touch model loading, serialization, training and Transformers compatibility. Handle them as a separate reviewed pin update with loader, checkpoint, training-resume and numerical regressions. The current wrapper's safetensors-only checkpoint acceptance and explicit remote-code acknowledgement remain required around the older pinned source; these wrapper boundaries do not mean the older upstream loader itself has the newer safeguards.
+At that 2026-12-21 point, the pin was deliberately held during the client/SWE-bench pilot because the intervening changes touched model loading, serialization, training and Transformers compatibility. The subsequent 2026-12-24 migration adopts the reviewed fork snapshot with origin/commit checks; runner-backed loader and checkpoint regressions remain outstanding. The OmniCortex safetensors-only checkpoint acceptance and explicit remote-code acknowledgement remain required.
 
 The serving model tested in the client and SWE-bench workflows is a separate artifact path:
 - Runtime repository: [GeniusDevam/littlebit-gguf](https://github.com/GeniusDevam/littlebit-gguf), commit `9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c`; its bundled llama.cpp is `6aee50801d091f78b3baacd505f5e95d8e8f6838`.
@@ -412,7 +412,7 @@ workflow and can also be invoked manually.
 
 **Interpretation boundary:** this is a performance-only experiment using an independently published
 experimental checkpoint and its separately maintained patched llama.cpp runtime. It does not run
-OmniCortex's pinned SamsungLabs/LittleBit HF/PyTorch trainer or the OmniCortex GGUF importer. The two files
+OmniCortex's pinned HelaFaye/LittleBit HF/PyTorch fork or the OmniCortex GGUF importer. The two files
 have different quantization and sizes; the result is not a quality-equivalent comparison. No perplexity,
 TestQA, KL, Truth Probe, H-Neuron/CETT, output fidelity, time-to-first-token, server concurrency, MI50/gfx906,
 ROCm/HIP, ARM, or physical-hardware qualification is implied. The upstream publisher cautions that this
