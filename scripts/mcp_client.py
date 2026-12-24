@@ -105,10 +105,9 @@ def _cap_result_text(text: str) -> str:
     raw = text.encode("utf-8")
     if len(raw) <= MAX_RESULT_BYTES:
         return text
-    # Reserve space for a visible truncation marker and never split a UTF-8 code point.
-    head = raw[:MAX_RESULT_BYTES - 128].decode("utf-8", errors="ignore")
-    omitted = len(raw) - len(head.encode("utf-8"))
-    marker = f"\\n[truncated {omitted} UTF-8 bytes; full MCP result exceeds the 16 MiB limit]"
+    # Keep the result within the artifact byte ceiling and never split a UTF-8 code point.
+    marker = "\\n[truncated]"
+    head = raw[:max(0, MAX_RESULT_BYTES - len(marker.encode("utf-8")))].decode("utf-8", errors="ignore")
     return head + marker
 
 

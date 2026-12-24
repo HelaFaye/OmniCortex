@@ -256,4 +256,4 @@ def test_mcp_result_cap_is_utf8_byte_bounded(monkeypatch):
     monkeypatch.setattr(mcp_client, "MAX_RESULT_BYTES", 32)
     result = mcp_client._cap_result_text("漢" * 30)
     assert len(result.encode("utf-8")) <= 32
-    assert "truncated" in result and "UTF-8 bytes" in result
+    assert "truncated" in result
