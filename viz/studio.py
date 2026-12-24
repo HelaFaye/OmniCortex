@@ -4594,7 +4594,9 @@ def save_chat(chat):
     cid = chat.get("id") or hashlib.sha256(os.urandom(16)).hexdigest()[:16]
     path = _chat_path(cid)
     os.makedirs(STATE["chats_dir"], exist_ok=True)
-    rec = {"id": cid, "title": str(chat.get("title") or "New chat")[:120],
+    session_id = str(chat.get("session_id") or cid).strip()[:128] or cid
+    rec = {"id": cid, "session_id": session_id,
+           "title": str(chat.get("title") or "New chat")[:120],
            "model": chat.get("model"), "preset": chat.get("preset"),
            "messages": chat.get("messages", []), "updated": time.time()}
     tmp = path + ".tmp"
