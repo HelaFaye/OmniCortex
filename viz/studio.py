@@ -1808,7 +1808,7 @@ def prepare_compacted_messages(payload: dict, msgs: list[dict], session_id: str 
 
 
 def _mcp_authorize_and_call(bridge, server: str, tool: str, args: dict,
-                            payload: dict, wfile):
+                            payload: dict, wfile, call_key: str | None = None):
     """The router's only execution path; preserve original-tool policy and approval."""
     def authorize(info, call_args):
         trust = info.get("trust", "unknown")
@@ -1827,7 +1827,9 @@ def _mcp_authorize_and_call(bridge, server: str, tool: str, args: dict,
                         "reason": "server is unreviewed; annotations and autoApprove are ignored"}
         decision["trust"] = trust
         decision = with_permissions(decision, payload.get("model") or "", info, call_args)
-        key = os.urandom(8).hex()
+        # For a direct mcp_tools call, correlate the original-tool approval card
+        # with the outer model tool result. REPL-proxy calls have no outer tool key.
+        key = call_key or os.urandom(8).hex()
         needs_approval = decision["action"] == "ask"
         sse(wfile, {"tool_call": {
             "key": key, "name": info["server"] + oc_mcp.SEP + oc_mcp._safe(info["tool"]),
@@ -1953,7 +1955,7 @@ def chat_with_tools(wfile, payload: dict, msgs: list, hub, upstream=None) -> dic
                         nested = args.get("args", {})
                         if not tool or not isinstance(nested, dict):
                             raise oc_session_compact.SessionError("call requires tool and object args")
-                        raw = _mcp_authorize_and_call(bridge, server, tool, nested, payload, wfile)
+                        raw = _mcp_authorize_and_call(bridge, server, tool, nested, payload, wfile, call_key=key)
                         filtered, metadata = store.ingest(session_id, server, raw)
                         if metadata.get("variable_name"):
                             executor._variables[metadata["variable_name"]] = raw
