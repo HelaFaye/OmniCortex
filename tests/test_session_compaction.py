@@ -123,3 +123,16 @@ def test_repl_keeps_large_artifacts_out_of_result_pipe(tmp_path):
     executor = sc.LocalToolExecutor(store, "s")
     result = executor.execute("python_repl", {"code": "result = len(ctx_artifact_1)"})
     assert result["result"] == len(payload)
+
+
+def test_invalid_scope_promotion_does_not_archive_trace_or_close_branch(tmp_path):
+    store = sc.SessionStore(tmp_path / "state.sqlite")
+    base = [{"role": "user", "content": "parent"}]
+    store.branch("s", base, "inspect")
+    try:
+        store.return_branch("s", "summary", {"not_a_block": "bad"}, [{"role": "assistant", "content": "trace"}])
+        assert False, "invalid memory update must fail"
+    except sc.SessionError:
+        pass
+    assert store.branch_active("s")
+    assert store.search("s", "trace") == []
