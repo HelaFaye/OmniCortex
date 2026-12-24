@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-24  
 **Branch:** \`feat/local-compaction-mcp-bridge-20261224\`  
-**Base:** \`main\` at \`7995db0932ceb1a0b03f8a4990b1e3144785830c\`  
+**Base:** \`main\` at \`836401c8587925595a39c4db3187cab3227af281\`  
 **State:** implementation in progress; exact-head CI and runtime verification required before merge.
 
 ## Objective
