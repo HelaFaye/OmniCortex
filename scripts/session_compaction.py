@@ -262,22 +262,30 @@ class SessionStore:
             raise SessionError(f"block must be one of: {', '.join(sorted(MEMORY_NAMES))}")
         if action not in {"read", "replace", "append", "replace_text"}:
             raise SessionError("action must be read, replace, append or replace_text")
-        current = self.memory(session).get(block, "")
-        if action == "read":
-            return {"block": block, "content": current, "tokens": estimate_tokens(current)}
-        if action == "replace":
-            updated = str(new_text)
-        elif action == "append":
-            updated = current + (("\n" if current else "") + str(new_text))
-        else:
-            if not old_text or old_text not in current:
-                raise SessionError("replace_text requires an exact, non-empty old_text match")
-            updated = current.replace(old_text, str(new_text), 1)
-        values = self.memory(session)
-        values[block] = updated
-        if self._memory_tokens(values) > MAX_MEMORY_TOKENS:
-            raise SessionError(f"core memory budget exceeded ({MAX_MEMORY_TOKENS} tokens)")
         with self._db() as db:
+            if action == "read":
+                row = db.execute("SELECT content FROM session_memory WHERE session=? AND name=?",
+                                 (session, block)).fetchone()
+                current = row["content"] if row else ""
+                return {"block": block, "content": current, "tokens": estimate_tokens(current)}
+            # Serialize read/modify/write so concurrent edits cannot lose updates
+            # or independently pass a combined memory-budget check.
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute("SELECT name,content FROM session_memory WHERE session=?",
+                              (session,)).fetchall()
+            values = {row["name"]: row["content"] for row in rows}
+            current = values.get(block, "")
+            if action == "replace":
+                updated = str(new_text)
+            elif action == "append":
+                updated = current + (("\\n" if current else "") + str(new_text))
+            else:
+                if not old_text or old_text not in current:
+                    raise SessionError("replace_text requires an exact, non-empty old_text match")
+                updated = current.replace(old_text, str(new_text), 1)
+            values[block] = updated
+            if self._memory_tokens(values) > MAX_MEMORY_TOKENS:
+                raise SessionError(f"core memory budget exceeded ({MAX_MEMORY_TOKENS} tokens)")
             db.execute("INSERT INTO session_memory VALUES(?,?,?,?) ON CONFLICT(session,name) "
                        "DO UPDATE SET content=excluded.content,updated=excluded.updated",
                        (session, block, updated, time.time()))
