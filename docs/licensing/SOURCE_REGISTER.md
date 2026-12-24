@@ -22,7 +22,7 @@ The working scope inventory is in [`BSL-SCOPE-MANIFEST-DRAFT.md`](BSL-SCOPE-MANI
 | H-Neurons-related pipeline/features | `README.md` and `docs/CREDITS.md` identify H-Neurons research lineage; exact upstream MIT notice is retained in `third-party/H-NEURONS-MIT.txt` | The 2026-12-17 comparison maps five adapted pipeline paths later in this register. Preserve MIT notice for those files; review remaining related paths and full history before finalizing a Licensed Work manifest. Method attribution alone does not license the whole repository. |
 | `plugins/comfyui/comfy_nodes/omnicortex_nodes/**` | OmniCortex-authored custom-node source is installed into ComfyUI's custom-node extension directory | GPL-3.0 host boundary unresolved. Obtain legal review; do not include in a BSL Licensed Work until cleared. |
 | External ComfyUI application | Installed separately by optional integration; upstream project is GPL-3.0 | Keep separate from OmniCortex-authored code and retain its GPL notices and dependencies if redistributed. |
-| LittleBit upstream | Exact external pin `SamsungLabs/LittleBit@8d119d30b64c25f8750f82cceeb7bd0044221b78`; CC BY-NC 4.0 | Integration delegates to a user-supplied checkout and does not vendor its source. Keep it outside the BSL scope; noncommercial terms remain applicable to covered source. |
+| LittleBit implementation fork | Current integration branch pin `HelaFaye/LittleBit@b6acb8ef8159e4a394c43edaac54134b653435d9`, parent `SamsungLabs/LittleBit`; inherits CC BY-NC 4.0 | Integration delegates to a user-supplied checkout and does not vendor its source. Keep it outside the BSL scope; the fork retains the inherited NonCommercial condition. |
 | LittleBit checkpoints | Model/checkpoint assets have their own license and model-card terms | Record exact Hub revision, base model, tokenizer, dataset and hashes for every evaluation/training artifact. Do not bundle without separate rights. |
 | llama.cpp tools / binaries | v0.1.1 release pipeline resolved `b13001` to `fb8774a79f7138415cb6d48d5fc85c632bfcdc0f` | Upstream llama.cpp is MIT at repository level; vendor dependencies and each static binary need artifact-level notices. |
 | Python and optional training dependencies | Dependency manifests span multiple packages and license families | Resolve exact versions and generate SBOM/notices for each install/profile; manifests alone are not a complete package closure. |
@@ -33,7 +33,7 @@ The working scope inventory is in [`BSL-SCOPE-MANIFEST-DRAFT.md`](BSL-SCOPE-MANI
 
 | Source | Reference | License status |
 |---|---|---|
-| [SamsungLabs/LittleBit](https://github.com/SamsungLabs/LittleBit) | Exact code pin `8d119d30b64c25f8750f82cceeb7bd0044221b78` | CC BY-NC 4.0; the source repository's LICENSE and README identify the license. |
+| [HelaFaye/LittleBit](https://github.com/HelaFaye/LittleBit), fork of [SamsungLabs/LittleBit](https://github.com/SamsungLabs/LittleBit) | Current integration branch pin `b6acb8ef8159e4a394c43edaac54134b653435d9`; identical to parent `main` at review time | Inherits CC BY-NC 4.0; the fork's `LICENSE` retains the upstream license text. The repository move does not grant commercial rights. |
 | [thunlp/H-Neurons](https://github.com/thunlp/H-Neurons) | Public repository; current inspected source reference `53aff9e0b4cb6f83d3285cd46006b2e001dae30a` | MIT at repository level; not a blanket OmniCortex license. |
 | [RudrenduPaul/NeuronScope](https://github.com/RudrenduPaul/NeuronScope) | Public repository; inspected source reference `7b36f97577343709a54d62b5069b5551b73e5eee` | MIT at repository level. The reviewed `scripts/interventions.py` operations were compared; no copied implementation blocks were identified there. Retain attribution as a design/functional reference; review other paths separately. |
 | [ComfyUI](https://github.com/Comfy-Org/ComfyUI) | License-text snapshot `Comfy-Org/ComfyUI@54b3ffae67eac45e521394004a2cdec39181b26f` | Root `LICENSE` at that source snapshot is GPL-3.0. OmniCortex's installer still clones/pulls a selected branch, so the installed runtime revision remains unpinned and must be recorded per release. |
@@ -181,3 +181,16 @@ The current LittleBit serving/E2E artifact is not a direct SamsungLabs release. 
 - The GGUF filename's `q4_k` suffix describes Q4_K storage for non-LittleBit tensors such as embeddings/output head; the compressed LittleBit projection tensors use Q1_0. The format naming difference is not evidence of two different checkpoint identities.
 
 The project reports poor small-model quality for this checkpoint relative to a dense Qwen3-0.6B Q8_0 reference; see [its published checkpoint results](https://github.com/GeniusDevam/littlebit-gguf#trained-qwen3-06b-against-same-size-models). Those measurements are upstream-reported and have not been independently reproduced by OmniCortex CI. Keep this artifact's source, model license, and measured quality separate from the SamsungLabs source pin entry above. No license posture or redistribution rights are changed by this note.
+
+
+## 2026-12-24 LittleBit maintained-fork integration review
+
+**OmniCortex migration branch base:** `main@836401c8587925595a39c4db3187cab3227af281`.
+**Proposed implementation dependency:** `HelaFaye/LittleBit@b6acb8ef8159e4a394c43edaac54134b653435d9`.
+**Parent/upstream provenance:** `SamsungLabs/LittleBit`; the fork currently matches parent `main` and contains 15 commits after the former OmniCortex pin `8d119d30b64c25f8750f82cceeb7bd0044221b78`.
+
+The reviewed fork changes include default-deny `trust_remote_code`, `torch.load(weights_only=True)` without unsafe fallback, strict missing-parameter checks, Transformers 5 / Hub 1 compatibility, resumable checkpoints, teacher offload, and opt-in chunked KD loss. The trainer still hard-codes BF16; no MI50/gfx906 FP16/FP32 or physical hardware qualification is claimed.
+
+The OmniCortex integration validator now requires the checkout `origin` to identify `HelaFaye/LittleBit`, the exact immutable commit, and a clean worktree. The fork retains CC BY-NC 4.0 and remains outside the proposed BSL Licensed Work. Checkpoint/model/tokenizer/dataset/GGUF terms remain separately applicable.
+
+This is a bounded dependency-migration update, not a complete source-provenance audit. The historical 642-path register and the earlier source-review baseline above are not represented as current.
