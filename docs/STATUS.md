@@ -1,5 +1,15 @@
 # Progress and plan
 
+## llama.cpp compatibility: quantized GGUF tensors with trailing unit dims — 2026-12-24
+
+A manual run of the llama.cpp upstream compatibility workflow on `main` at `a5068a7` (run [51501423498](https://github.com/HelaFaye/OmniCortex/actions/runs/51501423498), llama.cpp `b13681` at `1d113fe07aaf9ab8cd2348b386df10c6df711374`) failed `test_quant_fidelity_end_to_end` with `ValueError: all input arrays must have the same shape` in `extract_activations_gguf.layer_norms`.
+
+- **Cause, reproduced locally:** `llama-quantize` built at that commit writes 2-D weights as GGUF dims `[n_ff, n_embd, 1, 1]`, so `GGUFReader` returns data shaped `(1, 1, n_embd, row_bytes)`. `weight_col_norms` assumed a 2-D array, returning a `(1, 64, 128)` norm for layer 0 and flattened `(8192,)` norms for the rest. The converter's F32 output was still plain 2-D.
+- **Fix:** `weight_col_norms` reshapes each matrix from the tensor's own GGUF dims and rejects non-matrix tensors; `neuron_attrib.GGUFWeights.get` flattens leading unit dims before slicing rows, which previously indexed the wrong axis.
+- **Test:** `tests/test_gguf_unit_dims.py` writes the same F32, Q8_0 and Q4_0 matrices as plain 2-D and with trailing unit dims and requires identical norms and row slices; it fails without the fix. The fixed code also gives `(128,)` norms on the real `b13681` Q8_0/Q4_0 files.
+- **Not yet verified:** the full compatibility workflow on this change.
+
+
 ## Licensing BSL-scope docs re-landed on `main` — 2026-12-23
 
 The licensing documentation from PR #55 (its PR #54 closeout and the later BSL-scope commits) had merged only into that PR's integration branch, never `main`. It is re-applied here as one change on `main` at `e4bb501`; the dated 2026-12-17 sections below are unchanged from PR #55. `docs/licensing/FILE_SCOPE_REGISTER.csv` remains keyed to source commit `08b944e17dfb10176de097ff5f3f7a987b1f92e9` and was not regenerated, so it does not list files added since. Maintainer commit `5a27286` on that branch had removed the register's AI-attribution spot-check and ComfyUI contributor-history notes; at the maintainer's direction they are kept here alongside the new maintainer authorship declaration, and the review-scope item again names AI-assisted material. No root license, SPDX metadata or release notice is added, and the BSL remains a draft.
