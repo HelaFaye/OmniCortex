@@ -162,8 +162,10 @@ def test_repl_can_recall_losslessly_crushed_payload_in_same_turn(monkeypatch, tm
                         (requests.append(payload), responses.pop(0))[1])
     result = studio.chat_with_tools(io.BytesIO(), {"model": "fixture-model"},
                                     [{"role": "user", "content": "Inspect"}], hub)
+    repl_call = next(e["tool_call"] for e in events
+                     if e.get("tool_call", {}).get("name") == "python_repl")
     repl_result = next(e["tool_result"]["text"] for e in events
-                       if e.get("tool_result", {}).get("key") == "repl1")
+                       if e.get("tool_result", {}).get("key") == repl_call["key"])
     assert json.loads(repl_result)["result"] == len(original)
 
 
@@ -201,12 +203,16 @@ def test_large_mcp_response_is_offloaded_and_recalled_from_repl(monkeypatch, tmp
                         (requests.append(payload), responses.pop(0))[1])
     result = studio.chat_with_tools(io.BytesIO(), {"model": "fixture-model", "session_id": "large-session"},
                                     [{"role": "user", "content": "Inspect the large response"}], hub)
+    repl_call = next(e["tool_call"] for e in events
+                     if e.get("tool_call", {}).get("name") == "python_repl")
     repl_result = next(e["tool_result"]["text"] for e in events
-                       if e.get("tool_result", {}).get("key") == "repl-large")
+                       if e.get("tool_result", {}).get("key") == repl_call["key"])
     assert json.loads(repl_result)["result"] == len(raw)
     assert store.artifact("large-session", "ctx_artifact_1") == raw
+    mcp_call = next(e["tool_call"] for e in events
+                    if e.get("tool_call", {}).get("name") == "ghidra__decompile")
     mcp_result = next(e["tool_result"]["text"] for e in events
-                      if e.get("tool_result", {}).get("key") == "large1")
+                      if e.get("tool_result", {}).get("key") == mcp_call["key"])
     assert json.loads(mcp_result)["ingestion"]["offloaded"] is True
     assert result["text"] == "Done."
 
@@ -229,6 +235,7 @@ def test_untrusted_mcp_tool_is_not_invoked_when_user_denies_approval(monkeypatch
     call_event = next(e["tool_call"] for e in events if e.get("tool_call", {}).get("bridge_name") == "mcp_tools")
     assert call_event["needs_approval"] is True
     assert call_event["decision"]["action"] == "ask"
-    tool_result = next(e["tool_result"] for e in events if e.get("tool_result", {}).get("key") == "denied1")
+    tool_result = next(e["tool_result"] for e in events
+                       if e.get("tool_result", {}).get("key") == call_event["key"])
     assert tool_result["ok"] is False and "declined" in tool_result["text"]
     assert not studio.PENDING_CALLS
