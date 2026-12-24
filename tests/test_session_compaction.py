@@ -114,3 +114,12 @@ def test_compaction_reuses_verified_cuts_instead_of_archiving_twice(tmp_path):
     assert [m["content"] for m in second if "Archived block" in m.get("content", "")] == [
         m["content"] for m in first if "Archived block" in m.get("content", "")]
     assert info2["status"] in {"hysteresis-hold", "below-trigger"}
+
+
+def test_repl_keeps_large_artifacts_out_of_result_pipe(tmp_path):
+    store = sc.SessionStore(tmp_path / "state.sqlite")
+    payload = "0123456789abcdef" * 32768
+    store.save_artifact("s", payload)
+    executor = sc.LocalToolExecutor(store, "s")
+    result = executor.execute("python_repl", {"code": "result = len(ctx_artifact_1)"})
+    assert result["result"] == len(payload)
