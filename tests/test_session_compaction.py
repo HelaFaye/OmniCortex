@@ -143,11 +143,11 @@ def test_bio_mcp_cleanup_preserves_live_pagination_cursor():
     cleaned = json.loads(sc.crush_payload(
         "biomcp", '{"items":[1,null,2],"nextCursor":"page-2","optional":null}'
     ))
-    assert cleaned == {"items": [1, 2], "nextCursor": "page-2"}
+    assert cleaned == {"items": [1, None, 2], "nextCursor": "page-2"}
     generic = json.loads(sc.crush_payload(
-        "other", '{"nextCursor":"page-2","optional":null}'
+        "other", '{"items":[1,null,2],"nextCursor":"page-2","optional":null}'
     ))
-    assert generic == {"nextCursor": "page-2", "optional": None}
+    assert generic == {"items": [1, None, 2], "nextCursor": "page-2", "optional": None}
 
 
 def test_compaction_token_accounting_includes_tool_arguments_and_images():
@@ -183,3 +183,7 @@ def test_repl_supports_bracketed_mcp_server_names():
         {}, mcp_call=mcp_call, mcp_servers=["bio-mcp"])
     assert result["result"] == "three matching papers"
     assert calls == [("bio-mcp", "search", {"query": "moon geology"})]
+
+
+def test_token_estimate_is_not_low_for_cjk_text():
+    assert sc.estimate_tokens("漢" * 1200) >= 1200

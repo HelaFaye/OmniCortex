@@ -49,8 +49,9 @@ def canonical(value) -> bytes:
 
 
 def estimate_tokens(text: str) -> int:
-    # Conservative deterministic approximation; caller may inject a real tokenizer.
-    return max(1, (len(str(text)) + 3) // 4)
+    # UTF-8 bytes / 3 is intentionally conservative for CJK, code and emoji;
+    # callers may inject the actual backend tokenizer for tighter accounting.
+    return max(1, (len(str(text).encode("utf-8")) + 2) // 3)
 
 
 def message_text(message: dict) -> str:
@@ -162,7 +163,7 @@ def crush_payload(server: str, payload: str) -> str:
                 out[key] = clean(item)
             return out
         if isinstance(value, list):
-            return [clean(item) for item in value if item is not None]
+            return [clean(item) for item in value]
         return value
     return json.dumps(clean(data), ensure_ascii=False, separators=(",", ":"), sort_keys=True)
 
