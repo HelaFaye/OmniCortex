@@ -137,3 +137,37 @@ def test_invalid_scope_promotion_does_not_archive_trace_or_close_branch(tmp_path
         pass
     assert store.branch_active("s")
     assert store.search("s", "trace") == []
+
+
+def test_bio_mcp_cleanup_preserves_live_pagination_cursor():
+    cleaned = json.loads(sc.crush_payload(
+        "biomcp", '{"items":[1,null,2],"nextCursor":"page-2","optional":null}'
+    ))
+    assert cleaned == {"items": [1, 2], "nextCursor": "page-2"}
+    generic = json.loads(sc.crush_payload(
+        "other", '{"nextCursor":"page-2","optional":null}'
+    ))
+    assert generic == {"nextCursor": "page-2", "optional": None}
+
+
+def test_compaction_token_accounting_includes_tool_arguments_and_images():
+    plain = {"role": "assistant", "content": None}
+    call = {"role": "assistant", "content": None, "tool_calls": [
+        {"id": "c1", "function": {"name": "mcp_tools", "arguments": '{"args":"' + ("x" * 8000) + '"}'}}
+    ]}
+    image = {"role": "user", "content": [{"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}]}
+    assert sc.message_tokens(call) > sc.message_tokens(plain) + 1000
+    assert sc.message_tokens(image) >= 4096
+
+
+def test_branch_trace_excludes_saved_parent_and_checks_parent_identity(tmp_path):
+    store = sc.SessionStore(tmp_path / "state.sqlite")
+    base = [{"role": "user", "content": "parent context"}]
+    trace = [{"role": "assistant", "content": "branch result"}]
+    store.branch("s", base, "inspect")
+    assert store.branch_trace("s", base + trace) == trace
+    try:
+        store.branch_trace("s", [{"role": "user", "content": "edited parent"}] + trace)
+        assert False, "edited parent transcript must not be accepted"
+    except sc.SessionError:
+        pass

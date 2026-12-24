@@ -27,7 +27,7 @@ External MCP tool definitions are never copied into the top-level model tool arr
 - Pinned blocks are restricted to \`goal\`, \`env_state\`, \`failed_attempts\`, and \`next_steps\`, with a combined 1,500-token budget.
 - Exact history is stored in immutable, SHA-256-verified \`history_blocks\`; SQLite FTS5 indexes block text. \`history(action="recall")\` returns the original JSON messages, not a summary.
 - Active prompt cuts are persisted as message ranges plus canonical digests. Each request revalidates the source range before rendering a short stub. Edited or shifted source messages invalidate the affected cuts rather than silently returning stale history.
-- The automatic gauge uses 80% high / 45% low hysteresis. It cuts only complete user/assistant turns and does not cut the latest complete turn. Assistant tool-call groups are not cut until their matching tool responses and assistant completion are present.
+- The automatic gauge uses 80% high / 45% low hysteresis. It cuts only complete user/assistant turns and does not cut the latest complete turn. Assistant tool-call groups are not cut until their matching tool responses and assistant completion are present. Token estimates include serialized tool-call arguments and a conservative 4,096-token allowance per non-low-detail multimodal part (1,024 for low-detail images); these remain estimates, not the backend tokenizer's exact count.
 - The pinned prefix is reinserted before each owner chat. The pre-commit guard checks that it remains in the retained prefix and within budget. The full original turns remain recallable.
 - The original UI/client transcript is not rewritten; only the engine-facing prompt is folded.
 
@@ -40,8 +40,8 @@ External MCP tool definitions are never copied into the top-level model tool arr
 
 ### Artifacts and REPL
 
-- MCP payloads are normalized before entering the active prompt. Ghidra warning/padding cleanup, BioMCP null/cursor cleanup, and Unity identity-matrix cleanup are deterministic and narrow.
-- Outputs above 4,000 estimated tokens are stored verbatim as content-addressed SQLite artifacts and replaced by a metadata stub (type, count, keys, and five-line preview). Identical payloads in one session deduplicate by SHA-256.
+- MCP payloads are normalized before entering the active prompt. Ghidra warning/padding cleanup, BioMCP null-field cleanup that preserves live pagination cursors, and Unity identity-matrix cleanup are deterministic and narrow.
+- Outputs above 4,000 estimated tokens are stored verbatim as content-addressed SQLite artifacts and replaced by a metadata stub (type, count, keys, and five-line preview). Identical payloads in one session deduplicate by SHA-256. Retention is bounded to 128 artifacts / 64 MiB per session, with a 16 MiB per-artifact ceiling; persistent REPL state is bounded to 128 bindings / 512 KiB.
 - The MCP client result ceiling is 16 MiB so large results can reach the ingestion/offload stage rather than being truncated at 20,000 characters.
 - \`python_repl\` executes in a short-lived isolated Python subprocess with an AST allowlist, stripped environment, 30-second wall timeout, bounded output and variable sizes, and POSIX address-space/CPU/file-size limits where supported. Imports, file access, shell execution and arbitrary builtins are not exposed.
 - REPL variables persist in SQLite; artifact variables are restored from the exact artifact store. The model can use \`ghidra.decompile(...)\`, \`unity.get_hierarchy()\`, or \`mcp["bio-mcp"]["search"](...)\`. Calls from the REPL return through the same MCP authorization callback as router calls.
@@ -126,6 +126,6 @@ Then the full existing pytest suite and inspect the exact-head \`.github/workflo
 1. Run focused tests and fix failures.
 2. Run the full pytest suite through the existing workflow; inspect every job and exact branch SHA.
 3. Run the focused tests and full pytest matrix against the latest PR head; fix any failures before review.
-5. Exercise external OpenAI-compatible clients with explicit `session_id`; the first-party Studio UI now generates, persists and restores one.
-6. Decide whether to publish a pinned optional Headroom extra after reviewing its full dependency and licensing impact.
-7. Only after those gates, mark the PR ready for review; do not merge before exact-head CI passes.
+4. Exercise external OpenAI-compatible clients with explicit `session_id`; the first-party Studio UI now generates, persists and restores one.
+5. Decide whether to publish a pinned optional Headroom extra after reviewing its full dependency and licensing impact.
+6. Only after those gates, mark the PR ready for review; do not merge before exact-head CI passes.

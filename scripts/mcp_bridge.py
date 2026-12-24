@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from typing import Callable
+import json
 
 try:
     from . import mcp_client
@@ -68,7 +69,7 @@ class MCPBridge:
             if not isinstance(schema, dict):
                 schema = {"type": "object", "properties": {}}
             try:
-                encoded = mcp_client.json.dumps(schema, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+                encoded = json.dumps(schema, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             except (TypeError, ValueError, RecursionError) as exc:
                 raise MCPBridgeError(f"MCP tool schema is not bounded JSON: {exc}") from exc
             if len(encoded) > MAX_SCHEMA_BYTES:

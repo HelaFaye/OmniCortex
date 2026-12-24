@@ -74,7 +74,10 @@ def message_tokens(message: dict, count=estimate_tokens) -> int:
         for part in content:
             if not isinstance(part, dict) or part.get("type") == "text" or "text" in part:
                 continue
-            detail = part.get("detail") or (part.get("image_url") or {}).get("detail")
+            detail = part.get("detail")
+            image = part.get("image_url")
+            if isinstance(image, dict):
+                detail = detail or image.get("detail")
             multimodal += 1024 if detail == "low" else 4096
     return count(text) + 8 + multimodal
 
