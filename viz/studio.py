@@ -1661,9 +1661,9 @@ def mcp_hub():
 
 
 def connectors_path() -> str:
-    """The mcp.json the Connectors page edits: the one in use, else where Studio looks for one."""
+    """The single MCP registry the Connectors page edits, with an existing mcp.json as legacy fallback."""
     return (STATE.get("mcp_config") or STATE.get("mcp_config_path")
-            or os.path.join(os.path.dirname(STATE["settings_path"]), "mcp.json"))
+            or str(oc_mcp.default_config_path()))
 
 
 def connectors() -> dict:
@@ -7476,7 +7476,7 @@ def build_parser():
                    help="only grant temporary access; every paired device expires")
     p.add_argument("--links", default=os.path.expanduser("~/.omnicortex/links.json"),
                    help="linked hosts whose models this Studio serves (holds their device tokens; 0600)")
-    p.add_argument("--mcp-config", default=str(oc_mcp.DEFAULT_CONFIG),
+    p.add_argument("--mcp-config", default=str(oc_mcp.default_config_path()),
                    help="MCP servers for chat tools (mcpServers JSON, as in LM Studio / Claude Desktop)")
     p.add_argument("--rag-dir", default=os.path.expanduser("~/.omnicortex/rag"), help="document collections")
     p.add_argument("--rag-embed", help="URL[@model] of an OpenAI-compatible embeddings endpoint for dense retrieval")
