@@ -1891,9 +1891,9 @@ def chat_with_tools(wfile, payload: dict, msgs: list, hub, upstream=None) -> dic
             preview = raw[:limit]
             truncated = len(raw) > limit
             if truncated:
-                preview += "\\n[response truncated because local artifact retention failed]"
+                preview += "\n[response truncated because local artifact retention failed]"
             else:
-                preview += f"\\n[response retained only in this result; local artifact storage failed: {type(exc).__name__}]"
+                preview += f"\n[response retained only in this result; local artifact storage failed: {type(exc).__name__}]"
             return preview, {"offloaded": False, "archive_error": f"{type(exc).__name__}: {exc}",
                              "truncated": truncated}
     messages = list(msgs)
