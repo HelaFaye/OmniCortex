@@ -1,5 +1,18 @@
 # Progress and plan
 
+## LittleBit maintained-fork migration prepared — 2026-12-24
+
+The maintained implementation fork [HelaFaye/LittleBit](https://github.com/HelaFaye/LittleBit) is at `b6acb8ef8159e4a394c43edaac54134b653435d9`, identical to SamsungLabs/LittleBit `main` at the reviewed point and 15 commits beyond OmniCortex's former pin. The fork retains CC BY-NC 4.0; no licensing permissions changed.
+
+- Fork maintenance/provenance/CC BY-NC policy: [HelaFaye/LittleBit PR #1](https://github.com/HelaFaye/LittleBit/pull/1), draft, four commits / two files, currently mergeable.
+- OmniCortex dependency and documentation migration: [PR #69](https://github.com/HelaFaye/OmniCortex/pull/69), draft, head `8bc4e4bfe783b304f75ca079da2c53b6788d79f5`, 18 files changed. It pins the fork, verifies `origin`, adds an origin-rejection test, updates the real-checkpoint workflow, and records the licensing/security split.
+- Follow-on independent low-bit implementation planning: [issue #68](https://github.com/HelaFaye/OmniCortex/issues/68). It is explicitly sequenced after this migration and requires a separate clean-room repository, not development inside the inherited CC BY-NC fork.
+
+**CI status:** exact-head workflow runs [51662996662](https://github.com/HelaFaye/OmniCortex/actions/runs/51662996662) and [51662996707](https://github.com/HelaFaye/OmniCortex/actions/runs/51662996707) are marked failed, but every job reports zero billable milliseconds, no step records, and unavailable job-log blobs. The runs ended within approximately five seconds. These results do not establish a code/test failure, but they also do not validate the branch. The available job interface did not expose a runner-level explanation.
+
+**Local check:** the GitHub HTTPS, `.git`, SSH and case-insensitive origin-normalization cases were exercised in a small Python check; direct `SamsungLabs/LittleBit` was rejected. This is a focused helper check only, not the repository pytest suite.
+
+**Still required:** obtain an actual runner-backed exact-head test run; confirm the pinned fork checkout and published HF checkpoint CPU smoke; review the resulting job logs; then update the handoffs with test outcomes. No LittleBit training, model-quality promotion, FP16/FP32 training, MI50/gfx906, ROCm or physical hardware support is claimed.
 ## Release gate: macOS jobs recorded, not required — 2026-12-24
 
 - **Why:** GitHub's hosted macOS runners could not be assigned twice on `main` (`7995db0`) for "Native client installer (macOS ARM64)", and the same happened to the binaries `macos-x64` job. Every other test job passed.
