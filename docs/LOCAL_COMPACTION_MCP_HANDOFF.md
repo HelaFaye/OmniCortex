@@ -87,7 +87,7 @@ The first PR-head review found that the REPL child included every `ctx_artifact_
 
 A second review found that losslessly crushed payloads below the 4,000-token offload threshold were archived, but their original variables were not added to the already-running executor. The router and REPL callback now bind any returned `variable_name`, not only offloaded artifacts. A Studio integration test checks same-turn recovery after a lossless transform.
 
-The MCP bridge also now has an integration test that starts the repository's real fake stdio MCP subprocess through `MCPHub`, lists its schemas, calls the original `calc__add` tool, and verifies the authorization callback receives the original server/tool/arguments. This qualifies the local stdio bridge path with a real MCP client/server exchange; it does not qualify remote Streamable HTTP or SSE deployments.
+The MCP bridge has integration tests that start real FastMCP subprocesses through `MCPHub` for stdio, Streamable HTTP, and legacy SSE, list their schemas, call `calc__add`, and verify the authorization callback receives the original server/tool/arguments. These exercise the local MCP client/server exchanges for all three supported transports; they do not qualify arbitrary third-party deployments, remote TLS/proxy configurations, or server-specific semantics.
 
 Scope return now validates all requested memory updates and the aggregate memory budget before archiving the branch trace. A regression test verifies that invalid promotion leaves the branch active and does not create a searchable trace block.
 
@@ -99,15 +99,21 @@ Commits added after the initial PR head:
 - `0b5849dad3405b81229066385c927dfdfcbcc493` — failed-promotion regression test.
 - `5f82134138fb75a36ca1841222f6d3967d3590d4` — same-turn recovery regression test.
 - `d53bb3875bb492306e75f4c0a13b117d5eb09708` — real stdio MCP bridge integration test.
+- `adf5f111935791b3570c392d263af4eae24bf0c1` — real FastMCP HTTP/SSE fixture.
+- `9e3c1abe502d9f4a052a6539f2819b786a1301fd` — live Streamable HTTP and SSE integration tests.
+- `44819e3d679e920c1a30605ec921d2dd82d2562e` — stable UUID per Studio chat, sent on each request.
+- `4ef189e6ac98be40714cb9390c65bff201ddb44a` — persist session identity in saved chat records.
+- `5a4fa7548a8d0d3e62dd3a53e2bbcbb15df99663` — saved-chat session identity regression test.
+- `05cee151d6041ae1cc82a199814fa4e9b60ed005` — explicit session identity stability test.
 
-The original PR-head tests run `51588407426` (#669) was still executing at the time of this update; its Python 3.11 and 3.13 pytest steps had started, and Ruff had passed. Workflow #673 for the subsequent documentation/test head was cancelled after a newer branch update. The latest implementation/test commit `d53bb3875bb492306e75f4c0a13b117d5eb09708` and the current branch tip have no completed exact-head CI result. The cancellation was observed from GitHub Actions; it was not manually requested. Therefore the latest regression tests and stdio integration test are not CI-qualified yet.
+The original PR-head tests run `51588407426` (#669) is still executing against an obsolete revision; its Python 3.11 and 3.13 pytest steps had started, and Ruff had passed. Workflow #673 was cancelled after a newer branch update. Tests workflow #682 was queued for implementation/test head `05cee151d6041ae1cc82a199814fa4e9b60ed005`; subsequent status/handoff documentation commits will move the PR head and may supersede that run. Confirm the exact current PR head and its associated run before treating the latest tests as CI-qualified.
 
 ## Verification plan
 
 Run focused tests first:
 
 \`\`\`bash
-python -m pytest -q tests/test_session_compaction.py tests/test_mcp_bridge.py tests/test_mcp_tool_search_dispatch.py tests/test_connectors.py
+python -m pytest -q tests/test_session_compaction.py tests/test_mcp_bridge.py tests/test_mcp_tool_search_dispatch.py tests/test_connectors.py tests/test_studio.py
 \`\`\`
 
 Then the full existing pytest suite and inspect the exact-head \`.github/workflows/tests.yml\` run. The fake MCP tests validate the local state machine and approval routing only; they do not qualify third-party Ghidra, Unity, BioMCP servers, remote HTTP/SSE deployments, backend KV-cache behavior, or production performance.
@@ -116,7 +122,8 @@ Then the full existing pytest suite and inspect the exact-head \`.github/workflo
 
 1. Run focused tests and fix failures.
 2. Run the full pytest suite through the existing workflow; inspect every job and exact branch SHA.
-3. Add a local Streamable HTTP and SSE MCP server fixture to complement the now-present real stdio bridge integration test; include large-output offload and an approval-denial path.
-4. Verify stable session IDs from the Studio client and update the client request contract if it currently omits one.
-5. Decide whether to publish a pinned optional Headroom extra after reviewing its full dependency and licensing impact.
-6. Only after those gates, open a PR; do not merge on mock-only evidence.
+3. Extend the live MCP integration tests with large-output offload and an approval-denial path; current transport tests prove schema listing, tool invocation and original-tool authorization.
+4. Run the focused tests and full pytest matrix against the latest PR head; fix any failures before review.
+5. Exercise external OpenAI-compatible clients with explicit `session_id`; the first-party Studio UI now generates, persists and restores one.
+6. Decide whether to publish a pinned optional Headroom extra after reviewing its full dependency and licensing impact.
+7. Only after those gates, mark the PR ready for review; do not merge before exact-head CI passes.
