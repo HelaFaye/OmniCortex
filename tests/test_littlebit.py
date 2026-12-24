@@ -443,7 +443,9 @@ def test_validate_upstream_requires_exact_revision_and_clean_checkout(tmp_path, 
 
     def fake_run(argv, **kwargs):
         calls.append(argv)
-        if argv[-2:] == ["rev-parse", "HEAD"]:
+        if argv[-3:] == ["remote", "get-url", "origin"]:
+            output = littlebit.UPSTREAM_REPOSITORY + "\n"
+        elif argv[-2:] == ["rev-parse", "HEAD"]:
             output = littlebit.UPSTREAM_COMMIT + "\n"
         else:
             output = ""
@@ -452,7 +454,8 @@ def test_validate_upstream_requires_exact_revision_and_clean_checkout(tmp_path, 
     monkeypatch.setattr(littlebit, "_run", fake_run)
     result = littlebit.validate_upstream(root)
     assert result["commit"] == littlebit.UPSTREAM_COMMIT
-    assert len(calls) == 2
+    assert result["repository"] == littlebit.UPSTREAM_REPOSITORY
+    assert len(calls) == 3
 
 
 def test_validate_upstream_rejects_modified_checkout(tmp_path, monkeypatch):
@@ -462,7 +465,9 @@ def test_validate_upstream_rejects_modified_checkout(tmp_path, monkeypatch):
         (root / rel).write_text("# upstream")
 
     def fake_run(argv, **kwargs):
-        if "rev-parse" in argv:
+        if argv[-3:] == ["remote", "get-url", "origin"]:
+            output = littlebit.UPSTREAM_REPOSITORY + "\n"
+        elif "rev-parse" in argv:
             output = littlebit.UPSTREAM_COMMIT + "\n"
         else:
             output = " M main.py\n"
@@ -472,6 +477,24 @@ def test_validate_upstream_rejects_modified_checkout(tmp_path, monkeypatch):
     with pytest.raises(littlebit.LittleBitError, match="not clean"):
         littlebit.validate_upstream(root)
 
+
+
+def test_validate_upstream_rejects_non_fork_origin(tmp_path, monkeypatch):
+    root = tmp_path / "littlebit"
+    (root / "quantization" / "modules").mkdir(parents=True)
+    for rel in ("main.py", "eval.py", "quantization/hub.py", "quantization/modules/littlebit.py"):
+        (root / rel).write_text("# upstream")
+
+    def fake_run(argv, **kwargs):
+        if argv[-3:] == ["remote", "get-url", "origin"]:
+            output = "https://github.com/SamsungLabs/LittleBit.git\n"
+        else:
+            output = ""
+        return type("Result", (), {"returncode": 0, "stdout": output, "stderr": ""})()
+
+    monkeypatch.setattr(littlebit, "_run", fake_run)
+    with pytest.raises(littlebit.LittleBitError, match="expected the maintained fork"):
+        littlebit.validate_upstream(root)
 
 def test_train_command_uses_deepspeed_launcher_and_explicit_littlebit2_flag(tmp_path):
     upstream_path = tmp_path / "upstream"
