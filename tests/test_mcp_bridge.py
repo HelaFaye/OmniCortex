@@ -144,6 +144,10 @@ def test_bridge_uses_real_http_and_sse_hubs(tmp_path, transport, endpoint):
         assert len(large) > 100_000
         assert large_authorized[0][0]["tool"] == "large_output"
         assert large_authorized[0][1] == {"lines": 5000}
+        store = SessionStore(tmp_path / f"{transport}-compaction.sqlite")
+        _filtered, metadata = store.ingest(f"mcp-{transport}", "calc", large)
+        assert metadata["offloaded"] is True
+        assert store.artifact(f"mcp-{transport}", metadata["variable_name"]) == large
     finally:
         hub.close()
         if proc.poll() is None:
