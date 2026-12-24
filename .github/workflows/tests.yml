@@ -230,7 +230,7 @@ jobs:
     env:
       LITTLEBIT_CHECKPOINT_URL: https://github.com/GeniusDevam/littlebit-gguf/releases/download/littlebit-qwen3-0.6b-v1/littlebit-qwen3-0.6b-checkpoint.tar
       LITTLEBIT_CHECKPOINT_SHA256: 9067b2a3d611ac4ee05f100442cdcf8f6865c732a447ca749077be4f45c26874
-      LITTLEBIT_UPSTREAM_COMMIT: 8d119d30b64c25f8750f82cceeb7bd0044221b78
+      LITTLEBIT_UPSTREAM_COMMIT: b6acb8ef8159e4a394c43edaac54134b653435d9
       HF_HUB_DISABLE_TELEMETRY: "1"
       OMP_NUM_THREADS: "2"
       MKL_NUM_THREADS: "2"
