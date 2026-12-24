@@ -12,8 +12,8 @@ Servers are configured in the format LM Studio and Claude Desktop use
         "clock":  {"command": "python", "args": ["clock_server.py"], "autoApprove": ["now"]},
         "old":    {"command": "...", "disabled": true}}}
 
-Each enabled server keeps one connection (stdio subprocess or streamable HTTP)
-in a background event loop. Tools are offered to the model as OpenAI
+Each enabled server keeps one connection (stdio subprocess, Streamable HTTP or
+legacy SSE) in a background event loop. Tools are offered to the model as OpenAI
 functions named `<server>__<tool>`. Studio asks before every call unless the
 server sets `"autoApprove": true` or lists the tool names it may run unasked.
 
@@ -48,7 +48,7 @@ def default_config_path() -> Path:
 
 
 SEP = "__"
-MAX_RESULT_CHARS = 16 * 1024 * 1024
+MAX_RESULT_BYTES = 16 * 1024 * 1024
 SERVER_TRUST_LEVELS = frozenset({"unknown", "trusted", "untrusted"})
 RECONNECT_BASE_SECONDS = 1.0
 RECONNECT_MAX_SECONDS = 30.0
@@ -99,6 +99,17 @@ def http_headers(spec: dict) -> dict:
 
 def _safe(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9_-]", "_", name)
+
+
+def _cap_result_text(text: str) -> str:
+    raw = text.encode("utf-8")
+    if len(raw) <= MAX_RESULT_BYTES:
+        return text
+    # Reserve space for a visible truncation marker and never split a UTF-8 code point.
+    head = raw[:MAX_RESULT_BYTES - 128].decode("utf-8", errors="ignore")
+    omitted = len(raw) - len(head.encode("utf-8"))
+    marker = f"\\n[truncated {omitted} UTF-8 bytes; full MCP result exceeds the 16 MiB limit]"
+    return head + marker
 
 
 def trust_level(spec: dict | None) -> str:
