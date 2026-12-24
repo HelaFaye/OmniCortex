@@ -1,6 +1,8 @@
 """Production bridge evaluation uses the real Studio dispatcher and local tools only."""
 import json
 import sys
+from types import SimpleNamespace
+
 import pytest
 from pathlib import Path
 
