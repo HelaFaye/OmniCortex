@@ -648,14 +648,16 @@ async function loadChats(){
     if(e.target.dataset.del){ e.stopPropagation(); if(confirm('Delete this chat?')){ await post('/api/chats/delete',{id:e.target.dataset.del});
       if(chat.id===e.target.dataset.del) newChat(); else loadChats(); } return; }
     const messageIndex=Number(el.dataset.mid);
-    chat=await (await fetch('/api/chats/'+el.dataset.id)).json(); renderChat(); loadChats();
+    chat=await (await fetch('/api/chats/'+el.dataset.id)).json();
+    chat.session_id=chat.session_id||chat.id||crypto.randomUUID();
+    renderChat(); loadChats();
     if(Number.isInteger(messageIndex)&&messageIndex>=0){
       const target=$$('#log .msg')[messageIndex];
       target?.scrollIntoView({block:'center'});
     }
   });
 }
-function newChat(){ $('#chatSearch').value=''; chat={id:null,title:'New chat',messages:[]}; renderChat(); loadChats(); }
+function newChat(){ $('#chatSearch').value=''; chat={id:null,session_id:crypto.randomUUID(),title:'New chat',messages:[]}; renderChat(); loadChats(); }
 $('#newchat').onclick=newChat;
 $('#chatSearchGo').onclick=loadChats;
 $('#chatSearch').onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); loadChats(); } };
@@ -895,7 +897,7 @@ async function stream(){
   const out=bubble('assistant','',{think:''}); const lp=[]; let acc='', resets=0, think='', t0=performance.now(), tFirst=0, usage=null, timings=null, routeNote='', sources=null, tools=[], servedBy=null, compressed=null;
   try{
     const r=await fetch('/api/chat',{method:'POST',signal:ctrl.signal,headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({messages:chat.messages.map(m=>({role:m.role,content:m.content})),preset:$('#preset').value,model:$('#modelPick').value,
+      body:JSON.stringify({session_id:chat.session_id||(chat.session_id=chat.id||crypto.randomUUID()),messages:chat.messages.map(m=>({role:m.role,content:m.content})),preset:$('#preset').value,model:$('#modelPick').value,
         rag:$('#ragPick').value?{collection:$('#ragPick').value,k:4}:undefined, tools:$('#toolsOn').checked||undefined,
         confidence:$('#confOn').checked||undefined, ...cmpReq()})});
     if(!r.ok){ let e=await r.text(); try{e=JSON.parse(e).error||e}catch{} e=typeof e==='string'?e:(e.message||JSON.stringify(e)); out.body.innerHTML='error: '+linkify(esc(e)); throw 0; }
