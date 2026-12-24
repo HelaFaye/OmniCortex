@@ -5,15 +5,17 @@
 The maintained implementation fork [HelaFaye/LittleBit](https://github.com/HelaFaye/LittleBit) remains at `b6acb8ef8159e4a394c43edaac54134b653435d9`, identical to SamsungLabs/LittleBit `main` at the reviewed point and 15 commits beyond OmniCortex's former pin. The fork retains CC BY-NC 4.0; moving repository ownership does not change licensing permissions.
 
 - Fork maintenance/provenance/CC BY-NC policy: [HelaFaye/LittleBit PR #1](https://github.com/HelaFaye/LittleBit/pull/1), draft, open and mergeable.
-- OmniCortex dependency and documentation migration: [PR #69](https://github.com/HelaFaye/OmniCortex/pull/69), draft, open and mergeable; current head `192e92c8f07343ea7b46b72ba18088b7326b6eae`, 19 files changed / 29 commits. It pins the fork, verifies Git origin and commit, adds origin-rejection tests, updates the real-checkpoint workflow, and records the licensing/security split.
+- OmniCortex dependency and documentation migration: [PR #69](https://github.com/HelaFaye/OmniCortex/pull/69), draft, open and mergeable, with 19 files changed. The original code-bearing head at the first runner-start diagnosis was `192e92c8f07343ea7b46b72ba18088b7326b6eae`; later commits on the same branch update the status, roadmap and handoff. See PR #69 for its current head. The migration pins the fork, verifies Git origin and commit, adds origin-rejection tests, updates the real-checkpoint workflow, and records the licensing/security split.
 - Follow-on independent low-bit implementation planning: [issue #68](https://github.com/HelaFaye/OmniCortex/issues/68). Work is sequenced after this migration and requires a separate clean-room repository, not development inside the inherited CC BY-NC fork.
 
-**Exact-head CI:** three independent workflows triggered on PR #69's current head and immediately failed:
+**First code-bearing-head CI:** three independent workflows triggered on head `192e92c8f07343ea7b46b72ba18088b7326b6eae` and immediately failed:
 - [LittleBit client end-to-end #51663699556](https://github.com/HelaFaye/OmniCortex/actions/runs/51663699556)
 - [Android #51663699571](https://github.com/HelaFaye/OmniCortex/actions/runs/51663699571)
 - [tests #51663699573](https://github.com/HelaFaye/OmniCortex/actions/runs/51663699573)
 
 The job API exposes no step records (`steps: null`) and no log URL; step lookup is empty and log downloads return storage `BlobNotFound`. Jobs across unrelated workflows all fail in roughly 2–4 seconds with zero billable execution. A targeted retry request for the Python 3.11 pytest job was accepted, but the refreshed Python matrix jobs failed again without steps or logs. This is not evidence of a code assertion failure and does not validate the branch.
+
+**Reproduction on a later documentation-only head:** after status/roadmap/handoff updates, head `64563af5cd4c8469f348e5b7ffbc9766fb7c968e` again failed in [Android #51664361239](https://github.com/HelaFaye/OmniCortex/actions/runs/51664361239), [client E2E #51664361259](https://github.com/HelaFaye/OmniCortex/actions/runs/51664361259), and [tests #51664361215](https://github.com/HelaFaye/OmniCortex/actions/runs/51664361215). All exposed job records again had `steps: null` and `logs_url: null`. This second head changes no workflow implementation, strengthening the conclusion that the failure is outside the LittleBit code path. The PR description retains the run links and exact current head.
 
 **Assessment:** this is a runner-start/assignment or account/repository Actions availability problem, not a demonstrated LittleBit integration defect. GitHub's public status page reported Actions operational and no incidents on December 24, 2026 ([status](https://www.githubstatus.com/)). That does not rule out a repository- or billing-account-specific restriction. No workflow YAML change is justified from the evidence.
 
