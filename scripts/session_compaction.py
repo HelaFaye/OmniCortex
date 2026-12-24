@@ -629,9 +629,11 @@ for node in ast.walk(tree):
     if isinstance(node, ast.Call) and not isinstance(node.func, (ast.Name, ast.Attribute)): raise ValueError("indirect calls blocked")
 exec(compile(tree, "<omnicortex-repl>", "exec"), env, env)
 result = env.get("result")
-saved = {k:v for k,v in env.items() if k.startswith("ctx_artifact_") or
-         (not k.startswith("_") and k not in safe and k not in {"mcp","llm_query"} and
-          not isinstance(v, (ServerProxy, ToolProxy)) and k not in servers)}
+# Artifact payloads are immutable in the parent SQLite store. Do not serialize
+# multi-megabyte ctx_artifact_N values back through the bounded REPL result pipe.
+saved = {k:v for k,v in env.items() if not k.startswith("ctx_artifact_") and
+         not k.startswith("_") and k not in safe and k not in {"mcp","llm_query"} and
+         not isinstance(v, (ServerProxy, ToolProxy)) and k not in servers}
 for key,value in saved.items():
     if len(json.dumps(value, default=str)) > 65536:
         raise ValueError("REPL variable exceeds 64 KiB; keep only a compact result")
