@@ -261,3 +261,4 @@ def test_mcp_result_cap_is_utf8_byte_bounded(monkeypatch):
 
 def test_mcp_result_cap_replaces_unpaired_surrogates():
     assert mcp_client._cap_result_text("bad\ud800text") == "bad�text"
+    assert mcp_client._cap_result_text("\ud800\udfff") == "��"
