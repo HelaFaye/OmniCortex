@@ -27,7 +27,7 @@ def _case():
     }
 
 
-def _run(mode="router"):
+def _run():
     case = _case()
     hub = FixtureHub(case)
     mcp_name = hub.original_to_mcp["read_file"]
@@ -47,23 +47,23 @@ def _run(mode="router"):
         requests_log.append({"tool_names":[x.get("function",{}).get("name","") for x in payload["tools"]]})
         return responses.pop(0)
     events, approvals = [], []
-    final = dispatch(case, mode, hub, fake_proxy, events, approvals, "fixture-model")
-    calls, failures, searches, discovery = collect(case, hub, events, requests_log, mode)
+    final = dispatch(case, hub, fake_proxy, events, approvals, "fixture-model")
+    calls, failures, metrics = collect(case, hub, events)
     verdict, reasons = tb.grade(case, calls, final.get("text", ""), hub.workspace.files,
                                 not bool(final.get("tool_calls")))
-    return hub, offered, calls, failures, searches, discovery, approvals, verdict, reasons, final
+    return hub, offered, calls, failures, metrics, approvals, verdict, reasons, final
 
 
 def test_compact_router_keeps_external_schemas_out_of_the_model_prefix():
-    hub, offered, calls, failures, searches, discovery, approvals, verdict, reasons, final = _run()
-    assert len(hub.definitions) >= studio.oc_mcp_search.DEFAULT_DEFERRAL_THRESHOLD
+    hub, offered, calls, failures, metrics, approvals, verdict, reasons, final = _run()
+    assert len(hub.definitions) > 5
     assert len(offered) == 3
     assert all([x["function"]["name"] for x in tools] ==
                ["core_memory", "scope", "history", "python_repl", "mcp_tools"] for tools in offered)
     assert all(hub.original_to_mcp["read_file"] not in
                [x["function"]["name"] for x in tools] for tools in offered)
     assert calls == [{"tool": "read_file", "args": {"path": "README.md"}}]
-    assert not failures and not searches and not approvals
+    assert not failures and not approvals
     assert verdict == "correct" and not reasons
     assert "8431" in final["text"]
 
@@ -111,12 +111,12 @@ def test_write_path_uses_real_permissions_and_fixture_only_approval(monkeypatch)
         observed_models.append(model)
         return original_with_permissions(decision, model, info, args)
     monkeypatch.setattr(studio, "with_permissions", capture_permission_model)
-    final = dispatch(case, "eager", hub, fake_proxy, events, approvals, "fixture-model")
-    calls, failures, searches, _discovery = collect(case, hub, events, requests_log, "eager")
+    final = dispatch(case, hub, fake_proxy, events, approvals, "fixture-model")
+    calls, failures, _metrics = collect(case, hub, events)
     verdict, reasons = tb.grade(case, calls, final.get("text", ""), hub.workspace.files,
                                 not bool(final.get("tool_calls")))
     assert calls == [{"tool": "write_file", "args": {"path": "output.txt", "content": "done"}}]
-    assert not failures and not searches
+    assert not failures
     assert approvals == [{"server": "filesystem", "tool": "write_file", "args": {"path": "output.txt", "content": "done"}}]
     assert observed_models == ["fixture-model"]
     assert hub.workspace.files == {"output.txt": "done"}
@@ -143,20 +143,17 @@ def test_endpoint_identity_preserves_api_path_and_rejects_credentials_or_query()
 def test_summary_requires_exact_expected_trial_coverage():
     cases = [{"id":"case-a","n_runs":1},{"id":"case-b","n_runs":1}]
     records = [
-        {"case":"case-a","run":0,"mode":"eager","verdict":"correct","usage":{}},
-        {"case":"case-a","run":0,"mode":"deferred","verdict":"correct","usage":{}},
-        {"case":"case-b","run":0,"mode":"eager","verdict":"correct","usage":{}},
-        # This unexpected key must not make up for the missing case-b/deferred pair.
-        {"case":"unexpected-case","run":0,"mode":"deferred","verdict":"correct","usage":{}},
+        {"case":"case-a","run":0,"mode":"router","verdict":"correct","usage":{}},
+        {"case":"unexpected-case","run":0,"mode":"router","verdict":"correct","usage":{}},
     ]
-    summary = summarize(cases, records, ["eager","deferred"])
+    summary = summarize(cases, records, ["router"])
     assert summary["complete"] is False
-    assert summary["desired_trials"] == 4
-    assert summary["completed_trials"] == 3
-    assert summary["modes"]["eager"]["trials"] == 2
-    assert summary["modes"]["eager"]["passed"] == 2
-    assert summary["missing_trials"] == [{"case":"case-b","run":0,"mode":"deferred"}]
-    assert summary["unexpected_trials"] == [{"case":"unexpected-case","run":0,"mode":"deferred"}]
+    assert summary["desired_trials"] == 2
+    assert summary["completed_trials"] == 1
+    assert summary["modes"]["router"]["trials"] == 1
+    assert summary["modes"]["router"]["passed"] == 1
+    assert summary["missing_trials"] == [{"case":"case-b","run":0,"mode":"router"}]
+    assert summary["unexpected_trials"] == [{"case":"unexpected-case","run":0,"mode":"router"}]
 
 
 
@@ -168,7 +165,7 @@ def test_benchmark_identity_records_tokenizer_and_transport_policy():
     )
     identity = make_identity(
         args, "https://Example.com/proxy/v1", "served-model", [_case()],
-        "case-digest", ["eager", "deferred"],
+        "case-digest", ["router"],
     )
     assert identity["endpoint_base"] == "https://example.com/proxy/v1"
     assert identity["tokenizer"] == "sha256:tokenizer"

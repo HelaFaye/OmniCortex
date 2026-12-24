@@ -72,9 +72,6 @@ def summarize(cases,records,modes):
     missing=sorted(required-set(completed),key=lambda x:tuple(str(v) for v in x))
     rows=list(completed.values())
     result={}
-    def false_retrieval_count(row):
-        names=row.get("discovery",{}).get("false_retrieved_names")
-        return len(names) if isinstance(names,list) else None
     getters={
         "prompt_tokens":lambda x:x.get("usage",{}).get("prompt_tokens"),
         "completion_tokens":lambda x:x.get("usage",{}).get("completion_tokens"),
@@ -83,10 +80,7 @@ def summarize(cases,records,modes):
         "model_requests":lambda x:x.get("model_request_count"),
         "request_latency_seconds":lambda x:[r.get("latency_seconds") for r in x.get("requests",[])],
         "schemas_sent":lambda x:x.get("total_tool_schemas_sent"),
-        "false_tool_calls":lambda x:x.get("discovery",{}).get("false_tool_calls"),
-        "false_retrievals":false_retrieval_count,
-        "expected_tool_search_recall":lambda x:x.get("discovery",{}).get("expected_tool_search_recall"),
-        "expected_tool_schema_availability":lambda x:x.get("discovery",{}).get("expected_tool_schema_availability"),
+        "false_tool_calls":lambda x:x.get("router_metrics",{}).get("false_tool_calls"),
     }
     for mode in modes:
         group=[row for key,row in completed.items() if key[2]==mode]
@@ -138,7 +132,7 @@ def summarize(cases,records,modes):
     }
 
 def make_identity(args,url,model,cases,digest,modes):
-    return {"fixture_version":"oc-production-discovery-fixture-v2","modes":modes,
+    return {"fixture_version":"oc-compact-router-fixture-v1","modes":modes,
       "endpoint_base":canonical_endpoint_base(url),
       "model":args.model_id or model,"checkpoint":args.checkpoint,"tokenizer":args.tokenizer,
       "quantization":args.quantization,"backend":args.backend,
@@ -156,7 +150,7 @@ def make_report(summary,ident):
         item=row[key]
         return "—" if item["median"] is None else f"{item['median']:.3f} ± {item['stdev']:.3f}"
     lines=[
-        "# Production MCP discovery A/B evaluation","",
+        "# Compact MCP router evaluation","",
         f"- Endpoint API base: {ident['endpoint_base']}",
         f"- Model: {ident.get('model') or 'server default'}; checkpoint: {ident.get('checkpoint') or 'unspecified'}",
         f"- Tokenizer: {ident.get('tokenizer') or 'unspecified'}",
@@ -167,32 +161,25 @@ def make_report(summary,ident):
         f"- {'COMPLETE' if summary['complete'] else 'INCOMPLETE'}: {summary['completed_trials']}/{summary['desired_trials']} expected trials; {summary['errored_attempts']} errors",
         "",
         "Only inference requests reach the endpoint; fixture tools run in-memory.","",
-        "| Mode | Pass rate | Prompt tokens (mean) | Total tokens (mean) | Task seconds (median ± SD) | Request seconds (median ± SD) | Search recall | Schema availability | False retrievals (mean) | False tool calls (mean) |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Mode | Pass rate | Prompt tokens (mean) | Total tokens (mean) | Task seconds (median ± SD) | Request seconds (median ± SD) | Schemas/request (mean) | False tool calls (mean) |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for mode,row in summary["modes"].items():
-        recall=mean(row,"expected_tool_search_recall")
-        schema=mean(row,"expected_tool_schema_availability")
         lines.append(
             f"| {mode} | {row['pass_rate']} | {mean(row,'prompt_tokens')} | {mean(row,'total_tokens')} | "
-            f"{spread(row,'task_seconds')} | {spread(row,'request_latency_seconds')} | {recall} | {schema} | "
-            f"{mean(row,'false_retrievals')} | {mean(row,'false_tool_calls')} |"
+            f"{spread(row,'task_seconds')} | {spread(row,'request_latency_seconds')} | "
+            f"{mean(row,'schemas_sent')} | {mean(row,'false_tool_calls')} |"
         )
-    if summary["paired"]:
-        lines += ["","## Paired deltas (deferred minus eager)","","| Case | Run | Prompt tokens | Total tokens | Seconds | Requests | Schemas |",
-                  "|---|---:|---:|---:|---:|---:|---:|"]
-        for x in summary["paired"]:
-            lines.append(f"| {x['case']} | {x['run']} | {x['prompt_tokens_delta']} | {x['total_tokens_delta']} | "
-                         f"{x['seconds_delta']} | {x['requests_delta']} | {x['schemas_delta']} |")
     if summary["missing_trials"]:
         lines += ["","## Missing trials",""]
         lines += [f"- {x['case']} run {x['run']} ({x['mode']})" for x in summary["missing_trials"]]
     if summary["unexpected_trials"]:
         lines += ["","## Unexpected trial keys",""]
         lines += [f"- {x['case']} run {x['run']} ({x['mode']})" for x in summary["unexpected_trials"]]
-    lines += ["","Search recall is meaningful only for deferred mode; eager mode reports expected full-schema availability instead.",
-      "Prompt-token values cover full requests, including history and tool schemas on every round; they are not isolated schema-only token counts.",
-      "The run uses Studio's production chat_with_tools dispatcher and BM25 bridge with an MCPHub-compatible in-memory fixture. It does not test external MCP transport.",
+    lines += ["",
+      "Studio exposes four local session tools and one MCP router. External schemas are listed only for the selected server and are not sent in the stable model tool list.",
+      "Prompt-token values cover full requests, including history and local tool schemas on every round; they are not isolated schema-only token counts.",
+      "The run uses Studio's production chat_with_tools dispatcher and an MCPHub-compatible in-memory fixture. It does not test external MCP transport.",
       "Results apply only to the recorded model/backend, catalog, cases and sampling settings. No hardware qualification is implied."]
     return "\n".join(lines)+"\n"
 
@@ -215,7 +202,7 @@ def run(args):
     url,endpoint_model=tb.parse_endpoint(args.endpoint)
     canonical_endpoint_base(url)
     model=resolve_model_id(args.model_id,endpoint_model)
-    modes=["eager","deferred"] if args.mode=="both" else [args.mode]
+    modes=["router"]
     ident=make_identity(args,url,model,cases,digest,modes); out=Path(args.out).expanduser(); out.mkdir(parents=True,exist_ok=True)
     ip,lp=out/"identity.json",out/"ledger.jsonl"
     if ip.exists() and json.loads(ip.read_text(encoding="utf-8"))!=ident: raise SystemExit("output has a different benchmark identity")
@@ -231,7 +218,7 @@ def run(args):
                     identity_key=(case["id"],index,mode); old=latest.get(identity_key)
                     if old and old.get("verdict")!="error": continue
                     for attempt in range(args.retries+1):
-                        try: result=run_trial(case,mode,url,model,args,key)
+                        try: result=run_trial(case,url,model,args,key)
                         except Exception as exc:
                             message=str(exc).replace(key,"***") if key else str(exc)
                             result={"verdict":"error","reasons":[f"{type(exc).__name__}: {message[:500]}"]}
