@@ -25,6 +25,7 @@ External MCP tool definitions are never copied into the top-level model tool arr
 
 - \`scripts/session_compaction.py\` owns a private SQLite/WAL store under \`~/.omnicortex/compaction/sessions.sqlite3\`.
 - Pinned blocks are restricted to \`goal\`, \`env_state\`, \`failed_attempts\`, and \`next_steps\`, with a combined 1,500-token budget.
+- Core-memory edits use a SQLite `BEGIN IMMEDIATE` read/modify/write transaction, so concurrent appends cannot silently overwrite one another or independently pass a stale combined-budget check.
 - Exact history is stored in immutable, SHA-256-verified \`history_blocks\`; SQLite FTS5 indexes block text. \`history(action="recall")\` returns the original JSON messages, not a summary.
 - Active prompt cuts are persisted as message ranges plus canonical digests. Each request revalidates the source range before rendering a short stub. Edited or shifted source messages invalidate the affected cuts rather than silently returning stale history.
 - The automatic gauge uses 80% high / 45% low hysteresis. It cuts only complete user/assistant turns and does not cut the latest complete turn. Assistant tool-call groups are not cut until their matching tool responses and assistant completion are present. Token estimates include serialized tool-call arguments and a conservative 4,096-token allowance per non-low-detail multimodal part (1,024 for low-detail images); these remain estimates, not the backend tokenizer's exact count.
