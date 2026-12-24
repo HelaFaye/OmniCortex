@@ -140,3 +140,28 @@ def test_local_core_memory_and_history_tools_work_without_any_mcp_server(monkeyp
     assert all(len(req["tools"]) == 5 for req in requests)
     assert "Preserve exact history" in requests[-1]["messages"][-1]["content"] or any(
         "Preserve exact history" in json.dumps(m) for m in requests[-1]["messages"])
+
+
+def test_repl_can_recall_losslessly_crushed_payload_in_same_turn(monkeypatch, tmp_path):
+    store, events, requests = setup(monkeypatch, tmp_path)
+    hub = Hub()
+    original = "int main(void) { return 0; }"
+    def ingest(_session, _server, _raw):
+        return "[lossless compressed]", {
+            "variable_name": "ctx_artifact_1", "offloaded": False, "sha256": "fixture"
+        }
+    monkeypatch.setattr(store, "ingest", ingest)
+    responses = [
+        completion("mcp_tools", {"action": "call", "server": "ghidra", "tool": "decompile",
+                                "args": {"address": "0x401000"}}, "call1"),
+        completion("python_repl", {"code": "result = len(ctx_artifact_1)"}, "repl1"),
+        completion("scope", {"action": "return", "goal_or_summary": "The original was retained."}, "return1"),
+        {"text": "Done.", "tool_calls": []},
+    ]
+    monkeypatch.setattr(studio, "proxy", lambda _path, payload, **_kwargs:
+                        (requests.append(payload), responses.pop(0))[1])
+    result = studio.chat_with_tools(io.BytesIO(), {"model": "fixture-model"},
+                                    [{"role": "user", "content": "Inspect"}], hub)
+    repl_result = next(e["tool_result"]["text"] for e in events
+                       if e.get("tool_result", {}).get("key") == "repl1")
+    assert json.loads(repl_result)["result"] == len(original)
