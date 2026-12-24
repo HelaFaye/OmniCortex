@@ -104,23 +104,6 @@ def summarize(cases,records,modes):
                 values.extend(value if isinstance(value,list) else ([value] if value is not None else []))
             block[key]=stats(values)
         result[mode]=block
-    paired=[]
-    if set(modes)=={"eager","deferred"}:
-        eager={(key[0],key[1]):row for key,row in completed.items() if key[2]=="eager"}
-        deferred={(key[0],key[1]):row for key,row in completed.items() if key[2]=="deferred"}
-        for key in sorted(set(eager)&set(deferred)):
-            a,b=eager[key],deferred[key]
-            def delta(field):
-                x=a.get("usage",{}).get(field); y=b.get("usage",{}).get(field)
-                return y-x if isinstance(x,(int,float)) and isinstance(y,(int,float)) else None
-            a_seconds=a.get("seconds"); b_seconds=b.get("seconds")
-            paired.append({
-                "case":key[0],"run":key[1],"eager":a.get("verdict"),"deferred":b.get("verdict"),
-                "prompt_tokens_delta":delta("prompt_tokens"),"total_tokens_delta":delta("total_tokens"),
-                "seconds_delta":round(b_seconds-a_seconds,6) if isinstance(a_seconds,(int,float)) and isinstance(b_seconds,(int,float)) else None,
-                "requests_delta":b.get("model_request_count",0)-a.get("model_request_count",0),
-                "schemas_delta":b.get("total_tool_schemas_sent",0)-a.get("total_tool_schemas_sent",0),
-            })
     return {
         "complete":not missing and not unexpected,
         "desired_trials":len(required),
@@ -129,7 +112,6 @@ def summarize(cases,records,modes):
         "unexpected_trials":[{"case":c,"run":r,"mode":m} for c,r,m in unexpected],
         "errored_attempts":sum(row.get("verdict")=="error" for row in records),
         "modes":result,
-        "paired":paired,
     }
 
 def make_identity(args,url,model,cases,digest,modes):
@@ -224,7 +206,7 @@ def run(args):
                         except Exception as exc:
                             message=str(exc).replace(key,"***") if key else str(exc)
                             result={"verdict":"error","reasons":[f"{type(exc).__name__}: {message[:500]}"]}
-                        result.update({"case":case["id"],"run":index,"mode":mode,"pair_id":f"{case['id']}:{index}","attempt":attempt+1})
+                        result.update({"case":case["id"],"run":index,"mode":mode,"attempt":attempt+1})
                         ledger.write(json.dumps(result,ensure_ascii=False)+"\n"); ledger.flush(); records.append(result); latest[identity_key]=result
                         if result.get("verdict")!="error": break
     summary=summarize(cases,records,modes)
