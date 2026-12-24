@@ -448,6 +448,9 @@ class SessionStore:
 
     def branch(self, session: str, messages: list[dict], goal: str) -> dict:
         session = self._session(session)
+        goal = str(goal or "").strip()
+        if not goal or len(goal) > 4000:
+            raise SessionError("branch goal must be 1-4,000 characters")
         with self._db() as db:
             if db.execute("SELECT 1 FROM branches WHERE session=?", (session,)).fetchone():
                 raise SessionError("a branch is already active; return before nesting")
@@ -470,6 +473,9 @@ class SessionStore:
     def return_branch(self, session: str, summary: str,
                       memory_updates: dict[str, str] | None = None, branch_messages: list[dict] | None = None) -> dict:
         session = self._session(session)
+        summary = str(summary or "").strip()
+        if not summary or len(summary) > 4000:
+            raise SessionError("branch return summary must be 1-4,000 characters")
         with self._db() as db:
             row = db.execute("SELECT base_json FROM branches WHERE session=?", (session,)).fetchone()
         if row is None:
@@ -822,7 +828,7 @@ def model_tools() -> list[dict]:
            {"action":{"type":"string","enum":["read","replace","append","replace_text"]},
             "block":{"type":"string","enum":sorted(MEMORY_NAMES)},"old_text":{"type":"string"},
             "new_text":{"type":"string"}},["action","block"]),
-      tool("scope","Isolate an exploratory subtask. Actions: branch, return. Return accepts optional verified memory_updates.",
+      tool("scope","Start a reversible subtask branch by saving the parent transcript. Return restores the parent and archives the branch trace. Parent context remains in the active prompt while exploring. Actions: branch, return.",
            {"action":{"type":"string","enum":["branch","return"]},"goal_or_summary":{"type":"string"},
             "memory_updates":{"type":"object","additionalProperties":{"type":"string"}}},["action","goal_or_summary"]),
       tool("history","Search archived turns or recall an exact block by ID.",

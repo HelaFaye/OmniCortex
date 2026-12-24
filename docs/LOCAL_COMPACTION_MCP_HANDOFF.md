@@ -67,7 +67,7 @@ External MCP tool definitions are never copied into the top-level model tool arr
 - Unreviewed/untrusted servers still require one-time approval. Existing deny rules and action-level permission checks remain authoritative.
 - The REPL is a constrained execution environment, not a hardened OS sandbox for hostile multi-tenant code. POSIX resource limits are unavailable on some platforms; the wall timeout and AST restrictions still apply.
 - Studio now generates, sends and persists a UUID session ID per chat; older saved chats fall back to their saved chat ID. External API clients should send \`session_id\` or \`chat_session_id\`; the legacy fallback hashes model, system prompt and first user message and can collide for separate chats with identical openings.
-- Compaction is skipped when the active engine context size cannot be determined and while a branch is active.
+- Compaction is skipped when the active engine context size cannot be determined and while a branch is active. A branch currently retains the parent prompt and has no branch-local compaction, so long exploratory branches can still approach the model context limit.
 - FTS5 availability is required from the platform SQLite build.
 
 ## Files changed
