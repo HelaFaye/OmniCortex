@@ -39,7 +39,8 @@ def test_artifact_ingestion_preserves_raw_and_returns_preview(tmp_path):
     filtered, meta = store.ingest("s", "biomcp", raw, threshold=10)
     stub = json.loads(filtered)
     assert meta["offloaded"] and stub["artifact"] == "ctx_artifact_1"
-    assert "nextCursor" not in filtered
+    assert "nextCursor" in filtered
+    assert "unused" not in filtered
     assert store.artifact("s", "ctx_artifact_1") == raw
     assert sc.crush_payload("unity", '{"localToWorldMatrix":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1],"x":1}') == '{"x":1}'
 

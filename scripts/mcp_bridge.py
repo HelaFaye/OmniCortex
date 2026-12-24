@@ -13,6 +13,11 @@ class MCPBridgeError(RuntimeError):
     pass
 
 
+MAX_SERVER_TOOLS = 128
+MAX_SCHEMA_BYTES = 64 * 1024
+MAX_TOTAL_SCHEMA_BYTES = 64 * 1024
+
+
 def _field(obj, *names):
     for name in names:
         value = obj.get(name) if isinstance(obj, dict) else getattr(obj, name, None)
@@ -52,12 +57,29 @@ class MCPBridge:
         conn = self.hub.conns.get(name)
         if conn is None or not conn.connected:
             raise MCPBridgeError(f"MCP server {server!r} is not connected")
-        out = []
-        for tool in conn.tools:
+        tools = list(conn.tools)
+        if len(tools) > MAX_SERVER_TOOLS:
+            raise MCPBridgeError(
+                f"MCP server {server!r} exposes {len(tools)} tools; limit is {MAX_SERVER_TOOLS}"
+            )
+        out, total_bytes = [], 0
+        for tool in tools:
             schema = _field(tool, "input_schema", "inputSchema")
             if not isinstance(schema, dict):
                 schema = {"type": "object", "properties": {}}
-            out.append({"name": str(_field(tool, "name") or ""),
+            try:
+                encoded = mcp_client.json.dumps(schema, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            except (TypeError, ValueError, RecursionError) as exc:
+                raise MCPBridgeError(f"MCP tool schema is not bounded JSON: {exc}") from exc
+            if len(encoded) > MAX_SCHEMA_BYTES:
+                raise MCPBridgeError("MCP tool schema exceeds 64 KiB")
+            total_bytes += len(encoded)
+            if total_bytes > MAX_TOTAL_SCHEMA_BYTES:
+                raise MCPBridgeError("MCP server schemas exceed the 64 KiB aggregate limit")
+            tool_name = str(_field(tool, "name") or "")
+            if not tool_name or len(tool_name) > 128:
+                raise MCPBridgeError("MCP server returned an invalid tool name")
+            out.append({"name": tool_name,
                         "description": str(_field(tool, "description") or "")[:300],
                         "input_schema": schema})
         return out

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import hashlib
+from contextlib import contextmanager
 import json
 import os
 import re
@@ -62,7 +63,20 @@ def message_text(message: dict) -> str:
 
 
 def message_tokens(message: dict, count=estimate_tokens) -> int:
-    return count(message_text(message)) + 8
+    # Tool arguments are part of the prompt even when assistant content is null.
+    text = message_text(message)
+    calls = message.get("tool_calls") or []
+    if calls:
+        text += "\\n" + canonical(calls).decode("utf-8")
+    multimodal = 0
+    content = message.get("content")
+    if isinstance(content, list):
+        for part in content:
+            if not isinstance(part, dict) or part.get("type") == "text" or "text" in part:
+                continue
+            detail = part.get("detail") or (part.get("image_url") or {}).get("detail")
+            multimodal += 1024 if detail == "low" else 4096
+    return count(text) + 8 + multimodal
 
 
 def complete_turn_groups(messages: list[dict]) -> list[tuple[int, int]]:
@@ -75,9 +89,10 @@ def complete_turn_groups(messages: list[dict]) -> list[tuple[int, int]]:
         if start is None:
             continue
         if role == "assistant":
-            for call in message.get("tool_calls") or []:
-                if call.get("id"):
-                    pending.add(call["id"])
+            for call_index, call in enumerate(message.get("tool_calls") or []):
+                # Missing IDs cannot be matched to tool results; keep the turn
+                # uncut rather than accidentally archiving an incomplete call group.
+                pending.add(call.get("id") or f"__missing_tool_call_id_{i}_{call_index}")
         elif role == "tool":
             pending.discard(message.get("tool_call_id"))
         if role == "assistant" and not pending and i > start:
@@ -133,9 +148,9 @@ def crush_payload(server: str, payload: str) -> str:
         if isinstance(value, dict):
             out = {}
             for key, item in value.items():
-                if item is None or key in {"nextCursor", "next_cursor", "paginationCursor"}:
-                    continue
-                if name == "biomcp" and key in {"cursor", "pageToken", "page_token"}:
+                # BioMCP emits optional null fields; retain live pagination cursors
+                # because they are operational state needed to fetch subsequent pages.
+                if name == "biomcp" and item is None:
                     continue
                 if name == "unity" and key in {"localToWorldMatrix", "worldToLocalMatrix"} and item == [
                     1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1
@@ -159,12 +174,20 @@ class SessionStore:
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         self._init()
 
+    @contextmanager
     def _db(self):
         db = sqlite3.connect(self.path, timeout=15)
         db.row_factory = sqlite3.Row
-        db.execute("PRAGMA journal_mode=WAL")
-        db.execute("PRAGMA foreign_keys=ON")
-        return db
+        try:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("PRAGMA foreign_keys=ON")
+            yield db
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
 
     def _init(self):
         with self._db() as db:
@@ -317,6 +340,10 @@ class SessionStore:
                 return {"artifact_id": existing["artifact_id"], "variable_name": existing["variable"],
                         "bytes": len(raw), "sha256": digest, "media_type": existing["media_type"],
                         "deduplicated": True}
+            usage = db.execute("SELECT COUNT(*) AS n,COALESCE(SUM(length(payload)),0) AS bytes "
+                               "FROM artifacts WHERE session=?", (session,)).fetchone()
+            if usage["n"] >= 128 or usage["bytes"] + len(raw) > 64 * 1024 * 1024:
+                raise SessionError("session artifact retention limit reached (128 artifacts / 64 MiB)")
             number = self._counter(db, session, "next_artifact")
             variable = f"ctx_artifact_{number}"
             db.execute("INSERT INTO artifacts VALUES(?,?,?,?,?,?,?)",
@@ -346,6 +373,8 @@ class SessionStore:
                 raise SessionError(f"REPL variable {name!r} exceeds 128 KiB")
             total += size
             clean[name] = encoded
+        if len(clean) > 128:
+            raise SessionError("persistent REPL variables exceed 128 bindings")
         if total > 512 * 1024:
             raise SessionError("persistent REPL variables exceed 512 KiB total")
         with self._db() as db:
@@ -421,6 +450,18 @@ class SessionStore:
             snapshot = canonical(messages).decode()
             db.execute("INSERT INTO branches VALUES(?,?,?,?)", (session, snapshot, str(goal), time.time()))
         return {"status": "branched", "goal": str(goal), "base_messages": len(messages)}
+
+    def branch_trace(self, session: str, messages: list[dict]) -> list[dict]:
+        """Extract branch-only messages after verifying the saved parent prefix."""
+        session = self._session(session)
+        with self._db() as db:
+            row = db.execute("SELECT base_json FROM branches WHERE session=?", (session,)).fetchone()
+        if row is None:
+            raise SessionError("no active branch")
+        base = json.loads(row["base_json"])
+        if len(messages) < len(base) or canonical(messages[:len(base)]) != canonical(base):
+            raise SessionError("branch transcript no longer matches its saved parent")
+        return messages[len(base):]
 
     def return_branch(self, session: str, summary: str,
                       memory_updates: dict[str, str] | None = None, branch_messages: list[dict] | None = None) -> dict:
@@ -798,7 +839,8 @@ class LocalToolExecutor:
             if args["action"] == "branch":
                 return self.store.branch(self.session, messages or [], args["goal_or_summary"])
             if args["action"] == "return":
-                return self.store.return_branch(self.session, args["goal_or_summary"], args.get("memory_updates"), messages or [])
+                trace = self.store.branch_trace(self.session, messages or [])
+                return self.store.return_branch(self.session, args["goal_or_summary"], args.get("memory_updates"), trace)
             raise SessionError("scope action must be branch or return")
         if name == "history":
             if args["action"] == "search":
