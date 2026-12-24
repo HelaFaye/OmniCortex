@@ -38,17 +38,12 @@ class MCPBridge:
                 for row in self.hub.status() if row.get("connected")]
 
     def catalog_line(self, max_chars: int = 150) -> str:
-        entries = []
-        for server in self.servers():
-            name = server["name"]
-            capabilities = []
-            conn = self.hub.conns.get(name)
-            for tool in (conn.tools if conn and conn.connected else []):
-                description = str(_field(tool, "description") or _field(tool, "name") or "")
-                if description:
-                    capabilities.append(description.split(".", 1)[0].strip())
-            caps = ", ".join(dict.fromkeys(capabilities[:3])) or "tools available"
-            entries.append(f"- {name}: {caps}")
+        # Server/tool descriptions are remote-controlled prompt content. Keep the
+        # stable system prefix to sanitized identifiers and counts only.
+        entries = [
+            f"- {row['name']} ({row['tool_count']} tools)"
+            for row in self.servers()
+        ]
         text = "Connected MCP servers: " + ("; ".join(entries) if entries else "none")
         return text[:max(0, max_chars)]
 
