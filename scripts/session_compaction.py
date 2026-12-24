@@ -278,7 +278,7 @@ class SessionStore:
             if action == "replace":
                 updated = str(new_text)
             elif action == "append":
-                updated = current + (("\\n" if current else "") + str(new_text))
+                updated = current + (("\n" if current else "") + str(new_text))
             else:
                 if not old_text or old_text not in current:
                     raise SessionError("replace_text requires an exact, non-empty old_text match")
