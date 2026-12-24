@@ -195,9 +195,13 @@ def weight_col_norms(gguf_path, n_layers, allow_missing=False):
             raise SystemExit(f"{name} not in {gguf_path}")
         w = gguf.quants.dequantize(t.data, t.tensor_type).astype(np.float32)
         # ffn_down is [n_embd, n_ff] once numpy reverses GGUF's dim order;
-        # we want the norm down each n_ff column.
-        if w.ndim != 2:
-            w = w.reshape(-1, out[0].shape[0]) if out else w
+        # we want the norm down each n_ff column. Newer llama-quantize writes
+        # 2D weights with trailing unit dims ([ne0, ne1, 1, 1]), so shape the
+        # matrix from the tensor's own dims rather than the array's.
+        ne = [int(x) for x in t.shape]
+        if len(ne) < 2 or any(d != 1 for d in ne[2:]):
+            raise SystemExit(f"{name} is not a 2D matrix: GGUF dims {ne}")
+        w = w.reshape(ne[1], ne[0])
         n_ff = max(w.shape)
         if w.shape[0] == n_ff:
             w = w.T

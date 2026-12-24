@@ -69,8 +69,9 @@ class GGUFWeights:
         from gguf import quants
         t = self.t[name]
         data = t.data
-        if data.ndim == 1:
-            data = data.reshape(1, -1)
+        # One row of ne0 values (or of quantized blocks) per ne1 row. Newer
+        # llama-quantize adds trailing unit dims, which numpy puts in front.
+        data = data.reshape(-1, data.shape[-1])
         if rows is not None:
             data = data[np.asarray(rows)]
         out = quants.dequantize(np.ascontiguousarray(data), t.tensor_type)
