@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Paired eager/deferred evaluation through Studio's production MCP dispatcher."""
+"""Evaluate Studio's compact MCP router through the production dispatcher."""
 from __future__ import annotations
 import argparse
 import mcp_toolcall_bench_report as result
@@ -10,14 +10,14 @@ def main(argv=None):
     check=sub.add_parser("check",help="validate fixture catalogs without model calls")
     check.add_argument("--cases",nargs="+")
     check.set_defaults(fn=result.check)
-    run=sub.add_parser("run",help="paired eager/deferred model evaluation")
+    run=sub.add_parser("run",help="compact MCP router model evaluation")
     run.add_argument("--endpoint",required=True,help="OpenAI-compatible URL@model")
     run.add_argument("--out",required=True)
     run.add_argument("--cases",nargs="+")
     run.add_argument("--case",nargs="+")
     run.add_argument("--runs",type=int,default=0)
     run.add_argument("--max-turns",type=int,default=0)
-    run.add_argument("--mode",choices=("both","eager","deferred"),default="both")
+    run.add_argument("--mode",choices=("router",),default="router",help="Only the compact router mode is supported.")
     run.add_argument("--temperature",type=float,default=0.6)
     run.add_argument("--max-tokens",type=int,default=1024)
     run.add_argument("--seed",type=int)

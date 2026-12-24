@@ -47,10 +47,37 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/tokenize":
             return self._send({"tokens": list(range(len(body.get("content", "").split())))})   # one per word
         msgs = body.get("messages", [])
-        if body.get("tools") and body.get("stream") and (not msgs or msgs[-1].get("role") != "tool"):
-            # call the first tool named like *__add, the way llama-server streams tool calls
-            fn = next((t["function"]["name"] for t in body["tools"] if t["function"]["name"].endswith("__add")),
-                      body["tools"][0]["function"]["name"])
+        tools = body.get("tools") or []
+        router = next((t["function"]["name"] for t in tools
+                       if t.get("function", {}).get("name") == "mcp_tools"), None)
+        last_tool = next((m for m in reversed(msgs) if m.get("role") == "tool"), None)
+        if router and body.get("stream"):
+            # Exercise the compact router contract: list one server, then invoke
+            # the selected original tool. External schemas never enter this request.
+            action = None
+            if last_tool is None:
+                action = {"action": "list", "server": "calc"}
+            else:
+                try:
+                    listed = json.loads(last_tool.get("content") or "{}")
+                except (TypeError, ValueError):
+                    listed = {}
+                if listed.get("server") == "calc" and listed.get("tools"):
+                    action = {"action": "call", "server": "calc", "tool": "add",
+                              "args": {"a": 2, "b": 40}}
+            if action is not None:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                event = {"tool_calls": [{"index": 0, "id": "call_1", "type": "function",
+                                         "function": {"name": router, "arguments": json.dumps(action)}}]}
+                self.wfile.write(f"data: {json.dumps({'choices': [{'delta': event}]})}\n\n".encode())
+                self.wfile.write(f"data: {json.dumps({'choices': [{'delta': {}, 'finish_reason': 'tool_calls'}]})}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
+                return
+        elif tools and body.get("stream") and (not msgs or msgs[-1].get("role") != "tool"):
+            fn = next((t["function"]["name"] for t in tools if t["function"]["name"].endswith("__add")),
+                      tools[0]["function"]["name"])
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
@@ -58,11 +85,10 @@ class H(BaseHTTPRequestHandler):
                                        "function": {"name": fn, "arguments": '{"a": 2,'}}]},
                       {"tool_calls": [{"index": 0, "function": {"arguments": ' "b": 40}'}}]}):
                 self.wfile.write(f"data: {json.dumps({'choices': [{'delta': d}]})}\n\n".encode())
-            self.wfile.write(f"data: {json.dumps({'choices': [{'delta': {}, 'finish_reason': 'tool_calls'}]})}\n\n"
-                             "data: [DONE]\n\n".encode())
+            self.wfile.write(f"data: {json.dumps({'choices': [{'delta': {}, 'finish_reason': 'tool_calls'}]})}\n\ndata: [DONE]\n\n".encode())
             return
-        if msgs and msgs[-1].get("role") == "tool":
-            text = f"tool said: {msgs[-1]['content']}"
+        if last_tool is not None:
+            text = f"tool said: {last_tool['content']}"
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()

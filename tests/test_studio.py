@@ -324,9 +324,15 @@ def test_idle_ttl_unloads(studio_srv):
 
 
 def test_chat_history_roundtrip(studio_srv):
-    _, saved = call(studio_srv, "/api/chats", {"title": "t1", "messages": [{"role": "user", "content": "hi"}]})
+    _, saved = call(studio_srv, "/api/chats", {"title": "t1", "session_id": "session-one",
+                                               "messages": [{"role": "user", "content": "hi"}]})
+    assert saved["session_id"] == "session-one"
+    _, legacy = call(studio_srv, "/api/chats", {"title": "legacy",
+                                                "messages": [{"role": "user", "content": "old"}]})
+    assert legacy["session_id"] == legacy["id"]
     _, lst = call(studio_srv, "/api/chats")
-    assert [c["id"] for c in lst] == [saved["id"]] and lst[0]["n"] == 1
+    assert {c["id"] for c in lst} == {saved["id"], legacy["id"]}
+    assert next(c for c in lst if c["id"] == saved["id"])["n"] == 1
     _, got = call(studio_srv, f"/api/chats/{saved['id']}")
     assert got["messages"][0]["content"] == "hi"
     _, found = call(studio_srv, "/api/chats/search?q=hi")
@@ -336,6 +342,7 @@ def test_chat_history_roundtrip(studio_srv):
     code, _ = call(studio_srv, "/api/chats/../../etc")
     assert code == 404
     call(studio_srv, "/api/chats/delete", {"id": saved["id"]})
+    call(studio_srv, "/api/chats/delete", {"id": legacy["id"]})
     assert call(studio_srv, "/api/chats")[1] == []
     _, after_delete = call(studio_srv, "/api/chats/search?q=hi")
     assert after_delete["results"] == []
@@ -512,15 +519,15 @@ def test_mcp_tool_calls_with_approval(studio_srv, tmp_path, monkeypatch, auto, a
                                    "messages": [{"role": "user", "content": "what is 2+40?"}]})
         if approver:
             approver.join()
-        (tc,) = [e["tool_call"] for e in ev if "tool_call" in e]
-        (tr,) = [e["tool_result"] for e in ev if "tool_result" in e]
-        assert tc["name"] == "calc__add" and tc["arguments"] == {"a": 2, "b": 40}
+        (tc,) = [e["tool_call"] for e in ev if e.get("tool_call", {}).get("name") == "calc__add"]
+        (tr,) = [e["tool_result"] for e in ev if e.get("tool_result", {}).get("key") == tc["key"]]
+        assert tc["arguments"] == {"a": 2, "b": 40}
         assert tc["needs_approval"] is (allow is not None)
         text = "".join(e["choices"][0]["delta"].get("content", "") for e in ev if "choices" in e)
         if allow is False:
             assert not tr["ok"] and "declined" in tr["text"] and "declined" in text
         else:
-            assert tr["ok"] and tr["text"] == "42" and text == "tool said: 42"
+            assert tr["ok"] and json.loads(tr["text"])["result"] == "42" and "42" in text
     finally:
         if studio.STATE.get("mcp"):
             studio.STATE["mcp"].close()
@@ -539,8 +546,8 @@ def test_mcp_tool_rules_deny_and_always(studio_srv, tmp_path, monkeypatch):
         rules.add({"id": "noadd", "action": "deny", "server": "calc", "tool": "add",
                    "args": [{"path": "b", "regex": "^40$"}], "note": "no forty"})
         ev = sse_chat(studio_srv, {"model": CODER, "tools": True, "messages": [{"role": "user", "content": "2+40?"}]})
-        (tc,) = [e["tool_call"] for e in ev if "tool_call" in e]
-        (res,) = [e["tool_result"] for e in ev if "tool_result" in e]
+        (tc,) = [e["tool_call"] for e in ev if e.get("tool_call", {}).get("name") == "calc__add"]
+        (res,) = [e["tool_result"] for e in ev if e.get("tool_result", {}).get("key") == tc["key"]]
         assert not tc["needs_approval"] and tc["decision"]["action"] == "deny"
         assert not res["ok"] and "rule noadd" in res["text"]
         rules.remove("noadd")
@@ -559,9 +566,14 @@ def test_mcp_tool_rules_deny_and_always(studio_srv, tmp_path, monkeypatch):
         t.start()
         ev = sse_chat(studio_srv, {"model": CODER, "tools": True, "messages": [{"role": "user", "content": "2+40?"}]})
         t.join()
-        assert [e["tool_result"]["ok"] for e in ev if "tool_result" in e] == [True]
+        approved_calls = [e["tool_call"] for e in ev
+                          if e.get("tool_call", {}).get("name") == "calc__add"]
+        assert len(approved_calls) == 1
+        approved_results = [e["tool_result"] for e in ev
+                            if e.get("tool_result", {}).get("key") == approved_calls[0]["key"]]
+        assert len(approved_results) == 1 and approved_results[0]["ok"]
         ev = sse_chat(studio_srv, {"model": CODER, "tools": True, "messages": [{"role": "user", "content": "2+40?"}]})
-        (tc,) = [e["tool_call"] for e in ev if "tool_call" in e]
+        (tc,) = [e["tool_call"] for e in ev if e.get("tool_call", {}).get("name") == "calc__add"]
         assert not tc["needs_approval"] and tc["decision"]["by"] == "rule"
         code, st = call(studio_srv, "/api/settings")
         assert code == 200 and {t["tool"] for t in st["tools"]} == {"add", "echo", "boom"}
@@ -1616,11 +1628,13 @@ def test_unknown_mcp_server_ignores_autoapprove_and_requires_approval(studio_srv
         events = sse_chat(studio_srv, {"model": CODER, "tools": True,
                              "messages": [{"role": "user", "content": "what is 2+40?"}]})
         thread.join()
-        (tool_call,) = [event["tool_call"] for event in events if "tool_call" in event]
-        (tool_result,) = [event["tool_result"] for event in events if "tool_result" in event]
+        (tool_call,) = [event["tool_call"] for event in events
+                        if event.get("tool_call", {}).get("name") == "calc__add"]
+        (tool_result,) = [event["tool_result"] for event in events
+                          if event.get("tool_result", {}).get("key") == tool_call["key"]]
         assert tool_call["trust"] == "unknown"
         assert tool_call["needs_approval"] is True and tool_call["decision"]["by"] == "trust"
-        assert decided == [200] and tool_result["ok"] and tool_result["text"] == "42"
+        assert decided == [200] and tool_result["ok"] and json.loads(tool_result["text"])["result"] == "42"
     finally:
         if studio.STATE.get("mcp"):
             studio.STATE["mcp"].close()
@@ -1657,10 +1671,12 @@ def test_trust_downgrade_while_approval_waits_blocks_standing_allow(studio_srv, 
         events = sse_chat(studio_srv, {"model": CODER, "tools": True,
                              "messages": [{"role": "user", "content": "what is 2+40?"}]})
         thread.join()
-        (tool_call,) = [event["tool_call"] for event in events if "tool_call" in event]
-        (tool_result,) = [event["tool_result"] for event in events if "tool_result" in event]
+        (tool_call,) = [event["tool_call"] for event in events
+                        if event.get("tool_call", {}).get("name") == "calc__add"]
+        (tool_result,) = [event["tool_result"] for event in events
+                          if event.get("tool_result", {}).get("key") == tool_call["key"]]
         assert tool_call["trust"] == "unknown" and tool_call["needs_approval"] is True
-        assert outcomes == [400, 200] and tool_result["ok"]
+        assert outcomes == [400, 200] and tool_result["ok"] and json.loads(tool_result["text"])["result"] == "42"
         import tool_rules as tr
         saved = tr.Rules(studio.STATE["tool_rules_path"]).load()
         assert not any(rule["action"] == "allow" and rule["server"] == "calc"
@@ -1703,11 +1719,13 @@ def test_untrusted_mcp_server_ignores_standing_allow_but_keeps_deny(studio_srv, 
         events = sse_chat(studio_srv, {"model": CODER, "tools": True,
                              "messages": [{"role": "user", "content": "what is 2+40?"}]})
         thread.join()
-        (tool_call,) = [event["tool_call"] for event in events if "tool_call" in event]
-        (tool_result,) = [event["tool_result"] for event in events if "tool_result" in event]
+        (tool_call,) = [event["tool_call"] for event in events
+                        if event.get("tool_call", {}).get("name") == "calc__add"]
+        (tool_result,) = [event["tool_result"] for event in events
+                          if event.get("tool_result", {}).get("key") == tool_call["key"]]
         assert tool_call["trust"] == "untrusted"
         assert tool_call["needs_approval"] is True and tool_call["decision"]["by"] == "trust"
-        assert attempted == [400, 400, 200] and tool_result["ok"]
+        assert attempted == [400, 400, 200] and tool_result["ok"] and json.loads(tool_result["text"])["result"] == "42"
         # The standing allow did not take effect: another call still asks.
         denied = []
         def deny_once():
@@ -1723,15 +1741,23 @@ def test_untrusted_mcp_server_ignores_standing_allow_but_keeps_deny(studio_srv, 
         events = sse_chat(studio_srv, {"model": CODER, "tools": True,
                              "messages": [{"role": "user", "content": "what is 2+40?"}]})
         thread.join()
-        (again,) = [event["tool_call"] for event in events if "tool_call" in event]
-        (failed,) = [event["tool_result"] for event in events if "tool_result" in event]
+        (again,) = [event["tool_call"] for event in events
+                    if event.get("tool_call", {}).get("name") == "calc__add"]
+        (failed,) = [event["tool_result"] for event in events
+                     if event.get("tool_result", {}).get("key") == again["key"]]
         assert again["needs_approval"] is True and not failed["ok"]
         rules.remove("would-allow")
         rules.add({"id": "never-add", "action": "deny", "server": "calc", "tool": "add"})
         events = sse_chat(studio_srv, {"model": CODER, "tools": True,
                              "messages": [{"role": "user", "content": "what is 2+40?"}]})
-        (blocked_call,) = [event["tool_call"] for event in events if "tool_call" in event]
-        (blocked_result,) = [event["tool_result"] for event in events if "tool_result" in event]
+        blocked_calls = [event["tool_call"] for event in events
+                         if event.get("tool_call", {}).get("name") == "calc__add"]
+        assert len(blocked_calls) == 1
+        blocked_call = blocked_calls[0]
+        blocked_results = [event["tool_result"] for event in events
+                           if event.get("tool_result", {}).get("key") == blocked_call["key"]]
+        assert len(blocked_results) == 1
+        blocked_result = blocked_results[0]
         assert not blocked_call["needs_approval"] and blocked_call["decision"]["action"] == "deny"
         assert not blocked_result["ok"] and "never-add" in blocked_result["text"]
     finally:

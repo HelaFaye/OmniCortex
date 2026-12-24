@@ -224,3 +224,41 @@ def test_mcp_tool_info_only_honors_autoapprove_for_trusted_server():
 
     hub.specs["web"]["trust"] = "trusted"
     assert hub.auto_approved("web__read")
+
+
+def test_http_connector_transport_defaults_and_explicit_sse(tmp_path):
+    path = tmp_path / "mcp.json"
+    mcp_client.save_server(path, "streamable", {"url": "https://example.test/mcp"})
+    assert "transport" not in mcp_client.read_config(path)["mcpServers"]["streamable"]
+    mcp_client.save_server(path, "events", {"url": "https://example.test/sse", "transport": "sse"})
+    assert mcp_client.read_config(path)["mcpServers"]["events"]["transport"] == "sse"
+    try:
+        mcp_client.save_server(path, "bad", {"url": "https://example.test/mcp", "transport": "websocket"})
+        assert False, "unsupported transport should fail"
+    except ValueError:
+        pass
+
+
+
+def test_mcp_servers_json_is_canonical_with_single_file_legacy_fallback(tmp_path, monkeypatch):
+    canonical = tmp_path / "mcp_servers.json"
+    legacy = tmp_path / "mcp.json"
+    monkeypatch.setattr(mcp_client, "DEFAULT_CONFIG", canonical)
+    monkeypatch.setattr(mcp_client, "LEGACY_CONFIG", legacy)
+    assert mcp_client.default_config_path() == canonical
+    legacy.write_text(json.dumps({"mcpServers": {"old": {"url": "http://127.0.0.1:8765/mcp"}}}))
+    assert mcp_client.default_config_path() == legacy
+    canonical.write_text(json.dumps({"mcpServers": {"new": {"url": "http://127.0.0.1:8766/mcp"}}}))
+    assert mcp_client.default_config_path() == canonical
+
+
+def test_mcp_result_cap_is_utf8_byte_bounded(monkeypatch):
+    monkeypatch.setattr(mcp_client, "MAX_RESULT_BYTES", 32)
+    result = mcp_client._cap_result_text("漢" * 30)
+    assert len(result.encode("utf-8")) <= 32
+    assert "truncated" in result
+
+
+def test_mcp_result_cap_replaces_unpaired_surrogates():
+    assert mcp_client._cap_result_text("bad\ud800text") == "bad�text"
+    assert mcp_client._cap_result_text("\ud800\udfff") == "��"

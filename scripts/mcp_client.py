@@ -3,7 +3,7 @@
 MCP client for Studio: connect to MCP servers and expose their tools to chat.
 
 Servers are configured in the format LM Studio and Claude Desktop use
-(default ~/.omnicortex/mcp.json):
+(default ~/.omnicortex/mcp_servers.json; existing ~/.omnicortex/mcp.json remains a legacy fallback):
 
     {"mcpServers": {
         "files":  {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/home/me/notes"]},
@@ -12,8 +12,8 @@ Servers are configured in the format LM Studio and Claude Desktop use
         "clock":  {"command": "python", "args": ["clock_server.py"], "autoApprove": ["now"]},
         "old":    {"command": "...", "disabled": true}}}
 
-Each enabled server keeps one connection (stdio subprocess or streamable HTTP)
-in a background event loop. Tools are offered to the model as OpenAI
+Each enabled server keeps one connection (stdio subprocess, Streamable HTTP or
+legacy SSE) in a background event loop. Tools are offered to the model as OpenAI
 functions named `<server>__<tool>`. Studio asks before every call unless the
 server sets `"autoApprove": true` or lists the tool names it may run unasked.
 
@@ -36,9 +36,19 @@ import threading
 from concurrent.futures import Future
 from pathlib import Path
 
-DEFAULT_CONFIG = Path.home() / ".omnicortex" / "mcp.json"
+DEFAULT_CONFIG = Path.home() / ".omnicortex" / "mcp_servers.json"
+LEGACY_CONFIG = Path.home() / ".omnicortex" / "mcp.json"
+
+
+def default_config_path() -> Path:
+    """Use one registry: prefer mcp_servers.json, otherwise keep an existing legacy mcp.json in place."""
+    if DEFAULT_CONFIG.exists() or not LEGACY_CONFIG.exists():
+        return DEFAULT_CONFIG
+    return LEGACY_CONFIG
+
+
 SEP = "__"
-MAX_RESULT_CHARS = 20000
+MAX_RESULT_BYTES = 16 * 1024 * 1024
 SERVER_TRUST_LEVELS = frozenset({"unknown", "trusted", "untrusted"})
 RECONNECT_BASE_SECONDS = 1.0
 RECONNECT_MAX_SECONDS = 30.0
@@ -91,6 +101,20 @@ def _safe(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9_-]", "_", name)
 
 
+def _cap_result_text(text: str) -> str:
+    # Normalize lone UTF-16 surrogate code points to one U+FFFD each;
+    # encoding them with errors="replace" would silently emit ASCII '?'.
+    normalized = "".join("\uFFFD" if 0xD800 <= ord(ch) <= 0xDFFF else ch for ch in text)
+    raw = normalized.encode("utf-8")
+    safe_text = raw.decode("utf-8")
+    if len(raw) <= MAX_RESULT_BYTES:
+        return safe_text
+    # Keep the result within the artifact byte ceiling and never split a UTF-8 code point.
+    marker = "\n[truncated]"
+    head = raw[:max(0, MAX_RESULT_BYTES - len(marker.encode("utf-8")))].decode("utf-8", errors="ignore")
+    return head + marker
+
+
 def trust_level(spec: dict | None) -> str:
     """Read the operator-controlled trust value; legacy/invalid values fail closed."""
     value = spec.get("trust", "unknown") if isinstance(spec, dict) else "unknown"
@@ -117,9 +141,13 @@ class _Conn:
 
     def transport(self):
         if self.spec.get("url"):
+            headers = http_headers(self.spec) or None
+            if self.spec.get("transport", "http") == "sse":
+                from mcp.client.sse import sse_client
+                return sse_client(self.spec["url"], headers=headers)
             from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
             return streamable_http_client(self.spec["url"],
-                                          http_client=create_mcp_http_client(headers=http_headers(self.spec) or None))
+                                          http_client=create_mcp_http_client(headers=headers))
         from mcp import StdioServerParameters
         from mcp.client.stdio import stdio_client
         env = None
@@ -246,7 +274,7 @@ class _Conn:
 
 class MCPHub:
     def __init__(self, config: str | Path | None = None):
-        self.config_path = Path(config or DEFAULT_CONFIG).expanduser()
+        self.config_path = Path(config or default_config_path()).expanduser()
         self.loop = asyncio.new_event_loop()
         self.thread = threading.Thread(target=self.loop.run_forever, daemon=True, name="mcp-hub")
         self.thread.start()
@@ -271,7 +299,7 @@ class MCPHub:
         servers = dict(configured)
         if self.extra:
             # A plugin provides transport configuration, never operator trust. Strip any
-            # plugin-supplied trust claim before applying the separate mcp.json override.
+            # plugin-supplied trust claim before applying the separate mcp_servers.json override.
             for name, spec in (self.extra() or {}).items():
                 if isinstance(spec, dict):
                     plugin_spec = dict(spec)
@@ -348,7 +376,7 @@ class MCPHub:
         for name, spec in self.load().items():
             c = self.conns.get(name)
             live = bool(c and c.connected)
-            out.append({"name": name, "transport": "http" if spec.get("url") else "stdio",
+            out.append({"name": name, "transport": spec.get("transport", "http") if spec.get("url") else "stdio",
                         "trust": trust_level(spec),
                         "disabled": bool(spec.get("disabled")), "connected": live,
                         "reconnecting": bool(c and not live and c.task is not None and not c.task.done()),
@@ -548,9 +576,7 @@ class MCPHub:
         sc = _attr(res, "structured_content", "structuredContent")
         if not parts and sc is not None:
             parts.append(json.dumps(sc, ensure_ascii=False))
-        text = "\n".join(parts)
-        if len(text) > MAX_RESULT_CHARS:
-            text = text[:MAX_RESULT_CHARS] + f"\n[truncated {len(text) - MAX_RESULT_CHARS} characters]"
+        text = _cap_result_text("\n".join(parts))
         return not _attr(res, "is_error", "isError"), text
 
 
@@ -599,7 +625,7 @@ class _Bridge:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--config", default=str(DEFAULT_CONFIG))
+    p.add_argument("--config", default=str(default_config_path()))
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("tools")
     c = sub.add_parser("call")
@@ -623,7 +649,7 @@ if __name__ == "__main__":
     raise SystemExit(main())
 
 
-# ------------------------------------------------------------ editing mcp.json (Studio's Connectors page)
+# ------------------------------------------------------------ editing mcp_servers.json (Studio's Connectors page)
 MASK = "••••••"
 SERVER_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$")
 ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,99}$")
@@ -656,7 +682,7 @@ def _masked(d: dict) -> dict:
 
 
 def public_spec(spec: dict) -> dict:
-    out = {k: spec[k] for k in ("command", "args", "cwd", "url", "token_file", "token_env", "autoApprove", "disabled")
+    out = {k: spec[k] for k in ("command", "args", "cwd", "url", "transport", "token_file", "token_env", "autoApprove", "disabled")
            if k in spec}
     out["trust"] = trust_level(spec)
     if spec.get("env"):
@@ -696,6 +722,11 @@ def clean_spec(spec: dict, old: dict | None = None) -> dict:
         raise ValueError("trust: choose unknown, trusted or untrusted")
     out["trust"] = trust
     if spec.get("url"):
+        transport = spec.get("transport", old.get("transport"))
+        if transport is not None:
+            if transport not in ("http", "sse"):
+                raise ValueError("transport: choose http (Streamable HTTP) or sse")
+            out["transport"] = transport
         url = str(spec["url"]).strip()
         if not re.match(r"^https?://[^\s/]+", url):
             raise ValueError("url: http(s)://host[:port]/path")

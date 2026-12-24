@@ -99,7 +99,7 @@ How the pages get people there:
 | **Rolling per-model stats** (graded answers, H-Neuron activations, live abstentions) | no | yes; models without stats are flagged ⚠ |
 | Remote access | LM Link (proprietary) | `--host` + token + TLS, device pairing with per-device tokens, and **linked hosts**: another machine's models served from this Studio |
 | Chat with your documents (RAG) | yes | yes; BM25 with no model, or hybrid with any embedding GGUF / endpoint; replies cite passages |
-| MCP client: chat can call tools from MCP servers | yes | yes; stdio or streamable HTTP, `mcp.json` in the same format; each call asks first unless auto-approved |
+| MCP client: chat can call tools from MCP servers | yes | yes; stdio or streamable HTTP, `mcp_servers.json` in the same format; each call asks first unless auto-approved |
 | **Jobs page**: TestQA, deficit datasets, fine-tuning, merge/GGUF, SWE-bench, LiveBench, CLIP_benchmark, and LittleBit preflight/train/evaluate/inspect/distribution-fidelity/TestQA-retention/Truth-Probe-transfer jobs | no | yes, at `/jobs`; LittleBit training can pin a Hub revision and records the exact model and prepared tokenized-dataset content hashes ([LITTLEBIT.md](LITTLEBIT.md)) |
 
 The transfer system also ships an MCP *server* (see [TRANSFER.md](TRANSFER.md)).
@@ -289,8 +289,11 @@ Connectors** (the Tools tab links there). **+ Add connector** asks for a name
 and either the server's URL, with an optional sign-in (a token file, an
 environment variable or headers), or the program to start with its
 arguments and environment. Saved secrets are never sent back to the page:
-they show as dots, and leaving them as dots keeps them. The page writes
-`~/.omnicortex/mcp.json` (`--mcp-config`), and the file can be edited by
+they show as dots, and leaving them as dots keeps them. 
+
+New installations use `~/.omnicortex/mcp_servers.json` as the single MCP registry. For compatibility, an existing `~/.omnicortex/mcp.json` is used only when `mcp_servers.json` does not exist; once the new file exists, it takes precedence. Do not maintain two active registries.
+The page writes
+`~/.omnicortex/mcp_servers.json` (`--mcp-config`), and the file can be edited by
 hand too. It uses the format LM Studio and Claude Desktop use:
 
 ```json

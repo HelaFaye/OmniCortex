@@ -72,7 +72,7 @@ deliberately not on the Setup page: set it in `config.json` or with flags
 | `auto` routing by measured skill | model picker → auto | `"model": "auto"`; `python scripts/model_stats.py rank "…"` | `route_prompt` |
 | Check a reply for hallucination risk, 3D view of it | chat → **check** | `POST /api/trace` | `check_reply` |
 | Chat with documents (RAG), including a whole repository folder | Studio → **Docs** (**+ Add a folder**) | `python scripts/rag.py add --folder` | — |
-| MCP tools inside chat | Studio → **Tools** | `~/.omnicortex/mcp.json`, `python scripts/mcp_client.py` | — |
+| MCP tools inside chat | Studio → **Tools** | `~/.omnicortex/mcp_servers.json`, `python scripts/mcp_client.py` | — |
 | Other devices and linked machines | **Connect → Devices** | `/api/pair/*`, `/api/links/*` | — |
 | Computers running LM Studio, Ollama or llama.cpp without OmniCortex (remote hosts): pair, models, load/unload, send and install models | **Remote** | the agent: `omnicortex-remote` ([REMOTE.md](REMOTE.md)); `/api/remote/*` | `remote_hosts`, `remote_call` |
 | Cline, Claude Desktop, OpenAI apps | **Connect** | `python scripts/oc_connect.py` | — |

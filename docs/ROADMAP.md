@@ -1,5 +1,10 @@
 # Roadmap
 
+## Local reversible compaction and compact MCP routing — 2026-12-24
+
+A feature branch is implementing the local session pipeline and a single MCP router. Keep exactly four local session tools plus `mcp_tools` model-facing; external server schemas stay lazy and server-scoped. The Python harness owns pinned memory, branch snapshots, immutable FTS5 history, content-addressed artifacts, deterministic domain cleanup, optional lossless Headroom transforms, 80%/45% reversible compaction and pre-commit retention checks. External calls from both the router and Python REPL must pass through the existing MCP trust, tool-rule, action-permission and approval path. See [LOCAL_COMPACTION_MCP_HANDOFF.md](LOCAL_COMPACTION_MCP_HANDOFF.md). Implementation and exact-head CI are pending; do not treat the feature as release-qualified.
+
+
 ## Next coding-model qualification — 2026-12-21 PST
 
 Next planned experiment: official Qwen2.5-Coder-7B-Instruct GGUF, same-source FP16 / Q8_0 / Q4_K_M comparison. The exact model revision, hashes, Apache-2.0 provenance, dataset pin, five-task protocol and MI50 gates are captured in [SWEBENCH_CODING_MODEL_HANDOFF.md](SWEBENCH_CODING_MODEL_HANDOFF.md).

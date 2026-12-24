@@ -3,7 +3,7 @@ import json, os, statistics, sys
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/"scripts"))
+sys.path[:0]=[str(ROOT/"viz"),str(ROOT/"scripts")]
 DEFAULT_CASES=ROOT/"qa/toolcall/core.json"
 import toolcall_bench as tb
 from mcp_toolcall_bench_fixture import FixtureHub
@@ -72,9 +72,6 @@ def summarize(cases,records,modes):
     missing=sorted(required-set(completed),key=lambda x:tuple(str(v) for v in x))
     rows=list(completed.values())
     result={}
-    def false_retrieval_count(row):
-        names=row.get("discovery",{}).get("false_retrieved_names")
-        return len(names) if isinstance(names,list) else None
     getters={
         "prompt_tokens":lambda x:x.get("usage",{}).get("prompt_tokens"),
         "completion_tokens":lambda x:x.get("usage",{}).get("completion_tokens"),
@@ -82,11 +79,9 @@ def summarize(cases,records,modes):
         "task_seconds":lambda x:x.get("seconds"),
         "model_requests":lambda x:x.get("model_request_count"),
         "request_latency_seconds":lambda x:[r.get("latency_seconds") for r in x.get("requests",[])],
-        "schemas_sent":lambda x:x.get("total_tool_schemas_sent"),
-        "false_tool_calls":lambda x:x.get("discovery",{}).get("false_tool_calls"),
-        "false_retrievals":false_retrieval_count,
-        "expected_tool_search_recall":lambda x:x.get("discovery",{}).get("expected_tool_search_recall"),
-        "expected_tool_schema_availability":lambda x:x.get("discovery",{}).get("expected_tool_schema_availability"),
+        "top_level_schemas_per_request":lambda x:x.get("router_metrics",{}).get("top_level_schemas_per_request"),
+        "selected_server_schemas_listed":lambda x:x.get("router_metrics",{}).get("selected_server_schemas_listed"),
+        "false_tool_calls":lambda x:x.get("router_metrics",{}).get("false_tool_calls"),
     }
     for mode in modes:
         group=[row for key,row in completed.items() if key[2]==mode]
@@ -109,23 +104,6 @@ def summarize(cases,records,modes):
                 values.extend(value if isinstance(value,list) else ([value] if value is not None else []))
             block[key]=stats(values)
         result[mode]=block
-    paired=[]
-    if set(modes)=={"eager","deferred"}:
-        eager={(key[0],key[1]):row for key,row in completed.items() if key[2]=="eager"}
-        deferred={(key[0],key[1]):row for key,row in completed.items() if key[2]=="deferred"}
-        for key in sorted(set(eager)&set(deferred)):
-            a,b=eager[key],deferred[key]
-            def delta(field):
-                x=a.get("usage",{}).get(field); y=b.get("usage",{}).get(field)
-                return y-x if isinstance(x,(int,float)) and isinstance(y,(int,float)) else None
-            a_seconds=a.get("seconds"); b_seconds=b.get("seconds")
-            paired.append({
-                "case":key[0],"run":key[1],"eager":a.get("verdict"),"deferred":b.get("verdict"),
-                "prompt_tokens_delta":delta("prompt_tokens"),"total_tokens_delta":delta("total_tokens"),
-                "seconds_delta":round(b_seconds-a_seconds,6) if isinstance(a_seconds,(int,float)) and isinstance(b_seconds,(int,float)) else None,
-                "requests_delta":b.get("model_request_count",0)-a.get("model_request_count",0),
-                "schemas_delta":b.get("total_tool_schemas_sent",0)-a.get("total_tool_schemas_sent",0),
-            })
     return {
         "complete":not missing and not unexpected,
         "desired_trials":len(required),
@@ -134,11 +112,10 @@ def summarize(cases,records,modes):
         "unexpected_trials":[{"case":c,"run":r,"mode":m} for c,r,m in unexpected],
         "errored_attempts":sum(row.get("verdict")=="error" for row in records),
         "modes":result,
-        "paired":paired,
     }
 
 def make_identity(args,url,model,cases,digest,modes):
-    return {"fixture_version":"oc-production-discovery-fixture-v2","modes":modes,
+    return {"fixture_version":"oc-compact-router-fixture-v1","modes":modes,
       "endpoint_base":canonical_endpoint_base(url),
       "model":args.model_id or model,"checkpoint":args.checkpoint,"tokenizer":args.tokenizer,
       "quantization":args.quantization,"backend":args.backend,
@@ -156,7 +133,7 @@ def make_report(summary,ident):
         item=row[key]
         return "—" if item["median"] is None else f"{item['median']:.3f} ± {item['stdev']:.3f}"
     lines=[
-        "# Production MCP discovery A/B evaluation","",
+        "# Compact MCP router evaluation","",
         f"- Endpoint API base: {ident['endpoint_base']}",
         f"- Model: {ident.get('model') or 'server default'}; checkpoint: {ident.get('checkpoint') or 'unspecified'}",
         f"- Tokenizer: {ident.get('tokenizer') or 'unspecified'}",
@@ -167,32 +144,26 @@ def make_report(summary,ident):
         f"- {'COMPLETE' if summary['complete'] else 'INCOMPLETE'}: {summary['completed_trials']}/{summary['desired_trials']} expected trials; {summary['errored_attempts']} errors",
         "",
         "Only inference requests reach the endpoint; fixture tools run in-memory.","",
-        "| Mode | Pass rate | Prompt tokens (mean) | Total tokens (mean) | Task seconds (median ± SD) | Request seconds (median ± SD) | Search recall | Schema availability | False retrievals (mean) | False tool calls (mean) |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Mode | Pass rate | Prompt tokens (mean) | Total tokens (mean) | Task seconds (median ± SD) | Request seconds (median ± SD) | Top-level schemas/request (mean) | Selected-server schemas listed (mean) | False tool calls (mean) |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for mode,row in summary["modes"].items():
-        recall=mean(row,"expected_tool_search_recall")
-        schema=mean(row,"expected_tool_schema_availability")
         lines.append(
             f"| {mode} | {row['pass_rate']} | {mean(row,'prompt_tokens')} | {mean(row,'total_tokens')} | "
-            f"{spread(row,'task_seconds')} | {spread(row,'request_latency_seconds')} | {recall} | {schema} | "
-            f"{mean(row,'false_retrievals')} | {mean(row,'false_tool_calls')} |"
+            f"{spread(row,'task_seconds')} | {spread(row,'request_latency_seconds')} | "
+            f"{mean(row,'top_level_schemas_per_request')} | {mean(row,'selected_server_schemas_listed')} | "
+            f"{mean(row,'false_tool_calls')} |"
         )
-    if summary["paired"]:
-        lines += ["","## Paired deltas (deferred minus eager)","","| Case | Run | Prompt tokens | Total tokens | Seconds | Requests | Schemas |",
-                  "|---|---:|---:|---:|---:|---:|---:|"]
-        for x in summary["paired"]:
-            lines.append(f"| {x['case']} | {x['run']} | {x['prompt_tokens_delta']} | {x['total_tokens_delta']} | "
-                         f"{x['seconds_delta']} | {x['requests_delta']} | {x['schemas_delta']} |")
     if summary["missing_trials"]:
         lines += ["","## Missing trials",""]
         lines += [f"- {x['case']} run {x['run']} ({x['mode']})" for x in summary["missing_trials"]]
     if summary["unexpected_trials"]:
         lines += ["","## Unexpected trial keys",""]
         lines += [f"- {x['case']} run {x['run']} ({x['mode']})" for x in summary["unexpected_trials"]]
-    lines += ["","Search recall is meaningful only for deferred mode; eager mode reports expected full-schema availability instead.",
-      "Prompt-token values cover full requests, including history and tool schemas on every round; they are not isolated schema-only token counts.",
-      "The run uses Studio's production chat_with_tools dispatcher and BM25 bridge with an MCPHub-compatible in-memory fixture. It does not test external MCP transport.",
+    lines += ["",
+      "Studio exposes four local session tools and one MCP router. External schemas are listed only for the selected server and are not sent in the stable model tool list.",
+      "Prompt-token values cover full requests, including history and local tool schemas on every round; they are not isolated schema-only token counts.",
+      "The run uses Studio's production chat_with_tools dispatcher and an MCPHub-compatible in-memory fixture. It does not test external MCP transport.",
       "Results apply only to the recorded model/backend, catalog, cases and sampling settings. No hardware qualification is implied."]
     return "\n".join(lines)+"\n"
 
@@ -215,7 +186,7 @@ def run(args):
     url,endpoint_model=tb.parse_endpoint(args.endpoint)
     canonical_endpoint_base(url)
     model=resolve_model_id(args.model_id,endpoint_model)
-    modes=["eager","deferred"] if args.mode=="both" else [args.mode]
+    modes=["router"]
     ident=make_identity(args,url,model,cases,digest,modes); out=Path(args.out).expanduser(); out.mkdir(parents=True,exist_ok=True)
     ip,lp=out/"identity.json",out/"ledger.jsonl"
     if ip.exists() and json.loads(ip.read_text(encoding="utf-8"))!=ident: raise SystemExit("output has a different benchmark identity")
@@ -231,11 +202,11 @@ def run(args):
                     identity_key=(case["id"],index,mode); old=latest.get(identity_key)
                     if old and old.get("verdict")!="error": continue
                     for attempt in range(args.retries+1):
-                        try: result=run_trial(case,mode,url,model,args,key)
+                        try: result=run_trial(case,url,model,args,key)
                         except Exception as exc:
                             message=str(exc).replace(key,"***") if key else str(exc)
                             result={"verdict":"error","reasons":[f"{type(exc).__name__}: {message[:500]}"]}
-                        result.update({"case":case["id"],"run":index,"mode":mode,"pair_id":f"{case['id']}:{index}","attempt":attempt+1})
+                        result.update({"case":case["id"],"run":index,"mode":mode,"attempt":attempt+1})
                         ledger.write(json.dumps(result,ensure_ascii=False)+"\n"); ledger.flush(); records.append(result); latest[identity_key]=result
                         if result.get("verdict")!="error": break
     summary=summarize(cases,records,modes)

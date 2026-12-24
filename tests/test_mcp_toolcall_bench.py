@@ -1,6 +1,8 @@
 """Production bridge evaluation uses the real Studio dispatcher and local tools only."""
 import json
 import sys
+from types import SimpleNamespace
+
 import pytest
 from pathlib import Path
 
@@ -12,7 +14,6 @@ import toolcall_bench as tb
 from mcp_toolcall_bench_fixture import FixtureHub
 from mcp_toolcall_bench_runtime import dispatch, collect
 from mcp_toolcall_bench_report import canonical_endpoint_base, make_identity, resolve_model_id, summarize
-from types import SimpleNamespace
 
 
 def _case():
@@ -27,26 +28,19 @@ def _case():
     }
 
 
-def _run(mode):
+def _run():
     case = _case()
     hub = FixtureHub(case)
     mcp_name = hub.original_to_mcp["read_file"]
-    if mode == "eager":
-        responses = [
-            {"text": "", "tool_calls": [{"id": "e1", "name": mcp_name,
-             "arguments": json.dumps({"path": "README.md"})}]},
-            {"text": "The configured port is 8431.", "tool_calls": []},
-        ]
-    else:
-        responses = [
-            {"text": "", "tool_calls": [{"id": "s1", "name": "oc_tool_search",
-             "arguments": json.dumps({"query": mcp_name, "limit": 5})}]},
-            {"text": "", "tool_calls": [{"id": "d1", "name": "oc_tool_describe",
-             "arguments": json.dumps({"name": mcp_name})}]},
-            {"text": "", "tool_calls": [{"id": "c1", "name": "oc_tool_call",
-             "arguments": json.dumps({"name": mcp_name, "arguments": {"path": "README.md"}})}]},
-            {"text": "The configured port is 8431.", "tool_calls": []},
-        ]
+    server = hub.servers[mcp_name]
+    responses = [
+        {"text": "", "tool_calls": [{"id": "list1", "name": "mcp_tools",
+         "arguments": json.dumps({"action": "list", "server": server})}]},
+        {"text": "", "tool_calls": [{"id": "call1", "name": "mcp_tools",
+         "arguments": json.dumps({"action": "call", "server": server, "tool": "read_file",
+                                  "args": {"path": "README.md"}})}]},
+        {"text": "The configured port is 8431.", "tool_calls": []},
+    ]
     offered = []
     requests_log = []
     def fake_proxy(_path, payload, **_kwargs):
@@ -54,39 +48,37 @@ def _run(mode):
         requests_log.append({"tool_names":[x.get("function",{}).get("name","") for x in payload["tools"]]})
         return responses.pop(0)
     events, approvals = [], []
-    final = dispatch(case, mode, hub, fake_proxy, events, approvals, "fixture-model")
-    calls, failures, searches, discovery = collect(case, hub, events, requests_log, mode)
+    final = dispatch(case, hub, fake_proxy, events, approvals, "fixture-model")
+    calls, failures, metrics = collect(case, hub, events)
     verdict, reasons = tb.grade(case, calls, final.get("text", ""), hub.workspace.files,
                                 not bool(final.get("tool_calls")))
-    return hub, offered, calls, failures, searches, discovery, approvals, verdict, reasons, final
+    return hub, offered, calls, failures, metrics, approvals, verdict, reasons, final
 
 
-def test_eager_arm_uses_full_fixture_catalog_and_real_dispatcher():
-    hub, offered, calls, failures, searches, discovery, approvals, verdict, reasons, final = _run("eager")
-    assert len(hub.definitions) >= studio.oc_mcp_search.DEFAULT_DEFERRAL_THRESHOLD
-    assert len(offered) == 2
-    assert all(len(tools) == len(hub.definitions) for tools in offered)
+def test_compact_router_keeps_external_schemas_out_of_the_model_prefix():
+    hub, offered, calls, failures, metrics, approvals, verdict, reasons, final = _run()
+    assert len(hub.definitions) > 5
+    assert len(offered) == 3
+    assert all([x["function"]["name"] for x in tools] ==
+               ["core_memory", "scope", "history", "python_repl", "mcp_tools"] for tools in offered)
+    assert all(hub.original_to_mcp["read_file"] not in
+               [x["function"]["name"] for x in tools] for tools in offered)
     assert calls == [{"tool": "read_file", "args": {"path": "README.md"}}]
-    assert not failures and not searches and not approvals
-    assert discovery["expected_tool_search_recall"] is None
-    assert discovery["expected_tool_schema_availability"] == 1.0
-    assert discovery["false_retrieved_names"] is None
+    assert not failures and not approvals
+    assert all(len(tools) == 5 for tools in offered)
+    assert metrics["selected_server_schemas_listed"] == 1
+    assert metrics["false_tool_calls"] == 0
     assert verdict == "correct" and not reasons
     assert "8431" in final["text"]
 
 
-def test_deferred_arm_uses_production_stages_and_original_tool_identity():
-    hub, offered, calls, failures, searches, discovery, approvals, verdict, reasons, final = _run("deferred")
-    assert len(offered) == 4 and all(len(tools) == 3 for tools in offered)
-    assert calls == [{"tool": "read_file", "args": {"path": "README.md"}}]
-    assert not failures
-    assert searches[0]["ok"] and hub.original_to_mcp["read_file"] in searches[0]["results"]
-    assert discovery["expected_tool_search_recall"] == 1.0
-    assert discovery["expected_tool_schema_availability"] is None
-    assert discovery["false_retrieved_names"] == []
-    assert verdict == "correct" and not reasons
-    assert "8431" in final["text"]
-    assert not approvals
+def test_router_preserves_original_tool_identity():
+    hub, offered, calls, failures, _metrics, approvals, verdict, reasons, final = _run()
+    assert calls[0]["tool"] == "read_file"
+    assert hub.dispatches[0]["name"] == hub.original_to_mcp["read_file"]
+    assert hub.servers[hub.dispatches[0]["name"]] == "filesystem"
+    assert not failures and not approvals
+    assert verdict == "correct" and "8431" in final["text"]
 
 
 
@@ -102,9 +94,13 @@ def test_write_path_uses_real_permissions_and_fixture_only_approval(monkeypatch)
     }
     hub = FixtureHub(case)
     mcp_name = hub.original_to_mcp["write_file"]
+    server = hub.servers[mcp_name]
     responses = [
-        {"text": "", "tool_calls": [{"id": "w1", "name": mcp_name,
-         "arguments": json.dumps({"path": "output.txt", "content": "done"})}]},
+        {"text": "", "tool_calls": [{"id": "wl", "name": "mcp_tools",
+         "arguments": json.dumps({"action": "list", "server": server})}]},
+        {"text": "", "tool_calls": [{"id": "wc", "name": "mcp_tools",
+         "arguments": json.dumps({"action": "call", "server": server, "tool": "write_file",
+                                  "args": {"path": "output.txt", "content": "done"}})}]},
         {"text": "Created output.txt.", "tool_calls": []},
     ]
     offered = []
@@ -120,12 +116,12 @@ def test_write_path_uses_real_permissions_and_fixture_only_approval(monkeypatch)
         observed_models.append(model)
         return original_with_permissions(decision, model, info, args)
     monkeypatch.setattr(studio, "with_permissions", capture_permission_model)
-    final = dispatch(case, "eager", hub, fake_proxy, events, approvals, "fixture-model")
-    calls, failures, searches, _discovery = collect(case, hub, events, requests_log, "eager")
+    final = dispatch(case, hub, fake_proxy, events, approvals, "fixture-model")
+    calls, failures, _metrics = collect(case, hub, events)
     verdict, reasons = tb.grade(case, calls, final.get("text", ""), hub.workspace.files,
                                 not bool(final.get("tool_calls")))
     assert calls == [{"tool": "write_file", "args": {"path": "output.txt", "content": "done"}}]
-    assert not failures and not searches
+    assert not failures
     assert approvals == [{"server": "filesystem", "tool": "write_file", "args": {"path": "output.txt", "content": "done"}}]
     assert observed_models == ["fixture-model"]
     assert hub.workspace.files == {"output.txt": "done"}
@@ -152,20 +148,17 @@ def test_endpoint_identity_preserves_api_path_and_rejects_credentials_or_query()
 def test_summary_requires_exact_expected_trial_coverage():
     cases = [{"id":"case-a","n_runs":1},{"id":"case-b","n_runs":1}]
     records = [
-        {"case":"case-a","run":0,"mode":"eager","verdict":"correct","usage":{}},
-        {"case":"case-a","run":0,"mode":"deferred","verdict":"correct","usage":{}},
-        {"case":"case-b","run":0,"mode":"eager","verdict":"correct","usage":{}},
-        # This unexpected key must not make up for the missing case-b/deferred pair.
-        {"case":"unexpected-case","run":0,"mode":"deferred","verdict":"correct","usage":{}},
+        {"case":"case-a","run":0,"mode":"router","verdict":"correct","usage":{}},
+        {"case":"unexpected-case","run":0,"mode":"router","verdict":"correct","usage":{}},
     ]
-    summary = summarize(cases, records, ["eager","deferred"])
+    summary = summarize(cases, records, ["router"])
     assert summary["complete"] is False
-    assert summary["desired_trials"] == 4
-    assert summary["completed_trials"] == 3
-    assert summary["modes"]["eager"]["trials"] == 2
-    assert summary["modes"]["eager"]["passed"] == 2
-    assert summary["missing_trials"] == [{"case":"case-b","run":0,"mode":"deferred"}]
-    assert summary["unexpected_trials"] == [{"case":"unexpected-case","run":0,"mode":"deferred"}]
+    assert summary["desired_trials"] == 2
+    assert summary["completed_trials"] == 1
+    assert summary["modes"]["router"]["trials"] == 1
+    assert summary["modes"]["router"]["passed"] == 1
+    assert summary["missing_trials"] == [{"case":"case-b","run":0,"mode":"router"}]
+    assert summary["unexpected_trials"] == [{"case":"unexpected-case","run":0,"mode":"router"}]
 
 
 
@@ -177,7 +170,7 @@ def test_benchmark_identity_records_tokenizer_and_transport_policy():
     )
     identity = make_identity(
         args, "https://Example.com/proxy/v1", "served-model", [_case()],
-        "case-digest", ["eager", "deferred"],
+        "case-digest", ["router"],
     )
     assert identity["endpoint_base"] == "https://example.com/proxy/v1"
     assert identity["tokenizer"] == "sha256:tokenizer"
@@ -214,3 +207,12 @@ def test_model_id_is_required_and_resolved_from_endpoint_or_override():
     assert resolve_model_id("override-model", "endpoint-model") == "override-model"
     with pytest.raises(SystemExit, match="permissions are model-scoped"):
         resolve_model_id("", None)
+
+
+def test_benchmark_cli_imports_without_test_path_bootstrap():
+    import subprocess
+    script = ROOT / "scripts" / "mcp_toolcall_bench.py"
+    completed = subprocess.run([sys.executable, str(script), "--help"],
+                               cwd=ROOT, capture_output=True, text=True, timeout=20)
+    assert completed.returncode == 0, completed.stderr
+    assert "compact MCP router" in completed.stdout
