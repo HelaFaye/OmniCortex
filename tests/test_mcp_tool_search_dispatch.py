@@ -177,3 +177,58 @@ def test_compaction_session_id_is_stable_and_separates_studio_chats():
     assert studio.compaction_session_id({"session_id": sid}, messages_b) == sid
     assert studio.compaction_session_id({"session_id": "studio-chat-2a81"}, messages_b) != sid
     assert studio.compaction_session_id({"chat_session_id": "legacy-chat"}, messages_a) == "legacy-chat"
+
+
+
+def test_large_mcp_response_is_offloaded_and_recalled_from_repl(monkeypatch, tmp_path):
+    store, events, requests = setup(monkeypatch, tmp_path)
+    raw = "verified-output-line\n" * 6000
+
+    class LargeHub(Hub):
+        def call(self, name, args):
+            self.tool_calls.append((name, dict(args)))
+            return True, raw
+
+    hub = LargeHub()
+    responses = [
+        completion("mcp_tools", {"action": "call", "server": "ghidra", "tool": "decompile",
+                                "args": {"address": "0x401000"}}, "large1"),
+        completion("python_repl", {"code": "result = len(ctx_artifact_1)"}, "repl-large"),
+        completion("scope", {"action": "return", "goal_or_summary": "The full response was retained."}, "return-large"),
+        {"text": "Done.", "tool_calls": []},
+    ]
+    monkeypatch.setattr(studio, "proxy", lambda _path, payload, **_kwargs:
+                        (requests.append(payload), responses.pop(0))[1])
+    result = studio.chat_with_tools(io.BytesIO(), {"model": "fixture-model", "session_id": "large-session"},
+                                    [{"role": "user", "content": "Inspect the large response"}], hub)
+    repl_result = next(e["tool_result"]["text"] for e in events
+                       if e.get("tool_result", {}).get("key") == "repl-large")
+    assert json.loads(repl_result)["result"] == len(raw)
+    assert store.artifact("large-session", "ctx_artifact_1") == raw
+    mcp_result = next(e["tool_result"]["text"] for e in events
+                      if e.get("tool_result", {}).get("key") == "large1")
+    assert json.loads(mcp_result)["ingestion"]["offloaded"] is True
+    assert result["text"] == "Done."
+
+
+def test_untrusted_mcp_tool_is_not_invoked_when_user_denies_approval(monkeypatch, tmp_path):
+    store, events, requests = setup(monkeypatch, tmp_path)
+    hub = Hub()
+    monkeypatch.setattr(studio, "wait_approval", lambda _key: False)
+    responses = [
+        completion("mcp_tools", {"action": "call", "server": "ghidra", "tool": "decompile",
+                                "args": {"address": "0x401000"}}, "denied1"),
+        {"text": "The call was denied.", "tool_calls": []},
+    ]
+    monkeypatch.setattr(studio, "proxy", lambda _path, payload, **_kwargs:
+                        (requests.append(payload), responses.pop(0))[1])
+    result = studio.chat_with_tools(io.BytesIO(), {"model": "fixture-model", "session_id": "denied-session"},
+                                    [{"role": "user", "content": "Decompile this function"}], hub)
+    assert result["text"] == "The call was denied."
+    assert hub.tool_calls == []
+    call_event = next(e["tool_call"] for e in events if e.get("tool_call", {}).get("bridge_name") == "mcp_tools")
+    assert call_event["needs_approval"] is True
+    assert call_event["decision"]["action"] == "ask"
+    tool_result = next(e["tool_result"] for e in events if e.get("tool_result", {}).get("key") == "denied1")
+    assert tool_result["ok"] is False and "declined" in tool_result["text"]
+    assert not studio.PENDING_CALLS
