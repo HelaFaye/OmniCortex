@@ -37,11 +37,11 @@ from concurrent.futures import Future
 from pathlib import Path
 
 DEFAULT_CONFIG = Path.home() / ".omnicortex" / "mcp_servers.json"
-LEGACY_CONFIG = Path.home() / ".omnicortex" / "mcp_servers.json"
+LEGACY_CONFIG = Path.home() / ".omnicortex" / "mcp.json"
 
 
 def default_config_path() -> Path:
-    """Use one registry: prefer mcp_servers.json, otherwise keep an existing mcp_servers.json in place."""
+    """Use one registry: prefer mcp_servers.json, otherwise keep an existing legacy mcp.json in place."""
     if DEFAULT_CONFIG.exists() or not LEGACY_CONFIG.exists():
         return DEFAULT_CONFIG
     return LEGACY_CONFIG
