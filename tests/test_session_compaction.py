@@ -171,3 +171,15 @@ def test_branch_trace_excludes_saved_parent_and_checks_parent_identity(tmp_path)
         assert False, "edited parent transcript must not be accepted"
     except sc.SessionError:
         pass
+
+
+def test_repl_supports_bracketed_mcp_server_names():
+    calls = []
+    def mcp_call(server, tool, args):
+        calls.append((server, tool, args))
+        return {"content": "three matching papers", "artifact": None}
+    result = sc.run_repl(
+        'result = mcp["bio-mcp"]["search"](query="moon geology")',
+        {}, mcp_call=mcp_call, mcp_servers=["bio-mcp"])
+    assert result["result"] == "three matching papers"
+    assert calls == [("bio-mcp", "search", {"query": "moon geology"})]

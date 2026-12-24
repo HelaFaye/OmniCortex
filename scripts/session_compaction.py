@@ -665,12 +665,22 @@ allowed = (ast.Module, ast.Expr, ast.Assign, ast.Name, ast.Load, ast.Store, ast.
  ast.LtE, ast.GtE, ast.BoolOp, ast.And, ast.Or, ast.List, ast.Tuple, ast.Dict, ast.Set,
  ast.Call, ast.Attribute, ast.keyword, ast.For, ast.If, ast.ListComp, ast.DictComp,
  ast.comprehension, ast.JoinedStr, ast.FormattedValue)
+def allowed_call_target(func):
+    if isinstance(func, (ast.Name, ast.Attribute)):
+        return True
+    if isinstance(func, ast.Subscript):
+        server = func.value
+        return (isinstance(server, ast.Subscript)
+                and isinstance(server.value, ast.Name) and server.value.id == "mcp"
+                and isinstance(server.slice, ast.Constant) and isinstance(server.slice.value, str)
+                and isinstance(func.slice, ast.Constant) and isinstance(func.slice.value, str))
+    return False
 for node in ast.walk(tree):
     if not isinstance(node, allowed): raise ValueError("unsupported syntax: " + type(node).__name__)
     if isinstance(node, ast.Name) and node.id.startswith("_"): raise ValueError("private names are blocked")
     if isinstance(node, ast.Attribute) and (node.attr.startswith("_") or node.attr in {"format", "format_map", "mro"}):
         raise ValueError("private or introspective attributes are blocked")
-    if isinstance(node, ast.Call) and not isinstance(node.func, (ast.Name, ast.Attribute)): raise ValueError("indirect calls blocked")
+    if isinstance(node, ast.Call) and not allowed_call_target(node.func): raise ValueError("indirect calls blocked")
 exec(compile(tree, "<omnicortex-repl>", "exec"), env, env)
 result = env.get("result")
 # Artifact payloads are immutable in the parent SQLite store. Do not serialize
