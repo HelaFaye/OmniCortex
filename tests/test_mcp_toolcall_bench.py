@@ -12,7 +12,6 @@ import toolcall_bench as tb
 from mcp_toolcall_bench_fixture import FixtureHub
 from mcp_toolcall_bench_runtime import dispatch, collect
 from mcp_toolcall_bench_report import canonical_endpoint_base, make_identity, resolve_model_id, summarize
-from types import SimpleNamespace
 
 
 def _case():
@@ -72,7 +71,7 @@ def test_compact_router_keeps_external_schemas_out_of_the_model_prefix():
 
 
 def test_router_preserves_original_tool_identity():
-    hub, offered, calls, failures, metrics, approvals, verdict, reasons, final = _run()
+    hub, offered, calls, failures, _metrics, approvals, verdict, reasons, final = _run()
     assert calls[0]["tool"] == "read_file"
     assert hub.dispatches[0]["name"] == hub.original_to_mcp["read_file"]
     assert hub.servers[hub.dispatches[0]["name"]] == "filesystem"
