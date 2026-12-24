@@ -245,18 +245,19 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install "torch==2.6.0" --index-url https://download.pytorch.org/whl/cpu
           python -m pip install "transformers==4.51.3" "accelerate>=1.6.0" safetensors sentencepiece numpy==2.2.4
-      - name: Check out the exact LittleBit upstream loader
+      - name: Check out the exact maintained LittleBit fork loader
         uses: actions/checkout@v4
         with:
-          repository: SamsungLabs/LittleBit
-          ref: 8d119d30b64c25f8750f82cceeb7bd0044221b78
+          repository: HelaFaye/LittleBit
+          ref: b6acb8ef8159e4a394c43edaac54134b653435d9
           path: external/LittleBit
       - name: Verify upstream revision and clean state
         run: |
           actual="$(git -C external/LittleBit rev-parse HEAD)"
           test "$actual" = "$LITTLEBIT_UPSTREAM_COMMIT"
           test -z "$(git -C external/LittleBit status --porcelain)"
-          echo "SamsungLabs/LittleBit: $actual"
+          test "$(git -C external/LittleBit remote get-url origin)" = "https://github.com/HelaFaye/LittleBit"
+          echo "HelaFaye/LittleBit: $actual"
       - name: Download and verify the published LittleBit HF checkpoint archive
         run: |
           mkdir -p artifacts/littlebit-checkpoint-real-smoke
