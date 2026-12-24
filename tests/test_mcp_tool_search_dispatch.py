@@ -165,3 +165,15 @@ def test_repl_can_recall_losslessly_crushed_payload_in_same_turn(monkeypatch, tm
     repl_result = next(e["tool_result"]["text"] for e in events
                        if e.get("tool_result", {}).get("key") == "repl1")
     assert json.loads(repl_result)["result"] == len(original)
+
+
+
+def test_compaction_session_id_is_stable_and_separates_studio_chats():
+    messages_a = [{"role": "user", "content": "same opening prompt"}]
+    messages_b = messages_a + [{"role": "assistant", "content": "answer"},
+                               {"role": "user", "content": "next turn"}]
+    sid = "studio-chat-4d39"
+    assert studio.compaction_session_id({"session_id": sid}, messages_a) == sid
+    assert studio.compaction_session_id({"session_id": sid}, messages_b) == sid
+    assert studio.compaction_session_id({"session_id": "studio-chat-2a81"}, messages_b) != sid
+    assert studio.compaction_session_id({"chat_session_id": "legacy-chat"}, messages_a) == "legacy-chat"
