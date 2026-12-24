@@ -826,19 +826,19 @@ def model_tools() -> list[dict]:
     return [
       tool("core_memory","Read or edit pinned working memory. Actions: read, replace, append, replace_text.",
            {"action":{"type":"string","enum":["read","replace","append","replace_text"]},
-            "block":{"type":"string","enum":sorted(MEMORY_NAMES)},"old_text":{"type":"string"},
-            "new_text":{"type":"string"}},["action","block"]),
+            "block":{"type":"string","enum":sorted(MEMORY_NAMES)},"old_text":{"type":"string","maxLength":4000},
+            "new_text":{"type":"string","maxLength":4000}},["action","block"]),
       tool("scope","Start a reversible subtask branch by saving the parent transcript. Return restores the parent and archives the branch trace. Parent context remains in the active prompt while exploring; branches are not isolated prompts. Promote only independently verified memory_updates. Actions: branch, return.",
-           {"action":{"type":"string","enum":["branch","return"]},"goal_or_summary":{"type":"string"},
-            "memory_updates":{"type":"object","additionalProperties":{"type":"string"}}},["action","goal_or_summary"]),
-      tool("history","Search archived turns or recall an exact block by ID.",
-           {"action":{"type":"string","enum":["search","recall"]},"query_or_block_id":{"type":"string"}},
+           {"action":{"type":"string","enum":["branch","return"]},"goal_or_summary":{"type":"string","minLength":1,"maxLength":4000},
+            "memory_updates":{"type":"object","maxProperties":16,"additionalProperties":{"type":"string","maxLength":4000}}},["action","goal_or_summary"]),
+      tool("history","Search archived turns or recall an exact block by ID. Large exact blocks may be offloaded to ctx_artifact_N; use python_repl to inspect them.",
+           {"action":{"type":"string","enum":["search","recall"]},"query_or_block_id":{"type":"string","maxLength":1024}},
            ["action","query_or_block_id"]),
       tool("python_repl","Run bounded Python in a constrained local subprocess over archived ctx_artifact_N variables. No imports, shell, filesystem or direct network; MCP proxies use normal approval.",
-           {"code":{"type":"string"}},["code"]),
+           {"code":{"type":"string","maxLength":12000}},["code"]),
       tool("mcp_tools","List schemas for one connected MCP server, or call one tool through existing server-trust, tool-rule, action-permission and approval checks.",
-           {"action":{"type":"string","enum":["list","call"]},"server":{"type":"string"},
-            "tool":{"type":"string"},"args":{"type":"object"}},["action","server"])
+           {"action":{"type":"string","enum":["list","call"]},"server":{"type":"string","maxLength":64},
+            "tool":{"type":"string","maxLength":128},"args":{"type":"object","maxProperties":128}},["action","server"])
     ]
 
 
