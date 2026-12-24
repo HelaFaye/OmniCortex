@@ -431,6 +431,30 @@ def test_eval_command_targets_upstream_eval_script(tmp_path):
     assert command[command.index("--batch_size") + 1] == "2"
 
 
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "https://github.com/HelaFaye/LittleBit",
+        "https://github.com/HelaFaye/LittleBit.git",
+        "git@github.com:HelaFaye/LittleBit.git",
+        "ssh://git@github.com/HelaFaye/LittleBit.git",
+        "HTTPS://GITHUB.COM/HELAFAYE/LITTLEBIT/",
+    ],
+)
+def test_normalized_github_repository_accepts_fork_remote_forms(origin):
+    assert littlebit._normalized_github_repository(origin) == "https://github.com/helafaye/littlebit"
+
+
+def test_littlebit_checkpoint_workflow_uses_the_wrapper_pin():
+    workflow = (ROOT / ".github" / "workflows" / "tests.yml").read_text()
+    start = workflow.index("  littlebit-hf-real-checkpoint:")
+    end = workflow.index("\n  littlebit-gguf-real-import:", start)
+    section = workflow[start:end]
+    assert "repository: HelaFaye/LittleBit" in section
+    assert f"LITTLEBIT_UPSTREAM_COMMIT: {littlebit.UPSTREAM_COMMIT}" in section
+    assert f"ref: {littlebit.UPSTREAM_COMMIT}" in section
+
 def test_validate_upstream_requires_exact_revision_and_clean_checkout(tmp_path, monkeypatch):
     root = tmp_path / "littlebit"
     (root / "quantization" / "modules").mkdir(parents=True)
