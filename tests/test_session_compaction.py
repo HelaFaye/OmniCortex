@@ -21,6 +21,20 @@ def test_core_memory_budget_and_exact_replace(tmp_path):
         pass
 
 
+
+def test_concurrent_core_memory_appends_are_serialized(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    store = sc.SessionStore(tmp_path / "state.sqlite")
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(lambda i: store.memory_edit("s", "append", "goal", new_text=f"item-{i}"),
+                      range(24)))
+    lines = store.memory("s")["goal"].splitlines()
+    assert len(lines) == 24
+    assert set(lines) == {f"item-{i}" for i in range(24)}
+
+
+
 def test_history_blocks_are_exact_and_fts_searchable(tmp_path):
     store = sc.SessionStore(tmp_path / "state.sqlite")
     messages = [{"role": "user", "content": "Where is symbol FUN_401000?"},
