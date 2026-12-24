@@ -140,7 +140,7 @@ quality.
 
 This is evidence only for these two pinned GGUFs, the separately maintained
 `GeniusDevam/littlebit-gguf` runtime, the recorded workload and this hosted
-x86-64 runner. It does not qualify OmniCortex's SamsungLabs/LittleBit HF trainer,
+x86-64 runner. It does not qualify OmniCortex's maintained HelaFaye/LittleBit HF trainer,
 the GGUF importer, model quality, token fidelity, TTFT, concurrency, ARM,
 MI50/gfx906, ROCm/HIP, power/thermal behavior or physical hardware. The
 benchmark job's success is only one check in the workflow; consult the exact-head
