@@ -120,7 +120,10 @@ def test_python_repl_can_batch_external_mcp_calls_under_normal_approval(monkeypa
                                     [{"role": "user", "content": "Decompile main"}], hub)
     assert result["text"] == "Done."
     assert hub.tool_calls == [("ghidra__decompile", {"address": "0x401000"})]
-    assert any(e.get("tool_call", {}).get("name") == "ghidra__decompile" for e in events)
+    nested_call = next(e["tool_call"] for e in events
+                       if e.get("tool_call", {}).get("name") == "ghidra__decompile")
+    assert any(e.get("tool_result", {}).get("key") == nested_call["key"] and
+               e["tool_result"]["ok"] for e in events)
     assert all(len(req["tools"]) == 5 for req in requests)
     assert store.search(studio.compaction_session_id({"model": "fixture-model"},
         [{"role": "user", "content": "Decompile main"}]), "main")

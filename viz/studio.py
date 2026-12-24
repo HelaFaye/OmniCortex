@@ -1927,8 +1927,15 @@ def chat_with_tools(wfile, payload: dict, msgs: list, hub, upstream=None) -> dic
             raise oc_session_compact.SessionError("MCP proxy arguments must be an object")
         if not store.branch_active(session_id):
             store.branch(session_id, parent_messages, f"Inspect MCP server {server} from Python REPL")
-        raw = _mcp_authorize_and_call(bridge, server, tool, nested, payload, wfile)
-        filtered, metadata = ingest_mcp_result(server, raw)
+        call_key = os.urandom(8).hex()
+        try:
+            raw = _mcp_authorize_and_call(bridge, server, tool, nested, payload, wfile, call_key=call_key)
+            filtered, metadata = ingest_mcp_result(server, raw)
+            sse(wfile, {"tool_result": {"key": call_key, "ok": True, "text": filtered[:20000]}})
+        except Exception as exc:
+            sse(wfile, {"tool_result": {"key": call_key, "ok": False,
+                "text": f"{type(exc).__name__}: {exc}"[:20000]}})
+            raise
         artifact = None
         if metadata.get("variable_name"):
             # Keep every recoverable original reachable in this same REPL turn,
