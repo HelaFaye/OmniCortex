@@ -69,14 +69,12 @@ class MCPBridge:
             if not isinstance(schema, dict):
                 schema = {"type": "object", "properties": {}}
             try:
-                encoded = json.dumps(schema, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+                encoded = json.dumps(schema, ensure_ascii=False, allow_nan=False,
+                                     separators=(",", ":")).encode("utf-8")
             except (TypeError, ValueError, RecursionError) as exc:
                 raise MCPBridgeError(f"MCP tool schema is not bounded JSON: {exc}") from exc
             if len(encoded) > MAX_SCHEMA_BYTES:
                 raise MCPBridgeError("MCP tool schema exceeds 64 KiB")
-            total_bytes += len(encoded)
-            if total_bytes > MAX_TOTAL_SCHEMA_BYTES:
-                raise MCPBridgeError("MCP server schemas exceed the 64 KiB aggregate limit")
             tool_name = str(_field(tool, "name") or "")
             if not tool_name or len(tool_name) > 128:
                 raise MCPBridgeError("MCP server returned an invalid tool name")
@@ -86,9 +84,14 @@ class MCPBridge:
                     f"MCP tool names {safe_names[safe_name]!r} and {tool_name!r} collide after normalization"
                 )
             safe_names[safe_name] = tool_name
-            out.append({"name": tool_name,
-                        "description": str(_field(tool, "description") or "")[:300],
-                        "input_schema": schema})
+            entry = {"name": tool_name,
+                     "description": str(_field(tool, "description") or "")[:300],
+                     "input_schema": schema}
+            total_bytes += len(json.dumps(entry, ensure_ascii=False, allow_nan=False,
+                                          separators=(",", ":")).encode("utf-8"))
+            if total_bytes > MAX_TOTAL_SCHEMA_BYTES:
+                raise MCPBridgeError("MCP server tool metadata exceeds the 64 KiB aggregate limit")
+            out.append(entry)
         return out
 
     def call(self, server: str, tool: str, args: dict,
