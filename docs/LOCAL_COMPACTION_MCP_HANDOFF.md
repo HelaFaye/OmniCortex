@@ -141,3 +141,6 @@ The first exact-head CI run exposed two small implementation/test issues and two
 - Router schema discovery is itself a successful local tool operation and emits its own correlated tool-call/result events. Approval tests now select the actual `calc__add` event and correlate its result by call key, rather than counting schema-discovery events as executions.
 
 These changes require a fresh exact-head CI run; no result from the previous head qualifies them.
+
+
+The follow-up implementation is committed after the original `d2009f3` review head. The current branch includes the Unicode normalization, single metadata lookup, and event-key-correlated approval test fixes described above. Validation must run against the latest branch head.
