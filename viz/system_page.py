@@ -100,7 +100,7 @@ const LABEL={restart:'Restart',reload:'Reload',stop:'Stop',reconnect:'Reconnect'
 const TIP={'studio:restart':'Stop every model Studio started, then start Studio again with the same settings',
   'chat:reload':'Stop the chat model server and load the same model again with its settings','chat:stop':'Unload the chat model and free its memory',
   'workers:stop':'Stop every worker model (project tasks wait until one starts again)','embed:restart':'Stop the embedding server; the next document search starts it fresh',
-  'mcp:reconnect':'Disconnect and reconnect every MCP server, re-reading mcp.json','labs:stop':'Stop every running lab'};
+  'mcp:reconnect':'Disconnect and reconnect every MCP server, re-reading mcp_servers.json','labs:stop':'Stop every running lab'};
 function draw(list){ $('#svcList').innerHTML=list.map(s=>{ const on=/running|connected/.test(s.state)&&!/^0 of/.test(s.state);
   return `<div class="svc" data-id="${esc(s.id)}"><div class="nm">${esc(s.name)}</div>
     <div class="st ${s.warn?'warn':on?'on':'off'}">${s.warn?'⚠ ':on?'● ':'○ '}${esc(s.state)}</div>
