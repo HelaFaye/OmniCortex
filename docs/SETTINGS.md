@@ -74,7 +74,7 @@ decided in this order:
 
    It can also have a **limit** (allow at most N calls an hour, then ask),
    an **expiry** and a note. Each rule counts its hits.
-2. The server's **`autoApprove`** list in `mcp.json`, as in Cline and Claude
+2. The server's **`autoApprove`** list in `mcp_servers.json`, as in Cline and Claude
    Desktop.
 3. **Quick settings** per kind of operation, from the tool's own MCP
    annotations:
