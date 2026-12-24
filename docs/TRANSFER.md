@@ -209,7 +209,7 @@ Scheduler with the trigger *At log on*.
 
 On the controller, copy the token into a file
 (`~/.config/omnicortex/secrets/<name>.token`, mode 0600) and add the
-server to Studio's `~/.omnicortex/mcp.json` by reference:
+server to Studio's `~/.omnicortex/mcp_servers.json` by reference:
 
 ```json
 {"mcpServers": {"windows-transfer": {"url": "https://<machine>.<tailnet>.ts.net/mcp",
