@@ -1872,11 +1872,24 @@ def chat_with_tools(wfile, payload: dict, msgs: list, hub, upstream=None) -> dic
         safe_server = oc_mcp._safe(server)
         if not server or safe_server != server or server not in {row["name"] for row in bridge.servers()}:
             raise oc_session_compact.SessionError(f"MCP server {server!r} is not connected")
+        conn = bridge.hub.conns.get(server)
+        if conn is None or not conn.connected:
+            raise oc_session_compact.SessionError(f"MCP server {server!r} is not connected")
+        safe_names = {}
+        original_names = set()
+        for item in conn.tools:
+            original = str(getattr(item, "name", "") or "")
+            normalized = oc_mcp._safe(original)
+            if normalized in safe_names:
+                raise oc_session_compact.SessionError(
+                    f"MCP tool names {safe_names[normalized]!r} and {original!r} collide after normalization")
+            safe_names[normalized] = original
+            original_names.add(original)
         if tool is not None:
             tool = str(tool or "")
             safe_tool = oc_mcp._safe(tool)
-            if not tool or len(tool) > 128:
-                raise oc_session_compact.SessionError("invalid MCP tool name")
+            if not tool or len(tool) > 128 or tool not in original_names:
+                raise oc_session_compact.SessionError(f"MCP tool {server}/{tool} is not available")
             try:
                 bridge.hub.tool_info(server + oc_mcp.SEP + safe_tool)
             except KeyError as exc:
