@@ -1875,7 +1875,7 @@ def chat_with_tools(wfile, payload: dict, msgs: list, hub, upstream=None) -> dic
         if tool is not None:
             tool = str(tool or "")
             safe_tool = oc_mcp._safe(tool)
-            if not tool or safe_tool != tool:
+            if not tool or len(tool) > 128:
                 raise oc_session_compact.SessionError("invalid MCP tool name")
             try:
                 bridge.hub.tool_info(server + oc_mcp.SEP + safe_tool)

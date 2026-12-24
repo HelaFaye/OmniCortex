@@ -63,7 +63,7 @@ class MCPBridge:
             raise MCPBridgeError(
                 f"MCP server {server!r} exposes {len(tools)} tools; limit is {MAX_SERVER_TOOLS}"
             )
-        out, total_bytes = [], 0
+        out, total_bytes, safe_names = [], 0, {}
         for tool in tools:
             schema = _field(tool, "input_schema", "inputSchema")
             if not isinstance(schema, dict):
@@ -80,6 +80,12 @@ class MCPBridge:
             tool_name = str(_field(tool, "name") or "")
             if not tool_name or len(tool_name) > 128:
                 raise MCPBridgeError("MCP server returned an invalid tool name")
+            safe_name = mcp_client._safe(tool_name)
+            if safe_name in safe_names:
+                raise MCPBridgeError(
+                    f"MCP tool names {safe_names[safe_name]!r} and {tool_name!r} collide after normalization"
+                )
+            safe_names[safe_name] = tool_name
             out.append({"name": tool_name,
                         "description": str(_field(tool, "description") or "")[:300],
                         "input_schema": schema})

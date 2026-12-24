@@ -153,3 +153,18 @@ def test_bridge_uses_real_http_and_sse_hubs(tmp_path, transport, endpoint):
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.communicate(timeout=5)
+
+
+def test_bridge_rejects_tool_names_that_collide_after_normalization():
+    from types import SimpleNamespace
+    import pytest
+    import mcp_bridge
+    class CollisionHub:
+        conns = {"ghidra": SimpleNamespace(connected=True, tools=[
+            SimpleNamespace(name="foo.bar", description="first", inputSchema={"type": "object"}),
+            SimpleNamespace(name="foo/bar", description="second", inputSchema={"type": "object"}),
+        ])}
+        def status(self):
+            return [{"name": "ghidra", "transport": "stdio", "connected": True, "tools": []}]
+    with pytest.raises(mcp_bridge.MCPBridgeError, match="collide after normalization"):
+        mcp_bridge.MCPBridge(CollisionHub()).list_tools("ghidra")
