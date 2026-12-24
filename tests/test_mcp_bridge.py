@@ -41,6 +41,9 @@ class Hub:
 def test_server_scoped_schema_catalog_and_authorized_call():
     bridge = mcp_bridge.MCPBridge(Hub())
     assert bridge.servers()[0]["name"] == "ghidra"
+    catalog = bridge.catalog_line()
+    assert "ghidra" in catalog and "1 tools" in catalog
+    assert "Decompile a function" not in catalog
     schema = bridge.list_tools("ghidra")
     assert schema[0]["name"] == "decompile"
     seen = []
