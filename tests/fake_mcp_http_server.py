@@ -22,7 +22,7 @@ def echo(text: str) -> str:
 @app.tool()
 def large_output(lines: int = 5000) -> str:
     """Return a deterministic large response for artifact-offload transport tests."""
-    return "verified-output-line\\n" * max(0, min(lines, 8000))
+    return "verified-output-line\n" * max(0, min(lines, 8000))
 
 
 def main():
