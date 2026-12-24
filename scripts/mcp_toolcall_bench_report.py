@@ -79,7 +79,8 @@ def summarize(cases,records,modes):
         "task_seconds":lambda x:x.get("seconds"),
         "model_requests":lambda x:x.get("model_request_count"),
         "request_latency_seconds":lambda x:[r.get("latency_seconds") for r in x.get("requests",[])],
-        "schemas_sent":lambda x:x.get("total_tool_schemas_sent"),
+        "top_level_schemas_per_request":lambda x:x.get("router_metrics",{}).get("top_level_schemas_per_request"),
+        "selected_server_schemas_listed":lambda x:x.get("router_metrics",{}).get("selected_server_schemas_listed"),
         "false_tool_calls":lambda x:x.get("router_metrics",{}).get("false_tool_calls"),
     }
     for mode in modes:
@@ -161,14 +162,15 @@ def make_report(summary,ident):
         f"- {'COMPLETE' if summary['complete'] else 'INCOMPLETE'}: {summary['completed_trials']}/{summary['desired_trials']} expected trials; {summary['errored_attempts']} errors",
         "",
         "Only inference requests reach the endpoint; fixture tools run in-memory.","",
-        "| Mode | Pass rate | Prompt tokens (mean) | Total tokens (mean) | Task seconds (median ± SD) | Request seconds (median ± SD) | Schemas/request (mean) | False tool calls (mean) |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|",
+        "| Mode | Pass rate | Prompt tokens (mean) | Total tokens (mean) | Task seconds (median ± SD) | Request seconds (median ± SD) | Top-level schemas/request (mean) | Selected-server schemas listed (mean) | False tool calls (mean) |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for mode,row in summary["modes"].items():
         lines.append(
             f"| {mode} | {row['pass_rate']} | {mean(row,'prompt_tokens')} | {mean(row,'total_tokens')} | "
             f"{spread(row,'task_seconds')} | {spread(row,'request_latency_seconds')} | "
-            f"{mean(row,'schemas_sent')} | {mean(row,'false_tool_calls')} |"
+            f"{mean(row,'top_level_schemas_per_request')} | {mean(row,'selected_server_schemas_listed')} | "
+            f"{mean(row,'false_tool_calls')} |"
         )
     if summary["missing_trials"]:
         lines += ["","## Missing trials",""]

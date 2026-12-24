@@ -88,10 +88,20 @@ def dispatch(case, hub, proxy, events, approvals, model):
 def collect(case, hub, events):
     results = {e["tool_result"]["key"]: e["tool_result"]
                for e in events if "tool_result" in e}
-    calls, failures = [], []
+    calls, failures, listed_schema_counts = [], [], []
     for event in events:
         card = event.get("tool_call")
-        if not isinstance(card, dict) or card.get("trust") == "local":
+        if not isinstance(card, dict):
+            continue
+        if card.get("trust") == "local":
+            if card.get("name") == "mcp_tools" and (card.get("arguments") or {}).get("action") == "list":
+                listed = results.get(card.get("key")) or {}
+                if listed.get("ok"):
+                    try:
+                        payload = json.loads(listed.get("text") or "{}")
+                        listed_schema_counts.append(len(payload.get("tools") or []))
+                    except (TypeError, ValueError):
+                        pass
             continue
         name = str(card.get("name") or "")
         result = results.get(card.get("key")) or {}
@@ -113,7 +123,10 @@ def collect(case, hub, events):
     steps = case.get("expected_actions") or []
     false_calls = sum(not any(tb.action_match(expected, call) for expected in steps)
                       for call in calls)
-    return calls, failures, {"false_tool_calls": false_calls}
+    listed_mean = (sum(listed_schema_counts) / len(listed_schema_counts)
+                   if listed_schema_counts else None)
+    return calls, failures, {"false_tool_calls": false_calls,
+                             "selected_server_schemas_listed": listed_mean}
 
 
 def run_trial(case, url, model, args, key):
@@ -124,6 +137,10 @@ def run_trial(case, url, model, args, key):
                      events, approvals, model)
     elapsed = time.perf_counter() - start
     calls, failures, metrics = collect(case, hub, events)
+    schema_counts = [x.get("tool_schema_count") for x in requests_log
+                     if isinstance(x.get("tool_schema_count"), (int, float))]
+    metrics["top_level_schemas_per_request"] = (
+        sum(schema_counts) / len(schema_counts) if schema_counts else None)
     text = final.get("text") or ""
     finished = not bool(final.get("tool_calls"))
     verdict, reasons = tb.grade(case, calls, text, hub.workspace.files, finished)
