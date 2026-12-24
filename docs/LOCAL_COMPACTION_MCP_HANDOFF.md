@@ -100,7 +100,7 @@ Commits added after the initial PR head:
 - `5f82134138fb75a36ca1841222f6d3967d3590d4` — same-turn recovery regression test.
 - `d53bb3875bb492306e75f4c0a13b117d5eb09708` — real stdio MCP bridge integration test.
 
-The original PR-head tests run `51588407426` (#669) was still executing at the time of this update; its Python 3.11 and 3.13 pytest steps had started, and Ruff had passed. The follow-up head `dd205fa2626bcc6333626d72882b3a503c4780b9` has tests workflow #673 pending; the subsequent stdio-test head `d53bb3875bb492306e75f4c0a13b117d5eb09708` has no associated run returned by the workflow-run query at this update. Therefore the latest stdio integration test is not CI-qualified yet.
+The original PR-head tests run `51588407426` (#669) was still executing at the time of this update; its Python 3.11 and 3.13 pytest steps had started, and Ruff had passed. Workflow #673 for the subsequent documentation/test head was cancelled after a newer branch update. The latest implementation/test commit `d53bb3875bb492306e75f4c0a13b117d5eb09708` and the current branch tip have no completed exact-head CI result. The cancellation was observed from GitHub Actions; it was not manually requested. Therefore the latest regression tests and stdio integration test are not CI-qualified yet.
 
 ## Verification plan
 
