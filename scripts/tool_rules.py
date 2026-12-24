@@ -8,7 +8,7 @@ Every call is decided in this order, and the first answer wins:
      the kind of operation, and regular expressions on the arguments; it
      allows, asks or denies. Rules can expire, and an allow rule can be
      limited to N calls an hour (after that it asks).
-  2. A server's autoApprove list in mcp.json (as in Cline and Claude Desktop).
+  2. A server's autoApprove list in mcp_servers.json (as in Cline and Claude Desktop).
   3. Quick settings per kind of operation, from the tool's own MCP
      annotations: read-only, writes, destructive, reaches the outside world,
      or unannotated.
@@ -587,7 +587,7 @@ class Rules:
             return {
                 "action": "allow",
                 "by": "autoApprove",
-                "reason": f"{server}'s autoApprove in mcp.json",
+                "reason": f"{server}'s autoApprove in mcp_servers.json",
                 "kinds": kinds,
             }
 
