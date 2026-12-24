@@ -95,3 +95,10 @@ This remains a performance-only hosted x86-64 microbenchmark of an independently
 The second five-pair run passed on Intel Xeon 6975P-C (four logical CPUs) in [exact-head run 50585239954](https://github.com/HelaFaye/OmniCortex/actions/runs/50585239954), with 10 successful processes and zero failures. Raw report/logs: [artifact 17349064207](https://github.com/HelaFaye/OmniCortex/actions/runs/50585239954/artifacts/17349064207). Median pp128 was 176.50 vs 494.30 tok/s (0.357x), tg32 was 74.14 vs 45.38 tok/s (1.634x), and peak RSS was 312,212 vs 1,405,596 KiB (0.222x).
 
 The first AMD EPYC 9V45 pilot and this Intel Xeon pilot have low within-host CVs but materially different prompt ratios. The next run uses three independent hosted runner replicas with 20 alternating AB/BA pairs each, and records replica identity, CPU vendor/family/model/stepping/microcode, ISA flags, governor when available, and effective CMake settings. Keep results separated by host. `llama-bench` reports the LittleBit model type as `qwen3 0.6B Q1_0`; the published asset suffix `q4_k` is not a complete description of its projection tensors.
+
+
+## 2026-12-24 HF/PyTorch implementation-fork distinction
+
+The OmniCortex HF/PyTorch LittleBit trainer is being migrated to the maintained [HelaFaye/LittleBit](https://github.com/HelaFaye/LittleBit) fork at `b6acb8ef8159e4a394c43edaac54134b653435d9`. This does not change the separately maintained `GeniusDevam/littlebit-gguf` serving runtime, its llama.cpp submodule, published checkpoint hashes, or the hosted CPU-only benchmark protocol recorded above. Keep the HF/PyTorch fork, GGUF converter/importer, and external GGUF serving artifact as three separate provenance and validation paths.
+
+HelaFaye/LittleBit inherits CC BY-NC 4.0 from SamsungLabs/LittleBit; no commercial-use permission is created by the repository move. The fork's trainer still hard-codes BF16 and has not qualified MI50/gfx906 training.
