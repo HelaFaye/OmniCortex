@@ -71,9 +71,9 @@ class H(BaseHTTPRequestHandler):
                 self.end_headers()
                 event = {"tool_calls": [{"index": 0, "id": "call_1", "type": "function",
                                          "function": {"name": router, "arguments": json.dumps(action)}}]}
-                self.wfile.write(f"data: {json.dumps({'choices': [{'delta': event}]})}\\n\\n".encode())
-                self.wfile.write(f"data: {json.dumps({'choices': [{'delta': {}, 'finish_reason': 'tool_calls'}]})}\\n\\n".encode())
-                self.wfile.write(b"data: [DONE]\\n\\n")
+                self.wfile.write(f"data: {json.dumps({'choices': [{'delta': event}]})}\n\n".encode())
+                self.wfile.write(f"data: {json.dumps({'choices': [{'delta': {}, 'finish_reason': 'tool_calls'}]})}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
                 return
         elif tools and body.get("stream") and (not msgs or msgs[-1].get("role") != "tool"):
             fn = next((t["function"]["name"] for t in tools if t["function"]["name"].endswith("__add")),
@@ -84,15 +84,15 @@ class H(BaseHTTPRequestHandler):
             for d in ({"tool_calls": [{"index": 0, "id": "call_1", "type": "function",
                                        "function": {"name": fn, "arguments": '{"a": 2,'}}]},
                       {"tool_calls": [{"index": 0, "function": {"arguments": ' "b": 40}'}}]}):
-                self.wfile.write(f"data: {json.dumps({'choices': [{'delta': d}]})}\\n\\n".encode())
-            self.wfile.write(f"data: {json.dumps({'choices': [{'delta': {}, 'finish_reason': 'tool_calls'}]})}\\n\\ndata: [DONE]\\n\\n".encode())
+                self.wfile.write(f"data: {json.dumps({'choices': [{'delta': d}]})}\n\n".encode())
+            self.wfile.write(f"data: {json.dumps({'choices': [{'delta': {}, 'finish_reason': 'tool_calls'}]})}\n\ndata: [DONE]\n\n".encode())
             return
         if last_tool is not None:
             text = f"tool said: {last_tool['content']}"
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
-            self.wfile.write(f"data: {json.dumps({'choices': [{'delta': {'content': text}}]})}\\n\\ndata: [DONE]\\n\\n".encode())
+            self.wfile.write(f"data: {json.dumps({'choices': [{'delta': {'content': text}}]})}\n\ndata: [DONE]\n\n".encode())
             return
         user_last = next((m.get("content") for m in reversed(msgs) if m.get("role") == "user"), "")
         if user_last == "loop please" and body.get("stream"):

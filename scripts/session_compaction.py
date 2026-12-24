@@ -67,7 +67,7 @@ def message_tokens(message: dict, count=estimate_tokens) -> int:
     text = message_text(message)
     calls = message.get("tool_calls") or []
     if calls:
-        text += "\\n" + canonical(calls).decode("utf-8")
+        text += "\n" + canonical(calls).decode("utf-8")
     multimodal = 0
     content = message.get("content")
     if isinstance(content, list):
