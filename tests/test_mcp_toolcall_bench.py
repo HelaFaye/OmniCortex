@@ -206,3 +206,12 @@ def test_model_id_is_required_and_resolved_from_endpoint_or_override():
     assert resolve_model_id("override-model", "endpoint-model") == "override-model"
     with pytest.raises(SystemExit, match="permissions are model-scoped"):
         resolve_model_id("", None)
+
+
+def test_benchmark_cli_imports_without_test_path_bootstrap():
+    import subprocess
+    script = ROOT / "scripts" / "mcp_toolcall_bench.py"
+    completed = subprocess.run([sys.executable, str(script), "--help"],
+                               cwd=ROOT, capture_output=True, text=True, timeout=20)
+    assert completed.returncode == 0, completed.stderr
+    assert "compact MCP router" in completed.stdout

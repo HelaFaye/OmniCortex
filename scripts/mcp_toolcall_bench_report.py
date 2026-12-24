@@ -3,7 +3,7 @@ import json, os, statistics, sys
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/"scripts"))
+sys.path[:0]=[str(ROOT/"viz"),str(ROOT/"scripts")]
 DEFAULT_CASES=ROOT/"qa/toolcall/core.json"
 import toolcall_bench as tb
 from mcp_toolcall_bench_fixture import FixtureHub
