@@ -257,3 +257,7 @@ def test_mcp_result_cap_is_utf8_byte_bounded(monkeypatch):
     result = mcp_client._cap_result_text("漢" * 30)
     assert len(result.encode("utf-8")) <= 32
     assert "truncated" in result
+
+
+def test_mcp_result_cap_replaces_unpaired_surrogates():
+    assert mcp_client._cap_result_text("bad\\ud800text") == "bad�text"

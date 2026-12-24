@@ -102,9 +102,10 @@ def _safe(name: str) -> str:
 
 
 def _cap_result_text(text: str) -> str:
-    raw = text.encode("utf-8")
+    raw = text.encode("utf-8", errors="replace")
+    safe_text = raw.decode("utf-8")
     if len(raw) <= MAX_RESULT_BYTES:
-        return text
+        return safe_text
     # Keep the result within the artifact byte ceiling and never split a UTF-8 code point.
     marker = "\n[truncated]"
     head = raw[:max(0, MAX_RESULT_BYTES - len(marker.encode("utf-8")))].decode("utf-8", errors="ignore")
