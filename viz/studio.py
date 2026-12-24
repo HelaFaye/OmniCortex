@@ -1893,10 +1893,6 @@ def chat_with_tools(wfile, payload: dict, msgs: list, hub, upstream=None) -> dic
             safe_tool = oc_mcp._safe(tool)
             if not tool or len(tool) > 128 or tool not in original_names:
                 raise oc_session_compact.SessionError(f"MCP tool {server}/{tool} is not available")
-            try:
-                bridge.hub.tool_info(server + oc_mcp.SEP + safe_tool)
-            except KeyError as exc:
-                raise oc_session_compact.SessionError(f"MCP tool {server}/{tool} is not available") from exc
         return server
 
     def ingest_mcp_result(server, raw):

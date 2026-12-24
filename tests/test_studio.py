@@ -566,7 +566,12 @@ def test_mcp_tool_rules_deny_and_always(studio_srv, tmp_path, monkeypatch):
         t.start()
         ev = sse_chat(studio_srv, {"model": CODER, "tools": True, "messages": [{"role": "user", "content": "2+40?"}]})
         t.join()
-        assert [e["tool_result"]["ok"] for e in ev if "tool_result" in e] == [True]
+        approved_calls = [e["tool_call"] for e in ev
+                          if e.get("tool_call", {}).get("name") == "calc__add"]
+        assert len(approved_calls) == 1
+        approved_results = [e["tool_result"] for e in ev
+                            if e.get("tool_result", {}).get("key") == approved_calls[0]["key"]]
+        assert len(approved_results) == 1 and approved_results[0]["ok"]
         ev = sse_chat(studio_srv, {"model": CODER, "tools": True, "messages": [{"role": "user", "content": "2+40?"}]})
         (tc,) = [e["tool_call"] for e in ev if e.get("tool_call", {}).get("name") == "calc__add"]
         assert not tc["needs_approval"] and tc["decision"]["by"] == "rule"
@@ -1745,8 +1750,14 @@ def test_untrusted_mcp_server_ignores_standing_allow_but_keeps_deny(studio_srv, 
         rules.add({"id": "never-add", "action": "deny", "server": "calc", "tool": "add"})
         events = sse_chat(studio_srv, {"model": CODER, "tools": True,
                              "messages": [{"role": "user", "content": "what is 2+40?"}]})
-        (blocked_call,) = [event["tool_call"] for event in events if "tool_call" in event]
-        (blocked_result,) = [event["tool_result"] for event in events if "tool_result" in event]
+        blocked_calls = [event["tool_call"] for event in events
+                         if event.get("tool_call", {}).get("name") == "calc__add"]
+        assert len(blocked_calls) == 1
+        blocked_call = blocked_calls[0]
+        blocked_results = [event["tool_result"] for event in events
+                           if event.get("tool_result", {}).get("key") == blocked_call["key"]]
+        assert len(blocked_results) == 1
+        blocked_result = blocked_results[0]
         assert not blocked_call["needs_approval"] and blocked_call["decision"]["action"] == "deny"
         assert not blocked_result["ok"] and "never-add" in blocked_result["text"]
     finally:

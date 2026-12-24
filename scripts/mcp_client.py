@@ -102,7 +102,10 @@ def _safe(name: str) -> str:
 
 
 def _cap_result_text(text: str) -> str:
-    raw = text.encode("utf-8", errors="replace")
+    # Normalize lone UTF-16 surrogates to U+FFFD, not the ASCII '?' emitted
+    # by the encoder's generic replacement handler.
+    normalized = text.encode("utf-8", errors="surrogatepass").decode("utf-8", errors="replace")
+    raw = normalized.encode("utf-8")
     safe_text = raw.decode("utf-8")
     if len(raw) <= MAX_RESULT_BYTES:
         return safe_text
