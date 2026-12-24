@@ -106,7 +106,7 @@ def _cap_result_text(text: str) -> str:
     if len(raw) <= MAX_RESULT_BYTES:
         return text
     # Keep the result within the artifact byte ceiling and never split a UTF-8 code point.
-    marker = "\\n[truncated]"
+    marker = "\n[truncated]"
     head = raw[:max(0, MAX_RESULT_BYTES - len(marker.encode("utf-8")))].decode("utf-8", errors="ignore")
     return head + marker
 
@@ -572,9 +572,7 @@ class MCPHub:
         sc = _attr(res, "structured_content", "structuredContent")
         if not parts and sc is not None:
             parts.append(json.dumps(sc, ensure_ascii=False))
-        text = "\n".join(parts)
-        if len(text) > MAX_RESULT_CHARS:
-            text = text[:MAX_RESULT_CHARS] + f"\n[truncated {len(text) - MAX_RESULT_CHARS} characters]"
+        text = _cap_result_text("\n".join(parts))
         return not _attr(res, "is_error", "isError"), text
 
 
