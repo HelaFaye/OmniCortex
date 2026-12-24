@@ -1,7 +1,11 @@
+import socket
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 import mcp_client
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -78,3 +82,61 @@ def test_bridge_uses_real_stdio_hub_and_authorizes_original_tool(tmp_path):
         assert authorized[0][1] == {"a": 20, "b": 22}
     finally:
         hub.close()
+
+
+
+@pytest.mark.parametrize(
+    ("transport", "endpoint"),
+    [("streamable-http", "/mcp"), ("sse", "/sse")],
+)
+def test_bridge_uses_real_http_and_sse_hubs(tmp_path, transport, endpoint):
+    root = Path(__file__).resolve().parents[1]
+    probe = socket.socket()
+    probe.bind(("127.0.0.1", 0))
+    port = probe.getsockname()[1]
+    probe.close()
+    proc = subprocess.Popen(
+        [sys.executable, str(root / "tests" / "fake_mcp_http_server.py"),
+         "--transport", transport, "--port", str(port)],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    config = tmp_path / f"{transport}.json"
+    mcp_client.save_server(config, "calc", {
+        "url": f"http://127.0.0.1:{port}{endpoint}",
+        **({"transport": "sse"} if transport == "sse" else {}),
+        "timeout": 15,
+    })
+    hub = mcp_client.MCPHub(config)
+    try:
+        deadline = time.monotonic() + 15
+        listening = False
+        while time.monotonic() < deadline:
+            if proc.poll() is not None:
+                raise AssertionError(f"fake {transport} MCP server exited: {proc.returncode}")
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+                    listening = True
+                    break
+            except OSError:
+                time.sleep(0.05)
+        assert listening, f"fake {transport} MCP server did not start"
+        hub.connect(timeout=20)
+        bridge = mcp_bridge.MCPBridge(hub)
+        assert any(row["name"] == "calc" and row["connected"] for row in bridge.servers())
+        tools = bridge.list_tools("calc")
+        assert {tool["name"] for tool in tools} >= {"add", "echo"}
+        authorized = []
+        result = bridge.call("calc", "add", {"a": 19, "b": 23},
+                             lambda info, args: authorized.append((info, args)))
+        assert "42" in result
+        assert authorized[0][0]["server"] == "calc"
+        assert authorized[0][0]["tool"] == "add"
+        assert authorized[0][1] == {"a": 19, "b": 23}
+    finally:
+        hub.close()
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=5)
