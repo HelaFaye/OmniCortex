@@ -146,9 +146,10 @@ def test_bridge_uses_real_http_and_sse_hubs(tmp_path, transport, endpoint):
         assert large_authorized[0][1] == {"lines": 5000}
     finally:
         hub.close()
-        proc.terminate()
+        if proc.poll() is None:
+            proc.terminate()
         try:
-            proc.wait(timeout=5)
+            proc.communicate(timeout=5)
         except subprocess.TimeoutExpired:
             proc.kill()
-            proc.wait(timeout=5)
+            proc.communicate(timeout=5)

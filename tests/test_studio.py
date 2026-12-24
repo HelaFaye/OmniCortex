@@ -1671,7 +1671,7 @@ def test_trust_downgrade_while_approval_waits_blocks_standing_allow(studio_srv, 
         (tool_result,) = [event["tool_result"] for event in events
                           if event.get("tool_result", {}).get("key") == tool_call["key"]]
         assert tool_call["trust"] == "unknown" and tool_call["needs_approval"] is True
-        assert outcomes == [400, 200] and tool_result["ok"] and json.loads(tool_result["text"])["result"] == "42" and json.loads(tool_result["text"])["result"] == "42"
+        assert outcomes == [400, 200] and tool_result["ok"] and json.loads(tool_result["text"])["result"] == "42"
         import tool_rules as tr
         saved = tr.Rules(studio.STATE["tool_rules_path"]).load()
         assert not any(rule["action"] == "allow" and rule["server"] == "calc"
@@ -1720,7 +1720,7 @@ def test_untrusted_mcp_server_ignores_standing_allow_but_keeps_deny(studio_srv, 
                           if event.get("tool_result", {}).get("key") == tool_call["key"]]
         assert tool_call["trust"] == "untrusted"
         assert tool_call["needs_approval"] is True and tool_call["decision"]["by"] == "trust"
-        assert attempted == [400, 400, 200] and tool_result["ok"] and json.loads(tool_result["text"])["result"] == "42" and json.loads(tool_result["text"])["result"] == "42"
+        assert attempted == [400, 400, 200] and tool_result["ok"] and json.loads(tool_result["text"])["result"] == "42"
         # The standing allow did not take effect: another call still asks.
         denied = []
         def deny_once():
