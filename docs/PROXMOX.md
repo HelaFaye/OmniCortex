@@ -25,6 +25,26 @@ Tesla M10 on an RK3588 board, the hardest case. The same steps work for any AMD 
 > and `rocminfo` checks. It has **not** been exercised on a physical Proxmox node or MI50. The upstream
 > `mi50-arm` host kernel/ROCm procedure also remains hardware-unqualified.
 
+## Install with the product installer
+
+`scripts/install_product.py --deploy proxmox` is the one-command path. `--deploy standalone` (the default) installs
+on this computer as before. What `--deploy proxmox` does depends on where it runs:
+
+| Where | What happens |
+|---|---|
+| Proxmox VE host | Plans the GPU/device passthrough for an **existing, running** LXC container (`--ctid`), the same plan as `proxmox_lxc.py plan`. With `--yes`, as root, it applies the plan, copies this checkout's committed tree into the container at `/opt/omnicortex`, installs Studio there (`--role studio`, the default) and runs `proxmox_lxc.py check` inside. `--role agent` copies OmniCortex but leaves starting the remote agent to you. |
+| Inside a Proxmox LXC container | Installs the selected profile here, then runs `proxmox_lxc.py check`. |
+| ARM board without Proxmox VE | Stops. On ARM, Proxmox VE comes from Carbide's own source-built, signed ARM64 package set in an Armbian Debian 13 image ([Which Proxmox on RK3588](#which-proxmox-on-rk3588)); it is not published yet, and the installer does not add any other Proxmox repository. |
+| Any other computer without Proxmox VE | Stops and says to install Proxmox VE first. |
+
+```bash
+python3 scripts/install_product.py --deploy proxmox --ctid 101                      # print the plan; changes nothing
+sudo python3 scripts/install_product.py --deploy proxmox --ctid 101 --models /srv/models --yes --torch none
+```
+
+Without `--yes`, or with `--check`, nothing on the host changes. Installer options such as `--torch` are passed to
+the install inside the container. The container needs `python3`, `python3-venv` and `tar`.
+
 ## Why a container and not a VM
 
 To give a VM a GPU, Proxmox hands the card to VFIO. The kernel allows that only when the IOMMU reports cache
@@ -242,10 +262,18 @@ The check only reads. Reflashing a VBIOS can brick a card. If you decide to, do 
 
 The mi50-arm guide (`docs/PROXMOX.md` there) has the steps for both. OmniCortex starts once the host's driver works.
 
+- **The project's own route: Carbide's source-built Proxmox VE 9 ARM64 package set.** Carbide (its `docs/PLAN.md`,
+  Phase 6) builds the Proxmox VE packages from reviewed upstream source into a signed local ARM64 APT repository and
+  installs them into an Armbian Debian 13 (Trixie) image, keeping the Armbian kernel. It is not built yet. This is
+  the only Proxmox source the OmniCortex installer will use on ARM boards; until it is published,
+  `--deploy proxmox` on an ARM board without Proxmox VE stops rather than adding another repository.
+
 ## What is not done
 
 - Real-hardware runs: none yet, on either card.
 - VMs: this backend does not create VMs or set up VFIO. Where VFIO works, Proxmox's own GPU passthrough guide
   applies, and OmniCortex installs in the VM as on any computer.
 - Creating the container: make it in Proxmox first (an arm64 or amd64 Debian or Ubuntu template, unprivileged).
-  The plan configures an existing container.
+  The plan configures an existing container, and the installer requires it to be running.
+- Installing Proxmox VE on an ARM board: waits on Carbide's source-built package set (above).
+- The installer's Proxmox path is tested on simulated hosts only, not on a real Proxmox node.

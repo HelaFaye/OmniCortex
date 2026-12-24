@@ -1,5 +1,16 @@
 # Progress and plan
 
+## Installer: standalone or Proxmox VE deployment — 2026-12-24
+
+`scripts/install_product.py` gains `--deploy standalone|proxmox` (default standalone, unchanged). `--deploy proxmox` (`scripts/install_proxmox.py`) detects where it runs:
+- **Proxmox VE host:** plans device passthrough for an existing, running LXC container with `proxmox_lxc.py`. With `--yes` as root, it applies the plan, copies the committed checkout into `/opt/omnicortex`, installs Studio there (`--role studio`), and runs `proxmox_lxc.py check`.
+- **Inside a container:** installs the selected profile, then runs the check.
+- **ARM board without Proxmox VE:** fails closed and points to Carbide's planned source-built ARM64 Proxmox VE package set (Carbide Phase 6), which this installer will use once it is published.
+- **Other computers without Proxmox VE:** says to install Proxmox VE first.
+
+Verified only with `tests/test_install_proxmox.py` on simulated hosts (18 cases, with no real `pct` calls). Not yet run on a physical Proxmox node. Next: an Armbian Trixie variant of the mi50-arm image (Carbide Phase 6 step 7), then Carbide's Proxmox VE source builds.
+
+
 ## llama.cpp compatibility: quantized GGUF tensors with trailing unit dims — 2026-12-24
 
 A manual run of the llama.cpp upstream compatibility workflow on `main` at `a5068a7` (run [51501423498](https://github.com/HelaFaye/OmniCortex/actions/runs/51501423498), llama.cpp `b13681` at `1d113fe07aaf9ab8cd2348b386df10c6df711374`) failed `test_quant_fidelity_end_to_end` with `ValueError: all input arrays must have the same shape` in `extract_activations_gguf.layer_norms`.
