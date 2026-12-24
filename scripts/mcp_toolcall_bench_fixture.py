@@ -1,20 +1,16 @@
 #!/usr/bin/env python3
-"""Paired eager/deferred evaluation through Studio's production MCP dispatcher.
+"""In-memory MCP fixture for evaluating Studio's compact router.
 
-Tools are a controlled in-memory FixtureHub; only inference requests reach the endpoint.
-This exercises the Studio dispatcher/catalog, not MCP wire transport or external servers.
+Only inference requests reach the model endpoint. This fixture exercises the
+production dispatcher, not MCP wire transport or external servers.
 """
 from __future__ import annotations
-import argparse, copy, hashlib, io, json, os, statistics, sys, tempfile, time
+import copy, hashlib, json, sys
 from types import SimpleNamespace
 from pathlib import Path
-from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT / "viz"), str(ROOT / "scripts")]
-import requests, studio, toolcall_bench as tb
-
-DEFAULT_CASES = ROOT / "qa/toolcall/core.json"
-BRIDGES = set(studio.oc_mcp_search.BRIDGE_NAMES)
+sys.path[:0] = [str(ROOT / "scripts")]
+import toolcall_bench as tb
 WRITE = {"write_file", "edit_file", "delete_branch"}
 SERVER = {"list_files":"filesystem", "read_file":"filesystem", "search":"filesystem",
           "write_file":"filesystem", "edit_file":"filesystem", "get_weather":"weather",
@@ -65,8 +61,6 @@ class FixtureHub:
             self._add(SERVER.get(original,"fixture"), original, f.get("description",""), f.get("parameters") or obj({}), executable=True)
         for server,name,description,props in DISTRACTORS:
             self._add(server,name,description,obj(props), executable=False)
-        if len(self.definitions) < studio.oc_mcp_search.DEFAULT_DEFERRAL_THRESHOLD:
-            raise ValueError("fixture catalog is below the production deferral threshold")
         raw = json.dumps(self.definitions,sort_keys=True,separators=(",",":"))
         self.catalog_sha256 = hashlib.sha256(raw.encode()).hexdigest()
         grouped = {}

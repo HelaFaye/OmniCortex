@@ -68,10 +68,11 @@ def test_compact_router_keeps_external_schemas_out_of_the_model_prefix():
     assert "8431" in final["text"]
 
 
-def test_router_uses_original_tool_identity_and_lists_only_selected_server():
-    hub, offered, calls, failures, searches, discovery, approvals, verdict, reasons, final = _run()
+def test_router_preserves_original_tool_identity():
+    hub, offered, calls, failures, metrics, approvals, verdict, reasons, final = _run()
     assert calls[0]["tool"] == "read_file"
     assert hub.dispatches[0]["name"] == hub.original_to_mcp["read_file"]
+    assert hub.servers[hub.dispatches[0]["name"]] == "filesystem"
     assert not failures and not approvals
     assert verdict == "correct" and "8431" in final["text"]
 
