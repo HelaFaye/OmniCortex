@@ -237,3 +237,16 @@ def test_http_connector_transport_defaults_and_explicit_sse(tmp_path):
         assert False, "unsupported transport should fail"
     except ValueError:
         pass
+
+
+
+def test_mcp_servers_json_is_canonical_with_single_file_legacy_fallback(tmp_path, monkeypatch):
+    canonical = tmp_path / "mcp_servers.json"
+    legacy = tmp_path / "mcp.json"
+    monkeypatch.setattr(mcp_client, "DEFAULT_CONFIG", canonical)
+    monkeypatch.setattr(mcp_client, "LEGACY_CONFIG", legacy)
+    assert mcp_client.default_config_path() == canonical
+    legacy.write_text(json.dumps({"mcpServers": {"old": {"url": "http://127.0.0.1:8765/mcp"}}}))
+    assert mcp_client.default_config_path() == legacy
+    canonical.write_text(json.dumps({"mcpServers": {"new": {"url": "http://127.0.0.1:8766/mcp"}}}))
+    assert mcp_client.default_config_path() == canonical
