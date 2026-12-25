@@ -1,3 +1,5 @@
+# Progress and plan
+
 ## AI-assisted source rights — U.S. legal update — 2026-12-24 PST
 
 The BSL decision record now includes the March 18, 2025 D.C. Circuit opinion in `Thaler v. Perlmutter` and the Supreme Court's March 2, 2026 denial of certiorari. The denial is not a Supreme Court merits ruling; the D.C. Circuit decision concerned a work expressly submitted with an AI system as sole author and did not decide Thaler's waived alternative argument that he himself authored the work through creating/using the system. The U.S. Copyright Office separately recognizes that human modifications and creative arrangement can qualify, while prompts alone do not. This narrows the legal distinction for AI-assisted software and avoids treating the case as a ruling on all AI-assisted code.
