@@ -6,7 +6,7 @@ Created corrective branch [`recovery/bsl-adoption-hold-20261225`](https://github
 
 The correction does not decide whether earlier access or copies generated enforceable rights and does not purport to revoke any rights already granted. Counsel must assess that interval and any recipient copies. Current GitHub metadata reported the repository private on 2026-12-25, but this does not establish historical visibility or distribution.
 
-The latest test and Android runs for the adoption commits failed at job startup with empty step lists and no runner assignment; they do not establish that test commands executed. Re-run the existing validation workflow on the corrective PR head and inspect actual job logs before reporting CI status.
+Corrective PR #77 Actions on head `5992695a946700b0686c2a56df4a0ceec25dc300` also failed before any test/build steps ran: tests [run 51763144122](https://github.com/HelaFaye/OmniCortex/actions/runs/51763144122) had 12 failed and 2 skipped jobs; Android [run 51763144203](https://github.com/HelaFaye/OmniCortex/actions/runs/51763144203) had the APK job fail and emulator job skip; client end-to-end [run 51763144140](https://github.com/HelaFaye/OmniCortex/actions/runs/51763144140) had its only job fail; and binaries [run 51763144158](https://github.com/HelaFaye/OmniCortex/actions/runs/51763144158) had one failed and seven skipped jobs. Every failed job reported `runner_id=0`, an empty runner name and zero steps. These are runner-startup failures, not product-test results; there is no CI pass or code-level failure evidence from these runs.
 
 ---
 

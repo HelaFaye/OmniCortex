@@ -179,3 +179,8 @@ The GitHub API reported the repository as private on 2026-12-25. This observatio
 The latest Actions workflows associated with the adoption sequence reported failures with runner ID zero, no runner name, empty job step lists, and unavailable logs. Those observations indicate jobs did not produce test evidence; they are not product-test failures and are not passes. Run the existing test workflow against the corrective PR head and inspect executed steps/logs before merging.
 
 Related adoption PRs #71–#74 and #76 are being held as drafts. PR #70 remains a separate draft documentation review. No source extraction into the plugin destination repositories is authorized by this correction.
+
+
+### Corrective PR #77 CI evidence
+
+On head `5992695a946700b0686c2a56df4a0ceec25dc300`, tests run `51763144122`, Android run `51763144203`, client end-to-end run `51763144140`, and binaries run `51763144158` all ended in failure. The job records showed runner ID zero, no runner name and zero steps for every failed job; therefore the test/build commands did not execute and no product validation can be inferred. The PR is mergeable but remains draft pending real execution and legal review.
