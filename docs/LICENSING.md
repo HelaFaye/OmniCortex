@@ -62,6 +62,16 @@ This interim notice does not purport to revoke or retroactively change rights th
 
 A public issue or pull request does not, by itself, assign a contributor's copyright to the project maintainer. The project must verify rights to all contributions included in the eventual Licensed Work and establish a contribution process compatible with BSL and its Change License before accepting contributions on that basis.
 
+## AI-assisted materials and prospective individual Licensor
+
+The current working structure is to name the maintainer as Licensor in an **individual natural-person capacity**, for rights the individual actually owns or is authorized to grant. A company or LLC is not required solely to license an individual's own copyright. The final BSL file must contain the individual's verified full legal name; the working documentation does not infer that name from a GitHub account or commit identity.
+
+This does not mean the maintainer can hold copyright on behalf of an AI system. Copyright initially vests in the human author under 17 U.S.C. § 201(a); § 201(b) addresses qualifying works made for hire, and a transfer of copyright ownership generally must satisfy § 204(a). A model-generated portion may have no U.S. copyright if the model—not a human—determined and executed its expressive elements. Human-authored code, sufficiently original modifications, and creative selection or arrangement may be protected even when AI assisted the process. The Copyright Office says prompts alone are insufficient; human contributions must be assessed case by case.
+
+Anthropic's current published Consumer Terms (effective 2025-10-08; § 4) and Commercial Terms (effective 2025-06-17; § B) assign Anthropic's interest in outputs to the user/customer only **if any**; the Commercial Terms also describe Customer ownership as between the parties. Those terms can support contractual output-rights evidence, but cannot create copyright where none exists, prove human authorship, or clear third-party material. Verify which service, account type, contracting party and terms version applied to each code-generation session. See [17 U.S.C. §§ 201 and 204](https://www.copyright.gov/title17/92chap2.html), [Anthropic Consumer Terms](https://www.anthropic.com/legal/consumer-terms), [Anthropic Commercial Terms](https://www.anthropic.com/legal/commercial-terms), and the [Copyright Office AI report summary](https://www.copyright.gov/newsnet/2025/1060.html).
+
+A future BSL grant may cover only the copyright and other rights the named Licensor owns or controls. It cannot manufacture copyright in AI-only expression or override separately licensed upstream and third-party material. Keep AI-assisted paths under review until both copyright scope and applicable contractual rights are documented.
+
 ## Future license
 
 The project is preparing a BSL 1.1 proposal as described above. The draft is not operative. Any final license will identify the versions and materials it covers. A future license change will not automatically revoke rights that were validly granted under an earlier license.
