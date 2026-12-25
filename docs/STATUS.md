@@ -1,3 +1,15 @@
+## Interim licensing restored on a corrective branch — 2026-12-25 PST
+
+A 23-commit BSL adoption sequence reached `main@7f2f79fb2fed07f7de9ea07c36a2b3f87e78393c`, adding a root `LICENSE` and `NOTICE`, 18 source/test SPDX headers, and one package metadata declaration. The adoption was premature relative to the project's own release gates: the standard BSL text was incomplete, the new Additional Use Grant differed from the reviewed draft, no positive version-specific path/hash manifest existed, and file/contributor/third-party clearance remained open.
+
+Created corrective branch [`recovery/bsl-adoption-hold-20261225`](https://github.com/HelaFaye/OmniCortex/tree/recovery/bsl-adoption-hold-20261225) from that exact main head. It restores the affected source/package files to their pre-adoption blobs at `977b9e738601a1b766139a91995446dba126d3b3`, removes the root license/notice, and records the legal uncertainty. No history is rewritten and no functional source/test logic is changed. The correction is pending review/merge; until then, main still contains the BSL declarations.
+
+The correction does not decide whether earlier access or copies generated enforceable rights and does not purport to revoke any rights already granted. Counsel must assess that interval and any recipient copies. Current GitHub metadata reported the repository private on 2026-12-25, but this does not establish historical visibility or distribution.
+
+The latest test and Android runs for the adoption commits failed at job startup with empty step lists and no runner assignment; they do not establish that test commands executed. Re-run the existing validation workflow on the corrective PR head and inspect actual job logs before reporting CI status.
+
+---
+
 # Progress and plan
 
 ## AI-assisted source rights — U.S. legal update — 2026-12-24 PST

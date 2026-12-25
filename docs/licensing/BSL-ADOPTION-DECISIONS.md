@@ -157,3 +157,25 @@ A product may receive an operative BSL 1.1 license only when all of the followin
 - The README, source headers, repository metadata, release artifacts and terms all describe the same scope.
 
 Until then, keep the interim rights-reserved notice and BSL draft-only language. Do not add an operative `LICENSE` or imply that a public GitHub repository is BSL-licensed.
+
+
+## 9. 2026-12-25 adoption hold and corrective disposition
+
+The repository's `main` branch received a 23-commit sequence between `977b9e738601a1b766139a91995446dba126d3b3` and `7f2f79fb2fed07f7de9ea07c36a2b3f87e78393c` titled `chore(license): adopt Business Source License 1.1 (BUSL-1.1)`. The resulting tree contained:
+
+- a root `LICENSE` naming Alisha Faye as Licensor, `OmniCortex 0.1.2` as the Licensed Work, a 2030-12-25 Change Date, and `AGPL-3.0-or-later` as Change License;
+- a root `NOTICE` asserting BUSL-1.1 coverage;
+- BUSL SPDX/copyright/change-date headers in 18 source and test files; and
+- `license = { text = "BUSL-1.1" }` in `remote/pyproject.toml`.
+
+The new root text did not reproduce the complete BSL 1.1 standard text. The new Additional Use Grant (including an employee/contractor ceiling, separate eligibility categories, and a competing-managed-service exclusion) materially differed from the existing reviewed proposal, which used a consolidated Gross Receipts threshold without an employee ceiling. The scope register remained explicitly preliminary, rights and contributor reviews remained incomplete, and the rest of the licensing documentation still said BSL was draft-only. The new declarations therefore did not satisfy the project's own documented release gate.
+
+Corrective branch [`recovery/bsl-adoption-hold-20261225`](https://github.com/HelaFaye/OmniCortex/tree/recovery/bsl-adoption-hold-20261225) is based on `7f2f79fb2fed07f7de9ea07c36a2b3f87e78393c`. It removes the root `LICENSE` and `NOTICE`, removes the 18 newly added file headers, and restores `remote/pyproject.toml` to its exact pre-adoption blob. The restored files match the baseline tree at `977b9e738601a1b766139a91995446dba126d3b3`; no application logic, tests, or Git history are rewritten. The branch also updates this decision record, `docs/LICENSING.md`, and `docs/STATUS.md` to preserve the event and its rationale.
+
+This is a repository-state correction, **not** a legal conclusion that the prior license file had no effect and **not** a purported retroactive revocation. The license terms may have been supplied with copies or made available to recipients during the interval; counsel must determine any effect on those recipients and on any copies, artifacts, or distributions. Do not delete, amend, or rewrite the original adoption commits. Preserve relevant access/download and release evidence.
+
+The GitHub API reported the repository as private on 2026-12-25. This observation does not establish whether it was public earlier or whether any copies were furnished to collaborators or other recipients. Historical visibility and distribution remain unresolved.
+
+The latest Actions workflows associated with the adoption sequence reported failures with runner ID zero, no runner name, empty job step lists, and unavailable logs. Those observations indicate jobs did not produce test evidence; they are not product-test failures and are not passes. Run the existing test workflow against the corrective PR head and inspect executed steps/logs before merging.
+
+Related adoption PRs #71–#74 and #76 are being held as drafts. PR #70 remains a separate draft documentation review. No source extraction into the plugin destination repositories is authorized by this correction.
