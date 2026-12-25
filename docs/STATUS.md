@@ -1,5 +1,17 @@
 # Progress and plan
 
+## BSL adoption and AI-contribution rights audit — draft remains non-operative — 2026-12-24 PST
+
+Verified the current BSL 1.1 mechanics against MariaDB's official text and SPDX. The existing proposal retains BSL 1.1, a US$2,000,000 worldwide consolidated Gross Receipts threshold for the Additional Use Grant, and GPL-2.0-or-later as the Change License. The Licensor identity and exact version-specific Licensed Work remain unresolved; no Change Date is assigned. No operative `LICENSE`, source headers or SPDX declarations were added.
+
+Audited GitHub path history and full commit objects for the six relatively self-contained plugin candidates. Their source was introduced in Claude-authored/committed changes with Claude Opus 5.5 co-author trailers: `35b97e8` (Adversarial Canary and Audio Stem Map), `9a09603` (Claim Spotter), and `2d71a41` (Graph Screens, Jewel Styles and Theme Pack). The checked path histories show no later maintainer-authored source commits for these six packages; the later `651411b` changes are rename/manifest updates. This is provenance evidence, not a copyrightability or ownership conclusion.
+
+The current Anthropic Consumer Terms and Commercial Terms assign/recognize rights in Outputs only to the extent of rights Anthropic has ("if any"). The U.S. Copyright Office's 2025 report states that prompts alone do not establish authorship, while human expressive modifications or creative arrangement may qualify. Which Anthropic terms applied to each session, and the degree of human authorship, remain to be evidenced.
+
+Added [BSL-ADOPTION-DECISIONS.md](licensing/BSL-ADOPTION-DECISIONS.md), updated [SPLIT-REPOSITORY-READINESS.md](licensing/SPLIT-REPOSITORY-READINESS.md), and corrected the AI-metadata distinction in [SOURCE_REGISTER.md](licensing/SOURCE_REGISTER.md). The source register now treats Claude author/co-author fields as provenance metadata rather than as legal author designations. The next inputs required are the exact legal Licensor identity and the Anthropic account/service type used for the cited Claude Code sessions. Qualified counsel review remains required before a BSL release.
+
+---
+
 ## Plugin and integration repository split — licensing remains on hold — 2026-12-24 PST
 
 Created the 16 planned repositories for the 11 remaining plugin packages, four standalone clients/integrations, and the shared Plugin SDK; verified the existing `OC-ComfyUI-Plugin` destination. GitHub metadata checks show all 17 destinations are public, on `main`, and empty (`size: 0`). No source has yet been extracted, so no destination contains a Licensed Work.
