@@ -1,3 +1,7 @@
+# Copyright (c) 2026 Alisha Faye
+# SPDX-License-Identifier: BUSL-1.1
+# Change-Date: 2030-12-25 -> AGPL-3.0-or-later
+
 """Interaction-driven coverage for dynamic Studio forms and reversible settings dialogs.
 
 These tests use the disposable Studio fixture. They exercise rendered controls and
