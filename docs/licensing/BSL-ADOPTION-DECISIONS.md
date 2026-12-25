@@ -183,4 +183,4 @@ Related adoption PRs #71–#74 and #76 are being held as drafts. PR #70 remains 
 
 ### Corrective PR #77 CI evidence
 
-On head `5992695a946700b0686c2a56df4a0ceec25dc300`, tests run `51763144122`, Android run `51763144203`, client end-to-end run `51763144140`, and binaries run `51763144158` all ended in failure. The job records showed runner ID zero, no runner name and zero steps for every failed job; therefore the test/build commands did not execute and no product validation can be inferred. The PR is mergeable but remains draft pending real execution and legal review.
+On latest head `426bdc74f69d9a512fc980d7586d6876d6bd1f0d`, tests run `51763301522`, Android run `51763301528`, client end-to-end run `51763301558`, and binaries run `51763301539` all ended in failure. Every failed job showed runner ID zero, no runner name and zero steps; therefore the test/build commands did not execute and no product validation can be inferred. The prior run set on head `5992695` failed in the same way. The PR is mergeable but remains draft pending actual CI execution and legal review.
