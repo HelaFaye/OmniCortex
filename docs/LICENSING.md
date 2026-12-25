@@ -6,7 +6,7 @@
 
 ## Current permissions
 
-GitHub currently reports the OmniCortex repository as private (checked 2026-12-24). The project has not adopted a general project-wide software license for original materials whose rights are controlled by the project maintainer. Historical repository visibility and the visibility of earlier source snapshots have not yet been fully reconstructed; this notice does not decide whether any earlier public availability or distribution created rights.
+GitHub currently reports the OmniCortex repository as public (checked 2026-12-24). An earlier metadata check on the same date reported the repository as private; the time and cause of this visibility change, and the complete history of earlier public/private intervals, have not been reconstructed. The project has not adopted a general project-wide software license for original materials whose rights are controlled by the project maintainer. This notice does not decide whether earlier public availability, GitHub-hosted copies, or artifact distributions created rights.
 
 Except for permissions that apply through GitHub's platform terms and rights that cannot be restricted under applicable law, no general permission is currently granted to use, reproduce, modify, distribute, sublicense, incorporate, or create derivative works from those materials outside GitHub.
 
