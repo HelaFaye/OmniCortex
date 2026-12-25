@@ -1,5 +1,15 @@
 # Progress and plan
 
+## Plugin and integration repository split — licensing remains on hold — 2026-12-24 PST
+
+Created the 16 planned repositories for the 11 remaining plugin packages, four standalone clients/integrations, and the shared Plugin SDK; verified the existing `OC-ComfyUI-Plugin` destination. GitHub metadata checks show all 17 destinations are public, on `main`, and empty (`size: 0`). No source has yet been extracted, so no destination contains a Licensed Work.
+
+The per-repository source, history, dependency and licensing gates are recorded in [SPLIT-REPOSITORY-READINESS.md](licensing/SPLIT-REPOSITORY-READINESS.md). Several plugin packages are relatively self-contained candidates; Cluster Offload, Semantic Friction, Concept Translation, Pose and NeMo Gym need explicit core/API decoupling. ComfyUI custom nodes remain on legal hold because the GPL-3.0 extension boundary is unresolved. Path-history checks also found Claude co-author/author records across the source packages; these require a human rights determination and do not themselves decide ownership.
+
+**No BSL license was added.** The existing BSL 1.1 proposal is still expressly non-operative. Its Licensor identity, positive version-specific file/hash manifest, contributor-rights review, dependency boundaries, artifact notices and qualified legal review remain open. Do not copy the draft into an operative `LICENSE`, add source headers, or imply that empty public repositories are BSL-licensed. The clean-room `OC-Plugin-SDK` is the best first target once the final licensor/terms are approved and original source is implemented.
+
+---
+
 ## LittleBit maintained-fork migration — exact-head validation green — 2026-12-25
 
 The maintained implementation fork [HelaFaye/LittleBit](https://github.com/HelaFaye/LittleBit) is pinned at `b6acb8ef8159e4a394c43edaac54134b653435d9`, identical to SamsungLabs/LittleBit `main` at the reviewed point and 15 commits beyond OmniCortex's former pin. The fork retains CC BY-NC 4.0; moving repository ownership does not change source rights or grant commercial permissions.
