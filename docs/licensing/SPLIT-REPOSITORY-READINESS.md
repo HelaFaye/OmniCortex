@@ -54,3 +54,8 @@ For the six AI-attributed rows above, the corresponding full GitHub commit objec
 ## Current action
 
 No `LICENSE`, BSL source header, SPDX declaration, or license badge was added to any destination repository. This is intentional: all destinations remain empty, and the existing BSL proposal's documented release blockers remain open. The BSL adoption decision record and AI-assisted provenance clarification are now in `docs/licensing/BSL-ADOPTION-DECISIONS.md` and `docs/licensing/SOURCE_REGISTER.md`. The next concrete licensing milestone is confirmation of the legal Licensor and applicable AI-service terms, followed by a positive file/hash manifest for a cleanly separated project; only then should an operative BSL 1.1 file be committed to that project's repository.
+
+
+### Claude Pro session basis — 2026-12-24
+
+Maintainer confirmation: all Claude Code sessions contributing to the source packages in this repository used the maintainer's personal Claude Pro account. Use the individual Consumer Terms track for contractual review; the earlier uncertainty about API/Team/Enterprise use is resolved. The current Anthropic Legal Center lists Consumer Terms dated 2025-10-08 for individual Pro, including Claude Code. However, because the relevant commit history includes October–November 2026 sessions and a third-party tracker reports a September 1, 2026 terms change, historical accepted-terms evidence still needs reconciliation. This is not a clearance finding: human-authored expression, model-generated expression, third-party material, dependency licensing, and file-level rights remain open.
