@@ -1,3 +1,7 @@
+# Copyright (c) 2026 Alisha Faye
+# SPDX-License-Identifier: BUSL-1.1
+# Change-Date: 2030-12-25 -> AGPL-3.0-or-later
+
 """
 Pairing by QR code: Studio's Connect -> Pair a device shows the link as a QR code (segno), and the app reads it.
 
