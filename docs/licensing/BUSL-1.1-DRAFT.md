@@ -5,13 +5,13 @@
 > This file records proposed BSL 1.1 parameters and an Additional Use Grant. It is not the unmodified BSL 1.1 license with final parameters. Do not create a root `LICENSE`, add BSL headers to source files, tag a BSL release, or represent this proposal as granting rights until the Licensed Work, Licensor identity, version-specific dates, ownership, and legal review are complete.
 
 Draft prepared: 2026-12-04  
-Last reviewed: 2026-12-17  
+Last reviewed: 2026-12-25  
 Proposed identifier: `BUSL-1.1`  
 Proposed Change License: `GPL-2.0-or-later`
 
-## Current distribution status — 2026-12-17
+## Current distribution status — updated 2026-12-25
 
-No OmniCortex version has been publicly distributed under BSL 1.1. Existing pre-alpha source snapshots or artifacts were published under the interim rights-reserved posture and are not BSL distributions. No BSL Change Date has started or is currently running. Do not assign or backdate a Change Date now. When a future version is actually prepared for first public distribution under BSL 1.1, its completed license must state that version's exact Change Date and Change License; keep a separate record for each covered version.
+No verified first public distribution under BSL 1.1 is currently established. A temporary root BUSL-1.1 `LICENSE` and `NOTICE` appeared on `main` in the 2026-12-25 adoption sequence (ending at `7f2f79fb2fed07f7de9ea07c36a2b3f87e78393c`) and are removed by the corrective branch. GitHub metadata reported the repository as private on 2026-12-25, but that observation does not establish historical visibility, collaborator access, copies, downloads, or distribution to other recipients. The first public BSL distribution date and any resulting Change Date are therefore **unresolved**. Qualified counsel must assess whether the temporary license was publicly distributed or otherwise furnished to recipients, whether any copies or artifacts carried it, and what rights may have arisen. Do not assert that no BSL Change Date started, or calculate one, until those facts and the legal effect have been reviewed. Earlier pre-adoption source snapshots do not by themselves establish a BSL distribution. The earlier pre-alpha snapshots remain distinct from the 2026-12-25 temporary-license interval. Do not assign a date for a future release until its first-distribution record and standard license are complete.
 
 ## 1. Proposed BSL 1.1 parameters
 

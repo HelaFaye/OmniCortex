@@ -4,7 +4,7 @@
 >
 > This inventory is a review aid for defining a future, version-specific BSL 1.1 Licensed Work. It does not license this repository, any release, or any listed candidate file. No root `LICENSE`, source headers, or BSL release should be created from this draft alone.
 
-**Review date:** 2026-12-17  
+**Review date:** 2026-12-25 (distribution-history status updated; the source baseline below remains historical)  
 **Repository baseline:** `main@a309ef25ff733f9c0e52151e8dce3e180c56cdbc`  
 **Baseline tree:** 641 tracked files  
 **Proposed license:** Business Source License 1.1  
@@ -12,8 +12,8 @@
 **Proposed Change License:** `GPL-2.0-or-later`  
 **Licensor:** unresolved; a legal person/entity must be named in the final license  
 **Licensed Work version:** not selected  
-**First BSL distribution:** none  
-**Change Date:** none assigned; no BSL Change Date has started
+**First BSL distribution:** unresolved; a temporary root BUSL-1.1 license appeared on `main` on 2026-12-25; verify visibility, recipient access and distribution  
+**Change Date:** not established; the temporary root text specified 2030-12-25, but counsel must assess whether any BSL distribution occurred and what date applies
 
 ## 1. Scope rule
 
@@ -79,7 +79,7 @@ The following areas contain potential original OmniCortex work, but none is incl
 
 ## 6. Version and distribution record
 
-No OmniCortex version has been publicly distributed under BSL 1.1. Earlier public source snapshots and pre-alpha artifacts were not BSL distributions and do not start a BSL Change Date. No Change Date is currently running or assigned.
+No verified first public distribution under BSL 1.1 is currently established. A temporary root BUSL-1.1 `LICENSE` and `NOTICE` appeared on `main` in the 2026-12-25 adoption sequence (ending at `7f2f79fb2fed07f7de9ea07c36a2b3f87e78393c`) and are removed by the corrective branch. GitHub metadata reported the repository as private on 2026-12-25, but that observation does not establish historical visibility, collaborator access, copies, downloads, or distribution to other recipients. The first public BSL distribution date and any resulting Change Date are therefore **unresolved**. Qualified counsel must assess whether the temporary license was publicly distributed or otherwise furnished to recipients, whether any copies or artifacts carried it, and what rights may have arisen. Do not assert that no BSL Change Date started, or calculate one, until those facts and the legal effect have been reviewed. Earlier pre-adoption source snapshots do not by themselves establish a BSL distribution.
 
 For a future BSL-covered version, complete this record before first public distribution:
 
@@ -95,7 +95,7 @@ For a future BSL-covered version, complete this record before first public distr
 | Additional Use Grant | Final counsel-reviewed text and scope |
 | Third-party notices/SBOM | Exact release-specific artifacts and hashes |
 
-Do not calculate a Change Date from an earlier GitHub repository publication, source snapshot, or pre-alpha artifact distributed under the interim rights-reserved notice.
+Do not calculate a Change Date from an earlier pre-adoption GitHub publication, source snapshot, or pre-alpha artifact merely because it was public under the interim notice. However, do not assume there was no BSL distribution during the 2026-12-25 temporary-license interval; establish visibility, recipient access, copies and applicable legal effect first.
 
 ## 7. Remaining gates
 
