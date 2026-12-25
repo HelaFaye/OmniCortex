@@ -329,9 +329,19 @@ def normalize_quantization_config(
 ) -> dict[str, dict[str, str | bool]]:
     """Normalize checkpoint symbol casing to the exact pinned upstream exports."""
     results: dict[str, dict[str, str | bool]] = {}
+    # LittleBitModel.from_pretrained() loads littlebit_config.json first and only
+    # falls back to config.json for keys absent there. Normalize quant_mod in both
+    # files so a legacy "littlebit" value cannot resolve to the Python submodule
+    # quantization.modules.littlebit instead of the LittleBitLinear class.
     targets = {
-        "littlebit_config.json": {"quant_func": quantization_functions},
-        "config.json": {"quant_func": quantization_functions, "quant_mod": quantization_modules},
+        "littlebit_config.json": {
+            "quant_func": quantization_functions,
+            "quant_mod": quantization_modules,
+        },
+        "config.json": {
+            "quant_func": quantization_functions,
+            "quant_mod": quantization_modules,
+        },
     }
     for filename, packages in targets.items():
         path = checkpoint / filename
