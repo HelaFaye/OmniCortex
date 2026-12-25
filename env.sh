@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Alisha Faye
+# SPDX-License-Identifier: BUSL-1.1
+# Change-Date: 2030-12-25 -> AGPL-3.0-or-later
+
 # Source this before running local stages:  source env.sh
 #
 # Every script reads the model path from $OC_GGUF instead of embedding it, so
