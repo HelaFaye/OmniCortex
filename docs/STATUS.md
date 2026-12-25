@@ -1356,3 +1356,8 @@ PR #59 exact head: `17bfa14883885f0871008553a90463e08ec014be`. Its binaries work
 
 At the latest refresh, PR #57 binary run #50932729005 still has Linux ARMv7 in progress, and paired SWE-bench run #50932729002 still has both reasoning arms in progress. The cancelled macOS ARM64 attempt in the old binary run has no job log available; PR #59's new workflow is building both macOS targets with the architecture assertions instead.
 
+
+
+### Claude Pro session confirmation — 2026-12-24
+
+The maintainer confirms that all Claude Code sessions contributing to OmniCortex and its plugins used the maintainer's personal Claude Pro account. This resolves the account/service-type uncertainty: the individual Consumer Terms are the relevant contractual track, rather than API or Team/Enterprise Commercial Terms. Anthropic's Legal Center currently lists the Consumer Terms dated 2025-10-08 and says they cover Claude Code through individual Pro plans. Section 4 assigns Anthropic's rights in Outputs only "if any." The historical October–November 2026 sessions still require authoritative confirmation of the terms version then accepted; a third-party tracker reports a 2026-09-01 change that must be reconciled. This does not establish copyright in AI-only expression or clear any file, contributor, dependency, or asset. See [SOURCE_REGISTER.md](licensing/SOURCE_REGISTER.md#2026-12-24-claude-pro-session-confirmation).
