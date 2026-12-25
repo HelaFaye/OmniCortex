@@ -1,3 +1,7 @@
+# Copyright (c) 2026 Alisha Faye
+# SPDX-License-Identifier: BUSL-1.1
+# Change-Date: 2030-12-25 -> AGPL-3.0-or-later
+
 """
 The app's self-test: drives the real screens through a whole session, for an emulator or a desktop run in CI.
 

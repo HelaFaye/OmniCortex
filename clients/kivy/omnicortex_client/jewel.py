@@ -1,3 +1,7 @@
+# Copyright (c) 2026 Alisha Faye
+# SPDX-License-Identifier: BUSL-1.1
+# Change-Date: 2030-12-25 -> AGPL-3.0-or-later
+
 """
 The emotion jewel (docs/WIDGETS.md), drawn with Kivy's canvas: the "core" style of Studio's browser widget and the
 Godot client. It reads Studio's /api/emotions answer: {names, z [token][lane], colors}.

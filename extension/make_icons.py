@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Alisha Faye
+# SPDX-License-Identifier: BUSL-1.1
+# Change-Date: 2030-12-25 -> AGPL-3.0-or-later
+
 """Draw the toolbar icons: a slim blade, grey when nothing is known about the page's model, glowing blue when
 there is data (lit). Run after changing the design; the PNGs are committed."""
 from pathlib import Path
