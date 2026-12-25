@@ -1,3 +1,7 @@
+// Copyright (c) 2026 Alisha Faye
+// SPDX-License-Identifier: BUSL-1.1
+// Change-Date: 2030-12-25 -> AGPL-3.0-or-later
+
 // Background: asks the configured sources about the model on the current page, caches the answer, and lights the
 // toolbar icon blue when there is something to show. Chromium runs this as a service worker (importScripts below);
 // Firefox loads sites.js and normalize.js before it as background scripts.
