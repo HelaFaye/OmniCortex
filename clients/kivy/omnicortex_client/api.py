@@ -1,3 +1,7 @@
+# Copyright (c) 2026 Alisha Faye
+# SPDX-License-Identifier: BUSL-1.1
+# Change-Date: 2030-12-25 -> AGPL-3.0-or-later
+
 """
 OmniCortex Studio from a phone or desktop app: pairing, models, streaming chat, the reply checks and the review
 lookup, over Studio's own API (docs/MOBILE_CLIENTS.md). Plain Python, no Kivy, so it is tested on its own.
