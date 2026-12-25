@@ -329,9 +329,19 @@ def normalize_quantization_config(
 ) -> dict[str, dict[str, str | bool]]:
     """Normalize checkpoint symbol casing to the exact pinned upstream exports."""
     results: dict[str, dict[str, str | bool]] = {}
+    # LittleBitModel.from_pretrained() loads littlebit_config.json first and only
+    # falls back to config.json for keys absent there. Normalize quant_mod in both
+    # files so a legacy "littlebit" value cannot resolve to the Python submodule
+    # quantization.modules.littlebit instead of the LittleBitLinear class.
     targets = {
-        "littlebit_config.json": {"quant_func": quantization_functions},
-        "config.json": {"quant_func": quantization_functions, "quant_mod": quantization_modules},
+        "littlebit_config.json": {
+            "quant_func": quantization_functions,
+            "quant_mod": quantization_modules,
+        },
+        "config.json": {
+            "quant_func": quantization_functions,
+            "quant_mod": quantization_modules,
+        },
     }
     for filename, packages in targets.items():
         path = checkpoint / filename
@@ -389,6 +399,17 @@ def safe_extract_checkpoint(archive_path: Path, destination: Path) -> Path:
     return candidates[0].resolve()
 
 
+def load_checkpoint_model(hub: Any, checkpoint: Path, torch: Any) -> Any:
+    """Load the built-in Qwen3 architecture without executing checkpoint-provided code."""
+    return hub.LittleBitModel.from_pretrained(
+        str(checkpoint),
+        torch_dtype=torch.float32,
+        device="cpu",
+        fold=True,
+        trust_remote_code=False,
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archive", required=True, type=Path)
@@ -398,12 +419,19 @@ def main() -> int:
     parser.add_argument("--extract-dir", required=True, type=Path)
     parser.add_argument("--report", required=True, type=Path)
     parser.add_argument("--runner-hardware", required=True, type=Path)
-    parser.add_argument("--trust-remote-code", action="store_true",
-                        help="explicitly acknowledge upstream AutoConfig/AutoModel trust_remote_code=True")
+    parser.add_argument(
+        "--trust-remote-code",
+        action="store_true",
+        help="deprecated compatibility flag; ignored because this Qwen3 smoke always disables remote code",
+    )
     args = parser.parse_args()
 
-    if not args.trust_remote_code:
-        raise SystemExit("pinned LittleBit loader executes Transformers trust_remote_code=True; pass --trust-remote-code")
+    if args.trust_remote_code:
+        print(
+            "WARNING: --trust-remote-code is a deprecated no-op for this Qwen3 smoke; "
+            "the pinned fork loader is called with trust_remote_code=False.",
+            flush=True,
+        )
     archive = args.archive.resolve()
     if not archive.is_file():
         raise SystemExit(f"checkpoint archive does not exist: {archive}")
@@ -463,9 +491,7 @@ def main() -> int:
     hardware = load_runner_hardware_record(hardware_path)
 
     print(f"Loading real LittleBit checkpoint on CPU: {checkpoint}", flush=True)
-    model = hub.LittleBitModel.from_pretrained(
-        str(checkpoint), torch_dtype=torch.float32, device="cpu", fold=True
-    )
+    model = load_checkpoint_model(hub, checkpoint, torch)
     model.eval()
     if getattr(model.config, "model_type", None) != "qwen3":
         raise SystemExit("loaded model config does not identify Qwen3")

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Pinned integration wrapper for SamsungLabs/LittleBit.
+"""Pinned integration wrapper for the maintained HelaFaye/LittleBit fork.
 
-OmniCortex deliberately delegates the model algorithm to the official upstream
-checkout. This script provides reproducible preflight, launch, and checkpoint
+OmniCortex deliberately delegates the model algorithm to a separately maintained fork
+of SamsungLabs/LittleBit. This script provides reproducible preflight, launch, and checkpoint
 inspection without importing Torch or deserializing model weights itself.
 """
 
@@ -22,8 +22,8 @@ from pathlib import Path
 from typing import Any, Sequence
 
 
-UPSTREAM_REPOSITORY = "https://github.com/SamsungLabs/LittleBit"
-UPSTREAM_COMMIT = "8d119d30b64c25f8750f82cceeb7bd0044221b78"
+UPSTREAM_REPOSITORY = "https://github.com/HelaFaye/LittleBit"
+UPSTREAM_COMMIT = "b6acb8ef8159e4a394c43edaac54134b653435d9"
 MANIFEST_NAME = "omnicortex-littlebit-manifest.json"
 SAFETENSORS_HEADER_LIMIT = 64 * 1024 * 1024
 
@@ -47,11 +47,36 @@ def _run(argv: Sequence[str], *, cwd: Path | None = None) -> subprocess.Complete
         raise LittleBitError(f"could not execute {argv[0]!r}: {exc}") from exc
 
 
+def _normalized_github_repository(url: str) -> str:
+    """Normalize common HTTPS/SSH GitHub remote forms for the origin check."""
+    value = url.strip()
+    if value.startswith("git@github.com:"):
+        value = "https://github.com/" + value.split(":", 1)[1]
+    elif value.startswith("ssh://git@github.com/"):
+        value = "https://github.com/" + value.removeprefix("ssh://git@github.com/")
+    if value.endswith(".git"):
+        value = value[:-4]
+    return value.rstrip("/").casefold()
+
+
 def validate_upstream(upstream: str | os.PathLike[str]) -> dict[str, str]:
-    """Require the exact reviewed upstream commit and an unmodified checkout."""
+    """Require the maintained fork exact commit, origin, and a clean checkout."""
     root = Path(upstream).expanduser().resolve()
     if not root.is_dir():
         raise LittleBitError(f"LittleBit checkout does not exist: {root}")
+
+    remote = _run(["git", "-C", root, "remote", "get-url", "origin"])
+    if remote.returncode != 0:
+        raise LittleBitError(
+            f"cannot read LittleBit origin remote: {remote.stderr.strip() or remote.stdout.strip()}"
+        )
+    actual_repository = _normalized_github_repository(remote.stdout)
+    expected_repository = _normalized_github_repository(UPSTREAM_REPOSITORY)
+    if actual_repository != expected_repository:
+        raise LittleBitError(
+            f"LittleBit checkout origin is {remote.stdout.strip()!r}; expected the maintained fork "
+            f"{UPSTREAM_REPOSITORY}. Do not substitute the upstream parent or another checkout."
+        )
 
     required = (
         root / "main.py",
@@ -70,7 +95,7 @@ def validate_upstream(upstream: str | os.PathLike[str]) -> dict[str, str]:
     if revision != UPSTREAM_COMMIT:
         raise LittleBitError(
             f"unsupported LittleBit revision {revision}; this integration is pinned to "
-            f"{UPSTREAM_COMMIT}. Review upstream changes before updating the pin."
+            f"{UPSTREAM_COMMIT}. Review fork/upstream changes before updating the pin."
         )
 
     status = _run(["git", "-C", root, "status", "--porcelain", "--untracked-files=all"])

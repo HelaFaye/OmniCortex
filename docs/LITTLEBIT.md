@@ -1,7 +1,6 @@
 # LittleBit integration
 
-OmniCortex integrates the official SamsungLabs/LittleBit implementation through a pinned local checkout.
-It does not vendor the upstream code or reinterpret LittleBit checkpoints as GGUF files.
+OmniCortex consumes the maintained [HelaFaye/LittleBit](https://github.com/HelaFaye/LittleBit) fork through a pinned local checkout. The fork preserves the upstream SamsungLabs/LittleBit implementation and its license; OmniCortex does not vendor that source or reinterpret LittleBit checkpoints as GGUF files.
 
 ## What the integration covers
 
@@ -22,34 +21,34 @@ It does not vendor the upstream code or reinterpret LittleBit checkpoints as GGU
   revision (or local model tree hash), the full input-model content hash, the exact prepared tokenized
   dataset-cache content hash, and checkpoint file sizes and SHA-256 hashes. It does not certify quality.
 
-## Pinned upstream and license
+## Maintained fork pin and license
 
-The initial integration is pinned to
-[8d119d30b64c25f8750f82cceeb7bd0044221b78](https://github.com/SamsungLabs/LittleBit/commit/8d119d30b64c25f8750f82cceeb7bd0044221b78)
-of [SamsungLabs/LittleBit](https://github.com/SamsungLabs/LittleBit). The current pin includes the
-upstream LittleBit-2 initialization option, packed checkpoint reader, and inference folding path.
-Before changing the pin, review the upstream diff, README, release notes, dependencies, model-family
-support, serialization and license, then update the tests and provenance documentation.
+The integration now consumes [HelaFaye/LittleBit](https://github.com/HelaFaye/LittleBit), the maintained fork of [SamsungLabs/LittleBit](https://github.com/SamsungLabs/LittleBit), at immutable commit
+[`b6acb8ef8159e4a394c43edaac54134b653435d9`](https://github.com/HelaFaye/LittleBit/commit/b6acb8ef8159e4a394c43edaac54134b653435d9).
+At the time of this review, that fork commit is identical to SamsungLabs/LittleBit `main`; it contains 15 commits after the former OmniCortex pin `8d119d30b64c25f8750f82cceeb7bd0044221b78`.
+The reviewed upstream changes include default-deny model remote-code execution, safer `torch.load(weights_only=True)` handling, strict missing-parameter checks, Transformers 5 / Hugging Face Hub 1 compatibility, resumable training checkpoints, teacher offloading, and opt-in chunked distillation loss.
 
-LittleBit's source is licensed CC BY-NC 4.0. OmniCortex does not copy its source files; the wrapper
-delegates to a user-supplied checkout. Attribution and research citations are recorded in
-[CREDITS.md](CREDITS.md). This integration does not imply Samsung endorsement.
+The current fork still hard-codes BF16 training (`bf16=True`). These upstream improvements do not qualify FP16/FP32 training, MI50/gfx906 support, or any physical accelerator. Those remain separate implementation and hardware-validation gates.
+
+The fork inherits CC BY-NC 4.0 from SamsungLabs/LittleBit. Fork ownership, additional commits, and relocation into a separate repository do not remove the upstream NonCommercial condition. OmniCortex keeps the external fork and all LittleBit checkpoints outside its proposed BSL Licensed Work; checkpoint, base-model, tokenizer, dataset and GGUF-asset terms remain independently applicable. The fork is not a Samsung-endorsed project.
+
+The wrapper requires the checkout's Git `origin` to identify `HelaFaye/LittleBit`, requires the exact immutable commit above, and refuses dirty or mismatched checkouts. Keep the parent upstream relationship for provenance, but do not substitute a direct SamsungLabs checkout at runtime.
 
 ## Install and preflight
 
-Keep the upstream requirements in a dedicated Python environment. OmniCortex intentionally does not add
+Keep the fork requirements in a dedicated Python environment. OmniCortex intentionally does not add
 DeepSpeed, lm-eval, datasets, or LittleBit's version-specific dependency pins to its core install.
 
-    git clone https://github.com/SamsungLabs/LittleBit.git ~/src/LittleBit
-    git -C ~/src/LittleBit checkout --detach 8d119d30b64c25f8750f82cceeb7bd0044221b78
+    git clone https://github.com/HelaFaye/LittleBit.git ~/src/LittleBit
+    git -C ~/src/LittleBit checkout --detach b6acb8ef8159e4a394c43edaac54134b653435d9
     python -m venv ~/venvs/littlebit
     # Install the requirements and PyTorch build appropriate to the training host
-    # using the exact instructions in the pinned upstream README.
+    # using the exact instructions in the pinned fork README.
     ~/venvs/littlebit/bin/python scripts/littlebit.py preflight \
       --upstream ~/src/LittleBit --python ~/venvs/littlebit/bin/python --mode evaluate
 
-The wrapper requires the upstream Git checkout to be clean and at the exact pin. It will not silently
-execute an unreviewed branch, dirty working tree, or newer source revision.
+The wrapper requires the Git `origin` to be `HelaFaye/LittleBit`, the exact fork pin, and a clean working tree. It will not silently
+execute the parent upstream repository, an unreviewed branch, a dirty checkout, or a newer source revision.
 
 The upstream README recommends Python 3.12. Its README's CUDA/PyTorch/Transformers installation example and
 its current `requirements.txt` do not describe one identical fully locked environment. Follow the pinned
@@ -57,17 +56,15 @@ README for the target platform, record the actual installed environment, and do 
 CUDA wheel is suitable for ROCm or CPU hosts. The wrapper checks package presence and the PyTorch device
 properties it needs; it does not resolve or install package versions.
 
-**Model-code trust is default-deny at the OmniCortex launch boundary.** The pinned upstream training
-script sets `trust_remote_code=True` when loading the student model. Its quantized-model loader also sets
-that option in `quantization/utils/quant_util.py`, and `eval.py` sets it for the full-precision baseline
-path. A model repository can therefore supply Python code that runs in the training/evaluation process.
+**Model-code trust remains default-deny.** The maintained fork now defaults `trust_remote_code` to false in training, evaluation, tokenizer loading, and its quantized-model loader. OmniCortex retains an additional explicit `--trust-remote-code` acknowledgement at its own CLI and Studio launch boundaries, and passes that choice through to the fork. A model repository can still supply Python code when the operator opts in; that flag is an acknowledgement, not a sandbox.
 
 The generic `scripts/littlebit.py train` and `evaluate` commands refuse to proceed unless the operator
-passes `--trust-remote-code`. Studio exposes the same unchecked-by-default option on both jobs. This flag
-is an explicit acknowledgement gate; it does not change the pinned upstream implementation or sandbox
-the resulting process. Review the model and tokenizer code and dependencies first, prefer immutable local
-snapshots after review, and do not expose secrets or broad host credentials to a training/evaluation job.
-A dedicated virtual environment limits dependency collisions but is not a sandbox.
+passes `--trust-remote-code`. Studio exposes the same unchecked-by-default option on both jobs. When supplied,
+the wrapper passes this opt-in to the maintained fork's model and tokenizer loaders, which otherwise default
+to `trust_remote_code=False`. The flag is an explicit acknowledgement, not a sandbox. Review model and
+tokenizer code and dependencies first, prefer immutable local snapshots after review, and do not expose
+secrets or broad host credentials to a training/evaluation job. A dedicated virtual environment limits
+dependency collisions but is not a sandbox.
 
 The training wrapper now resolves a Hub model ID and requested branch/tag/commit (default:
 `main`) through Hugging Face Hub metadata, downloads the resolved 40-character commit snapshot,
@@ -169,7 +166,7 @@ the report records that as `operator-asserted`.
 
 It does not download models or datasets. Use local, reviewed, immutable snapshots for both models and retain
 the input file. The evaluator also verifies that the imported LittleBit loader actually comes from the pinned
-upstream checkout, not a different installed Python package.
+maintained-fork checkout, not a different installed Python package.
 
 The evaluator runs one model at a time. It writes the reference's float32, full-vocabulary log-probabilities
 to a temporary memory-mapped file, unloads the reference model, and then loads LittleBit. The temporary
@@ -187,10 +184,11 @@ perplexity for both models, checkpoint/config/tokenizer hashes, text and token-I
 device, and a preliminary keeps/check/loses result using the existing next-token thresholds. Weight shards
 are SHA-256 hashed by default; --skip-weight-hash omits the potentially expensive full-file reads.
 
-**Remote model code is an explicit trust decision.** The pinned LittleBit loader itself hard-codes
-Transformers trust_remote_code=True. This evaluator therefore refuses to start unless
---trust-remote-code is supplied. Review the model and tokenizer Python code before opting in; the
-environment is not a sandbox.
+**Remote model code is an explicit trust decision.** The maintained fork defaults
+`trust_remote_code=False` in its loader and tokenizer paths. OmniCortex still requires
+`--trust-remote-code` as an additional operator acknowledgement before this evaluator starts,
+then passes the opt-in through to model loading. Review the model and tokenizer Python code before
+opting in; the environment is not a sandbox.
 
 This report uses its own preliminary schema and is deliberately not accepted by scripts/accept_gate.py.
 The next-token report measures only distributions. The paired TestQA report adds answer retention, but neither
@@ -376,11 +374,11 @@ other GGUF architectures remain unqualified.
 
 ## Upstream and published Qwen3-0.6B checkpoint review — 2026-12-21
 
-The SamsungLabs reference was rechecked against [SamsungLabs/LittleBit](https://github.com/SamsungLabs/LittleBit) at `b6acb8ef8159e4a394c43edaac54134b653435d9` (current upstream `main` at review time). The active integration pin remains `8d119d30b64c25f8750f82cceeb7bd0044221b78`, 15 commits behind that revision.
+At the 2026-12-21 review point, [SamsungLabs/LittleBit](https://github.com/SamsungLabs/LittleBit) `main` was at `b6acb8ef8159e4a394c43edaac54134b653435d9`, while the then-active OmniCortex integration pin remained `8d119d30b64c25f8750f82cceeb7bd0044221b78`, 15 commits behind. This paragraph records the pre-migration state; the 2026-12-24 maintained-fork migration and current pin are documented above.
 
-The intervening upstream changes include default-deny remote-code loading, safer `torch.load(weights_only=True)`, strict missing-parameter checks, Transformers 5 compatibility, safer checkpoint saving/upload, resumable training, teacher offload, and optional chunked distillation loss to reduce peak memory. The latest upstream still configures training with `bf16=True`; it does not remove the MI50/gfx906 training blocker.
+The intervening upstream changes included default-deny remote-code loading, safer `torch.load(weights_only=True)`, strict missing-parameter checks, Transformers 5 compatibility, safer checkpoint saving/upload, resumable training, teacher offload, and optional chunked distillation loss to reduce peak memory. The reviewed trainer still configures training with `bf16=True`; it does not remove the MI50/gfx906 training blocker.
 
-Do not move the pin as part of the current client/SWE-bench pilot. The intervening changes touch model loading, serialization, training and Transformers compatibility. Handle them as a separate reviewed pin update with loader, checkpoint, training-resume and numerical regressions. The current wrapper's safetensors-only checkpoint acceptance and explicit remote-code acknowledgement remain required around the older pinned source; these wrapper boundaries do not mean the older upstream loader itself has the newer safeguards.
+At that 2026-12-21 point, the pin was deliberately held during the client/SWE-bench pilot because the intervening changes touched model loading, serialization, training and Transformers compatibility. The subsequent 2026-12-24 migration adopts the reviewed fork snapshot with origin/commit checks; runner-backed loader and checkpoint regressions remain outstanding. The OmniCortex safetensors-only checkpoint acceptance and explicit remote-code acknowledgement remain required.
 
 The serving model tested in the client and SWE-bench workflows is a separate artifact path:
 - Runtime repository: [GeniusDevam/littlebit-gguf](https://github.com/GeniusDevam/littlebit-gguf), commit `9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c`; its bundled llama.cpp is `6aee50801d091f78b3baacd505f5e95d8e8f6838`.
@@ -415,7 +413,7 @@ workflow and can also be invoked manually.
 
 **Interpretation boundary:** this is a performance-only experiment using an independently published
 experimental checkpoint and its separately maintained patched llama.cpp runtime. It does not run
-OmniCortex's pinned SamsungLabs/LittleBit HF/PyTorch trainer or the OmniCortex GGUF importer. The two files
+OmniCortex's pinned HelaFaye/LittleBit HF/PyTorch fork or the OmniCortex GGUF importer. The two files
 have different quantization and sizes; the result is not a quality-equivalent comparison. No perplexity,
 TestQA, KL, Truth Probe, H-Neuron/CETT, output fidelity, time-to-first-token, server concurrency, MI50/gfx906,
 ROCm/HIP, ARM, or physical-hardware qualification is implied. The upstream publisher cautions that this

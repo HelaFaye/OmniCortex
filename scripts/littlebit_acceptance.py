@@ -173,7 +173,7 @@ def _validate_provenance(reports: dict[str, dict[str, Any]]) -> dict[str, Any]:
     for label, report in reports.items():
         upstream = _object(report.get("upstream"), f"{label}.upstream")
         if upstream.get("repository") != littlebit.UPSTREAM_REPOSITORY:
-            raise AcceptanceError(f"{label} was not produced by the pinned SamsungLabs/LittleBit repository")
+            raise AcceptanceError(f"{label} was not produced by the pinned HelaFaye/LittleBit maintained fork")
         if upstream.get("commit") != littlebit.UPSTREAM_COMMIT:
             raise AcceptanceError(
                 f"{label} uses LittleBit commit {upstream.get('commit')!r}; expected {littlebit.UPSTREAM_COMMIT}"

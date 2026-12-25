@@ -2,11 +2,11 @@
 
 **Current status:** interim notice; no general project-wide software license is yet in effect  
 **Draft proposal:** Business Source License 1.1 with a US$2,000,000 worldwide consolidated Gross Receipts threshold for the Additional Use Grant's Production Use permission  
-**Last reviewed:** 2026-12-17
+**Last reviewed:** 2026-12-24
 
 ## Current permissions
 
-OmniCortex is publicly viewable on GitHub, but the project has not yet adopted a general project-wide software license for original materials whose rights are controlled by the project maintainer.
+GitHub currently reports the OmniCortex repository as public (checked 2026-12-24). An earlier metadata check on the same date reported the repository as private; the time and cause of this visibility change, and the complete history of earlier public/private intervals, have not been reconstructed. The project has not adopted a general project-wide software license for original materials whose rights are controlled by the project maintainer. This notice does not decide whether earlier public availability, GitHub-hosted copies, or artifact distributions created rights.
 
 Except for permissions that apply through GitHub's platform terms and rights that cannot be restricted under applicable law, no general permission is currently granted to use, reproduce, modify, distribute, sublicense, incorporate, or create derivative works from those materials outside GitHub.
 
@@ -33,7 +33,7 @@ The standard BSL 1.1 Terms state that any use of the Licensed Work in violation 
 
 ## Public GitHub repository permissions
 
-GitHub's Terms of Service permit other GitHub users to view and fork public repositories through GitHub's Service. Those platform permissions are limited to the Service and its functionality; they are not a general software license for use or redistribution outside GitHub.
+When a repository is public, GitHub's Terms of Service permit other GitHub users to view and fork that repository through GitHub's Service. Those platform permissions are limited to the Service and its functionality; they are not a general software license for use or redistribution outside GitHub. Whether OmniCortex was public at any earlier date, and which snapshots or artifacts were distributed during those periods, remains a separate historical-review question.
 
 This notice does not override or expand the rights and obligations in GitHub's Terms of Service. See [GitHub Terms of Service, Section 5 — License Grant to Other Users](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#5-license-grant-to-other-users) and [GitHub's repository licensing guidance](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository).
 
@@ -46,7 +46,7 @@ Third-party software, copied or adapted code, libraries, tools, models, model we
 In particular:
 
 - The upstream [H-Neurons](https://github.com/thunlp/H-Neurons) MIT license applies only to material actually covered by that upstream license; it does not automatically license all of OmniCortex.
-- The pinned [SamsungLabs/LittleBit](https://github.com/SamsungLabs/LittleBit) implementation is identified in [LITTLEBIT.md](LITTLEBIT.md) as CC BY-NC 4.0. The project license cannot grant commercial rights to that implementation.
+- The maintained [HelaFaye/LittleBit](https://github.com/HelaFaye/LittleBit) fork inherits CC BY-NC 4.0 from [SamsungLabs/LittleBit](https://github.com/SamsungLabs/LittleBit). The current OmniCortex integration pin is recorded in [LITTLEBIT.md](LITTLEBIT.md). Moving the checkout into our fork does not remove the NonCommercial condition, and the project license cannot grant commercial rights to that implementation or separately licensed checkpoints.
 - ComfyUI is a separately installed external application under GPL-3.0. Its license and the licensing boundary of OmniCortex's custom-node integration require separate review.
 - llama.cpp, Python dependencies, Android libraries, model weights, datasets, and other assets retain their own licenses and notices.
 
@@ -74,3 +74,10 @@ The project is preparing a BSL 1.1 proposal as described above. The draft is not
 The reviewed current `main` source baseline is `a309ef25ff733f9c0e52151e8dce3e180c56cdbc`. The preliminary file/path and upstream-source register is now in [`licensing/SOURCE_REGISTER.md`](licensing/SOURCE_REGISTER.md). It records the current LittleBit pin, H-Neurons and NeuronScope references, the ComfyUI custom-node boundary, the llama.cpp release pin, and unresolved Android/browser/native artifact notices.
 
 This update does not make BSL effective, grant production-use rights, resolve the historical README wording, determine rights to every contribution, or clear the GPL-3.0 ComfyUI extension boundary. Keep the current rights-reserved notice and release hold.
+
+
+## 2026-12-24 LittleBit maintained-fork integration
+
+The OmniCortex integration is being migrated from the old direct SamsungLabs checkout pin to the maintained fork [HelaFaye/LittleBit](https://github.com/HelaFaye/LittleBit) at `b6acb8ef8159e4a394c43edaac54134b653435d9`. This fork commit currently matches the parent SamsungLabs/LittleBit `main` commit, and the fork retains the upstream CC BY-NC 4.0 license. No license is changed by this repository move. LittleBit implementation code and separately licensed model/checkpoint assets remain outside any proposed OmniCortex BSL Licensed Work.
+
+The current GitHub metadata reports OmniCortex as private. Historical visibility, earlier README grants, and any rights arising from earlier distributions remain unresolved; this update does not retroactively determine or revoke any prior rights.

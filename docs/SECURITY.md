@@ -230,9 +230,12 @@ Prefer tensor-only checkpoints or formats such as safetensors for exchange.
 The LittleBit integration from [PR #13](https://github.com/HelaFaye/OmniCortex/pull/13)
 merged into `main` in commit
 [`3f8e587f`](https://github.com/HelaFaye/OmniCortex/commit/3f8e587f9800082478b67791807fb24aed174f05).
-Its pinned SamsungLabs/LittleBit upstream loader uses Transformers
-`trust_remote_code=True` in training and model-construction paths. This runs
-Python supplied by the model repository inside the training/evaluation process.
+The former pinned SamsungLabs/LittleBit revision used `trust_remote_code=True` in
+several training and model-construction paths. The maintained fork pin
+`HelaFaye/LittleBit@b6acb8ef8159e4a394c43edaac54134b653435d9` now defaults
+`trust_remote_code=False` across training, evaluation, tokenizer and quantized-model
+loading. When explicitly enabled, this still runs Python supplied by the model
+repository inside the training/evaluation process.
 
 **Default-deny acknowledgement gates are implemented at all five execution
 entry points:** generic train, generic evaluate, next-token fidelity, paired
@@ -254,5 +257,5 @@ metadata cannot establish reference provenance or holdout disjointness.
 Existing probe artifacts do not record the training-row fingerprint, and
 model-ID labels do not prove identical base weights. These remain measurement
 provenance limitations, not security controls. See [LITTLEBIT.md](LITTLEBIT.md)
-for the pinned upstream revision, manifest contents and dataset-provenance
+for the maintained-fork revision, the additional OmniCortex opt-in, manifest contents and dataset-provenance
 limitations.

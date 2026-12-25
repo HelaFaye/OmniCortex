@@ -313,7 +313,7 @@ SPECS: dict[str, dict] = {
                    F("server", help="llama-server"), F("cett", help="llama-cett-dump"), F("out", req=True)]},
     "littlebit_preflight": {
         "title": "Check LittleBit environment", "group": "Setup", "argv": [S / "littlebit.py", "preflight"],
-        "help": "Verify the pinned, clean SamsungLabs/LittleBit checkout and its separate Python environment (docs/LITTLEBIT.md).",
+        "help": "Verify the pinned, clean HelaFaye/LittleBit maintained-fork checkout and its separate Python environment (docs/LITTLEBIT.md).",
         "fields": [F("upstream", req=True, help="clean LittleBit checkout at the OmniCortex-pinned commit"),
                    F("python", help="Python executable in the dedicated LittleBit environment"),
                    F("mode", choices=["evaluate", "train"], default="evaluate")]},

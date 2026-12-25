@@ -1,5 +1,26 @@
 # LittleBit integration handoff
 
+## Maintained-fork migration status — 2026-12-25
+
+The current migration is proposed on [OmniCortex PR #69](https://github.com/HelaFaye/OmniCortex/pull/69), still draft and unmerged, at exact-head commit `6855f75dfb51bc1046377061866834685f7218aa`. OmniCortex now pins the maintained [HelaFaye/LittleBit](https://github.com/HelaFaye/LittleBit) fork at `b6acb8ef8159e4a394c43edaac54134b653435d9`. The fork's policy is proposed separately in [HelaFaye/LittleBit PR #1](https://github.com/HelaFaye/LittleBit/pull/1), also draft and unmerged. Both preserve the inherited CC BY-NC 4.0 terms; no relicense or commercial grant is implied.
+
+**Exact-head validation:**
+
+- Tests [#51718024125](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024125) concluded successfully without failed jobs. Python 3.11 and 3.13 each report 1,357 passed / 36 skipped / 98 warnings; Ruff passed in both. The separate Python 3.11 Qwen3 emotion-model integration check passed (1 passed).
+- The real published HF checkpoint CPU smoke passed using the exact fork pin and explicitly disabled remote code via `trust_remote_code=False`. It checked the immutable archive, loaded the model, validated 196 projection modules and folded/packed factors, completed a finite-logit forward pass and generated 12 tokens. Artifact: [17822590181](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024125/artifacts/17822590181). The report retains a warning for 588 missing quantization-metadata buffers; this did not prevent load/forward/generation. The deprecated `--trust-remote-code` CLI switch is a compatibility no-op and cannot opt in to model-supplied code.
+- Client E2E [#51718024159](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024159) passed the real LittleBit-backed CLI, Studio browser, Godot and Kivy journeys.
+- Android [#51718024115](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024115) passed APK build/version validation and its x86-64 emulator self-test (14 passed, 0 failed). Artifacts: [APK](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024115/artifacts/17822332480) and [emulator run](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024115/artifacts/17822294289). The scanner check reached the Play Services path but showed its QR module was still downloading and presented the paste-link fallback; QR decoding itself is not qualified.
+- Three separate hosted x86-64 CPU benchmark replicas each completed 20 paired AB/BA repetitions (40 successful trials, no failed trials). See [replica 1](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024125/artifacts/17821034711), [replica 2](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024125/artifacts/17822033096), and [replica 3](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024125/artifacts/17822745765). Keep host results separate; this is not MI50/ARM or quality-equivalence evidence.
+- Playwright, llama.cpp integration, LittleBit GGUF Q6_K import/forward, Godot, Kivy, and Linux/Windows/macOS ARM64 native installer checks also passed. The optional pinned mx-llama.cpp CPU-slot snapshot was skipped intentionally.
+
+The earlier no-step/no-log runner-start failures refer to superseded heads. They are not the status of this exact-head migration; all three current workflows above executed and returned success.
+
+**Remaining qualification:** no LittleBit training, matched model-quality or next-token-fidelity evaluation, FP16/FP32 training adaptation, MI50/gfx906, ROCm/HIP, ARM inference, physical hardware or power/thermal qualification is established. The fork trainer still hard-codes BF16. The 588-buffer warning remains visible in the checkpoint-smoke evidence and should not be erased from later reports.
+
+The inherited CC BY-NC 4.0 license remains in force. Checkpoint/model/tokenizer/dataset and third-party runtime terms remain separate. No license changes are part of this migration. A clean-room independent low-bit alternative remains planned in [issue #68](https://github.com/HelaFaye/OmniCortex), in a separate repository and only after independent design/provenance, dependency and patent/FTO gates.
+
+---
+
 Updated 2026-12-03 after PR #13 merged. The implementation is on `main` at merge commit
 [`3f8e587`](https://github.com/HelaFaye/OmniCortex/commit/3f8e587f9800082478b67791807fb24aed174f05); the source PR head was
 `fe2a8056191af5e958f9f54ed53663a28ca3a645`. Exact-head workflow
@@ -82,12 +103,15 @@ arbitrary LittleBit checkpoints or architectures.
 
 ## Current state
 
-The integration provides a pinned upstream wrapper, training/evaluation/inspection Studio jobs,
-packed-safetensors validation, immutable input provenance, matched next-token fidelity, paired TestQA,
-frozen HF Truth Probe transfer, and a read-only three-lane candidate-quality assessment in Studio.
-The assessment rejects mismatched report provenance and remains review-only until HF H-Neuron/CETT and
-stronger base/probe provenance are available. The official upstream is SamsungLabs/LittleBit at commit
-8d119d30b64c25f8750f82cceeb7bd0044221b78.
+The integration provides a pinned Hugging Face/PyTorch wrapper, training/evaluation/inspection Studio
+jobs, packed-safetensors validation, immutable input provenance, matched next-token fidelity, paired TestQA,
+frozen HF Truth Probe transfer, and a read-only three-lane candidate-quality assessment in Studio. The
+assessment rejects mismatched report provenance and remains review-only until HF H-Neuron/CETT and stronger
+base/probe provenance are available. The proposed current source is the maintained HelaFaye/LittleBit fork
+at `b6acb8ef8159e4a394c43edaac54134b653435d9`; it matches SamsungLabs/LittleBit main at the reviewed point
+and inherits CC BY-NC 4.0. The former OmniCortex pin
+`8d119d30b64c25f8750f82cceeb7bd0044221b78` and earlier run records are historical, not the current
+dependency. Migration is proposed in [PR #69](https://github.com/HelaFaye/OmniCortex/pull/69), not merged.
 
 LittleBit is a Hugging Face/PyTorch checkpoint format, not GGUF. Its upstream source remains external
 (CC BY-NC 4.0) and is not vendored.
@@ -289,3 +313,18 @@ The [paired SWE-bench Lite pilot #50897145855](https://github.com/HelaFaye/OmniC
 The completed paired pilot [#50897145855](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145855) gives the current LittleBit Q1_0 serving artifact a negative coding-generation result on three fixed Astropy issues: reasoning-off and reasoning-on each returned 3/3 successful requests but 0/3 patches, with every response ending at the shared 2,048-token limit. The visible output was numeric/repetitive rather than a diff. Dense Q8_0 generated 3/3 structurally valid diffs per mode but each had two static quality findings, including no-op diffs. Artifacts: [reasoning off](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145855/artifacts/17485877774), [reasoning on](https://github.com/HelaFaye/OmniCortex/actions/runs/50897145855/artifacts/17485264597).
 
 A prompt/parser audit found the pinned BM25 prompt is passed through unchanged and the existing extractor successfully accepts dense tagged/fenced diffs. LittleBit produced no patch markup; the observed `finish_reason=length` plus server-side 2,048-token completion counts point to model generation quality and possibly budget exhaustion, not a parsing regression. The next PR-triggered check is reduced to one fixed task with 4,096 completion tokens. Do not update the SamsungLabs source pin, LittleBit GGUF runtime pin, or model assets based on this pilot alone. No Docker resolution score is available.
+
+
+## Maintained LittleBit fork migration — 2026-12-24
+
+The active OmniCortex HF/PyTorch integration migration now targets [HelaFaye/LittleBit](https://github.com/HelaFaye/LittleBit) at `b6acb8ef8159e4a394c43edaac54134b653435d9`, rather than checking out the former direct SamsungLabs pin `8d119d30b64c25f8750f82cceeb7bd0044221b78`. The fork currently matches SamsungLabs/LittleBit `main` and contains 15 upstream commits beyond the former pin. Older mentions of the SamsungLabs pin above document the historical PR #57 checkpoint-smoke run, not the new current dependency.
+
+The fork includes default-deny `trust_remote_code`, safer weights-only loading, stricter checkpoint validation, Transformers 5 / Hub 1 compatibility, resumable checkpoints, teacher offload, and optional chunked KD loss. The trainer still hard-codes BF16; these changes do not establish FP16/FP32 training or MI50/gfx906 support.
+
+The fork inherits CC BY-NC 4.0. This migration changes repository ownership and maintenance, not source rights or checkpoint/model-asset terms. OmniCortex continues to exclude the implementation and independently licensed assets from its proposed BSL Licensed Work. The integration validator now checks the fork's Git origin as well as the immutable commit and clean worktree.
+
+The migration is proposed on [OmniCortex PR #69](https://github.com/HelaFaye/OmniCortex/pull/69) and remains draft/unmerged. Exact-head runs [51663699556](https://github.com/HelaFaye/OmniCortex/actions/runs/51663699556) (client E2E), [51663699571](https://github.com/HelaFaye/OmniCortex/actions/runs/51663699571) (Android), and [51663699573](https://github.com/HelaFaye/OmniCortex/actions/runs/51663699573) (tests) failed before recording steps. The failure recurred on the later head in [51664361239](https://github.com/HelaFaye/OmniCortex/actions/runs/51664361239), [51664361259](https://github.com/HelaFaye/OmniCortex/actions/runs/51664361259), and [51664361215](https://github.com/HelaFaye/OmniCortex/actions/runs/51664361215), and again on current head `39e1d8f4d2b7970f0b9a7eee1c708ddcc818c2f2` in [51664502348](https://github.com/HelaFaye/OmniCortex/actions/runs/51664502348) (client E2E), [51664502404](https://github.com/HelaFaye/OmniCortex/actions/runs/51664502404) (Android), and [51664502350](https://github.com/HelaFaye/OmniCortex/actions/runs/51664502350) (tests). Job responses show `steps: null` and `logs_url: null`; direct step retrieval is empty and log retrieval returns `BlobNotFound`. A targeted retry request for the Python 3.11 pytest job was accepted but did not produce a runner-backed execution. This is not a code-level test result.
+
+Current GitHub metadata reports OmniCortex as public, and workflow metadata reports `tests`, `android`, and `LittleBit client end-to-end` as active. GitHub's public status page reports Actions operational with no incident on December 24, 2026. Standard GitHub-hosted runners are free for public repositories, so private-repository compute exhaustion is not the leading explanation ([Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)). The unresolved diagnostic scope is repository Actions policy or account/runner availability restrictions; the available repository connection cannot read the Actions permission settings. Inspect those controls before editing workflow YAML.
+
+Keep both PRs draft until hosted runner execution is restored and exact-head pytest plus the published LittleBit HF checkpoint CPU load/generation smoke pass with reviewable logs/artifacts. No model-quality, FP16/FP32, MI50/gfx906, ROCm or physical-hardware claim is established by this migration.

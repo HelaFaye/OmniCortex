@@ -71,7 +71,7 @@ The following areas contain potential original OmniCortex work, but none is incl
 | `docs/licensing/third-party/H-NEURONS-MIT.txt` | Retained verbatim upstream MIT license notice | Third-party notice only; not OmniCortex's root license and not part of the BSL Licensed Work. |
 | `plugins/comfyui/comfy_nodes/omnicortex_nodes/**` | GPL-3.0 host/extension relationship unresolved | Exclude pending qualified legal review of the custom-node extension and distribution boundary. Do not infer that HTTP separation or lack of copied ComfyUI source settles the question. |
 | External ComfyUI application, ComfyUI-Manager and optional node packs | Separate repositories and licenses; runtime revision currently not pinned | Do not include in the BSL Licensed Work. Pin exact versions and meet their own license/notice conditions for each distribution. |
-| SamsungLabs/LittleBit source at `8d119d30b64c25f8750f82cceeb7bd0044221b78` | CC BY-NC 4.0 | Keep outside BSL scope; preserve attribution and noncommercial conditions. The BSL Additional Use Grant cannot grant commercial rights to it. |
+| HelaFaye/LittleBit fork at `b6acb8ef8159e4a394c43edaac54134b653435d9` (parent: SamsungLabs/LittleBit) | Inherits CC BY-NC 4.0 | Keep outside BSL scope; preserve parent attribution and all noncommercial conditions. Fork ownership does not remove upstream rights, and the BSL Additional Use Grant cannot grant commercial rights to this implementation. |
 | LittleBit checkpoints, Qwen3 base weights, tokenizers, datasets and adapters | Per-model/per-asset terms; the identified Qwen3 base-model terms are Apache-2.0 | Exclude unless each immutable artifact, license, source and hash is identified and independently cleared. Do not conflate LittleBit checkpoint terms with Qwen3 base-model terms. |
 | llama.cpp source/tools and statically linked binaries | Upstream MIT at repository level; nested dependencies have separate terms | Do not assume the repository-level MIT license covers every packaged binary or static-link dependency. Keep separate and provide artifact-specific notices/SBOMs. |
 | Python packages, Kivy/Android runtimes, browser libraries, OS packages, containers and base images | Per-component licenses | Not part of the BSL Licensed Work merely because installed or packaged by OmniCortex. Generate resolved-version SBOMs/notices for each artifact. |
@@ -108,3 +108,7 @@ Do not calculate a Change Date from an earlier GitHub repository publication, so
 7. Only after those gates, create the final exact-path/hash manifest and complete the unmodified BSL 1.1 standard text with the permitted parameters.
 
 **Current disposition:** BSL 1.1 remains the selected target proposal. This draft manifest does not establish the Licensed Work and does not authorize distribution or production use.
+
+## 2026-12-24 LittleBit fork clarification
+
+OmniCortex now proposes to consume the maintained `HelaFaye/LittleBit` fork at `b6acb8ef8159e4a394c43edaac54134b653435d9`, currently identical to the parent SamsungLabs/LittleBit `main`. The fork inherits CC BY-NC 4.0 and remains excluded from the BSL Licensed Work. This dependency update does not change checkpoint, base-model, tokenizer, dataset or GGUF asset terms. The 642-path register above remains a historical inventory baseline, not a regenerated current-main source manifest.

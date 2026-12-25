@@ -4,7 +4,7 @@
 
 ## Why import through a checkpoint?
 
-LittleBit's published workflow starts from a Transformers model. It patches exact torch.nn.Linear modules into LittleBitLinear, initializes latent factors from the source weights, and uses a teacher/student training loop. The current OmniCortex wrapper delegates to that upstream workflow; it does not accept GGUF as a training input.
+LittleBit's published workflow starts from a Transformers model. It patches exact torch.nn.Linear modules into LittleBitLinear, initializes latent factors from the source weights, and uses a teacher/student training loop. The current OmniCortex wrapper delegates to the maintained `HelaFaye/LittleBit` fork of that workflow; it does not accept GGUF as a training input.
 
 The bridge therefore has two explicit stages:
 
@@ -24,7 +24,7 @@ The prototype deliberately supports only:
 
 It explicitly rejects Qwen3-MoE, Qwen3-VL, Qwen4, DeepSeek-V4 and split GGUFs. They need their own tensor map and converted-module coverage. Do not infer compatibility from the fact that an engine can serve those files.
 
-LittleBit upstream's documented supported-model list includes Qwen3, but that statement does not prove every Qwen3 derivative, GGUF tensor layout, or exported tokenizer is compatible. The converter verifies the returned model type and fails closed if Transformers reports missing, unexpected or shape-mismatched model weights (except the tied lm_head.weight case).
+The maintained LittleBit fork's documented supported-model list includes Qwen3, but that statement does not prove every Qwen3 derivative, GGUF tensor layout, or exported tokenizer is compatible. The converter verifies the returned model type and fails closed if Transformers reports missing, unexpected or shape-mismatched model weights (except the tied lm_head.weight case).
 
 ## Inspect the source without dequantizing it
 
@@ -44,7 +44,7 @@ Run in a dedicated environment containing PyTorch, Accelerate, Transformers with
       --out ~/models/derived/Qwen3-8B-from-Q6_K \
       --dtype bfloat16
 
-The default output dtype is BF16 because the pinned LittleBit trainer hard-codes BF16 training. float16 and float32 are available for import diagnostics, but do not change the upstream trainer's BF16 requirement. Conversion runs on CPU and requires enough RAM and disk for a full dequantized model; the peak memory requirement is substantially larger than the Q6_K file.
+The default output dtype is BF16 because the pinned LittleBit trainer hard-codes BF16 training. float16 and float32 are available for import diagnostics, but do not change the fork trainer's BF16 requirement. Conversion runs on CPU and requires enough RAM and disk for a full dequantized model; the peak memory requirement is substantially larger than the Q6_K file.
 
 The importer requests `GgufConfig(dequantize=True)`: Transformers expands GGUF blocks into ordinary dense floating-point parameters and removes its temporary GGUF quantizer state before the model is saved. The converter verifies that no quantizer object or quantization config remains before serialization. This avoids attempting to save a still-quantized GGUF model.
 
@@ -89,7 +89,7 @@ per-run hardware records. See [CI_RUNNER_HARDWARE.md](CI_RUNNER_HARDWARE.md).
 
 ## Train LittleBit from the converted snapshot
 
-Use the existing wrapper and the already-pinned, clean SamsungLabs/LittleBit checkout:
+Use the existing wrapper and the already-pinned, clean HelaFaye/LittleBit maintained-fork checkout:
 
     python scripts/littlebit.py train \
       --upstream ~/src/LittleBit \
@@ -127,7 +127,7 @@ Keep a separate evaluation against the original, higher-precision HF checkpoint 
 - A real Qwen3-0.6B Q6_K file was imported successfully in exact-head CI [49090973419](https://github.com/HelaFaye/OmniCortex/actions/runs/49090973419): its pinned SHA-256 was verified, all 311 GGUF tensors were dequantized and loaded by Transformers, a BF16 safetensors checkpoint was exported and reloaded, and a CPU forward pass completed with finite logits. This validates the file-conversion/import path for this pinned dense Qwen3 model only.
 - Conversion correctness on the actual GGUF, tokenizer parity, greedy token-ID parity and next-token distributions remain to be demonstrated.
 - It does not establish LittleBit numerical correctness or performance on CUDA, ROCm, MI50/gfx906, CPU inference or ARM.
-- The current pinned LittleBit trainer still requires a BF16-capable accelerator; MI50/gfx906 remains blocked by the upstream BF16 hard-code.
+- The current pinned LittleBit fork trainer still requires a BF16-capable accelerator; MI50/gfx906 remains blocked by the fork's BF16 hard-code.
 - No support is claimed for Qwen3-MoE, Qwen3-VL, Qwen4, DeepSeek-V4 or arbitrary GGUF architectures.
 
 See LITTLEBIT_GGUF_HANDOFF.md for the branch status and ordered next steps.
@@ -141,6 +141,6 @@ This document describes a **dense Qwen3 Q6_K GGUF → Transformers safetensors c
 
 The served inference artifact is the separate [GeniusDevam/littlebit-gguf](https://github.com/GeniusDevam/littlebit-gguf) release `littlebit-qwen3-0.6b-v1`, pinned in OmniCortex as runtime commit `9b0078bc7514182fae98bd3fa6dd874ff0d2ec1c` and llama.cpp commit `6aee50801d091f78b3baacd505f5e95d8e8f6838`. Its filename has a `q4_k` suffix because non-LittleBit tensors such as embeddings/output head use Q4_K; the LittleBit projection tensors use Q1_0. It is a separately trained LittleBit-2 Qwen3-0.6B checkpoint, not a converted instance of the dense Q6_K fixture described above.
 
-The GGUF project's software repository is MIT licensed, but its README states that model weights keep their own license and identifies this published checkpoint as CC BY-NC 4.0. The project reports lower quality than its dense Q8_0 Qwen3-0.6B reference (WikiText-2 perplexity 32.70 vs 17.90; C4 validation 94.26 vs 26.85). Those are publisher-reported measurements, not OmniCortex reproductions. See [LITTLEBIT.md](LITTLEBIT.md), [LITTLEBIT_HANDOFF.md](LITTLEBIT_HANDOFF.md) and [the source register](licensing/SOURCE_REGISTER.md) for the upstream SamsungLabs comparison, quality limitations and license boundaries.
+The GGUF project's software repository is MIT licensed, but its README states that model weights keep their own license and identifies this published checkpoint as CC BY-NC 4.0. The project reports lower quality than its dense Q8_0 Qwen3-0.6B reference (WikiText-2 perplexity 32.70 vs 17.90; C4 validation 94.26 vs 26.85). Those are publisher-reported measurements, not OmniCortex reproductions. See [LITTLEBIT.md](LITTLEBIT.md), [LITTLEBIT_HANDOFF.md](LITTLEBIT_HANDOFF.md) and [the source register](licensing/SOURCE_REGISTER.md) for the parent SamsungLabs source comparison, quality limitations and license boundaries.
 
 Do not mix these artifact identities, hashes, evaluation references, conversion provenance or licenses. The dense Q6_K import smoke does not validate the LittleBit-2 inference GGUF format, and successful LittleBit-2 serving does not validate this dense Q6_K importer.

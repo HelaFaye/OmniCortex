@@ -1,5 +1,27 @@
 # Progress and plan
 
+## LittleBit maintained-fork migration — exact-head validation green — 2026-12-25
+
+The maintained implementation fork [HelaFaye/LittleBit](https://github.com/HelaFaye/LittleBit) is pinned at `b6acb8ef8159e4a394c43edaac54134b653435d9`, identical to SamsungLabs/LittleBit `main` at the reviewed point and 15 commits beyond OmniCortex's former pin. The fork retains CC BY-NC 4.0; moving repository ownership does not change source rights or grant commercial permissions.
+
+- Fork maintenance/provenance policy: [HelaFaye/LittleBit PR #1](https://github.com/HelaFaye/LittleBit/pull/1), draft, open and mergeable.
+- OmniCortex migration: [PR #69](https://github.com/HelaFaye/OmniCortex/pull/69), draft, open and mergeable. Current validated head: `6855f75dfb51bc1046377061866834685f7218aa` (21 files changed).
+- Follow-on independently licensable implementation plan: [issue #68](https://github.com/HelaFaye/OmniCortex/issues/68). It must be implemented in a separate clean-room repository, not inside the inherited CC BY-NC fork.
+
+**Exact-head validation on PR #69 head `6855f75dfb51bc1046377061866834685f7218aa`:**
+
+- **Tests workflow [#51718024125](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024125): success, no failed jobs.** Python 3.11 and 3.13 each report 1,357 passed, 36 skipped and 98 warnings; Ruff passed on both. The separate Python 3.11 Qwen3 emotion-model integration check passed (1 passed).
+- **Published LittleBit HF checkpoint CPU smoke:** passed with the exact maintained fork checkout/origin/revision/clean-state checks, checkpoint archive checksum, model load, finite-logit forward pass, generation and 196 projection-module/folded-factor checks. The smoke passes `trust_remote_code=False` explicitly; the legacy CLI option is only a deprecated no-op. Artifact [17822590181](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024125/artifacts/17822590181). The report records the 588 missing quantization-metadata buffers as loader warnings; the smoke still completed successfully. This is checkpoint compatibility and CPU inference smoke evidence, not a quality result.
+- **Client end-to-end [#51718024159](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024159): success.** The LittleBit-backed CLI, Studio browser chat, native Godot UI and Kivy UI journeys passed.
+- **Android [#51718024115](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024115): success.** APK build and embedded-version check passed (artifact [17822332480](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024115/artifacts/17822332480)); the x86-64 emulator APK and self-test passed 14 checks with 0 failures (artifact [17822294289](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024115/artifacts/17822294289)). The scanner check exercised the Google Play Services fallback because its QR scanner module was still downloading; successful QR decoding is not established.
+- **Hosted CPU A/B benchmark:** all three replicas completed 20 paired AB/BA repetitions each (40 successful trials, 0 failed trials per replica). Separate reports: [replica 1](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024125/artifacts/17821034711), [replica 2](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024125/artifacts/17822033096), [replica 3](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024125/artifacts/17822745765). These are exploratory hosted x86-64 CPU measurements; retain replicas separately and do not infer MI50/ARM performance or model-quality equivalence.
+- Also passed: Playwright browser UI, llama.cpp integration, LittleBit GGUF Q6_K import/forward, Godot, Kivy, and Linux x86-64, Windows x64 and macOS ARM64 native installers. The optional pinned mx-llama.cpp CPU-slot snapshot was skipped by design.
+
+The earlier zero-step/zero-log runner-start failures on prior heads are superseded by these real exact-head executions. No current runner-start blocker is outstanding.
+
+**Validation boundaries:** LittleBit training, matched model-quality evaluation, next-token fidelity, MI50/gfx906, ROCm/HIP, ARM execution, physical hardware, throughput qualification and power/thermal behaviour remain unverified. The hosted CPU throughput lane does not change those limits. Fork training still hard-codes BF16; no FP16/FP32 adaptation is claimed.
+
+**Next:** keep PR #69 and LittleBit PR #1 draft pending owner review. Preserve the inherited CC BY-NC boundary. Do not begin the independent implementation until the migration and its provenance/licensing review are complete; follow issue #68 for the clean-room design, dependency and patent/FTO gates.
 ## Release gate: macOS jobs recorded, not required — 2026-12-24
 
 - **Why:** GitHub's hosted macOS runners could not be assigned twice on `main` (`7995db0`) for "Native client installer (macOS ARM64)", and the same happened to the binaries `macos-x64` job. Every other test job passed.
@@ -127,7 +149,7 @@ quality.
 
 This is evidence only for these two pinned GGUFs, the separately maintained
 `GeniusDevam/littlebit-gguf` runtime, the recorded workload and this hosted
-x86-64 runner. It does not qualify OmniCortex's SamsungLabs/LittleBit HF trainer,
+x86-64 runner. It does not qualify OmniCortex's maintained HelaFaye/LittleBit HF trainer,
 the GGUF importer, model quality, token fidelity, TTFT, concurrency, ARM,
 MI50/gfx906, ROCm/HIP, power/thermal behavior or physical hardware. The
 benchmark job's success is only one check in the workflow; consult the exact-head

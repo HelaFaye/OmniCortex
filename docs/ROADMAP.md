@@ -1,5 +1,16 @@
 # Roadmap
 
+## LittleBit implementation ownership and integration migration — 2026-12-25
+
+The implementation workstream is moving to the maintained [HelaFaye/LittleBit](https://github.com/HelaFaye/LittleBit) fork at immutable commit `b6acb8ef8159e4a394c43edaac54134b653435d9`. That revision matched SamsungLabs/LittleBit `main` at the reviewed point and was 15 commits beyond OmniCortex's former runtime pin. The fork inherits CC BY-NC 4.0; this is an ownership and maintenance boundary, not a license change or grant of commercial rights.
+
+The integration remains proposed in [OmniCortex PR #69](https://github.com/HelaFaye/OmniCortex/pull/69), draft and unmerged. Its current code-bearing head `6855f75dfb51bc1046377061866834685f7218aa` has completed exact-head CI successfully: [tests #51718024125](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024125), [client E2E #51718024159](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024159), and [Android #51718024115](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024115) all concluded successfully. Python 3.11/3.13 each passed 1,357 tests; Android emulator self-test passed 14/14. See [STATUS.md](STATUS.md) and [LITTLEBIT_HANDOFF.md](LITTLEBIT_HANDOFF.md) for detailed evidence and caveats. The fork's maintenance policy remains proposed in [HelaFaye/LittleBit PR #1](https://github.com/HelaFaye/LittleBit/pull/1), also draft and unmerged.
+
+The earlier runner-start blocker is resolved for this exact head: runners executed the jobs, produced logs/artifacts and returned successful conclusions. The optional pinned mx-llama.cpp CPU-slot snapshot was skipped intentionally; it is not a blocker for the listed checks.
+
+Keep LittleBit algorithms, trainer, inference loader, checkpoint serialization and implementation-level tests in the fork. Keep OmniCortex orchestration, matched evaluation, quality gates, reporting and product surfaces here. Historical SamsungLabs pins in earlier benchmark and handoff records remain historical unless an entry explicitly identifies the current dependency.
+
+**After the migration:** plan a clean-room, independently licensable low-bit training/inference implementation in a separate repository, not inside the CC BY-NC fork and not by porting or translating its implementation. First author an independent design specification, record provenance, inventory dependencies/assets, and obtain patent/freedom-to-operate review before commercial or licensing claims. The sequence and technical acceptance gates are tracked in [issue #68](https://github.com/HelaFaye/OmniCortex/issues/68). Do not begin implementation until the fork migration and its provenance/licensing review are complete.
 ## Next coding-model qualification — 2026-12-21 PST
 
 Next planned experiment: official Qwen2.5-Coder-7B-Instruct GGUF, same-source FP16 / Q8_0 / Q4_K_M comparison. The exact model revision, hashes, Apache-2.0 provenance, dataset pin, five-task protocol and MI50 gates are captured in [SWEBENCH_CODING_MODEL_HANDOFF.md](SWEBENCH_CODING_MODEL_HANDOFF.md).
