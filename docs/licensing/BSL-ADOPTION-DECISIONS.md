@@ -184,3 +184,12 @@ Related adoption PRs #71–#74 and #76 are being held as drafts. PR #70 remains 
 ### Corrective PR #77 CI evidence
 
 The latest CI-triggered corrective PR #77 head was `426bdc74f69d9a512fc980d7586d6876d6bd1f0d`; subsequent head `1031329c462591e86a82c5d42985dd634dbe25bb` changes only status/decision-record prose. On `426bdc74`, tests run `51763301522`, Android run `51763301528`, client end-to-end run `51763301558`, and binaries run `51763301539` all ended in failure. Every failed job showed runner ID zero, no runner name and zero steps; therefore the test/build commands did not execute and no product validation can be inferred. No workflow run is currently registered for the later docs-only head. The prior run sets on `5992695` and earlier heads failed in the same way. The PR is mergeable but remains draft pending actual CI execution and legal review.
+
+
+## 10. 2026-12-25 distribution/access evidence handoff
+
+The dedicated [BSL interval evidence record](BSL-INTERVAL-EVIDENCE.md) now preserves the exact commit timeline, root parameter text, GitHub Release and Actions artifact observations, and the unresolved distribution/Change Date questions. It deliberately distinguishes GitHub's point-in-time private-repository metadata from historical visibility and recipient access.
+
+For the personal GitHub account, preserve the Security log export filtered to `repo:HelaFaye/OmniCortex` and inspect `repo.access`, `repo.add_member` and `repo.remove_member`. GitHub documents that the personal-account Security log covers the last 90 days; the current interval is still within that window at this record date. Traffic Insights is limited to aggregate view/clone/popular-path data for the last 14 days. These sources help reconstruct repository visibility and access conditions but are not a file-specific copy/read ledger. Preserve the unmodified export and any traffic screenshots/exports for counsel.
+
+The Actions status evidence and exact run IDs are in the interval evidence record. The observed `runner_id=0`, zero-step failures indicate no test/build command ran; no conclusion about product correctness follows.

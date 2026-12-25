@@ -1,3 +1,13 @@
+## BSL interval evidence and access-history handoff — 2026-12-25 PST
+
+Added [`docs/licensing/BSL-INTERVAL-EVIDENCE.md`](licensing/BSL-INTERVAL-EVIDENCE.md) to the corrective PR. It records the first root `LICENSE` commit (`f00a7d9`, 2026-12-25 08:20:50Z), the `NOTICE` commit one second later, the adoption-sequence end (`7f2f79f`, 09:07:34Z), the release/artifact checks, and the remaining evidence needed to assess the temporary-license interval. GitHub reported the repository private at the point checked; historical visibility, collaborator access, recipient copies and the legal effect remain unresolved.
+
+The record identifies the personal-account Security log as the next useful evidence source: preserve a filtered export for `repo:HelaFaye/OmniCortex`, inspecting `repo.access`, `repo.add_member` and `repo.remove_member`. GitHub documents a 90-day Security log retention window. Repository Traffic Insights can add aggregate clone/view/path counts for the last 14 days but cannot identify every reader. These records can improve the factual timeline; neither is a file-level record of every copy or download.
+
+The evidence record also documents that the final adoption push workflows produced zero artifacts and failed before runner steps. GitHub Status reported no public incident on 2026-12-25; runner allocation cause remains undiagnosed pending the Actions run annotations and account usage/budget evidence.
+
+---
+
 ## Interim licensing restored on a corrective branch — 2026-12-25 PST
 
 A 23-commit BSL adoption sequence reached `main@7f2f79fb2fed07f7de9ea07c36a2b3f87e78393c`, adding a root `LICENSE` and `NOTICE`, 18 source/test SPDX headers, and one package metadata declaration. The adoption was premature relative to the project's own release gates: the standard BSL text was incomplete, the new Additional Use Grant differed from the reviewed draft, no positive version-specific path/hash manifest existed, and file/contributor/third-party clearance remained open.
