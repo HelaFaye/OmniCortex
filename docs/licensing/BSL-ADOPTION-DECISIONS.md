@@ -6,7 +6,7 @@
 
 **Review date:** 2026-12-24 (America/Los_Angeles)  
 **OmniCortex baseline at start of review:** `main@e319756c46c36853aac6c93d91ec22f439117eb8`  
-**Updated source-register commit:** `a290b499a0074a79bdf772de09c600b264b020f3`  
+**Updated source register:** `docs/licensing/SOURCE_REGISTER.md` (includes the 2026-12-24 AI-provenance clarification)  
 **Working license:** Business Source License 1.1 (`BUSL-1.1`)  
 **Status:** parameter policy partially drafted; legal Licensor and file-level rights clearance unresolved.
 
