@@ -1,8 +1,10 @@
 # OmniCortex source and license register
 
-**Review date:** 2026-12-17  
-**Reviewed default-branch baseline:** `main@a309ef25ff733f9c0e52151e8dce3e180c56cdbc`  
+**Review date:** 2026-12-24  
+**Reviewed source baseline:** `main@e319756c46c36853aac6c93d91ec22f439117eb8` (source-history review; later commits in this workstream update licensing documentation only)  
 **Status:** preliminary path/source register; not a complete SBOM, license grant, rights opinion or release notice bundle.
+
+The 2026-12-24 split-repository and AI-contribution review is recorded in [BSL-ADOPTION-DECISIONS.md](BSL-ADOPTION-DECISIONS.md). It adds path-history and commit-object evidence for the six relatively self-contained plugin packages, distinguishes Git author/co-author metadata from legal authorship, and records the Anthropic terms and U.S. copyrightability evidence that remain to be checked.
 
 ## Current project licensing posture
 
