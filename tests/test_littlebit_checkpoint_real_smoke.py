@@ -10,6 +10,7 @@ import pytest
 
 SMOKE = runpy.run_path(str(Path(__file__).with_name("littlebit_checkpoint_real_smoke.py")))
 load_runner_hardware_record = SMOKE["load_runner_hardware_record"]
+normalize_quantization_config = SMOKE["normalize_quantization_config"]
 validate_loaded_littlebit_layers = SMOKE["validate_loaded_littlebit_layers"]
 
 
@@ -91,6 +92,38 @@ def _fixture():
         for name, dimensions in per_layer.items()
     ]
     return _Model(modules), {"layers": 1, "per_layer": per_layer}, modules
+
+
+
+def test_quantization_module_alias_is_normalized_in_authoritative_littlebit_config(tmp_path):
+    checkpoint = tmp_path / "checkpoint"
+    checkpoint.mkdir()
+    littlebit_config = checkpoint / "littlebit_config.json"
+    model_config = checkpoint / "config.json"
+    littlebit_config.write_text(json.dumps({
+        "quant_func": "smoothsign",
+        "quant_mod": "littlebit",
+    }), encoding="utf-8")
+    model_config.write_text(json.dumps({
+        "quant_func": "smoothsign",
+        "quant_mod": "littlebit",
+    }), encoding="utf-8")
+
+    class _Functions:
+        SmoothSign = object()
+        STEBinary = object()
+
+    class _Modules:
+        LittleBitLinear = _LittleBitLinear
+
+    report = normalize_quantization_config(checkpoint, _Functions(), _Modules())
+
+    authoritative = json.loads(littlebit_config.read_text(encoding="utf-8"))
+    fallback = json.loads(model_config.read_text(encoding="utf-8"))
+    assert authoritative["quant_mod"] == "LittleBitLinear"
+    assert fallback["quant_mod"] == "LittleBitLinear"
+    assert "quant_mod:littlebit->LittleBitLinear" in report["littlebit_config.json"]["normalization"]
+    assert "quant_mod:littlebit->LittleBitLinear" in report["config.json"]["normalization"]
 
 
 def test_runner_hardware_record_is_parsed_and_schema_checked(tmp_path):
