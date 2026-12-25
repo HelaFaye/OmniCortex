@@ -1,3 +1,7 @@
+# Copyright (c) 2026 Alisha Faye
+# SPDX-License-Identifier: BUSL-1.1
+# Change-Date: 2030-12-25 -> AGPL-3.0-or-later
+
 """
 The OmniCortex client app (Kivy): pair with a Studio, chat with a model of your choice (streamed), check a reply
 (the H-neuron risk strip and the truth probe), and look a model up in the unified review.
