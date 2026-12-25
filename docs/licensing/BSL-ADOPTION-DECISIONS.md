@@ -171,3 +171,8 @@ A product may receive an operative BSL 1.1 license only when all of the followin
 - The README, source headers, repository metadata, release artifacts and terms all describe the same scope.
 
 Until then, keep the interim rights-reserved notice and BSL draft-only language. Do not add an operative `LICENSE` or imply that a public GitHub repository is BSL-licensed.
+
+
+### Confirmed Claude Pro service history — 2026-12-24
+
+The maintainer confirms that all Claude Code sessions contributing to the project and plugin source history were performed through the maintainer's personal Claude Pro account. The previously open question about personal Pro versus API/Team/Enterprise use is therefore resolved in favor of the individual Consumer Terms track. Anthropic's Legal Center currently lists the 2025-10-08 Consumer Terms as governing individual Pro and Claude Code through those plans; § 4 assigns Anthropic's rights in Outputs only "if any." Because the relevant source commits include October–November 2026 activity and a third-party tracker reports a 2026-09-01 terms change, retain the accepted-terms evidence or authoritative historical version before final clearance. Do not rely on the tracker as the contract itself. This confirmation does not establish human authorship or clear individual files.
