@@ -1,5 +1,26 @@
 # LittleBit integration handoff
 
+## Maintained-fork migration status — 2026-12-25
+
+The current migration is proposed on [OmniCortex PR #69](https://github.com/HelaFaye/OmniCortex/pull/69), still draft and unmerged, at exact-head commit `6855f75dfb51bc1046377061866834685f7218aa`. OmniCortex now pins the maintained [HelaFaye/LittleBit](https://github.com/HelaFaye/LittleBit) fork at `b6acb8ef8159e4a394c43edaac54134b653435d9`. The fork's policy is proposed separately in [HelaFaye/LittleBit PR #1](https://github.com/HelaFaye/LittleBit/pull/1), also draft and unmerged. Both preserve the inherited CC BY-NC 4.0 terms; no relicense or commercial grant is implied.
+
+**Exact-head validation:**
+
+- Tests [#51718024125](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024125) concluded successfully without failed jobs. Python 3.11 and 3.13 each report 1,357 passed / 36 skipped / 98 warnings; Ruff passed in both. The separate Python 3.11 Qwen3 emotion-model integration check passed (1 passed).
+- The real published HF checkpoint CPU smoke passed using the exact fork pin and explicitly disabled remote code via `trust_remote_code=False`. It checked the immutable archive, loaded the model, validated 196 projection modules and folded/packed factors, completed a finite-logit forward pass and generated 12 tokens. Artifact: [17822590181](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024125/artifacts/17822590181). The report retains a warning for 588 missing quantization-metadata buffers; this did not prevent load/forward/generation. The deprecated `--trust-remote-code` CLI switch is a compatibility no-op and cannot opt in to model-supplied code.
+- Client E2E [#51718024159](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024159) passed the real LittleBit-backed CLI, Studio browser, Godot and Kivy journeys.
+- Android [#51718024115](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024115) passed APK build/version validation and its x86-64 emulator self-test (14 passed, 0 failed). Artifacts: [APK](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024115/artifacts/17822332480) and [emulator run](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024115/artifacts/17822294289). The scanner check reached the Play Services path but showed its QR module was still downloading and presented the paste-link fallback; QR decoding itself is not qualified.
+- Three separate hosted x86-64 CPU benchmark replicas each completed 20 paired AB/BA repetitions (40 successful trials, no failed trials). See [replica 1](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024125/artifacts/17821034711), [replica 2](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024125/artifacts/17822033096), and [replica 3](https://github.com/HelaFaye/OmniCortex/actions/runs/51718024125/artifacts/17822745765). Keep host results separate; this is not MI50/ARM or quality-equivalence evidence.
+- Playwright, llama.cpp integration, LittleBit GGUF Q6_K import/forward, Godot, Kivy, and Linux/Windows/macOS ARM64 native installer checks also passed. The optional pinned mx-llama.cpp CPU-slot snapshot was skipped intentionally.
+
+The earlier no-step/no-log runner-start failures refer to superseded heads. They are not the status of this exact-head migration; all three current workflows above executed and returned success.
+
+**Remaining qualification:** no LittleBit training, matched model-quality or next-token-fidelity evaluation, FP16/FP32 training adaptation, MI50/gfx906, ROCm/HIP, ARM inference, physical hardware or power/thermal qualification is established. The fork trainer still hard-codes BF16. The 588-buffer warning remains visible in the checkpoint-smoke evidence and should not be erased from later reports.
+
+The inherited CC BY-NC 4.0 license remains in force. Checkpoint/model/tokenizer/dataset and third-party runtime terms remain separate. No license changes are part of this migration. A clean-room independent low-bit alternative remains planned in [issue #68](https://github.com/HelaFaye/OmniCortex), in a separate repository and only after independent design/provenance, dependency and patent/FTO gates.
+
+---
+
 Updated 2026-12-03 after PR #13 merged. The implementation is on `main` at merge commit
 [`3f8e587`](https://github.com/HelaFaye/OmniCortex/commit/3f8e587f9800082478b67791807fb24aed174f05); the source PR head was
 `fe2a8056191af5e958f9f54ed53663a28ca3a645`. Exact-head workflow
