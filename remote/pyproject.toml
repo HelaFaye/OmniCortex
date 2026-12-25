@@ -3,6 +3,7 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
+license = { text = "BUSL-1.1" }
 name = "omnicortex-remote"
 version = "0.1.0"
 description = "Let OmniCortex (or any MCP client) control the LLMs on this computer: LM Studio, Ollama, llama.cpp."
