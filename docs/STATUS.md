@@ -1,3 +1,13 @@
+## Exact-head Actions evidence refresh — 2026-12-27 PST
+
+A companion evidence update is staged on [`audit/bsl-interval-evidence-20261227`](https://github.com/HelaFaye/OmniCortex/tree/audit/bsl-interval-evidence-20261227), based on corrective PR #77's exact head `9040a480d2aeae60d1ec0df4ee31e81d2245b36a`. See [BSL-INTERVAL-EVIDENCE.md](licensing/BSL-INTERVAL-EVIDENCE.md) for the complete run IDs and observations.
+
+Four PR workflows were created against that head on 2026-12-25 15:44:30Z: tests [51809154034] (12 failed, 2 skipped), Android [51809154052] (APK failed, emulator skipped), LittleBit client E2E [51809154070] (one failed job), and binaries [51809154036] (one failed, seven skipped). Every failed job reported `runner_id=0`, no runner name and zero steps; representative step queries were empty, all four artifact queries returned zero artifacts, and representative job-log retrieval returned `BlobNotFound`. No test or build command ran. These are startup failures, not product-code results; the underlying runner/account cause is still unknown.
+
+The earlier evidence note that the latest docs-only head had no associated workflows is superseded: these four runs are associated with `9040a48`, and their actual creation time is December 25 (not December 27). No CI has been rerun or dispatched. Because `.github/workflows/tests.yml` runs on every pull request, the documentation correction is kept on a non-PR companion branch to avoid an implicit broad test run; no billing or runner settings were changed.
+
+---
+
 ## BSL interval evidence and access-history handoff — 2026-12-25 PST
 
 Added [`docs/licensing/BSL-INTERVAL-EVIDENCE.md`](licensing/BSL-INTERVAL-EVIDENCE.md) to the corrective PR. It records the first root `LICENSE` commit (`f00a7d9`, 2026-12-25 08:20:50Z), the `NOTICE` commit one second later, the adoption-sequence end (`7f2f79f`, 09:07:34Z), the release/artifact checks, and the remaining evidence needed to assess the temporary-license interval. GitHub reported the repository private at the point checked; historical visibility, collaborator access, recipient copies and the legal effect remain unresolved.
