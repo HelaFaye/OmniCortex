@@ -1,7 +1,7 @@
 # 2026-12-25 BUSL-1.1 interval — evidence record and counsel handoff
 
 **Status:** factual working record; not a legal opinion.  
-**Prepared:** 2026-12-25 PST.  
+**Prepared:** 2026-12-25 PST; evidence refreshed 2026-12-27 PST.  
 **Repository:** `HelaFaye/OmniCortex` (personal-account repository; GitHub ID `1402271457`).  
 **Corrective PR:** [#77](https://github.com/HelaFaye/OmniCortex/pull/77), draft, not merged when this record was prepared.
 
@@ -80,12 +80,23 @@ Separately record any current or historically known collaborators, deploy keys, 
 
 ## 6. Separate CI runner-allocation issue
 
-The adoption and corrective CI runs show a consistent pre-runner failure pattern: failed jobs had `runner_id=0`, an empty runner name, zero steps and no downloadable job logs. The relevant final adoption push runs produced no Actions artifacts. The same pattern repeated across tests, Android, client end-to-end and binaries on the corrective PR.
+The latest exact-head Actions evidence was retrieved from GitHub on 2026-12-27. Four pull-request workflows were created against PR #77 head `9040a480d2aeae60d1ec0df4ee31e81d2245b36a` at **2026-12-25 15:44:30Z (07:44:30 PST)**:
+
+| Workflow | Run | Result | Job summary |
+|---|---:|---|---|
+| tests | [51809154034](https://github.com/HelaFaye/OmniCortex/actions/runs/51809154034) | failure | 12 failed, 2 skipped |
+| android | [51809154052](https://github.com/HelaFaye/OmniCortex/actions/runs/51809154052) | failure | APK job failed; emulator skipped |
+| LittleBit client end-to-end | [51809154070](https://github.com/HelaFaye/OmniCortex/actions/runs/51809154070) | failure | 1 job failed |
+| binaries | [51809154036](https://github.com/HelaFaye/OmniCortex/actions/runs/51809154036) | failure | 1 job failed; 7 skipped |
+
+The GitHub Actions jobs API was queried for all four runs. **Every failed job** reported `runner_id=0`, an empty `runner_name`, and `steps: []`; jobs started and completed within approximately 2–3 seconds. The job-step endpoint separately returned empty arrays for representative failed jobs from all four workflows. The artifact endpoint returned zero artifacts for each run. Attempts to retrieve the representative job logs returned GitHub's `BlobNotFound` response. The failures therefore occurred before an executable runner step; they are not failed tests, builds, or product commands.
+
+This corrects an earlier handoff note that said the latest docs-only head had no associated workflow runs. The four runs above are associated with exact head `9040a48`; they were created on December 25, not December 27. No subsequent run or successful execution was found for that head in the Actions query made during this refresh.
 
 GitHub's public status page reported all systems operational and no incident for 2026-12-25 when checked ([GitHub Status](https://www.githubstatus.com/)). That does not rule out account-level billing/usage limits, repository policy restrictions, or a non-public runner-allocation problem. Similar symptom reports exist in the [GitHub Community discussion about private repositories and `runner_id=0`](https://github.com/orgs/community/discussions/215971), but community speculation is not a diagnosis.
 
-Next diagnostic evidence is the annotation/message on a failed job in the Actions UI, plus the account's Actions usage/budget/payment state. Do not change workflow architecture or claim tests failed at runtime until a runner executes a step. A minimal one-step control workflow can isolate hosted-runner availability, but dispatch/retry should be coordinated to avoid avoidable compute and billing.
-
+The connected GitHub interface does not expose the check-run annotations needed to identify the startup error. The next diagnostic evidence remains the annotation/message visible in the failed job's Actions UI, plus the account's Actions usage/budget/payment state. Do not change workflow architecture or claim tests failed at runtime until a runner executes a step. Do not rerun or dispatch CI until account usage/budget and the failure annotation have been reviewed; this avoids starting potentially billable work without a diagnosis.
+ 
 ## 7. Current disposition
 
 - PR #77 remains the corrective draft; it is not merged.
