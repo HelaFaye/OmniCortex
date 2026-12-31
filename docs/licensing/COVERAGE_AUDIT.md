@@ -3,7 +3,7 @@
 **Status:** preliminary; not a completed software bill of materials or legal opinion  
 **Historical repository baseline inspected:** `main` at `97e779104f148236f97030a3dc7e92fdf8228265` (the original audit snapshot; current main is recorded in the 2026-12-17 refresh below)  
 **Draft branch:** `licensing/busl-1.1-draft`  
-**Last reviewed:** 2026-12-17
+**Last reviewed:** 2026-12-25
 
 ## Executive finding
 
@@ -13,7 +13,7 @@ The maintainer identifies original, project-specific work not copied or adapted 
 
 ## BSL distribution status
 
-No OmniCortex version has been publicly distributed under BSL 1.1. Prior public pre-alpha source snapshots or artifacts were not BSL distributions and do not start a BSL Change Date. No BSL Change Date is currently running or assigned; each future BSL-covered version must record its own exact Change Date in its completed license.
+No verified first public distribution under BSL 1.1 is currently established. A temporary root BUSL-1.1 `LICENSE` and `NOTICE` appeared on `main` in the 2026-12-25 adoption sequence (ending at `7f2f79fb2fed07f7de9ea07c36a2b3f87e78393c`) and are removed by the corrective branch. GitHub metadata reported the repository as private on 2026-12-25, but that observation does not establish historical visibility, collaborator access, copies, downloads, or distribution to other recipients. The first public BSL distribution date and any resulting Change Date are therefore **unresolved**. Qualified counsel must assess whether the temporary license was publicly distributed or otherwise furnished to recipients, whether any copies or artifacts carried it, and what rights may have arisen. Do not assert that no BSL Change Date started, or calculate one, until those facts and the legal effect have been reviewed. Earlier pre-adoption source snapshots do not by themselves establish a BSL distribution.
 
 ## Exact-path inventory
 
@@ -174,3 +174,7 @@ The maintainer-authorship declaration is recorded in `SOURCE_REGISTER.md`. It do
 The current integration branch changes the external implementation pin to `HelaFaye/LittleBit@b6acb8ef8159e4a394c43edaac54134b653435d9`. At review time, this fork commit is identical to SamsungLabs/LittleBit `main` and is 15 commits beyond the former integration pin. The fork inherits CC BY-NC 4.0; no license has changed, and the LittleBit implementation/checkpoints remain excluded from the proposed OmniCortex BSL Licensed Work. Separate model, tokenizer, dataset and GGUF terms remain in force.
 
 This dependency migration does not complete the repository-wide provenance audit, regenerate the stale 642-path inventory, or clear any other release hold.
+
+## 2026-12-25 temporary adoption and correction
+
+The 2026-12-25 adoption sequence added a root BUSL-1.1 license and notice to `main` at `7f2f79fb2fed07f7de9ea07c36a2b3f87e78393c`. The corrective branch `recovery/bsl-adoption-hold-20261225` removes those declarations and the associated source/package metadata while preserving all history. The repository was reported private by GitHub metadata on 2026-12-25, but the historical visibility and distribution/access record has not been reconstructed. No definitive conclusion about first public distribution or the Change Date is recorded; counsel must assess any recipients, copies and rights from the temporary license period.

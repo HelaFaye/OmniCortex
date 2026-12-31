@@ -1,3 +1,25 @@
+## BSL interval evidence and access-history handoff — 2026-12-25 PST
+
+Added [`docs/licensing/BSL-INTERVAL-EVIDENCE.md`](licensing/BSL-INTERVAL-EVIDENCE.md) to the corrective PR. It records the first root `LICENSE` commit (`f00a7d9`, 2026-12-25 08:20:50Z), the `NOTICE` commit one second later, the adoption-sequence end (`7f2f79f`, 09:07:34Z), the release/artifact checks, and the remaining evidence needed to assess the temporary-license interval. GitHub reported the repository private at the point checked; historical visibility, collaborator access, recipient copies and the legal effect remain unresolved.
+
+The record identifies the personal-account Security log as the next useful evidence source: preserve a filtered export for `repo:HelaFaye/OmniCortex`, inspecting `repo.access`, `repo.add_member` and `repo.remove_member`. GitHub documents a 90-day Security log retention window. Repository Traffic Insights can add aggregate clone/view/path counts for the last 14 days but cannot identify every reader. These records can improve the factual timeline; neither is a file-level record of every copy or download.
+
+The evidence record also documents that the final adoption push workflows produced zero artifacts and failed before runner steps. GitHub Status reported no public incident on 2026-12-25; runner allocation cause remains undiagnosed pending the Actions run annotations and account usage/budget evidence.
+
+---
+
+## Interim licensing restored on a corrective branch — 2026-12-25 PST
+
+A 23-commit BSL adoption sequence reached `main@7f2f79fb2fed07f7de9ea07c36a2b3f87e78393c`, adding a root `LICENSE` and `NOTICE`, 18 source/test SPDX headers, and one package metadata declaration. The adoption was premature relative to the project's own release gates: the standard BSL text was incomplete, the new Additional Use Grant differed from the reviewed draft, no positive version-specific path/hash manifest existed, and file/contributor/third-party clearance remained open.
+
+Created corrective branch [`recovery/bsl-adoption-hold-20261225`](https://github.com/HelaFaye/OmniCortex/tree/recovery/bsl-adoption-hold-20261225) from that exact main head. It restores the affected source/package files to their pre-adoption blobs at `977b9e738601a1b766139a91995446dba126d3b3`, removes the root license/notice, and records the legal uncertainty. No history is rewritten and no functional source/test logic is changed. The correction was pending review/merge when this entry was written; after the corrective PR merges, the default branch will no longer contain those declarations.
+
+The correction does not decide whether earlier access or copies generated enforceable rights and does not purport to revoke any rights already granted. Counsel must assess that interval and any recipient copies. Current GitHub metadata reported the repository private on 2026-12-25, but this does not establish historical visibility or distribution.
+
+The latest CI-triggered corrective PR #77 head was `426bdc74f69d9a512fc980d7586d6876d6bd1f0d` (the source/header restoration was already present; the subsequent `1031329c462591e86a82c5d42985dd634dbe25bb` commit changes only status/decision-record prose). On head `426bdc74`, tests [run 51763301522](https://github.com/HelaFaye/OmniCortex/actions/runs/51763301522) had 12 failed and 2 skipped jobs; Android [run 51763301528](https://github.com/HelaFaye/OmniCortex/actions/runs/51763301528) had the APK job fail and emulator job skip; client end-to-end [run 51763301558](https://github.com/HelaFaye/OmniCortex/actions/runs/51763301558) had its only job fail; and binaries [run 51763301539](https://github.com/HelaFaye/OmniCortex/actions/runs/51763301539) had one failed and seven skipped jobs. Every failed job reported `runner_id=0`, an empty runner name and zero steps. These are runner-startup failures, not product-test results; there is no CI pass or code-level failure evidence from these runs. The later `1031329c` docs-only head has no associated workflow runs in the current Actions query. The previous check attempts on heads `5992695` and earlier also failed in the same way.
+
+---
+
 # Progress and plan
 
 ## AI-assisted source rights — U.S. legal update — 2026-12-24 PST

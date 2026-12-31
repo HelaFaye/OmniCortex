@@ -1,6 +1,6 @@
 # OmniCortex source and license register
 
-**Review date:** 2026-12-24  
+**Review date:** 2026-12-25 (distribution-history status updated; the source baseline below remains historical)  
 **Reviewed source baseline:** `main@e319756c46c36853aac6c93d91ec22f439117eb8` (source-history review; later commits in this workstream update licensing documentation only)  
 **Status:** preliminary path/source register; not a complete SBOM, license grant, rights opinion or release notice bundle.
 
@@ -51,7 +51,7 @@ The current draft proposes:
 - `GPL-2.0-or-later` as the Change License;
 - a per-version Change Date no later than four years after first public distribution under BSL 1.1.
 
-No OmniCortex version has been distributed under BSL 1.1. Earlier public source snapshots and pre-alpha artifacts were not BSL distributions and do not start a BSL Change Date. No BSL Change Date is running or assigned. Every future BSL-covered version must receive its own explicit first-distribution record and Change Date in the completed license.
+No verified first public distribution under BSL 1.1 is currently established. A temporary root BUSL-1.1 `LICENSE` and `NOTICE` appeared on `main` in the 2026-12-25 adoption sequence (ending at `7f2f79fb2fed07f7de9ea07c36a2b3f87e78393c`) and are removed by the corrective branch. GitHub metadata reported the repository as private on 2026-12-25, but that observation does not establish historical visibility, collaborator access, copies, downloads, or distribution to other recipients. The first public BSL distribution date and any resulting Change Date are therefore **unresolved**. Qualified counsel must assess whether the temporary license was publicly distributed or otherwise furnished to recipients, whether any copies or artifacts carried it, and what rights may have arisen. Do not assert that no BSL Change Date started, or calculate one, until those facts and the legal effect have been reviewed. Earlier pre-adoption source snapshots do not by themselves establish a BSL distribution. Every eventual BSL-covered version still requires its own version-specific first-distribution record and completed standard license.
 
 All values remain draft-only. The named Licensor, exact Licensed Work path manifest, contributors' rights, historic README statement, ComfyUI boundary, release artifact notices and legal/accounting review remain blockers. The BSL cannot grant commercial rights to LittleBit CC BY-NC assets or any other third-party work.
 
@@ -201,3 +201,7 @@ The reviewed fork changes include default-deny `trust_remote_code`, `torch.load(
 The OmniCortex integration validator now requires the checkout `origin` to identify `HelaFaye/LittleBit`, the exact immutable commit, and a clean worktree. The fork retains CC BY-NC 4.0 and remains outside the proposed BSL Licensed Work. Checkpoint/model/tokenizer/dataset/GGUF terms remain separately applicable.
 
 This is a bounded dependency-migration update, not a complete source-provenance audit. The historical 642-path register and the earlier source-review baseline above are not represented as current.
+
+## 2026-12-25 BSL distribution-history update
+
+The earlier `2026-12-17 BSL distribution status` section is historical as of its date. On 2026-12-25 a temporary root BUSL-1.1 license/notice was added to `main`; the corrective branch `recovery/bsl-adoption-hold-20261225` removes them without rewriting the commits. GitHub reported the repository private on 2026-12-25, but visibility and recipient/copy history for the relevant interval remain unverified. Do not rely on the older categorical statement that no BSL distribution occurred or that no Change Date can be running. The first public BSL distribution and any legal effect of copies/access remain unresolved pending counsel review.

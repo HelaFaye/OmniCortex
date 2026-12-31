@@ -1,7 +1,3 @@
-# Copyright (c) 2026 Alisha Faye
-# SPDX-License-Identifier: BUSL-1.1
-# Change-Date: 2030-12-25 -> AGPL-3.0-or-later
-
 """
 What the app does, without Kivy: the saved pairing, the conversation, streaming a reply on a worker thread, the
 reply checks and the review lookup, plus the text the screens show for each. app.py only draws it, so everything

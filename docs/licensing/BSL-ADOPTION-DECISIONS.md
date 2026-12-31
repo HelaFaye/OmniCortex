@@ -157,3 +157,39 @@ A product may receive an operative BSL 1.1 license only when all of the followin
 - The README, source headers, repository metadata, release artifacts and terms all describe the same scope.
 
 Until then, keep the interim rights-reserved notice and BSL draft-only language. Do not add an operative `LICENSE` or imply that a public GitHub repository is BSL-licensed.
+
+
+## 9. 2026-12-25 adoption hold and corrective disposition
+
+The repository's `main` branch received a 23-commit sequence between `977b9e738601a1b766139a91995446dba126d3b3` and `7f2f79fb2fed07f7de9ea07c36a2b3f87e78393c` titled `chore(license): adopt Business Source License 1.1 (BUSL-1.1)`. The resulting tree contained:
+
+- a root `LICENSE` naming Alisha Faye as Licensor, `OmniCortex 0.1.2` as the Licensed Work, a 2030-12-25 Change Date, and `AGPL-3.0-or-later` as Change License;
+- a root `NOTICE` asserting BUSL-1.1 coverage;
+- BUSL SPDX/copyright/change-date headers in 18 source and test files; and
+- `license = { text = "BUSL-1.1" }` in `remote/pyproject.toml`.
+
+The new root text did not reproduce the complete BSL 1.1 standard text. The new Additional Use Grant (including an employee/contractor ceiling, separate eligibility categories, and a competing-managed-service exclusion) materially differed from the existing reviewed proposal, which used a consolidated Gross Receipts threshold without an employee ceiling. The scope register remained explicitly preliminary, rights and contributor reviews remained incomplete, and the rest of the licensing documentation still said BSL was draft-only. The new declarations therefore did not satisfy the project's own documented release gate.
+
+Corrective branch [`recovery/bsl-adoption-hold-20261225`](https://github.com/HelaFaye/OmniCortex/tree/recovery/bsl-adoption-hold-20261225) is based on `7f2f79fb2fed07f7de9ea07c36a2b3f87e78393c`. It removes the root `LICENSE` and `NOTICE`, removes the 18 newly added file headers, and restores `remote/pyproject.toml` to its exact pre-adoption blob. The restored files match the baseline tree at `977b9e738601a1b766139a91995446dba126d3b3`; no application logic, tests, or Git history are rewritten. The branch also updates this decision record, `docs/LICENSING.md`, and `docs/STATUS.md` to preserve the event and its rationale.
+
+This is a repository-state correction, **not** a legal conclusion that the prior license file had no effect and **not** a purported retroactive revocation. The license terms may have been supplied with copies or made available to recipients during the interval; counsel must determine any effect on those recipients and on any copies, artifacts, or distributions. Do not delete, amend, or rewrite the original adoption commits. Preserve relevant access/download and release evidence.
+
+The GitHub API reported the repository as private on 2026-12-25. This observation does not establish whether it was public earlier or whether any copies were furnished to collaborators or other recipients. Historical visibility and distribution remain unresolved.
+
+The latest Actions workflows associated with the adoption sequence reported failures with runner ID zero, no runner name, empty job step lists, and unavailable logs. Those observations indicate jobs did not produce test evidence; they are not product-test failures and are not passes. Run the existing test workflow against the corrective PR head and inspect executed steps/logs before merging.
+
+Related adoption PRs #71–#74 and #76 are being held as drafts. PR #70 remains a separate draft documentation review. No source extraction into the plugin destination repositories is authorized by this correction.
+
+
+### Corrective PR #77 CI evidence
+
+The latest CI-triggered corrective PR #77 head was `426bdc74f69d9a512fc980d7586d6876d6bd1f0d`; subsequent head `1031329c462591e86a82c5d42985dd634dbe25bb` changes only status/decision-record prose. On `426bdc74`, tests run `51763301522`, Android run `51763301528`, client end-to-end run `51763301558`, and binaries run `51763301539` all ended in failure. Every failed job showed runner ID zero, no runner name and zero steps; therefore the test/build commands did not execute and no product validation can be inferred. No workflow run is currently registered for the later docs-only head. The prior run sets on `5992695` and earlier heads failed in the same way. The PR is mergeable but remains draft pending actual CI execution and legal review.
+
+
+## 10. 2026-12-25 distribution/access evidence handoff
+
+The dedicated [BSL interval evidence record](BSL-INTERVAL-EVIDENCE.md) now preserves the exact commit timeline, root parameter text, GitHub Release and Actions artifact observations, and the unresolved distribution/Change Date questions. It deliberately distinguishes GitHub's point-in-time private-repository metadata from historical visibility and recipient access.
+
+For the personal GitHub account, preserve the Security log export filtered to `repo:HelaFaye/OmniCortex` and inspect `repo.access`, `repo.add_member` and `repo.remove_member`. GitHub documents that the personal-account Security log covers the last 90 days; the current interval is still within that window at this record date. Traffic Insights is limited to aggregate view/clone/popular-path data for the last 14 days. These sources help reconstruct repository visibility and access conditions but are not a file-specific copy/read ledger. Preserve the unmodified export and any traffic screenshots/exports for counsel.
+
+The Actions status evidence and exact run IDs are in the interval evidence record. The observed `runner_id=0`, zero-step failures indicate no test/build command ran; no conclusion about product correctness follows.
