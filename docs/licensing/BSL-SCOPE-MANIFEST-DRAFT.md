@@ -10,7 +10,7 @@
 **Proposed license:** Business Source License 1.1  
 **Proposed Additional Use Grant:** Production Use permitted for independent Personal Use and Organization Groups with annual worldwide consolidated Gross Receipts below US$2,000,000  
 **Proposed Change License:** `GPL-2.0-or-later`  
-**Licensor:** unresolved; a legal person/entity must be named in the final license  
+**Proposed Licensor:** the maintainer as an individual natural person, limited to rights owned or validly controlled; verified full legal name required in the final license  
 **Licensed Work version:** not selected  
 **First BSL distribution:** none  
 **Change Date:** none assigned; no BSL Change Date has started
@@ -32,9 +32,11 @@ Do not use broad directory globs as the final legal scope. If a file changes aft
 
 ## 2. Maintainer authorship declaration
 
-The maintainer identifies original, project-specific OmniCortex work that is not copied or adapted from third-party material and is not otherwise attributable to another rights holder as the maintainer's own work. No software tool or service is designated as an author, co-author, contributor, copyright holder, or licensor for that original project-specific work.
+The maintainer identifies original, project-specific OmniCortex work that is not copied or adapted from third-party material and is not otherwise attributable to another rights holder as work the maintainer claims to have authored. The proposed Licensor structure is the maintainer as an individual natural person, limited to rights personally owned or validly assigned to that person. The full legal name is intentionally omitted from this working inventory and must be verified before an operative license is published.
 
-This declaration is limited to original project-specific material. It does not claim ownership of upstream-derived source, third-party libraries, models, datasets, weights, fonts, artwork, or other assets. It does not change the rights attached to valid earlier grants or the terms applicable to third-party material.
+AI tools and services remain part of the provenance record. Their Git author/co-author metadata is not a legal authorship determination. The maintainer does not claim to hold copyright for an AI system. An AI provider's assignment of rights "if any" may transfer only rights the provider actually has; it does not create copyright in expression lacking sufficient human authorship. The maintainer may claim copyright in their own original code, sufficiently original human modifications, and qualifying creative selection or arrangement, subject to file-level review. Employment, work-made-for-hire, joint-authorship, prior assignments, and other contributor rights must also be resolved.
+
+This declaration is limited to original project-specific human-authored material and rights validly controlled by the maintainer. It does not claim ownership of upstream-derived source, third-party libraries, models, datasets, weights, fonts, artwork, or other assets. It does not change the rights attached to valid earlier grants or the terms applicable to third-party material.
 
 ## 3. Exact-path inventory and initial classification
 

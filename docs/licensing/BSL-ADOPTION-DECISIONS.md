@@ -31,7 +31,7 @@ These are the contents of the existing draft, not final decisions or operative t
 | Parameter | Current proposal | Remaining decision / evidence |
 |---|---|---|
 | License | BSL 1.1 (`BUSL-1.1`) | Preserve the unmodified standard text, with only allowed parameter substitutions and the approved Additional Use Grant. |
-| Licensor | `[FULL LEGAL NAME OF COPYRIGHT HOLDER]` | **Blocking.** Must be the legal person or entity with authority over every included file. A GitHub username, project name, or account display name does not establish legal identity or ownership. |
+| Licensor | **Proposed: the maintainer as an individual natural person**, limited to rights personally owned or validly assigned to that person; insert verified full legal name only in the operative license. | **Provisional, not release-ready.** No LLC or corporation is required solely to license the individual's own work. The individual cannot receive copyright from an AI system that holds none. Anthropic's output clause transfers only Anthropic's rights, if any. Other human contributors' rights and any work-made-for-hire/employment claims must be resolved. |
 | Licensed Work | A named version, limited to files affirmatively listed in a version-specific manifest | **Blocking.** The manifest must contain exact paths and hashes, rights-holder basis, origin, and exclusions. Do not imply that an entire repository is covered. |
 | Additional Use Grant | Independent natural-person Personal Use, or Production Use by an Organization Group with worldwide consolidated Gross Receipts strictly below US$2,000,000 | **Counsel review.** Keep the grant additive: it should expand permission for qualifying Production Use, never narrow the standard BSL grant. |
 | Threshold equality | Exactly US$2,000,000 is outside the Additional Use Grant | Confirm that this strict boundary is intentional. |
@@ -87,6 +87,20 @@ The commit messages reference `claude.ai/code` sessions, but that URL and the Gi
 
 Separately, the U.S. Copyright Office's [January 29, 2025 report summary](https://www.copyright.gov/newsnet/2025/1060.html) states that AI-assisted output may be protected where a human author determines sufficient expressive elements; a human-authored work perceptible in the output, creative selection/coordination/arrangement, and creative modifications may qualify, while prompts alone do not provide sufficient control. The Copyright Office's policy does not make a case-specific determination about these plugin files. The Thaler litigation also does not decide whether substantial human specification, iterative direction, source editing, selection, arrangement, testing-driven modifications, or other contributions in an AI-assisted software workflow satisfy the human-authorship requirement. This needs a file-by-file assessment and qualified counsel review, including the relevant law in the Licensor's and intended contributors' jurisdictions.
 
+### Individual Licensor model and the limits of assignment
+
+**Working decision for planning:** the maintainer may act as the BSL Licensor in an individual natural-person capacity for rights personally owned or otherwise validly controlled. A company or LLC is not required solely to license an individual's own copyright. Under 17 U.S.C. § 201(a), copyright initially vests in the human author; § 201(b) separately addresses works made for hire. Under § 204(a), a transfer of copyright ownership generally requires a writing signed by the owner or an authorized agent. Employment, contractor, joint-authorship, prior assignment, and other contributor arrangements must be checked before identifying the owner.
+
+This is **not** a declaration that the maintainer owns every repository file, nor that an AI system assigned its copyright to the maintainer. A generative AI system is not a human copyright author under the current U.S. position. There is no AI-owned copyright for the maintainer to hold in trust, inherit, or receive by assignment. The maintainer may own copyright in their own original code and in sufficiently original human-authored modifications, selection, coordination, or arrangement of AI-assisted material. Prompts, requirements, routine review, or acceptance of a generated patch alone do not establish copyright ownership in all expression produced by the model.
+
+The Anthropic clauses described above provide a separate contractual route. For individual Claude Free/Pro/Max use, the published Consumer Terms (effective 2025-10-08; § 4) assign the user Anthropic's right, title and interest—**if any**—in Outputs. For API and commercial offerings governed by the Commercial Terms (effective 2025-06-17; § B), Anthropic says the Customer owns Outputs as between the parties and assigns its right, title and interest—**if any**. This can support contractual entitlement to qualifying output, but it cannot create copyright where none exists, prove human authorship, or transfer third-party rights. The terms applicable to each cited Claude Code session must still be established from account/service records; a `claude.ai/code` URL or Git author/co-author metadata does not prove the plan or contracting party.
+
+Accordingly, the final BSL Licensor may be the individual maintainer for (a) original human-authored material, (b) copyrightable human modifications and creative selection/arrangement, and (c) any relevant rights actually assigned by a provider or contributor. Purely AI-generated, uncopyrightable expression must not be represented as exclusive copyrighted property merely because it appears in a file or a provider contract describes the customer as owning Outputs. A BSL notice cannot manufacture copyright or expand the Licensor's rights. The final manifest must identify protected human expression and contractual rights separately, and preserve all third-party licenses.
+
+The full legal name is intentionally not inferred from GitHub profile or commit metadata and need not be placed in this working document. It must be supplied and verified before an operative BSL file is published. This remains a proposed ownership structure pending file-level review and qualified counsel.
+
+**Authority:** [17 U.S.C. §§ 201 and 204](https://www.copyright.gov/title17/92chap2.html); [Anthropic Consumer Terms, § 4](https://www.anthropic.com/legal/consumer-terms); [Anthropic Commercial Terms, § B](https://www.anthropic.com/legal/commercial-terms); [U.S. Copyright Office AI report summary (2025-01-29)](https://www.copyright.gov/newsnet/2025/1060.html); [*Thaler v. Perlmutter* Supreme Court docket](https://www.supremecourt.gov/docket/docketfiles/html/public/25-449.html).
+
 ### Required classification for each path or separable portion
 
 Use these labels in the final path/hash manifest:
@@ -117,7 +131,7 @@ Recommended policy for the **first** BSL-covered version:
 ## 6. Initial BSL scope recommendation
 
 - **Do not license all of OmniCortex under one BSL grant.** Define each independent product/repository as its own positive Licensed Work, with its own version, manifest and release-specific Change Date.
-- **Do not treat the six AI-introduced packages in Section 4 as BSL-cleared solely on the current records.** They remain extraction candidates, not current license candidates.
+- **Do not treat AI metadata as either automatic disqualification or clearance.** The six AI-introduced packages remain candidates, not cleared works. Verify the actual Anthropic account/service terms and contracting party for the cited sessions, then classify each file's human-authored expression, model-generated expression, selection/arrangement, and third-party content. Include only material for which the individual Licensor can establish the required rights; keep unresolved or unprotectable portions outside any claim of exclusive copyright.
 - **Make `OC-Plugin-SDK` the first intended BSL product only after clean-room implementation.** It is an empty destination and can be authored against a published external plugin contract without importing OmniCortex core. Its own newly created code, dependencies and contribution history still need review.
 - **Consider `OC-Godot-Client` and `OC-Remote-Agent` after file-level mixed-history review.** Both have later maintainer-authored work, but their earlier AI-attributed commits and third-party/runtime dependencies still need classification.
 - **Keep `OC-ComfyUI-Plugin` on legal hold** for the custom-node/GPL-3.0 boundary. Do not apply BSL to the combined integration package on the assumption that HTTP calls automatically resolve the extension question.
@@ -128,7 +142,7 @@ Recommended policy for the **first** BSL-covered version:
 
 ### Maintainer decisions
 
-- Exact legal name of the individual or legal entity that will be Licensor.
+- Confirm the provisional choice to license as the maintainer in an individual natural-person capacity; provide and verify the full legal name only when preparing the operative BSL file. A separate entity is optional, not required.
 - Whether the proposed US$2,000,000 threshold and broad inclusion of grants, donations and public appropriations reflect the intended business policy.
 - Whether to keep the full four-year maximum or choose an earlier Change Date for each product/version.
 - Whether the first Licensed Work is `OC-Plugin-SDK` only, or another independently cleared product.
@@ -136,7 +150,7 @@ Recommended policy for the **first** BSL-covered version:
 
 ### Evidence required
 
-- The applicable Anthropic consumer or commercial account/service terms and historical version for each Claude Code session used in the source history.
+- The applicable Anthropic Consumer or Commercial Terms, contracting party, service/account type, and historical terms version for each Claude Code session used in the source history; preserve plan/workspace or API-provider evidence.
 - Session-level review of the AI-introduced files, separating human-authored specifications/decisions and material modifications from generated expression.
 - Full commit, PR and path/hunk provenance for every file in each proposed initial manifest; current path-history sampling is not the complete repository-wide audit.
 - Copyright-holder and employment/contract assignment review for all material in the positive manifest.
@@ -157,3 +171,8 @@ A product may receive an operative BSL 1.1 license only when all of the followin
 - The README, source headers, repository metadata, release artifacts and terms all describe the same scope.
 
 Until then, keep the interim rights-reserved notice and BSL draft-only language. Do not add an operative `LICENSE` or imply that a public GitHub repository is BSL-licensed.
+
+
+### Confirmed Claude Pro service history — 2026-12-24
+
+The maintainer confirms that all Claude Code sessions contributing to the project and plugin source history were performed through the maintainer's personal Claude Pro account. The previously open question about personal Pro versus API/Team/Enterprise use is therefore resolved in favor of the individual Consumer Terms track. Anthropic's Legal Center currently lists the 2025-10-08 Consumer Terms as governing individual Pro and Claude Code through those plans; § 4 assigns Anthropic's rights in Outputs only "if any." Because the relevant source commits include October–November 2026 activity and a third-party tracker reports a 2026-09-01 terms change, retain the accepted-terms evidence or authoritative historical version before final clearance. Do not rely on the tracker as the contract itself. This confirmation does not establish human authorship or clear individual files.

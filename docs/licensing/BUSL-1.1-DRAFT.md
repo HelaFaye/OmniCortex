@@ -5,7 +5,7 @@
 > This file records proposed BSL 1.1 parameters and an Additional Use Grant. It is not the unmodified BSL 1.1 license with final parameters. Do not create a root `LICENSE`, add BSL headers to source files, tag a BSL release, or represent this proposal as granting rights until the Licensed Work, Licensor identity, version-specific dates, ownership, and legal review are complete.
 
 Draft prepared: 2026-12-04  
-Last reviewed: 2026-12-17  
+Last reviewed: 2026-12-24  
 Proposed identifier: `BUSL-1.1`  
 Proposed Change License: `GPL-2.0-or-later`
 
@@ -17,7 +17,7 @@ No OmniCortex version has been publicly distributed under BSL 1.1. Existing pre-
 
 | Parameter | Proposed value | Status |
 |---|---|---|
-| **Licensor** | `[FULL LEGAL NAME OF COPYRIGHT HOLDER]` | **Blocked:** identify the legal person or entity that owns or controls the rights being licensed. A GitHub account or project name is not sufficient. |
+| **Licensor** | `[FULL LEGAL NAME OF INDIVIDUAL MAINTAINER]` | **Proposed structure; not release-ready.** The maintainer may act as a natural-person Licensor for rights they own or are authorized to grant. No LLC or corporation is required solely for this purpose. Insert the verified legal name only after file-level rights clearance. An Anthropic output assignment transfers only the provider's rights, if any; it does not create copyright in AI-only expression. |
 | **Licensed Work** | `OmniCortex [VERSION], limited to the files and materials affirmatively listed in a version-specific Licensed Work manifest and owned or controlled by Licensor.` | **Blocked:** no file-level coverage manifest or completed rights audit exists. Do not define the whole repository as the Licensed Work by implication. |
 | **Additional Use Grant** | Section 2 below. | Drafted; subject to counsel review. |
 | **Change Date** | Four years from the date the specific version of the Licensed Work is first publicly distributed under BSL 1.1. | Proposed. BSL 1.1 itself applies the earlier of the stated Change Date or the fourth anniversary of first public distribution of that version. |
@@ -131,7 +131,7 @@ The standard BSL 1.1 Terms also provide that any use of the Licensed Work in vio
 
 This draft is not ready to become a root `LICENSE` file. Before adopting it, the project must:
 
-1. Confirm the full legal identity of the Licensor and the ownership or authority to license every item in the Licensed Work.
+1. Confirm the full legal identity of the proposed individual Licensor and the ownership or authority to license every item in the Licensed Work. The individual may license only rights they own or control; an AI system is not treated as a copyright assignor.
 2. Create a version-specific file/path manifest for the Licensed Work, excluding all third-party and separately licensed materials.
 3. Review upstream-derived or adapted code, including H-Neurons and NeuronScope-related code, against the exact upstream source and license.
 4. Resolve the licensing boundary of the ComfyUI custom-node integration and any other code loaded into GPL-licensed host applications.
